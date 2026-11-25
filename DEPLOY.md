@@ -196,3 +196,77 @@ ssh root@atlas 'chmod -R a+rX /opt/oscp-atlas && systemctl restart oscp-atlas'
 
 The live `state.json` needs no migration: V4 keeps the v3 storage shape and the
 original four status values, and adds to them.
+
+---
+
+# Backing up the repo, and what must never leave this machine
+
+## Two different things, backed up two different ways
+
+| | What | Where it lives | Safe on a remote? |
+|---|---|---|---|
+| **Code** | app.js, style.css, index.html, curriculum.json/js, build scripts, docs | the git repo at `~/oscp-atlas` | **Yes** — it contains no lab data |
+| **Progress** | targets, credentials, loot, evidence, notes | `state.json` on CT 102, plus `↓ Export` backups | **No. Never.** |
+
+`state.json` holds assigned target IPs, validated credentials and evidence. It
+is not in the repo and must not be. `.gitignore` blocks `state.json`,
+`snapshots/`, `saves/`, data tarballs and ticket files so an accidental `git
+add -A` cannot pick them up.
+
+**Screenshots count as lab data.** A rendered command fills in the active
+credential in clear text, so a screenshot of a real workspace leaks a password
+even though the Loot table masks it. Generate documentation screenshots from a
+throwaway demo workspace with fake values. A screenshot taken from the real
+lab state was committed during V4 development and had to be purged from
+history with `git filter-branch`.
+
+## Verifying the repo is clean before adding any remote
+
+```bash
+cd ~/oscp-atlas
+# any state-like file ever committed?
+git log --all --pretty=format: --name-only --diff-filter=A | sort -u \
+  | grep -Ei 'state\.json|snapshot|\.tgz$|saves/|\.ccache|\.kirbi'
+# any real credential or lab address in committed content?
+git grep -IEn 'YOUR_REAL_PASSWORD|YOUR\.DOMAIN|192\.168\.119\.' $(git rev-list --all)
+```
+
+Both should print nothing. Run them again after any commit that adds images.
+
+## Private remote options
+
+The repo is local-only by default. Any of these keeps it private:
+
+```bash
+# 1. A bare repo on another box you control (simplest, no third party)
+ssh user@backup-host 'git init --bare ~/oscp-atlas.git'
+git remote add origin user@backup-host:~/oscp-atlas.git
+git push -u origin --all
+
+# 2. A bare repo on removable media
+git clone --bare ~/oscp-atlas /media/usb/oscp-atlas.git
+#    refresh it later with:
+git --git-dir=/media/usb/oscp-atlas.git fetch origin '+refs/heads/*:refs/heads/*'
+
+# 3. Self-hosted Forgejo/Gitea in another Proxmox CT, or a GitHub PRIVATE repo
+git remote add origin git@github.com:<you>/oscp-atlas.git   # must be private
+git push -u origin --all
+```
+
+Whichever you pick, run the verification above first. A private repo is still
+a copy on someone else's disk — for a third-party host, prefer pushing only
+`main` and `v4-methodology` and keep lab data out entirely, which the
+`.gitignore` already enforces.
+
+## Backing up progress (separately, and encrypted)
+
+```bash
+# from the UI: ↓ Export  -> oscp-atlas-backup-<timestamp>.json
+# or pull the server state and encrypt it before it goes anywhere
+ssh root@atlas 'tar czf - -C /var/lib oscp-atlas-v4' \
+  | gpg -c --cipher-algo AES256 -o ~/atlas-state-$(date +%F).tgz.gpg
+```
+
+Restore with `↑ Import` in the UI, or by copying `state.json` back and
+restarting the service. The server also keeps the last 50 timestamped
+snapshots in `snapshots/` automatically.

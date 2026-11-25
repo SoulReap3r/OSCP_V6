@@ -15,3 +15,8 @@ v4work/out/
 v4work/slices/
 __pycache__/
 *.pyc
+
+# Screenshots must be generated from a sanitised demo workspace, never from the
+# real lab state. A substituted command renders the active credential in clear
+# text, so a screenshot of a real workspace is a credential leak.
+docs/screenshots/*-raw.png
