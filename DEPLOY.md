@@ -111,3 +111,88 @@ quietly diverge.
 `index.html` also works by double-click with no server at all; the curriculum is
 inlined into `curriculum.js`. State then lives in the browser, and the 💾 button
 offers to mirror it to a file you pick.
+
+---
+
+# V4 — the development deployment
+
+V4 is developed on the `v4-methodology` branch of the repo that now exists at
+`~/oscp-atlas` on the Kali box. Until V4 the source lived **only** on CT 102 and
+there was no repo anywhere; `main` holds the v3 baseline captured from the live
+container.
+
+| | Live (v3) | V4 (dev) |
+|---|---|---|
+| URL | https://10.10.10.187:8443 | **https://10.10.10.187:8444** |
+| App | `/opt/oscp-atlas` | `/opt/oscp-atlas-v4` |
+| State | `/var/lib/oscp-atlas` | `/var/lib/oscp-atlas-v4` |
+| Service | `oscp-atlas.service` | `oscp-atlas-v4.service` |
+
+Both run in CT 102 under the same self-signed cert. They are fully independent:
+separate app directories, separate state files, separate systemd units. The V4
+state was seeded from a **copy** of the live `state.json`, so your real targets,
+credentials and progress are there to test against without the live instance
+being touched.
+
+The DEPLOY.md warning about running one instance at a time still applies in
+spirit: these two have separate state, so **progress does not flow between
+them**. Work the exam in one of them, not both.
+
+## Deploying to V4
+
+```bash
+cd ~/oscp-atlas && git checkout v4-methodology
+python build-curriculum.py                       # after editing curriculum.json
+for f in index.html app.js style.css curriculum.js curriculum.json \
+         favicon.svg server.py custom-methodology.js; do
+  scp $f root@atlas:/opt/oscp-atlas-v4/$f
+done
+ssh root@atlas 'chmod -R a+rX /opt/oscp-atlas-v4 && systemctl restart oscp-atlas-v4'
+```
+
+Bump `?v=` in `index.html` when JS or CSS changes, then hard-refresh
+(Ctrl+Shift+R). **Edit `curriculum.json` and regenerate** — never hand-edit
+`curriculum.js`. That drift is what left the json three days and 17 tasks behind
+before V4 reconciled it.
+
+## Rollback
+
+V4 cannot affect the live instance, so rolling V4 back is local:
+
+```bash
+# discard V4 entirely, keep the live v3 deployment running untouched
+cd ~/oscp-atlas && git checkout main
+
+# remove the V4 instance from the container
+ssh root@atlas 'systemctl disable --now oscp-atlas-v4
+  rm -f /etc/systemd/system/oscp-atlas-v4.service && systemctl daemon-reload
+  rm -rf /opt/oscp-atlas-v4'
+# /var/lib/oscp-atlas-v4 is left in place; delete it only when you want the
+# V4 progress gone for good.
+```
+
+To restore the **live** instance from the pre-V4 backup:
+
+```bash
+BK=~/atlas-backups/20261125-204411
+scp $BK/atlas-app.tgz root@atlas:/tmp/
+ssh root@atlas 'tar xzf /tmp/atlas-app.tgz -C /opt --strip-components=0 \
+  --no-same-owner --no-same-permissions && systemctl restart oscp-atlas'
+# data, if ever needed:  $BK/atlas-data.tgz  ->  tar xzf ... -C /var/lib
+```
+
+## Promoting V4 to live
+
+Only once you are happy with it, and ideally not mid-exam-prep:
+
+```bash
+cd ~/oscp-atlas && git checkout v4-methodology
+for f in index.html app.js style.css curriculum.js curriculum.json \
+         favicon.svg server.py custom-methodology.js build-curriculum.py; do
+  scp $f root@atlas:/opt/oscp-atlas/$f
+done
+ssh root@atlas 'chmod -R a+rX /opt/oscp-atlas && systemctl restart oscp-atlas'
+```
+
+The live `state.json` needs no migration: V4 keeps the v3 storage shape and the
+original four status values, and adds to them.
