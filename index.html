@@ -3,14 +3,14 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>OSCP Atlas v3 • Exam Methodology</title>
+<title>OSCP Atlas V4 • Decision-Driven Methodology</title>
 <link rel="icon" href="favicon.svg?v=1" type="image/svg+xml">
 <link rel="mask-icon" href="favicon.svg?v=1" color="#e8b24a">
 <meta name="theme-color" content="#15140f">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=133">
+<link rel="stylesheet" href="style.css?v=200">
 </head>
 <body>
 
@@ -18,12 +18,14 @@
   <span class="brand-inline">OSCP <b>ATLAS</b></span>
   <nav class="page-nav">
     <button class="page-btn active" data-page="checklist">▣ Checklist</button>
+    <button class="page-btn" data-page="findings">◈ Findings</button>
     <button class="page-btn" data-page="summary">▦ Summary</button>
     <button class="page-btn" data-page="workbook">★ Workbook</button>
     <button class="page-btn" data-page="loot">⚑ Loot</button>
     <div class="global-search-wrap"><svg class="search-icon" viewBox="0 0 16 16" width="14" height="14"><circle cx="6.5" cy="6.5" r="5" fill="none" stroke="currentColor" stroke-width="1.8"/><line x1="10.2" y1="10.2" x2="14.5" y2="14.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg><input id="global-search" class="global-search" placeholder="Search…" autocomplete="off"><span id="search-count" class="search-count"></span><button id="search-prev" class="search-nav" title="Previous (Shift+Enter)">&#9650;</button><button id="search-next" class="search-nav" title="Next (Enter)">&#9660;</button></div>
   </nav>
   <nav class="util-nav">
+    <button id="mode-toggle" title="Exam mode hides alternatives and reference material">◍ Reference mode</button>
     <button id="theme" title="Toggle light / dark">🌙 Dark</button>
     <button id="toggle-tabpos" title="Tab position">▥</button>
     <button id="toggle-config" title="Toggle workspace config">⚙</button>
@@ -81,10 +83,14 @@
       <input id="search" aria-label="Search checklist" placeholder="Search checks…" hidden>
       <select id="filter" aria-label="Filter status">
         <option value="all">All statuses</option>
-        <option value="todo">To do</option>
+        <option value="todo">Not started</option>
         <option value="working">In progress</option>
         <option value="done">Complete</option>
+        <option value="done_find">Complete — findings</option>
+        <option value="done_none">Complete — no findings</option>
+        <option value="na">Not applicable</option>
         <option value="blocked">Blocked</option>
+        <option value="review">Requires review</option>
         <option value="flagged">★ Flagged</option>
       </select>
     </div>
@@ -92,6 +98,17 @@
       <div id="checks" class="checks-grid"></div>
   </div>
   </details>
+</div>
+
+<!-- ============ AD FINDINGS PAGE (V4) ============ -->
+<div id="page-findings" class="page" hidden>
+  <section class="hero">
+    <small>CONSOLIDATED AD OVERVIEW</small>
+    <h2>◈ Findings</h2>
+    <p class="muted">What you have established, what returned nothing, and what is still
+      unverified — built from your recorded progress, not guesswork.</p>
+  </section>
+  <div id="findings-body"></div>
 </div>
 
 <!-- ============ SUMMARY PAGE ============ -->
@@ -149,10 +166,10 @@
   </div>
 </aside>
 
-<footer>OSCP Atlas v3 • Standalone + AD workflow • Local storage • Export regularly</footer>
+<footer>OSCP Atlas V4 • Decision-driven AD workflow • Server-synced • Export regularly</footer>
 
-<script src="curriculum.js?v=133" defer></script>
-<script src="custom-methodology.js?v=133" defer></script>
-<script src="app.js?v=133" defer></script>
+<script src="curriculum.js?v=200" defer></script>
+<script src="custom-methodology.js?v=200" defer></script>
+<script src="app.js?v=200" defer></script>
 </body>
 </html>

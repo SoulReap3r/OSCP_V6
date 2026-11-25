@@ -116,7 +116,7 @@ function valid(s){
     &&s.workspaces.length>0&&s.active>=0&&s.active<s.workspaces.length
     &&s.workspaces.every(w=>w&&['name','target','scope'].every(k=>typeof w[k]==='string')
     &&w.checks&&typeof w.checks==='object'&&!Array.isArray(w.checks)
-    &&Object.values(w.checks).every(c=>c&&['todo','working','done','blocked'].includes(c.status)&&typeof c.note==='string')
+    &&Object.values(w.checks).every(c=>c&&STATUS_ORDER.includes(c.status)&&typeof c.note==='string')
     &&Array.isArray(w.entries)&&w.entries.every(e=>e&&['Observed','Hypothesis','Unknown'].includes(e.type)&&typeof e.text==='string'&&typeof e.time==='string')
     &&w.legacy&&typeof w.legacy==='object'&&!Array.isArray(w.legacy));
 }
@@ -374,6 +374,9 @@ function sub(text,cred){
     .replace(/ATTACKER_IP/g,attacker)
     .replace(/\$HOSTNAME\b/g,hostname)
     .replace(/domain\.local/g,domain)
+    // BloodHound/Cypher name the domain in upper case ('DOMAIN ADMINS@DOMAIN.LOCAL').
+    // Without this the literal example domain leaked into copied queries.
+    .replace(/DOMAIN\.LOCAL/g,domain.toUpperCase())
     .replace(/DC=domain,DC=local/g,'DC='+domain.split('.').join(',DC='))
     .replace(/<PORTS>/g,portList);
   if(cred){
@@ -536,12 +539,41 @@ function mergeCustomPhases(){
   }
   return added;
 }
-const STATUS_LABELS={todo:'To do',working:'In progress',done:'Complete',blocked:'Blocked'};
+/* V4 statuses. 'todo'/'working'/'done'/'blocked' are the original four and keep
+   their stored meaning, so v3 state loads unchanged; the rest are additive.
+   A successful check that found nothing is done_none — a real result, not a failure. */
+const STATUS_LABELS={todo:'Not started',working:'In progress',done:'Complete',
+  done_find:'Complete — findings',done_none:'Complete — no findings',
+  na:'Not applicable',blocked:'Blocked',review:'Requires review'};
+const STATUS_ORDER=Object.keys(STATUS_LABELS);
+const ENV_LABELS={kali:'Run on Kali',windows:'Run on Windows host',either:'Kali or Windows'};
+/* Is a task's prerequisite already satisfied by the current lab state? Keeps the
+   prerequisite ticks honest instead of decorative. */
+function prereqMet(need,w){
+  w=w||current();
+  const dc=state.workspaces.find(m=>m.role==='dc'&&(m.target||'').trim());
+  switch(need){
+    case 'target':  return !!(w.target||'').trim();
+    case 'domain':  return !!(w.domain||'').trim();
+    case 'dc':      return !!dc;
+    case 'cred':    return !!activeCred();
+    case 'hosts':   return (state.workspaces||[]).filter(m=>(m.target||'').trim()).length>1;
+    case 'scan':    return ((w.ports||[]).filter(p=>p.open).length>0);
+    default:        return null;
+  }
+}
+/* Counts as finished work for progress bars and phase completion. */
+const DONE_STATUSES=new Set(['done','done_find','done_none']);
+/* Needs no further action: finished, or ruled out as not applicable. */
+const CLOSED_STATUSES=new Set(['done','done_find','done_none','na']);
+function isDone(s){return DONE_STATUSES.has(s)}
+function isClosed(s){return CLOSED_STATUSES.has(s)}
+function isDoneId(w,id){return isDone(chk(w,id).status)}
 
 /* Card collapse state — session only, never persisted (storage stays v2-compatible) */
 const collapseOverride=new Map();
 function isCollapsed(id,status){
-  return collapseOverride.has(id)?collapseOverride.get(id):status==='done';
+  return collapseOverride.has(id)?collapseOverride.get(id):isClosed(status);
 }
 
 /* Minimal dependency-free shell tokeniser. Builds DOM nodes, never innerHTML. */
@@ -595,7 +627,7 @@ function setPhase(p){phase=p;saveView()}
 function setPage(p){
   page=p;
   saveView();
-  for(const name of ['checklist','summary','workbook','loot']){
+  for(const name of ['checklist','findings','summary','workbook','loot']){
     const node=$('page-'+name);if(node)node.hidden=(name!==p);
   }
   document.querySelectorAll('.page-btn').forEach(b=>b.classList.toggle('active',b.dataset.page===p));
@@ -653,6 +685,7 @@ function renderAll(){
   else if(page==='summary')renderSummary();
   else if(page==='workbook')renderWorkbook();
   else if(page==='loot')renderLoot();
+  else if(page==='findings')renderFindings();
   renderTabsAndProgress();
 }
 
@@ -688,7 +721,7 @@ function renderTabsAndProgress(){
     // Is every phase in this group fully complete?
     const groupDone=phases.length>0&&phases.every(p=>{
       const t=data.filter(i=>i.phase===p);
-      return t.length>0&&t.every(i=>chk(w,i.id).status==='done');
+      return t.length>0&&t.every(i=>isClosed(chk(w,i.id).status));
     });
     container.classList.toggle('group-complete',groupDone);
     const head=container.querySelector('.tab-group-head');
@@ -697,7 +730,7 @@ function renderTabsAndProgress(){
     container.ontoggle=()=>{tgState[key]=container.open;try{localStorage.setItem(TG_KEY,JSON.stringify(tgState))}catch(e){}};
     const body=container.querySelector('.tab-group-body')||container;
     const tabBtns=phases.map(p=>{
-      const done=data.filter(i=>i.phase===p&&chk(w,i.id).status==='done').length;
+      const done=data.filter(i=>i.phase===p&&isDone(chk(w,i.id).status)).length;
       const total=data.filter(i=>i.phase===p).length;
       const pct=total?Math.round(done/total*100):0;
       const full=done===total&&total>0;
@@ -714,7 +747,7 @@ function renderTabsAndProgress(){
     body.replaceChildren(...tabBtns);
   }
 
-  const totalDone=data.filter(i=>chk(w,i.id).status==='done').length;
+  const totalDone=data.filter(i=>isDone(chk(w,i.id).status)).length;
   const totalWorking=data.filter(i=>chk(w,i.id).status==='working').length;
   const prog=$('progress');
   if(prog)prog.textContent=`${totalDone} done · ${totalWorking} in progress · ${data.length-totalDone-totalWorking} remaining`;
@@ -881,7 +914,8 @@ function renderChecklist(){
     try{secState=JSON.parse(localStorage.getItem(SEC_KEY)||'{}')}catch(e){}
     const section=(label,...nodes)=>{
       const d=document.createElement('details');
-      d.className='task-sec';
+      // Per-label class so exam mode can fold specific sections away in CSS.
+      d.className='task-sec sec-'+label.toLowerCase().replace(/[^a-z0-9]+/g,'-');
       const sk=i.id+'-'+label;
       if(secState[sk]!==undefined?secState[sk]:true)d.open=true;
       const sum=document.createElement('summary');
@@ -892,7 +926,50 @@ function renderChecklist(){
       return d;
     };
 
-    if(i.description){const dp=el('p',null,'sec-text');dp.append(hlText(i.description,q));section('Objective',dp)}
+    /* ── V4 decision card ──────────────────────────────────────────────────
+       Every field is optional. A v3 task that carries none of them renders
+       exactly as before, so the other 240-odd tasks are untouched. */
+    const isV4=!!(i.objective||i.prereqs||i.expected||i.interpretation||i.decision
+                 ||i.alternatives||i.conditional||i.step);
+    if(isV4){
+      card.classList.add('v4-card');
+      const badges=el('div',null,'card-badges');
+      if(i.step)badges.append(el('span','Phase '+i.step,'badge badge-step'));
+      if(i.env)badges.append(el('span',ENV_LABELS[i.env]||i.env,'badge badge-env env-'+i.env));
+      if(i.conditional)badges.append(el('span','Conditional — only if','badge badge-cond'));
+      if(i.install)badges.append(el('span','Needs install','badge badge-install'));
+      if(badges.childNodes.length)body.append(badges);
+    }
+
+    if(i.objective){
+      const op=el('p',null,'sec-text sec-objective');op.append(hlText(i.objective,q));
+      const nodes=[op];
+      if(i.description){const dp=el('p',null,'sec-text sec-context');dp.append(hlText(i.description,q));nodes.push(dp)}
+      section('Objective',...nodes);
+    }else if(i.description){
+      const dp=el('p',null,'sec-text');dp.append(hlText(i.description,q));section('Objective',dp);
+    }
+
+    if(i.conditional&&i.conditional.when){
+      const cp=el('p',null,'sec-text cond-text');
+      cp.append(el('strong','Skip unless: '),document.createTextNode(i.conditional.when));
+      section('When this applies',cp);
+    }
+
+    /* Prerequisites, with live indicators driven by the real lab state —
+       a tick means the app can already fill this in, not just a reminder. */
+    if(Array.isArray(i.prereqs)&&i.prereqs.length){
+      const ul=el('ul',null,'prereq-list');
+      for(const raw of i.prereqs){
+        const pr=typeof raw==='string'?{text:raw}:raw;
+        const ok=pr.need?prereqMet(pr.need,w):null;
+        const li=el('li',null,'prereq'+(ok===true?' met':ok===false?' unmet':''));
+        li.append(el('span',ok===true?'✓':ok===false?'!':'·','prereq-mark'),
+                  el('span',pr.text,'prereq-text'));
+        ul.append(li);
+      }
+      section('Prerequisites',ul);
+    }
 
     // Built here, appended last: you decide the status after working the task,
     // so the control belongs at the foot of the card.
@@ -904,8 +981,8 @@ function renderChecklist(){
     }
     select.value=c.status;
     select.onchange=()=>setStatus(i.id,select.value);
-    const doneBtn=el('button',c.status==='done'?'Undo':'Mark done','quick-done'+(c.status==='done'?' undo':''));
-    doneBtn.onclick=()=>setStatus(i.id,c.status==='done'?'todo':'done');
+    const doneBtn=el('button',isDone(c.status)?'Undo':'Mark done','quick-done'+(isDone(c.status)?' undo':''));
+    doneBtn.onclick=()=>setStatus(i.id,isDone(c.status)?'todo':'done');
     execRow.append(select,doneBtn);
 
     const note=el('textarea');
@@ -1151,6 +1228,58 @@ function renderChecklist(){
       body.append(s);
     }
 
+    if(i.expected){
+      const ep=el('p',null,'sec-text sec-expected');ep.append(hlText(i.expected,q));
+      section('Expected output',ep);
+    }
+    if(i.interpretation){
+      const ip=el('p',null,'sec-text sec-interp');ip.append(hlText(i.interpretation,q));
+      section('Interpretation',ip);
+    }
+    /* Decision rows double as status buttons: read the condition that matches
+       what you actually saw, click it, and the task is recorded correctly. */
+    if(Array.isArray(i.decision)&&i.decision.length){
+      const dl=el('div',null,'decision-list');
+      for(const d of i.decision){
+        const row=el('div',null,'decision-row');
+        const btn=el('button',STATUS_LABELS[d.set]||d.set,'decision-btn st-'+d.set
+          +(c.status===d.set?' active':''));
+        btn.title='Set status: '+(STATUS_LABELS[d.set]||d.set);
+        btn.onclick=()=>setStatus(i.id,d.set);
+        row.append(btn,el('span',d.when,'decision-when'));
+        dl.append(row);
+      }
+      section('Decision',dl);
+    }
+    /* Alternatives stay folded away — the spec's point is that five equivalent
+       commands must not read as five mandatory steps. */
+    if(Array.isArray(i.alternatives)&&i.alternatives.length){
+      const alt=document.createElement('details');
+      alt.className='alt-section';
+      const altSum=document.createElement('summary');
+      altSum.className='sec-label';
+      altSum.textContent='Alternative tools & fallbacks ('+i.alternatives.length+')';
+      alt.append(altSum);
+      if(i.install){
+        const ins=el('p',null,'sec-text install-note');
+        ins.append(el('strong','Not in stock Kali: '),document.createTextNode(i.install));
+        alt.append(ins);
+      }
+      for(const a of i.alternatives){
+        const row=el('div',null,'alt-row');
+        const pre=el('pre',null,'alt-cmd');
+        pre.append(highlightCmd(sub(a.cmd)));
+        const cp=el('button','Copy','copy-btn');
+        cp.onclick=()=>copyCmd(a.cmd,cp);
+        const hd=el('div',null,'alt-head');
+        hd.append(el('span',a.explanation||'','alt-expl'),cp);
+        row.append(hd,pre);
+        if(a.note)row.append(el('p',a.note,'alt-note'));
+        alt.append(row);
+      }
+      body.append(alt);
+    }
+
     section('Evidence',evDetails);
 
     const linkBar=(list,label,extraClass)=>{
@@ -1176,6 +1305,53 @@ function renderChecklist(){
     card.append(body);
     return card;
   }));
+
+  /* ── V4 workflow map ──────────────────────────────────────────────────────
+     A numbered strip of the phase's steps, coloured by status, with the next
+     unfinished step called out. Only drawn for a phase that has numbered steps,
+     so the other phases are unaffected. */
+  const stepped=data.filter(i=>i.phase===phase&&i.step);
+  if(phase!=='All'&&stepped.length){
+    const nums=[...new Set(stepped.map(i=>i.step))].sort((a,b)=>a-b);
+    // The current task is the first step not yet finished or ruled out.
+    const nextStep=nums.find(n=>stepped.filter(i=>i.step===n)
+      .some(i=>!isClosed(chk(w,i.id).status)));
+    const map=el('nav',null,'wf-map');
+    map.setAttribute('aria-label','Workflow map');
+    const head=el('div',null,'wf-map-head');
+    head.append(el('span',shortLabel(phase),'wf-map-title'));
+    const doneN=stepped.filter(i=>isClosed(chk(w,i.id).status)).length;
+    head.append(el('span',doneN+' / '+stepped.length+' tasks closed','wf-map-count'));
+    map.append(head);
+    const strip=el('ol',null,'wf-strip');
+    for(const n of nums){
+      const group=stepped.filter(i=>i.step===n);
+      // A step with several tasks takes the weakest status of the group.
+      const sts=group.map(i=>chk(w,i.id).status);
+      let st='done';
+      if(sts.some(s=>s==='blocked'))st='blocked';
+      else if(sts.some(s=>s==='review'))st='review';
+      else if(sts.some(s=>s==='working'))st='working';
+      else if(sts.some(s=>s==='todo'))st='todo';
+      else if(sts.some(s=>s==='done_find'))st='done_find';
+      else if(sts.every(s=>s==='na'))st='na';
+      else if(sts.every(s=>s==='done_none'))st='done_none';
+      const li=el('li',null,'wf-step st-'+st
+        +(n===nextStep?' current':'')
+        +(group.every(i=>i.conditional)?' cond':''));
+      const btn=el('button',null,'wf-step-btn');
+      btn.append(el('span',String(n),'wf-step-n'),
+                 el('span',group.length===1?group[0].title:group[0].title.replace(/^Conditional: /,'')
+                   +(group.length>1?' +'+(group.length-1)+' more':''),'wf-step-t'));
+      btn.title=(n===nextStep?'Next up — ':'')+'Phase '+n+': '
+        +group.map(i=>i.title).join(' · ')+' ['+(STATUS_LABELS[st]||st)+']';
+      btn.onclick=()=>gotoTaskById(group[0].id);
+      li.append(btn);
+      strip.append(li);
+    }
+    map.append(strip);
+    checks.prepend(map);
+  }
   if(!shown.length){
     const empty=el('div',null,'empty-state');
     empty.append(el('strong','Nothing matches'),el('span','No checks match the current search and status filter.'));
@@ -1229,6 +1405,178 @@ function renderChecklist(){
 }
 
 /* ---------- Summary page ---------- */
+/* ═══════════════ V4: exam / reference mode ═══════════════
+   Exam mode folds away everything that is duplication rather than decision:
+   alternative tooling, reference links and background context. Reference mode
+   restores the lot for study. Purely presentational — no state is hidden. */
+const MODE_KEY='oscp-atlas-mode';
+function atlasMode(){
+  try{return localStorage.getItem(MODE_KEY)==='exam'?'exam':'reference'}catch(e){return 'reference'}
+}
+function applyMode(m){
+  const exam=m==='exam';
+  document.body.classList.toggle('mode-exam',exam);
+  try{localStorage.setItem(MODE_KEY,exam?'exam':'reference')}catch(e){}
+  const btn=$('mode-toggle');
+  if(btn){
+    btn.textContent=exam?'◎ Exam mode':'◍ Reference mode';
+    btn.title=exam
+      ?'Exam mode: alternatives and reference material hidden. Click for reference mode.'
+      :'Reference mode: everything shown. Click for exam mode.';
+  }
+  if(page==='checklist')renderChecklist();
+}
+
+/* ═══════════════ V4: consolidated AD findings dashboard ═══════════════ */
+function gotoTaskById(id){
+  const hit=data.find(i=>i.id===id);
+  if(!hit)return;
+  setPhase(hit.phase);
+  setPage('checklist');
+  setTimeout(()=>{
+    const card=document.querySelector('.task-card[data-id="'+CSS.escape(id)+'"]');
+    if(card){card.scrollIntoView({behavior:'smooth',block:'start'});
+      card.classList.add('jump-flash');setTimeout(()=>card.classList.remove('jump-flash'),1300);}
+  },60);
+}
+const AD_PHASES=()=>[...new Set(data.filter(i=>/^AD Set:/.test(i.phase)
+  ||i.phase==='Reference: AD Enumeration Tooling').map(i=>i.phase))];
+
+function renderFindings(){
+  const host=$('findings-body');if(!host)return;
+  const w=current();
+  const out=el('div',null,'findings-wrap');
+
+  const block=(title,sub)=>{
+    const s=el('section',null,'find-block');
+    s.append(el('h3',title,'find-h'));
+    if(sub)s.append(el('p',sub,'muted find-sub'));
+    out.append(s);return s;
+  };
+  const kv=(parent,label,value,cls)=>{
+    const r=el('div',null,'find-kv'+(cls?' '+cls:''));
+    r.append(el('span',label,'find-k'),el('span',value==null||value===''?'—':String(value),
+      'find-v'+(value==null||value===''?' unknown':'')));
+    parent.append(r);return r;
+  };
+
+  /* ── 1. Machines ── */
+  const machines=(state.workspaces||[]).filter(m=>(m.target||'').trim());
+  const dc=machines.find(m=>m.role==='dc');
+  const b1=block('Machines identified',
+    machines.length?machines.length+' host'+(machines.length===1?'':'s')+' with an address recorded'
+    :'No target addresses recorded yet — set Target IP in the workspace config bar.');
+  if(machines.length){
+    const t=el('table',null,'find-table');
+    const thead=el('thead'),hr=el('tr');
+    ['Workspace','Address','Role','OS','Open ports'].forEach(h=>hr.append(el('th',h)));
+    thead.append(hr);
+    const tb=el('tbody');
+    for(const m of machines){
+      const tr=el('tr',null,m.role==='dc'?'is-dc':null);
+      const open=(m.ports||[]).filter(p=>p.open).map(p=>p.port);
+      tr.append(el('td',m.name||'(unnamed)'),el('td',m.target,'mono'),
+        el('td',ROLES[m.role]||'—'),el('td',OSES[m.os]||'—'),
+        el('td',open.length?open.join(', '):'none recorded','mono'));
+      tb.append(tr);
+    }
+    t.append(thead,tb);
+    const wrap=el('div',null,'find-table-wrap');wrap.append(t);
+    b1.append(wrap);
+  }
+
+  /* ── 2. Domain & DC ── */
+  const b2=block('Domain and domain controller');
+  kv(b2,'Domain',(w.domain||'').trim(),(w.domain||'').trim()?'confirmed':'');
+  kv(b2,'Domain controller',dc?((dc.name||'(unnamed)')+' @ '+dc.target):'',dc?'confirmed':'');
+  if(!dc)kv(b2,'Note','No host is marked Role = AD · DC, so $DC_IP will not fill in.','warn');
+
+  /* ── 3. Credentials ── */
+  const creds=(state.loot&&state.loot.creds)||[];
+  const b3=block('Credentials',creds.length?null:'No credentials in Loot yet.');
+  if(creds.length){
+    const thead=el('thead'),hr=el('tr');
+    ['#','Credential','Type','Attached to','Validated'].forEach(h=>hr.append(el('th',h)));
+    thead.append(hr);
+    const tb=el('tbody');
+    creds.forEach((cr,n)=>{
+      const mach=cr.machine||cr.source||'';
+      const ws=(state.workspaces||[]).find(x=>x.name===mach);
+      // "Validated" means the step-4 validation task is recorded complete in that
+      // machine's own workspace - not merely that a credential was written down.
+      const vstat=ws?chk(ws,'v3-ad-0').status:null;
+      const tr=el('tr');
+      tr.append(el('td',String(n+1)),
+        el('td',(cr.user||'?')+' : '+(cr.secret?'•'.repeat(Math.min(10,cr.secret.length)):'—'),'mono'),
+        el('td',cr.kind||cr.type||'password'),
+        el('td',mach||'— unattached'),
+        el('td',vstat?(isDone(vstat)?'✓ validated':STATUS_LABELS[vstat]||vstat):'not checked',
+          vstat&&isDone(vstat)?'ok':'unknown'));
+      tb.append(tr);
+    });
+    const t2=el('table',null,'find-table');t2.append(thead,tb);
+    const wrap=el('div',null,'find-table-wrap');wrap.append(t2);
+    b3.append(wrap);
+  }
+
+  /* ── 4. The check ledger: findings vs nothing vs outstanding ── */
+  const phases=AD_PHASES();
+  const adItems=data.filter(i=>phases.includes(i.phase));
+  const buckets={done_find:[],done_none:[],done:[],review:[],blocked:[],na:[],working:[],todo:[]};
+  for(const i of adItems){
+    const s=chk(w,i.id).status;
+    (buckets[s]||buckets.todo).push(i);
+  }
+  const ledger=[
+    ['Findings identified','done_find','Confirmed facts — evidence recorded.'],
+    ['Completed, no findings','done_none','Ran cleanly and the answer was "nothing here". Also a result.'],
+    ['Completed','done','Marked complete without a findings distinction.'],
+    ['Requires review','review','Ambiguous or unverified — these are assumptions, not facts.'],
+    ['Blocked','blocked','Could not run. Fix the prerequisite.'],
+    ['Not applicable','na','Consciously ruled out for this target set.'],
+    ['In progress','working',null],
+    ['Outstanding','todo','Not started.'],
+  ];
+  const b4=block('AD check ledger',
+    adItems.length+' AD tasks across '+phases.length+' phases. Click any task to jump to it.');
+  for(const [label,key,note] of ledger){
+    const list=buckets[key];
+    if(!list.length)continue;
+    const d=document.createElement('details');
+    d.className='find-bucket st-'+key;
+    if(key==='done_find'||key==='review'||key==='blocked')d.open=true;
+    const sm=document.createElement('summary');
+    sm.append(el('span',label,'find-bucket-label'),el('span',String(list.length),'find-bucket-n'));
+    d.append(sm);
+    if(note)d.append(el('p',note,'muted find-bucket-note'));
+    const ul=el('ul',null,'find-task-list');
+    for(const i of list){
+      const li=el('li');
+      const a=el('button',(i.step?'Phase '+i.step+' · ':'')+i.title,'find-task-link');
+      a.onclick=()=>gotoTaskById(i.id);
+      li.append(a);
+      const ev=(chk(w,i.id).note||'').trim();
+      if(ev)li.append(el('p',ev.length>220?ev.slice(0,220)+'…':ev,'find-evidence'));
+      ul.append(li);
+    }
+    d.append(ul);
+    b4.append(d);
+  }
+
+  /* ── 5. Confirmed vs assumed ── */
+  const b5=block('Confirmed vs unverified',
+    'What you can state as fact, and what is still an assumption.');
+  kv(b5,'Confirmed findings',buckets.done_find.length+buckets.done_none.length,'ok');
+  kv(b5,'Unverified / needs review',buckets.review.length+buckets.working.length,
+    (buckets.review.length+buckets.working.length)?'warn':'');
+  kv(b5,'Not yet checked',buckets.todo.length,buckets.todo.length?'warn':'ok');
+  kv(b5,'Blocked',buckets.blocked.length,buckets.blocked.length?'warn':'');
+  const evCount=adItems.filter(i=>(chk(w,i.id).note||'').trim()).length;
+  kv(b5,'Tasks with evidence recorded',evCount+' of '+adItems.length);
+
+  host.replaceChildren(out);
+}
+
 function renderSummary(){
   const body=$('summary-body');if(!body)return;
   const w=current();
@@ -1272,7 +1620,7 @@ function renderSummary(){
   const phaseOrder=[...new Set(data.map(x=>x.phase))];
   const phaseSec=sumSec('phases','Progress by phase');
   for(const p of phaseOrder){
-    const done=data.filter(i=>i.phase===p&&chk(w,i.id).status==='done').length;
+    const done=data.filter(i=>i.phase===p&&isDone(chk(w,i.id).status)).length;
     const tot=data.filter(i=>i.phase===p).length;
     const pr=el('div',null,'phase-row');
     const name=el('div',shortLabel(p),'pr-name');name.onclick=()=>gotoCheck(p);
@@ -1309,7 +1657,7 @@ function renderSummary(){
   }
 
   // Completed items
-  const doneItems=data.filter(i=>chk(w,i.id).status==='done');
+  const doneItems=data.filter(i=>isDone(chk(w,i.id).status));
   const sec=sumSec('done','✓ Completed ('+doneItems.length+')');
   if(!doneItems.length)sec.append(el('p','Nothing marked complete yet.','muted'));
   for(const i of doneItems){
@@ -1384,7 +1732,7 @@ function renderWorkbook(){
     const myNets=machineNets(w);
     const nk=netOf(w.target);
     const ni=nets.indexOf(nk);
-    const done=data.filter(i=>chk(w,i.id).status==='done').length;
+    const done=data.filter(i=>isDone(chk(w,i.id).status)).length;
     const flags=Object.values(w.checks).filter(c=>c&&c.flagged).length;
     const pct=data.length?Math.round(done/data.length*100):0;
     const openPorts=(w.ports||[]).filter(p=>p.open).length;
@@ -1514,7 +1862,7 @@ function renderWorkbook(){
     del.onclick=e=>{
       e.stopPropagation();
       if(state.workspaces.length<2){alert('This is your only machine — add another before deleting this one.');return}
-      const n=data.filter(i=>chk(w,i.id).status==='done').length;
+      const n=data.filter(i=>isDone(chk(w,i.id).status)).length;
       if(!confirm('Delete "'+w.name+'"?\n\nThis removes its '+n+' completed check(s), notes, ports and saved command output.\nThis cannot be undone.'))return;
       state.workspaces.splice(idx,1);
       if(state.active>=state.workspaces.length)state.active=state.workspaces.length-1;
@@ -2346,7 +2694,7 @@ function applyRail(on){
 /* ---------- Reset (with warning) ---------- */
 function resetAll(){
   const w=current();
-  const done=data.filter(i=>chk(w,i.id).status==='done').length;
+  const done=data.filter(i=>isDone(chk(w,i.id).status)).length;
   const L=state.loot||{creds:[],flags:[]};
   const msg='⚠ RESET EVERYTHING?\n\nThis erases ALL progress on ALL machines:\n'
     +`• ${state.workspaces.length} workspace(s)\n`
@@ -2363,6 +2711,9 @@ function resetAll(){
 
 /* ---------- Events ---------- */
 document.querySelectorAll('.page-btn').forEach(b=>b.onclick=()=>setPage(b.dataset.page));
+const modeBtn=$('mode-toggle');
+if(modeBtn)modeBtn.onclick=()=>applyMode(atlasMode()==='exam'?'reference':'exam');
+applyMode(atlasMode());
 const themeBtn=$('theme');if(themeBtn)themeBtn.onclick=()=>applyTheme(document.documentElement.classList.contains('dark')?'light':'dark');
 const resetBtn=$('reset');if(resetBtn)resetBtn.onclick=resetAll;
 const CFG_KEY='oscp-atlas-config-open';
