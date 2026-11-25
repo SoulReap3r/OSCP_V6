@@ -92,8 +92,8 @@ try:
     pill = js("""return document.querySelector('.task-card[data-id="v3-ade-6"] .status-pill').textContent""")
     check('status pill shows no-findings label', pill == 'Complete — no findings', pill)
 
-    js("""const w=current();w.checks['v3-ade-6']={...chk(w,'v3-ade-6'),
-           note:'GetUserSPNs ran clean: 0 user SPNs in this domain.'};save()""")
+    js("""const w=current();putChk(w,'v3-ade-6',{...chk(w,'v3-ade-6'),
+           note:'GetUserSPNs ran clean: 0 user SPNs in this domain.'});save()""")
     wait(2000)
     d.refresh(); wait(2800)
     check('status persists across reload', js("return chk(current(),'v3-ade-6').status") == 'done_none')
@@ -111,13 +111,14 @@ try:
 
     # ── findings dashboard ──────────────────────────────────────────────────
     js("""document.querySelector('.page-btn[data-page="findings"]').click()"""); wait(1200)
-    check('findings page renders blocks', cnt('.find-block') == 5, cnt('.find-block'))
+    check('findings page renders blocks', cnt('.find-block') == 7, cnt('.find-block'))
     check('check ledger lists buckets', cnt('.find-bucket') >= 2, cnt('.find-bucket'))
     js("document.querySelectorAll('.find-bucket').forEach(b=>b.open=true)"); wait(500)
     txt = js("return document.getElementById('findings-body').innerText")
     check('ledger separates no-findings from findings', 'Completed, no findings' in txt)
     check('dashboard shows the live domain', 'oscp.corp' in txt)
-    check('dashboard reports credential validation', 'VALIDATED' in txt.upper())
+    check('dashboard reports credential validation',
+          'CREDENTIAL VALIDATION' in txt.upper() and cnt('.cv-btn') > 0)
     check('dashboard shows recorded evidence', 'GetUserSPNs' in txt)
     check('dashboard separates confirmed from unverified', 'Confirmed vs unverified' in txt)
     d.save_screenshot(f'{SHOTS}/02-findings-dashboard.png')

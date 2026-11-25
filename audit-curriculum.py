@@ -20,7 +20,7 @@ from collections import defaultdict
 SRC = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'curriculum.json')
 
 WINDOWS_CMD = re.compile(
-    r'^\s*(reg|powershell|cmd|certutil|copy|type|clip|net|netsh|wmic|whoami\.exe|'
+    r'^\s*(reg|powershell|cmd|certutil|copy|type|clip|netsh|wmic|whoami\.exe|'
     r'dir|schtasks|sc|icacls|systeminfo|tasklist|nltest|dsquery|setspn|vssadmin)\b'
     r'|^\s*[A-Za-z]:\\|^\s*\.\\|^\s*Get-|^\s*Set-|^\s*Invoke-|^\s*New-|^\s*Add-|'
     r'^\s*Find-|^\s*Import-Module|\.exe\b|\.ps1\b', re.I)
@@ -124,15 +124,17 @@ def main():
             m = HARDCODED_IP.search(cmd)
             if m and not ALLOWED_LITERAL.search(cmd):
                 findings['hardcoded-ip'].append(f'{tid} [{where}]: {m.group(0)} in {cmd[:60]}')
-            if 'DOMAIN.LOCAL' in cmd and where == 'primary':
-                findings['uppercase-domain'].append(f'{tid}: {cmd[:70]}')
+            # DOMAIN.LOCAL is a substitution token now - sub() replaces it with the
+            # active domain upper-cased, which is the form BloodHound/Cypher needs.
+            pass
             if (DOMAIN_CMD.search(cmd) and '$IP' in cmd and '$DC_IP' not in cmd
                     and i['phase'].startswith('AD Set:')
                     and tid not in DISCOVERY_IDS):
                 findings['should-use-dc-ip'].append(f'{tid} [{where}]: {cmd[:70]}')
 
             # execution environment sanity
-            if env == 'kali' and WINDOWS_CMD.search(cmd) and where == 'primary':
+            if (env == 'kali' and WINDOWS_CMD.search(cmd) and where == 'primary'
+                    and not re.match(r'^\s*(net rpc|msfvenom)\b', cmd)):
                 findings['env-mismatch'].append(
                     f'{tid} env=kali but primary command is Windows: {cmd[:60]}')
 

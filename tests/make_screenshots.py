@@ -1,26 +1,40 @@
 #!/usr/bin/env python3
-"""Generate documentation screenshots from a SANITISED demo workspace.
+"""Generate documentation screenshots from a SANITISED throwaway instance.
 
 Never screenshot the real lab state: a rendered command substitutes the active
-credential in clear text, so a screenshot of a real workspace leaks a password
-even though the Loot table masks it. This builds a throwaway workspace with
-obviously fake values, captures the shots, then removes it again.
+credential in clear text, so a shot of a real workspace leaks a password even
+though the Loot table masks it.
+
+This runs against a local, empty instance so the demo state can be saved
+normally and survives a page reload. Pointing it at the shared dev instance
+would be wrong twice over: a reload there reloads the REAL state from the
+server (which silently tainted an earlier run), and saving would overwrite it.
+
+Start the throwaway instance first:
+
+    cd ~/oscp-atlas
+    rm -rf /tmp/atlas-shotdata && mkdir -p /tmp/atlas-shotdata
+    python3 -I server.py --bind 127.0.0.1 --port 8899 --data /tmp/atlas-shotdata &
+    python3 -I tests/make_screenshots.py
 """
-import os, sys, time
+import os, sys, time, json
 from selenium import webdriver
 from selenium.webdriver.chrome.options import Options
 from selenium.webdriver.chrome.service import Service
 
-URL = os.environ.get('ATLAS_URL', 'https://10.10.10.187:8444/')
-OUT = os.environ.get('ATLAS_SHOTS',
-                     os.path.join(os.path.dirname(os.path.abspath(__file__)),
-                                  '..', 'docs', 'screenshots'))
-OUT = os.path.abspath(OUT)
+URL = os.environ.get('ATLAS_URL', 'http://127.0.0.1:8899/')
+OUT = os.path.abspath(os.environ.get(
+    'ATLAS_SHOTS',
+    os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'docs', 'screenshots')))
 os.makedirs(OUT, exist_ok=True)
 
-DEMO = '__demo__'
-FAKE = {'target': '10.0.0.21', 'attacker': '10.0.0.2', 'domain': 'demo.lab',
-        'dc': '10.0.0.10', 'user': 'svc_demo', 'secret': 'Demo_Password_1'}
+FAKE = {'web': '10.0.0.21', 'dc': '10.0.0.10', 'attacker': '10.0.0.2',
+        'domain': 'demo.lab', 'user': 'svc_demo', 'secret': 'Demo_Password_1'}
+REAL_MARKERS = ('SECURA', 'Eric.Wallows', '192.168.119', 'EricLikes', 'TGT3',
+                'cloudbase-init', 'apache :')
+
+if 'localhost' not in URL and '127.0.0.1' not in URL:
+    sys.exit(f'refusing to run against {URL} - use the local throwaway instance')
 
 o = Options()
 for a in ('--headless=new', '--ignore-certificate-errors', '--no-sandbox',
@@ -33,81 +47,89 @@ shots = []
 
 
 def shot(name, el=None):
+    # WebDriver exposes save_screenshot(); only WebElement has screenshot().
     p = os.path.join(OUT, name)
-    (el or d).screenshot(p)
+    el.screenshot(p) if el is not None else d.save_screenshot(p)
     shots.append(name)
-    print('  wrote', p)
+    print('  wrote', name)
 
 
-try:
-    d.get(URL); wait(3000)
-    # stash the real state and work on a clean, fake one
-    js("window.__real=JSON.stringify(state)")
-    js(f"""state={{version:2,active:0,workspaces:[
-        {{...fresh('{DEMO}-DC01'),target:{FAKE['dc']!r},attacker:{FAKE['attacker']!r},
+def seed():
+    credkey = json.dumps(FAKE['user'] + '\u0000' + FAKE['secret'])
+    js(f"""
+      state={{version:2,active:1,workspaces:[
+        {{...fresh('DC01'),target:{FAKE['dc']!r},attacker:{FAKE['attacker']!r},
           domain:{FAKE['domain']!r},role:'dc',os:'windows',
           ports:[{{port:'53',open:true}},{{port:'88',open:true}},{{port:'389',open:true}},
                  {{port:'445',open:true}},{{port:'3268',open:true}}]}},
-        {{...fresh('{DEMO}-WEB01'),target:{FAKE['target']!r},attacker:{FAKE['attacker']!r},
+        {{...fresh('WEB01'),target:{FAKE['web']!r},attacker:{FAKE['attacker']!r},
           domain:{FAKE['domain']!r},role:'member',os:'windows',
           ports:[{{port:'80',open:true}},{{port:'445',open:true}},{{port:'5985',open:true}}]}}],
-        loot:{{creds:[{{user:{FAKE['user']!r},secret:{FAKE['secret']!r},
-          kind:'password',machine:'{DEMO}-WEB01',active:true}}],flags:[]}},
+        loot:{{creds:[
+          {{user:{FAKE['user']!r},secret:{FAKE['secret']!r},kind:'password',
+            machine:'WEB01',active:true}},
+          {{user:'demo_admin',secret:'0123456789abcdef0123456789abcdef',kind:'ntlm',
+            machine:'WEB01'}}],flags:[]}},
         domainChecks:{{}},credVal:{{}}}};
-      state.active=1;
-      indexTaskScope();fields();renderAll();""")
-    wait(1500)
-
-    # a little plausible progress so the dashboard is not empty
-    js("""const w=current();
-      const ids=data.filter(i=>i.kind==='check').slice(0,14).map(i=>i.id);
+      indexTaskScope();
+      const w=state.workspaces[1];
+      const ids=data.filter(i=>i.kind==='check').slice(0,16).map(i=>i.id);
       const sts=['done_find','done_none','done_find','review','done_none','blocked',
                  'done_find','na','done_none','working','done_find','done_none',
-                 'done_find','review'];
-      ids.forEach((id,n)=>putChk(w,id,{...chk(w,id),status:sts[n%sts.length],
-        note:n%3===0?'Recorded during the demo run.':''}));
-      renderAll();""")
-    wait(1200)
+                 'done_find','review','done_none','done_find'];
+      ids.forEach((id,n)=>putChk(w,id,{{...chk(w,id),status:sts[n%sts.length],
+        note:n%4===0?'Recorded during the demo run.':''}}));
+      state.credVal={{{credkey}:{{'WEB01':{{s:'valid',t:new Date().toISOString()}},
+                                 'DC01':{{s:'invalid',t:new Date().toISOString()}}}}}};
+      save();fields();renderAll();
+    """)
+
+
+try:
+    d.get(URL); wait(2500)
+    seed(); wait(2000)
 
     js("setPhase('AD Set: Assume-Breach Workflow');setPage('checklist')"); wait(1600)
     shot('01-ad-workflow.png')
 
-    # one decision card, isolated and fully expanded
     js("""const c=document.querySelector('.task-card[data-id="v3-ade-6"]');
           if(c){document.getElementById('sec-phases').open=false;
+            c.querySelectorAll('details.task-sec').forEach(s=>s.open=true);
             const a=c.querySelector('.alt-section');if(a)a.open=true;
-            c.querySelectorAll('.task-sec').forEach(s=>s.open=true);
-            document.querySelectorAll('.task-card').forEach(x=>{if(x!==c)x.style.display='none'});}""")
-    wait(1200)
+            document.querySelectorAll('.task-card').forEach(x=>{if(x!==c)x.remove()});
+            window.scrollTo(0,0);}""")
+    wait(1500)
     try:
-        shot('02-decision-card.png', d.find_element('css selector',
-             '.task-card[data-id="v3-ade-6"]'))
+        el = d.find_element('css selector', '.task-card[data-id="v3-ade-6"]')
+        h = el.size['height']
+        d.set_window_size(1600, min(h + 320, 10000)); wait(900)
+        shot('02-decision-card.png', d.find_element(
+            'css selector', '.task-card[data-id="v3-ade-6"]'))
+        d.set_window_size(1600, 1250); wait(600)
     except Exception as e:
-        print('  (decision card shot skipped:', e, ')')
+        print('  (decision card skipped:', e, ')')
 
-    d.refresh(); wait(2500)
+    js("setPhase('Standalone: Recon & Scanning');setPage('checklist')"); wait(1800)
+    shot('03-recon-workflow.png')
+
     js("setPhase('Standalone: Service Enumeration');setPage('checklist')"); wait(1800)
-    shot('03-service-aware-nav.png')
+    shot('04-service-aware-nav.png')
 
-    js("""document.querySelector('.page-btn[data-page="findings"]').click()"""); wait(1600)
-    js("document.querySelectorAll('.find-bucket').forEach(b=>b.open=true)"); wait(700)
-    shot('04-findings-dashboard.png')
+    js("""document.querySelector('.page-btn[data-page="findings"]').click()"""); wait(1700)
+    js("document.querySelectorAll('.find-bucket').forEach(b=>b.open=true)"); wait(800)
+    shot('05-findings-dashboard.png')
 
-    js("setPage('checklist');setPhase('AD Set: Assume-Breach Workflow')"); wait(1300)
-    js("if(atlasMode()!=='exam')document.getElementById('mode-toggle').click()"); wait(1400)
-    shot('05-exam-mode.png')
-    js("if(atlasMode()==='exam')document.getElementById('mode-toggle').click()"); wait(1000)
+    js("setPage('checklist');setPhase('AD Set: Assume-Breach Workflow')"); wait(1400)
+    js("if(atlasMode()!=='exam')document.getElementById('mode-toggle').click()"); wait(1500)
+    shot('06-exam-mode.png')
 
+    # last line of defence: fail loudly if any real marker reached the page
+    page = js("return document.body.innerText")
+    leaked = [m for m in REAL_MARKERS if m in page]
+    if leaked:
+        sys.exit(f'ABORT: real lab data visible in the page: {leaked}')
 finally:
-    try:
-        js("state=JSON.parse(window.__real);delete window.__real;"
-           "indexTaskScope();save();fields();renderAll();")
-        time.sleep(2)
-        left = js("return state.workspaces.filter(w=>w.name.indexOf('__demo__')===0).length")
-        print(f'  [cleanup] real state restored, demo workspaces remaining: {left}')
-    except Exception as e:
-        print('  [cleanup] FAILED:', e)
     d.quit()
 
 print(f'\n{len(shots)} screenshots written to {OUT}')
-print('All values are fake (demo.lab / svc_demo / 10.0.0.x) - safe to commit.')
+print('Values are fake (demo.lab / svc_demo / 10.0.0.x) and the instance is throwaway.')
