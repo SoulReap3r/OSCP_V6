@@ -961,12 +961,18 @@ function renderChecklist(){
     const SEC_KEY='oscp-atlas-sec-open';
     let secState={};
     try{secState=JSON.parse(localStorage.getItem(SEC_KEY)||'{}')}catch(e){}
+    /* With the whole curriculum converted, every card carries six or more
+       sections. Opening all of them by default makes a card a page long, so
+       the supporting detail starts folded and the decision-critical parts do
+       not. Whatever the user opens is remembered per task. */
+    const SEC_DEFAULT_CLOSED=new Set(['Prerequisites','Expected output','References']);
     const section=(label,...nodes)=>{
       const d=document.createElement('details');
       // Per-label class so exam mode can fold specific sections away in CSS.
       d.className='task-sec sec-'+label.toLowerCase().replace(/[^a-z0-9]+/g,'-');
       const sk=i.id+'-'+label;
-      if(secState[sk]!==undefined?secState[sk]:true)d.open=true;
+      const dflt=!SEC_DEFAULT_CLOSED.has(label);
+      if(secState[sk]!==undefined?secState[sk]:dflt)d.open=true;
       const sum=document.createElement('summary');
       sum.className='sec-label';sum.textContent=label;
       d.append(sum,...nodes);
