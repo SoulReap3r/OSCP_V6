@@ -22,7 +22,10 @@ import json, io, os, re, sys, subprocess, glob
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SRC = os.path.join(HERE, 'curriculum.json')
-SLICES = glob.glob(os.path.join(HERE, 'v4work', 'slices', '*.json'))
+SLICES = (glob.glob(os.path.join(HERE, 'v4work', 'slices', '*.json'))
+          # converted outputs too, so a slice fixed after conversion and its
+          # output cannot drift apart and block the merge
+          + glob.glob(os.path.join(HERE, 'v4work', 'out', '*.json')))
 
 SUB = {'$SUBNET': '10.10.10.0/24', '$DC_IP': '10.10.10.1', '$IP': '10.10.10.5',
        '$HOSTNAME': 'box', '$DC_HOST': 'dc01', '<PORTS>': '22,80',

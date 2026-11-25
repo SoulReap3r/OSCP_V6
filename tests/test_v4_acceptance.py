@@ -154,7 +154,11 @@ try:
 
     js("setPhase('Standalone: Web Attacks');setPage('checklist')"); wait(1200)
     check('a v3 phase still renders unchanged', cnt('.task-card') == 61, cnt('.task-card'))
-    check('v3 cards carry no V4 chrome', cnt('.task-card.v4-card') == 0)
+    # Every task is converted now, so the old "untouched v3 card" assertion is
+    # inverted: the whole curriculum should carry the decision-card treatment.
+    check('every card in a v3 phase now carries V4 chrome',
+          cnt('.task-card.v4-card') == cnt('.task-card'),
+          f"{cnt('.task-card.v4-card')} of {cnt('.task-card')}")
     check('v3 phase shows no workflow map', cnt('.wf-map') == 0)
     d.save_screenshot(f'{SHOTS}/04-v3-phase-intact.png')
 

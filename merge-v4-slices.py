@@ -16,6 +16,14 @@ SLICES = os.path.join(HERE, 'v4work', 'slices')
 OUT = os.path.join(HERE, 'v4work', 'out')
 VALIDATOR = os.path.join(HERE, 'v4work', 'validate.py')
 
+# Tasks deliberately removed from the curriculum after their slice was converted.
+# Their converted entries are dropped rather than failing the merge, but they are
+# listed explicitly so a genuinely unknown id is still a hard error.
+RETIRED = {
+    'v3-ad-15d',   # duplicate PrintNightmare; folded into v3-adx-4 with all its commands
+    'v3-sa-2c',    # AutoRecon; removed from the recon workflow on request
+}
+
 # Fields the conversion owns; everything else is inherited from the original.
 CONVERTED_FIELDS = ('kind', 'objective', 'env', 'prereqs', 'expected',
                     'interpretation', 'decision', 'alternatives', 'conditional',
@@ -46,9 +54,12 @@ def main():
     data = json.load(io.open(SRC, encoding='utf-8'))
     by_id = {i['id']: i for i in data}
     merged = 0
+    retired = 0
     unknown = []
     for n in names:
         for conv in json.load(io.open(os.path.join(OUT, n + '.json'), encoding='utf-8')):
+            if conv['id'] in RETIRED:
+                retired += 1; continue
             orig = by_id.get(conv['id'])
             if orig is None:
                 unknown.append(conv['id']); continue
@@ -64,7 +75,8 @@ def main():
         json.dumps(data, indent=1, ensure_ascii=False) + '\n')
 
     conv_n = sum(1 for i in data if i.get('objective'))
-    print(f'\nmerged {merged} converted tasks from {len(names)} slices')
+    print(f'\nmerged {merged} converted tasks from {len(names)} slices'
+          + (f'; skipped {retired} retired task(s)' if retired else ''))
     print(f'curriculum: {conv_n}/{len(data)} tasks now carry V4 fields')
     return 0
 
