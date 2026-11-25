@@ -1,0 +1,2564 @@
+'use strict';
+const $=id=>document.getElementById(id), KEY='oscp-atlas-v2';
+let data=[],phase='All',page='checklist',state={version:2,active:0,workspaces:[fresh('Practice lab')],loot:{creds:[],flags:[]}};
+function fresh(name){return {name,target:'',attacker:'',domain:'',scope:'',checks:{},entries:[],legacy:{},
+  role:'standalone',os:'unknown',owned:{user:false,root:false},ports:[],subnets:[]}}
+
+/* Fields added after v2 shipped — backfilled defensively so old saves keep working */
+function ensureMachineFields(w){
+  if(typeof w.role!=='string')w.role='standalone';
+  if(typeof w.os!=='string')w.os='unknown';
+  if(!w.owned||typeof w.owned!=='object'||Array.isArray(w.owned))w.owned={user:false,root:false};
+  if(!Array.isArray(w.ports))w.ports=[];
+  if(!Array.isArray(w.subnets))w.subnets=[];
+  // Machines can be dual-homed. The primary interface is what $IP resolves to.
+  if(!Array.isArray(w.ifaces)||!w.ifaces.length){
+    w.ifaces=[{name:'eth0',ip:w.target||'',primary:true}];
+  }
+  if(!w.ifaces.some(f=>f.primary))w.ifaces[0].primary=true;
+  const prim=w.ifaces.find(f=>f.primary);
+  if(prim)w.target=prim.ip||'';
+}
+
+/* The /24 an address sits in, or '' if it is not a plain IPv4 host address */
+function netOf(ip){
+  const hit=(ip||'').trim().match(/^(\d{1,3}\.\d{1,3}\.\d{1,3})\.\d{1,3}$/);
+  return hit?hit[1]:'';
+}
+function machineNets(m){
+  return [...new Set((m.ifaces||[]).map(f=>netOf(f.ip)).filter(Boolean))];
+}
+
+/* Full-screen editor for anything that outgrows its box */
+function openBigEditor(title,value,onChange){
+  const ov=el('div',null,'modal-overlay');
+  const box=el('div',null,'modal-box');
+  const head=el('div',null,'modal-head');
+  head.append(el('h3',title));
+  const close=el('button','✕ Close','modal-close');
+  head.append(close);
+  const ta=el('textarea',null,'modal-text');
+  ta.value=value;
+  ta.spellcheck=false;
+  ta.oninput=()=>onChange(ta.value);
+  box.append(head,ta);
+  ov.append(box);
+  const shut=()=>{ov.remove();document.removeEventListener('keydown',esc)};
+  const esc=e=>{if(e.key==='Escape')shut()};
+  close.onclick=shut;
+  ov.onclick=e=>{if(e.target===ov)shut()};
+  document.addEventListener('keydown',esc);
+  document.body.append(ov);
+  ta.focus();
+  return ta;
+}
+/* Small ⤢ button that opens a textarea full screen and keeps both in sync */
+function expandBtn(title,ta,onChange){
+  const b=el('button','⤢','expand-btn');
+  b.type='button';
+  b.title='Expand to full screen';
+  b.setAttribute('aria-label','Expand '+title+' to full screen');
+  b.onclick=e=>{
+    e.stopPropagation();
+    openBigEditor(title,ta.value,v=>{ta.value=v;onChange(v)});
+  };
+  return b;
+}
+
+const ROLES={standalone:'Standalone',member:'AD · Member server',dc:'AD · Domain Controller'};
+const OSES={unknown:'OS unknown',linux:'Linux',windows:'Windows'};
+
+/* Common OSCP ports. `task` is matched against checklist titles for the jump button. */
+const COMMON_PORTS=[
+ ['21','ftp','FTP enumeration'],['22','ssh','SSH enumeration'],['23','telnet','Telnet'],
+ ['25','smtp','SMTP enumeration'],['53','dns','DNS enumeration'],['80','http','HTTP/HTTPS enumeration'],
+ ['88','kerberos','Kerberos enumeration'],['110','pop3','POP3 / IMAP'],['111','rpcbind','RPC / RID cycling'],
+ ['135','msrpc','RPC / RID cycling'],['139','netbios','SMB enumeration'],['143','imap','POP3 / IMAP'],
+ ['161','snmp','SNMP enumeration'],['389','ldap','LDAP enumeration'],['443','https','HTTP/HTTPS enumeration'],
+ ['445','smb','SMB enumeration'],['636','ldaps','LDAP enumeration'],['873','rsync','unusual services'],
+ ['1433','mssql','database enumeration'],['2049','nfs','NFS enumeration'],['3128','squid','HTTP/HTTPS enumeration'],
+ ['3268','gc','LDAP enumeration'],['3306','mysql','database enumeration'],['3389','rdp','RDP enumeration'],
+ ['5432','postgres','database enumeration'],['5900','vnc','VNC enumeration'],['5985','winrm','WinRM enumeration'],
+ ['5986','winrm-ssl','WinRM enumeration'],['6379','redis','Redis'],['8006','proxmox','HTTP/HTTPS enumeration'],
+ ['8080','http-alt','HTTP/HTTPS enumeration'],['8443','https-alt','HTTP/HTTPS enumeration']
+];
+const PORT_TASK=Object.fromEntries(COMMON_PORTS.map(([p,,t])=>[p,t]));
+const PORT_SERVICE=Object.fromEntries(COMMON_PORTS.map(([p,s])=>[p,s]));
+
+/* Reverse of PORT_TASK: which ports a service task needs in order to matter */
+const TASK_PORTS={};
+COMMON_PORTS.forEach(([p,,t])=>{if(t)(TASK_PORTS[t]=TASK_PORTS[t]||[]).push(p)});
+function requiredPorts(item){
+  const t=item.title.toLowerCase();
+  for(const task in TASK_PORTS){
+    if(t.indexOf(task.toLowerCase())>=0)return TASK_PORTS[task];
+  }
+  return null;
+}
+
+/* Send the user to the checklist task that covers a service */
+function gotoTaskByTitle(term){
+  if(!term)return;
+  const hit=data.find(i=>i.title.toLowerCase().includes(term.toLowerCase()));
+  if(!hit)return;
+  setPhase(hit.phase);
+  const s=$('search');if(s)s.value='';
+  setPage('checklist');
+  setTimeout(()=>{
+    const card=document.querySelector('.task-card[data-id="'+CSS.escape(hit.id)+'"]');
+    if(card){card.scrollIntoView({behavior:'smooth',block:'start'});
+      card.classList.add('jump-flash');setTimeout(()=>card.classList.remove('jump-flash'),1300);}
+  },60);
+}
+
+function valid(s){
+  return s&&s.version===2&&Number.isInteger(s.active)&&Array.isArray(s.workspaces)
+    &&s.workspaces.length>0&&s.active>=0&&s.active<s.workspaces.length
+    &&s.workspaces.every(w=>w&&['name','target','scope'].every(k=>typeof w[k]==='string')
+    &&w.checks&&typeof w.checks==='object'&&!Array.isArray(w.checks)
+    &&Object.values(w.checks).every(c=>c&&['todo','working','done','blocked'].includes(c.status)&&typeof c.note==='string')
+    &&Array.isArray(w.entries)&&w.entries.every(e=>e&&['Observed','Hypothesis','Unknown'].includes(e.type)&&typeof e.text==='string'&&typeof e.time==='string')
+    &&w.legacy&&typeof w.legacy==='object'&&!Array.isArray(w.legacy));
+}
+
+function notify(t){const n=$('notice');if(n){n.textContent=t;n.hidden=false}}
+function save(){
+  try{
+    state.savedAt=Date.now();
+    localStorage.setItem(KEY,JSON.stringify(state));
+  }catch(e){notify('Saving failed. Export a backup now: '+e.message)}
+  queueServerWrite();
+  queueFileWrite();
+}
+
+/* ─────────── Durable file-backed storage ───────────
+   localStorage is per-browser and dies with site data. When the browser
+   supports it, mirror every save into a real .json file the user picks
+   once; the handle lives in IndexedDB so it survives restarts. */
+const FS_OK=typeof window!=='undefined'&&typeof window.showSaveFilePicker==='function';
+const IDB_NAME='oscp-atlas-fs',IDB_STORE='handles';
+let fileHandle=null,fileTimer=null,syncState='off';
+
+function idbOpen(){
+  return new Promise((res,rej)=>{
+    const r=indexedDB.open(IDB_NAME,1);
+    r.onupgradeneeded=()=>{r.result.createObjectStore(IDB_STORE)};
+    r.onsuccess=()=>res(r.result);
+    r.onerror=()=>rej(r.error);
+  });
+}
+function idbPut(k,v){
+  return idbOpen().then(db=>new Promise((res,rej)=>{
+    const tx=db.transaction(IDB_STORE,'readwrite');
+    tx.objectStore(IDB_STORE).put(v,k);
+    tx.oncomplete=()=>res();tx.onerror=()=>rej(tx.error);
+  }));
+}
+function idbGet(k){
+  return idbOpen().then(db=>new Promise((res,rej)=>{
+    const tx=db.transaction(IDB_STORE,'readonly');
+    const q=tx.objectStore(IDB_STORE).get(k);
+    q.onsuccess=()=>res(q.result);q.onerror=()=>rej(q.error);
+  }));
+}
+
+/* ─────────── Server-backed storage ───────────
+   When the app is served by server.py the state lives on the server, so it
+   follows the user to any device instead of being trapped in one browser's
+   localStorage. localStorage stays as an offline cache and as the migration
+   source the first time a browser meets an empty server. */
+let serverSync=false,serverTimer=null,serverBusy=false;
+const TOKEN_KEY='oscp-atlas-token';
+function apiHeaders(){
+  const h={'Content-Type':'application/json'};
+  let t='';try{t=localStorage.getItem(TOKEN_KEY)||''}catch(e){}
+  if(t)h['X-Atlas-Token']=t;
+  return h;
+}
+async function pushServer(){
+  if(!serverSync||serverBusy)return;
+  serverBusy=true;
+  try{
+    const r=await fetch('api/state',{method:'PUT',headers:apiHeaders(),body:JSON.stringify(state)});
+    if(r.status===409){
+      const body=await r.json().catch(()=>({}));
+      if(body.state&&valid(body.state)){
+        state=body.state;
+        state.workspaces.forEach(ensureMachineFields);
+        fields();
+        notify('A newer copy was already saved on the server — loaded that instead.');
+      }
+      setSync('saved');
+    }else if(r.status===401){
+      setSync('error');
+      notify('Server needs an access token. Set it once in the console: localStorage.setItem("'+TOKEN_KEY+'","YOUR_TOKEN")');
+    }else if(!r.ok){
+      setSync('error');
+    }else{
+      setSync('saved');
+    }
+  }catch(e){
+    setSync('error');   // offline — localStorage still holds everything
+  }finally{
+    serverBusy=false;
+  }
+}
+function queueServerWrite(){
+  if(!serverSync)return;
+  setSync('pending');
+  clearTimeout(serverTimer);
+  serverTimer=setTimeout(pushServer,800);
+}
+
+/* Returns true when the app is being served by server.py */
+async function initServerSync(){
+  let payload=null;
+  try{
+    const r=await fetch('api/state',{headers:apiHeaders(),cache:'no-store'});
+    if(!r.ok)return false;
+    payload=await r.json();
+  }catch(e){return false}
+
+  serverSync=true;
+  const remote=payload&&payload.state;
+  const localAt=state.savedAt||0,remoteAt=(remote&&remote.savedAt)||0;
+  // How much real work a state holds. Saves written before savedAt existed
+  // carry no timestamp, so content is the tie-breaker that protects them.
+  const weigh=s=>!s||!Array.isArray(s.workspaces)?-1
+    :s.workspaces.reduce((n,w)=>n+Object.keys(w.checks||{}).length+(w.workbookNote?1:0),0);
+  const localWeight=weigh(state),remoteWeight=weigh(remote);
+
+  if(!remote||!valid(remote)||(remoteWeight<=0&&localWeight>0)){
+    // Server is empty or holds nothing but a default workspace — this browser's
+    // existing progress becomes the server copy.
+    await pushServer();
+  }else if(remoteAt>localAt||(remoteAt===localAt&&remoteWeight>localWeight)){
+    state=remote;
+    state.workspaces.forEach(w=>{w.attacker=w.attacker||'';w.domain=w.domain||''});
+    state.workspaces.forEach(ensureMachineFields);
+    fields();
+  }else if(localAt>remoteAt||localWeight>remoteWeight){
+    await pushServer();
+  }
+  setSync('saved');
+  return true;
+}
+
+const SYNC_LABEL={off:'💾 Link file',pending:'💾 Saving…',saved:'💾 Saved',
+                  reconnect:'💾 Reconnect',error:'💾 Save failed',unsupported:'💾 Export only'};
+const SYNC_LABEL_SERVER={pending:'☁ Saving…',saved:'☁ Synced',error:'☁ Offline'};
+function setSync(s){
+  syncState=s;
+  const b=$('filesync');if(!b)return;
+  b.textContent=(serverSync&&SYNC_LABEL_SERVER[s])||SYNC_LABEL[s]||SYNC_LABEL.off;
+  b.classList.toggle('sync-on',s==='saved'||s==='pending');
+  b.classList.toggle('sync-warn',s==='reconnect'||s==='error');
+  b.title={
+    off:'Save progress to a file on disk as well as in this browser',
+    pending:'Writing changes to your file…',
+    saved:'Every change is being written to your linked file',
+    reconnect:'Click to re-grant access to your saved file',
+    error:'Could not write the file — click to retry',
+    unsupported:'This browser cannot write files directly; use Export for backups'
+  }[s]||'';
+}
+
+async function writeFileNow(){
+  if(!fileHandle)return;
+  try{
+    const w=await fileHandle.createWritable();
+    await w.write(JSON.stringify(state,null,2));
+    await w.close();
+    setSync('saved');
+  }catch(e){
+    setSync('error');
+  }
+}
+function queueFileWrite(){
+  if(!fileHandle||syncState==='reconnect')return;
+  setSync('pending');
+  clearTimeout(fileTimer);
+  fileTimer=setTimeout(writeFileNow,1000);
+}
+
+async function linkFile(){
+  if(!FS_OK){notify('This browser cannot write files directly — use ↓ Export for backups.');return}
+  try{
+    fileHandle=await window.showSaveFilePicker({
+      suggestedName:'oscp-atlas.json',
+      types:[{description:'OSCP Atlas progress',accept:{'application/json':['.json']}}]
+    });
+    await idbPut('file',fileHandle);
+    await writeFileNow();
+    notify('Linked. Every change is now written to that file as well as this browser.');
+  }catch(e){
+    if(e.name!=='AbortError')notify('Could not link file: '+e.message);
+  }
+}
+
+async function reconnectFile(){
+  if(!fileHandle)return;
+  try{
+    const perm=await fileHandle.requestPermission({mode:'readwrite'});
+    if(perm!=='granted'){notify('File access declined — still saving in this browser.');return}
+    const parsed=await readLinkedFile();
+    if(parsed&&(parsed.savedAt||0)>(state.savedAt||0)){
+      state=parsed;
+      state.workspaces.forEach(ensureMachineFields);
+      fields();
+      notify('Loaded the newer copy from your file.');
+    }
+    await writeFileNow();
+  }catch(e){setSync('error')}
+}
+
+async function readLinkedFile(){
+  if(!fileHandle)return null;
+  try{
+    const f=await fileHandle.getFile();
+    const txt=await f.text();
+    if(!txt.trim())return null;
+    const parsed=JSON.parse(txt);
+    return valid(parsed)?parsed:null;
+  }catch(e){return null}
+}
+
+/* Returns a state object if the linked file holds a newer copy than localStorage */
+async function restoreFromFile(){
+  if(!FS_OK){setSync('unsupported');return null}
+  let h=null;
+  try{h=await idbGet('file')}catch(e){}
+  if(!h){setSync('off');return null}
+  fileHandle=h;
+  let perm='denied';
+  try{perm=await h.queryPermission({mode:'readwrite'})}catch(e){}
+  if(perm!=='granted'){setSync('reconnect');return null}
+  const parsed=await readLinkedFile();
+  setSync('saved');
+  return parsed;
+}
+function current(){return state.workspaces[state.active]}
+function chk(w,id){return w.checks[id]||{status:'todo',note:'',flagged:false}}
+function el(tag,text,cls){const n=document.createElement(tag);if(text!==undefined&&text!==null)n.textContent=text;if(cls)n.className=cls;return n}
+function download(value,name){const url=URL.createObjectURL(new Blob([JSON.stringify(value,null,2)],{type:'application/json'}));const a=el('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}
+
+function sub(text,cred){
+  const w=current();
+  const target=(w.target||'').trim()||'$IP';
+  const attacker=(w.attacker||'').trim()||'ATTACKER_IP';
+  const domain=(w.domain||'').trim()||'domain.local';
+  const hostname=(w.name||'').trim()||'$HOSTNAME';
+  // Ports you ticked as open feed straight into <PORTS> placeholders
+  const open=(w.ports||[]).filter(p=>p.open)
+    .map(p=>String(p.port))
+    .sort((a,b)=>(parseInt(a,10)||0)-(parseInt(b,10)||0));
+  const portList=open.length?open.join(','):'<PORTS>';
+  // DC-specific commands (Kerberoast, AS-REP, BloodHound) must target the DC, not
+  // the current member box. Find the machine marked as DC and use its IP.
+  const dcMachine=state.workspaces.find(m=>m.role==='dc'&&(m.target||'').trim());
+  const dcIp=dcMachine?dcMachine.target.trim():(w.role==='dc'?target:'$DC_IP');
+  // $DC_HOST = the DC machine's short name (for /etc/hosts, SPNs, FQDNs)
+  const dcHost=dcMachine?(dcMachine.name||'').trim()||'$DC_HOST':(w.role==='dc'?(hostname||'$DC_HOST'):'$DC_HOST');
+  // $SUBNET derives the /24 from the target IP, so spray commands sweep the
+  // network instead of re-hitting the one box you already own.
+  const m4=target.match(/^(\d{1,3}\.\d{1,3}\.\d{1,3})\.\d{1,3}$/);
+  const subnet=m4?m4[1]+'.0/24':'$SUBNET';
+  // Default to the active cred (the one you're currently operating as) when a
+  // specific cred isn't passed for this render.
+  if(cred===undefined)cred=activeCred();
+  let out=text
+    .replace(/\$DC_HOST\b/g,dcHost)
+    .replace(/\$DC_IP\b/g,dcIp)
+    .replace(/\$SUBNET\b/g,subnet)
+    .replace(/\$IP\b/g,target)
+    .replace(/ATTACKER_IP/g,attacker)
+    .replace(/\$HOSTNAME\b/g,hostname)
+    .replace(/domain\.local/g,domain)
+    .replace(/DC=domain,DC=local/g,'DC='+domain.split('.').join(',DC='))
+    .replace(/<PORTS>/g,portList);
+  if(cred){
+    const u=(cred.user||'').trim()||'user';
+    const sec=(cred.secret||'').trim();
+    const p=sec||'password';
+    // Only NTLM hashes can be passed (PtH). DCC2/Kerberoast/etc must be cracked.
+    const k=cred.kind||cred.type||'';
+    const isHash=k==='ntlm'||k==='hash'||/^[a-f0-9]{32}(:[a-f0-9]{32})?$/i.test(sec);
+    // Always substitute the username first
+    out=out.replace(/'user'/g,()=>"'"+u+"'")
+           .replace(/-u user\b/g,()=>'-u '+u)
+           .replace(/\buser@/g,()=>u+'@')
+           // Skip user:password (bare) so the full-cred replace below handles it —
+           // otherwise this would eat 'user:' and orphan the password.
+           .replace(/\/user:(?!password\b)/g,()=>'/'+u+':')
+           .replace(/\.\/user:(?!password\b)/g,()=>'./'+u+':');
+    if(isHash){
+      // Strip LM half — only the NT hash matters
+      const ntOnly=sec.includes(':')?sec.split(':').pop():sec;
+      // impacket -hashes wants LM:NT format (empty LM = :NT)
+      const hashes=':'+ntOnly;
+      out=out
+        // impacket: dom/user:password@HOST  ->  dom/user@HOST -hashes :NT
+        .replace(/\buser:password@(\S+)/g,(m,host)=>u+'@'+host+' -hashes '+hashes)
+        // impacket quoted: user:'password'@HOST  ->  user@HOST -hashes :NT
+        .replace(/'password'@(\S+)/g,(m,host)=>'@'+host+' -hashes '+hashes)
+        // impacket (no @host): dom/user:password  ->  dom/user -hashes :NT
+        .replace(/\buser:password\b/g,()=>u+' -hashes '+hashes)
+        // nxc / evil-winrm: -p X  ->  -H NT (just NT hash, not LM:NT)
+        .replace(/-p 'password'/g,()=>"-H '"+ntOnly+"'")
+        .replace(/-p password\b/g,()=>'-H '+ntOnly)
+        // smbclient PtH: -U 'user%password'  ->  user%NT
+        .replace(/\buser%password\b/g,()=>u+'%'+ntOnly)
+        // any leftover 'password' token -> the NT hash
+        .replace(/'password'/g,()=>"'"+ntOnly+"'");
+    }else{
+      out=out
+        .replace(/\buser:password\b/g,()=>u+':'+p)   // impacket: dom/user:password
+        .replace(/\buser%password\b/g,()=>u+'%'+p)   // smbclient: -U 'user%password'
+        .replace(/'password'/g,()=>"'"+p+"'")
+        .replace(/-p password\b/g,()=>'-p '+p);       // bare -p password
+    }
+  }
+  return out;
+}
+function machineCreds(w){
+  return((state.loot&&state.loot.creds)||[]).filter(c=>(c.machine||c.source)===(w&&w.name));
+}
+// The cred you're currently operating as. Star one in Loot; otherwise falls back
+// to a cred tied to the current box, else the first in the vault.
+function activeCred(){
+  const creds=(state.loot&&state.loot.creds)||[];
+  const starred=creds.find(c=>c.active);
+  if(starred)return starred;
+  const w=current();
+  // Only creds tied to THIS machine — no global fallback, so a fresh box with
+  // no creds shows none (placeholders) instead of borrowing another box's cred.
+  const forBox=creds.filter(c=>(c.works===(w&&w.name))||((c.machine||c.source)===(w&&w.name)));
+  return forBox[0]||null;
+}
+function cmdHasCreds(cmd){
+  return /'user'/.test(cmd)||/'password'/.test(cmd)||/\buser:password\b/.test(cmd)
+    ||/\buser%password\b/.test(cmd)||/-u user\b/.test(cmd)||/-p password\b/.test(cmd)
+    ||/\buser@/.test(cmd);
+}
+// A spray command sweeps the whole network, so it's the one place the vault
+// should fan out — one run per credential. Single-host commands use the active cred.
+function cmdIsSpray(cmd){return /\$SUBNET\b/.test(cmd);}
+// Stable number for a cred so you can track it across the dropdown, Loot and spray
+function credNum(c){const a=(state.loot&&state.loot.creds)||[];const i=a.indexOf(c);return i>=0?(i+1):'?';}
+
+/* navigator.clipboard only exists in a secure context, so over plain http on a
+   LAN address it is undefined and calling it throws before any promise exists.
+   Check first, and keep the execCommand path as a real fallback. */
+function copyCmd(text,btn){copyText(sub(text),btn)}
+function copyText(resolved,btn){
+  const label=btn.textContent;
+  const flash=(msg,cls)=>{
+    btn.textContent=msg;
+    btn.classList.add(cls);
+    setTimeout(()=>{btn.textContent=label;btn.classList.remove(cls)},1600);
+  };
+  const ok=()=>flash('Copied!','copied');
+  const bad=()=>flash('Press Ctrl+C','copy-fail');
+
+  const legacy=()=>{
+    try{
+      const ta=document.createElement('textarea');
+      ta.value=resolved;
+      ta.setAttribute('readonly','');
+      ta.style.position='fixed';ta.style.top='0';ta.style.left='0';ta.style.opacity='0';
+      document.body.appendChild(ta);
+      ta.focus();ta.select();
+      try{ta.setSelectionRange(0,resolved.length)}catch(e){}
+      const done=document.execCommand('copy');
+      document.body.removeChild(ta);
+      done?ok():bad();
+    }catch(e){bad()}
+  };
+
+  if(window.isSecureContext&&navigator.clipboard&&navigator.clipboard.writeText){
+    navigator.clipboard.writeText(resolved).then(ok).catch(legacy);
+  }else{
+    legacy();
+  }
+}
+
+function classifyPhase(p){
+  if(p.startsWith('Exam Rules'))return 'exam';
+  if(p.startsWith('Standalone'))return 'standalone';
+  if(p.startsWith('AD Set'))return 'ad';
+  if(p.startsWith('My: '))return 'custom';
+  return 'reference';
+}
+const GROUP_LABELS={exam:'Exam',standalone:'Standalone Machines',ad:'AD Set',
+                    reference:'Reference',custom:'My Methodology'};
+const GROUP_META={exam:'Exam Rules',standalone:'Standalone Machine',ad:'AD Set',
+                  reference:'Reference',custom:'My Methodology'};
+
+/* Merge anything the user defined in custom-methodology.js into the curriculum.
+   Their items are then searched, filtered, counted and tracked exactly like the
+   built-ins. A phase whose title matches a built-in one is appended into it;
+   anything else becomes its own phase under "My Methodology". */
+function mergeCustomPhases(){
+  const custom=window.CUSTOM_PHASES;
+  if(!Array.isArray(custom)||!custom.length)return 0;
+  const existing={};
+  data.forEach(i=>{existing[i.phase.toLowerCase()]=i.phase});
+  const slug=s=>String(s).toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');
+  let added=0;
+
+  for(const ph of custom){
+    if(!ph||!ph.title)continue;
+    const match=existing[String(ph.title).toLowerCase()];
+    const target=match||('My: '+ph.title);
+    const groups=Array.isArray(ph.groups)?ph.groups:[];
+    for(const g of groups){
+      for(const raw of (g&&g.items)||[]){
+        const text=typeof raw==='string'?raw:(raw&&raw.text);
+        if(!text)continue;
+        const id=(raw&&raw.id)||('my-'+slug(ph.title)+'-'+slug(text).slice(0,40));
+        if(data.some(x=>x.id===id))continue;
+        const item={
+          id:id,
+          phase:target,
+          title:text,
+          description:[g&&g.label,raw&&raw.p?('Priority: '+String(raw.p).toUpperCase()):'']
+            .filter(Boolean).join(' · '),
+          custom:true
+        };
+        if(raw&&Array.isArray(raw.commands))item.commands=raw.commands;
+        if(raw&&Array.isArray(raw.links))item.links=raw.links;
+        // Drop it in beside the phase it belongs to so tabs stay coherent
+        const last=data.map(x=>x.phase).lastIndexOf(target);
+        if(last>=0)data.splice(last+1,0,item); else data.push(item);
+        added++;
+      }
+    }
+  }
+  return added;
+}
+const STATUS_LABELS={todo:'To do',working:'In progress',done:'Complete',blocked:'Blocked'};
+
+/* Card collapse state — session only, never persisted (storage stays v2-compatible) */
+const collapseOverride=new Map();
+function isCollapsed(id,status){
+  return collapseOverride.has(id)?collapseOverride.get(id):status==='done';
+}
+
+/* Minimal dependency-free shell tokeniser. Builds DOM nodes, never innerHTML. */
+function highlightCmd(text){
+  const frag=document.createDocumentFragment();
+  text.split('\n').forEach((line,li)=>{
+    if(li)frag.append(document.createTextNode('\n'));
+    if(line.trim().startsWith('#')){frag.append(el('span',line,'tok-note'));return}
+    const re=/(\s+)|("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*')|(\$\{?[A-Za-z_][A-Za-z0-9_]*\}?)|(\|\||&&|[|;><]+)|(--?[A-Za-z][A-Za-z0-9_-]*)|([^\s|;><]+)/g;
+    let m,expectCmd=true;
+    while((m=re.exec(line))!==null){
+      if(m[1]){frag.append(document.createTextNode(m[1]));continue}
+      if(m[2]){frag.append(el('span',m[2],'tok-str'));expectCmd=false;continue}
+      if(m[3]){frag.append(el('span',m[3],'tok-var'));expectCmd=false;continue}
+      if(m[4]){frag.append(el('span',m[4],'tok-op'));expectCmd=true;continue}
+      if(m[5]){frag.append(el('span',m[5],'tok-flag'));expectCmd=false;continue}
+      if(m[6]){frag.append(el('span',m[6],expectCmd?'tok-cmd':null));expectCmd=false}
+    }
+  });
+  return frag;
+}
+function shortLabel(p){
+  return p
+    .replace(/^Exam Rules & Strategy$/,'Exam Rules')
+    .replace(/^Standalone: /,'')
+    .replace(/^AD Set: /,'')
+    .replace(/^Reference: /,'');
+}
+/* Initials for the collapsed icon rail: "Windows Privilege Escalation" -> "WPE" */
+function abbrev(p){
+  const words=shortLabel(p).replace(/[^\w\s&]/g,' ').split(/\s+/)
+    .filter(w=>w&&!['the','and','of','to','a','only','support','&'].includes(w.toLowerCase()));
+  return words.slice(0,3).map(w=>w[0].toUpperCase()).join('')||'?';
+}
+function setStatus(id,status){const w=current();w.checks[id]={...chk(w,id),status};save();renderAll()}
+function toggleFlag(id){const w=current();const c=chk(w,id);w.checks[id]={...c,flagged:!c.flagged};save();renderAll()}
+
+/* ---------- Page routing ---------- */
+function loot(){if(!state.loot)state.loot={creds:[],flags:[]};if(!Array.isArray(state.loot.creds))state.loot.creds=[];if(!Array.isArray(state.loot.flags))state.loot.flags=[];return state.loot}
+
+/* Which page and phase you were last looking at, so a refresh puts you back */
+const VIEW_KEY='oscp-atlas-view';
+function saveView(){
+  try{localStorage.setItem(VIEW_KEY,JSON.stringify({page:page,phase:phase}))}catch(e){}
+}
+function loadView(){
+  try{return JSON.parse(localStorage.getItem(VIEW_KEY)||'null')}catch(e){return null}
+}
+function setPhase(p){phase=p;saveView()}
+
+function setPage(p){
+  page=p;
+  saveView();
+  for(const name of ['checklist','summary','workbook','loot']){
+    const node=$('page-'+name);if(node)node.hidden=(name!==p);
+  }
+  document.querySelectorAll('.page-btn').forEach(b=>b.classList.toggle('active',b.dataset.page===p));
+  renderAll();
+}
+function gotoCheck(targetPhase){
+  setPhase(targetPhase);
+  setPage('checklist');
+}
+
+/* ---------- Config fields ---------- */
+function fields(){
+  state.workspaces.forEach(ensureMachineFields);
+  const w=current();
+  const ws=$('workspace');
+  if(ws){ws.replaceChildren(...state.workspaces.map((x,i)=>{const o=el('option',x.name);o.value=i;return o}));ws.value=state.active}
+  const t=$('target');if(t)t.value=w.target||'';
+  const a=$('attacker');if(a)a.value=w.attacker||'';
+  const d=$('domain');
+  if(d){
+    let domVal=w.domain||'';
+    if(!domVal&&(w.role==='member'||w.role==='dc')){
+      const adDomain=state.workspaces.find(m=>m!==w&&(m.role==='member'||m.role==='dc')&&(m.domain||'').trim());
+      if(adDomain)domVal=adDomain.domain;
+    }
+    d.value=domVal;
+    if(domVal&&!w.domain){w.domain=domVal;save();}
+  }
+  const sc=$('scope');if(sc)sc.value=w.scope;
+  const cr=$('cfg-role');if(cr)cr.value=w.role||'standalone';
+  const cc=$('cfg-color');if(cc)cc.value=w.color||'#4cc6d8';
+  const nb=$('notebook-name');if(nb)nb.value=state.notebookName||'';
+  populateCredSelect();
+  renderAll();
+}
+// Fill the config-bar "Active cred" dropdown from the vault and reflect the active one
+function populateCredSelect(){
+  const sel=$('cfg-cred');if(!sel)return;
+  const creds=(state.loot&&state.loot.creds)||[];
+  const act=activeCred();
+  sel.replaceChildren();
+  const blank=el('option',creds.length?'— pick cred —':'no creds yet');blank.value='';sel.append(blank);
+  creds.forEach((c,idx)=>{
+    const isH=c.kind==='hash'||c.type==='hash';
+    const o=el('option',(idx+1)+' · '+(c.user||'cred')+(isH?' · hash':'')+(c.works&&c.works!=='unknown'?' → '+c.works:''));
+    o.value=String(idx);
+    if(c===act)o.selected=true;
+    sel.append(o);
+  });
+}
+
+function renderAll(){
+  populateCredSelect();
+  if(page==='checklist')renderChecklist();
+  else if(page==='summary')renderSummary();
+  else if(page==='workbook')renderWorkbook();
+  else if(page==='loot')renderLoot();
+  renderTabsAndProgress();
+}
+
+/* ---------- Tabs + progress (shared) ---------- */
+// Placeholder tab pinned to the front of the AD Set row. Not a real phase — a
+// signpost that reads "New Cred Start" and jumps to Credential Attacks, the
+// re-entry point every freshly found credential loops back to.
+function newCredTab(){
+  const b=el('button',null,'tab-btn newcred-tab');
+  b.title='New cred? Start here — spray it across every machine';
+  b.append(el('span','New Cred Start','tab-label'));
+  b.append(el('span','NEW','tab-abbr'));
+  b.onclick=()=>{setPhase('AD Set: Credential Attacks');if(page!=='checklist')setPage('checklist');else renderAll()};
+  return b;
+}
+
+function renderTabsAndProgress(){
+  const w=current();
+  const phaseOrder=[...new Set(data.map(x=>x.phase))];
+  const groups={exam:[],standalone:[],ad:[],reference:[],custom:[]};
+  for(const p of phaseOrder)groups[classifyPhase(p)].push(p);
+
+  const TG_KEY='oscp-atlas-tg-open';
+  let tgState={};
+  try{tgState=JSON.parse(localStorage.getItem(TG_KEY)||'{}')}catch(e){}
+
+  for(const [key,phases] of Object.entries(groups)){
+    const container=$('tab-group-'+key);
+    if(!container)continue;
+    container.setAttribute('data-label',GROUP_LABELS[key]);
+    if(!phases.length){container.style.display='none';continue}
+    container.style.display='';
+    // Is every phase in this group fully complete?
+    const groupDone=phases.length>0&&phases.every(p=>{
+      const t=data.filter(i=>i.phase===p);
+      return t.length>0&&t.every(i=>chk(w,i.id).status==='done');
+    });
+    container.classList.toggle('group-complete',groupDone);
+    const head=container.querySelector('.tab-group-head');
+    if(head){head.textContent=GROUP_LABELS[key];if(groupDone)head.append(el('span',' ✓','tg-tick'))}
+    if(tgState[key]!==undefined){container.open=tgState[key]}
+    container.ontoggle=()=>{tgState[key]=container.open;try{localStorage.setItem(TG_KEY,JSON.stringify(tgState))}catch(e){}};
+    const body=container.querySelector('.tab-group-body')||container;
+    const tabBtns=phases.map(p=>{
+      const done=data.filter(i=>i.phase===p&&chk(w,i.id).status==='done').length;
+      const total=data.filter(i=>i.phase===p).length;
+      const pct=total?Math.round(done/total*100):0;
+      const full=done===total&&total>0;
+      const b=el('button',null,'tab-btn'+(p===phase?' active':'')+(full?' complete':''));
+      b.title=p;
+      b.append(el('span',shortLabel(p),'tab-label'));
+      b.append(el('span',abbrev(p),'tab-abbr'));
+      const badge=el('span',full?'✓ Done':pct+'%','tab-badge'+(full?' complete':''));
+      b.append(badge);
+      b.onclick=()=>{setPhase(p);if(page!=='checklist')setPage('checklist');else renderAll()};
+      return b;
+    });
+    if(key==='ad')tabBtns.unshift(newCredTab());
+    body.replaceChildren(...tabBtns);
+  }
+
+  const totalDone=data.filter(i=>chk(w,i.id).status==='done').length;
+  const totalWorking=data.filter(i=>chk(w,i.id).status==='working').length;
+  const prog=$('progress');
+  if(prog)prog.textContent=`${totalDone} done · ${totalWorking} in progress · ${data.length-totalDone-totalWorking} remaining`;
+  const bar=$('bar');if(bar)bar.value=data.length?totalDone/data.length*100:0;
+}
+
+function hlNodes(root,q){
+  if(!q)return;
+  const walk=document.createTreeWalker(root,NodeFilter.SHOW_TEXT);
+  const hits=[];
+  while(walk.nextNode()){const t=walk.currentNode;if(t.textContent.toLowerCase().includes(q))hits.push(t)}
+  hits.forEach(tn=>{
+    const text=tn.textContent,lc=text.toLowerCase(),frag=document.createDocumentFragment();
+    let pos=0;
+    while(true){
+      const idx=lc.indexOf(q,pos);
+      if(idx===-1){frag.append(document.createTextNode(text.slice(pos)));break}
+      if(idx>pos)frag.append(document.createTextNode(text.slice(pos,idx)));
+      const m=document.createElement('mark');
+      m.textContent=text.slice(idx,idx+q.length);
+      m.style.cssText='background:var(--brand);color:#000;border-radius:2px;padding:0 2px';
+      frag.append(m);
+      pos=idx+q.length;
+    }
+    tn.parentNode.replaceChild(frag,tn);
+  });
+}
+function hlText(text,q){
+  if(!q||!text)return document.createTextNode(text||'');
+  const frag=document.createDocumentFragment();
+  const lc=text.toLowerCase();let pos=0;
+  while(true){
+    const idx=lc.indexOf(q,pos);
+    if(idx===-1){frag.append(document.createTextNode(text.slice(pos)));break}
+    if(idx>pos)frag.append(document.createTextNode(text.slice(pos,idx)));
+    const mark=document.createElement('mark');
+    mark.textContent=text.slice(idx,idx+q.length);
+    mark.style.cssText='background:var(--brand);color:#000;border-radius:2px;padding:0 2px';
+    frag.append(mark);
+    pos=idx+q.length;
+  }
+  return frag;
+}
+
+/* ---------- Checklist page ---------- */
+function renderChecklist(){
+  const checks=$('checks');if(!checks)return;
+  const w=current(),q=($('search')?.value||'').toLowerCase(),filter=$('filter')?.value||'all';
+
+  const shown=data.filter(i=>{
+    if(phase!=='All'&&i.phase!==phase)return false;
+    const c=chk(w,i.id);
+    if(filter==='flagged'){if(!c.flagged)return false}
+    else if(filter!=='all'&&c.status!==filter)return false;
+    const searchable=(i.title+' '+i.phase+' '+(i.description||'')+' '+(i.commands||[]).map(c=>c.cmd+' '+c.explanation).join(' ')).toLowerCase();
+    return searchable.includes(q);
+  });
+
+  // Once a scan is recorded, tasks for services that are not open fold away.
+  const openPorts=new Set((w.ports||[]).filter(p=>p.open).map(p=>String(p.port)));
+  const scanned=openPorts.size>0;
+
+  checks.replaceChildren(...shown.map(i=>{
+    const c=chk(w,i.id);
+    const group=classifyPhase(i.phase);
+    const req=scanned?requiredPorts(i):null;
+    const portMiss=!!req&&!req.some(p=>openPorts.has(p))&&c.status==='todo';
+    const collapsed=collapseOverride.has(i.id)
+      ? collapseOverride.get(i.id)
+      : (isCollapsed(i.id,c.status)||portMiss);
+    const card=el('article',null,'task-card '+c.status+(c.flagged?' flagged':'')
+      +(collapsed?' collapsed':'')+(portMiss?' port-na':''));
+    card.dataset.group=group;
+    card.dataset.id=i.id;
+
+    /* ── Header: status pill + jump menu · centred number + title · actions ── */
+    const head=el('header',null,'task-head');
+
+    const lead=el('div',null,'task-head-lead');
+    lead.append(el('span',STATUS_LABELS[c.status],'status-pill '+c.status));
+
+    // Jump straight to any other task in the current view. Options are filled
+    // on first interaction — building them for every card up front is wasteful.
+    const jump=el('select',null,'jump-select');
+    jump.title='Jump to another task';
+    jump.setAttribute('aria-label','Jump to task');
+    const here=el('option','Task '+(data.indexOf(i)+1));
+    here.value=i.id;
+    jump.append(here);
+    let filled=false;
+    const fillJump=()=>{
+      if(filled)return;
+      filled=true;
+      jump.replaceChildren(...shown.map(it=>{
+        const o=el('option','Task '+(data.indexOf(it)+1)+' — '+it.title);
+        o.value=it.id;
+        return o;
+      }));
+      jump.value=i.id;
+    };
+    jump.addEventListener('mousedown',fillJump);
+    jump.addEventListener('focus',fillJump);
+    jump.addEventListener('keydown',fillJump);
+    jump.onchange=()=>{
+      const dest=document.querySelector('.task-card[data-id="'+CSS.escape(jump.value)+'"]');
+      jump.value=i.id;
+      if(!dest)return;
+      dest.scrollIntoView({behavior:'smooth',block:'start'});
+      dest.classList.add('jump-flash');
+      setTimeout(()=>dest.classList.remove('jump-flash'),1300);
+    };
+    lead.append(jump);
+    head.append(lead);
+
+    const actions=el('div',null,'task-head-actions');
+    const flag=el('button',null,'flag-btn'+(c.flagged?' on':''));
+    flag.textContent=c.flagged?'★':'☆';
+    flag.title=c.flagged?'Unflag (remove from Workbook)':'Flag for Workbook';
+    flag.setAttribute('aria-pressed',c.flagged?'true':'false');
+    flag.setAttribute('aria-label',(c.flagged?'Unflag ':'Flag ')+i.title);
+    flag.onclick=()=>toggleFlag(i.id);
+    const collapseBtn=el('button',null,'collapse-btn');
+    collapseBtn.append(el('span','⌄','chev'));
+    collapseBtn.title=collapsed?'Expand task':'Collapse task';
+    collapseBtn.setAttribute('aria-expanded',collapsed?'false':'true');
+    collapseBtn.setAttribute('aria-label',(collapsed?'Expand ':'Collapse ')+i.title);
+    collapseBtn.onclick=()=>{
+      const next=!card.classList.contains('collapsed');
+      collapseOverride.set(i.id,next);
+      card.classList.toggle('collapsed',next);
+      collapseBtn.title=next?'Expand task':'Collapse task';
+      collapseBtn.setAttribute('aria-expanded',next?'false':'true');
+      collapseBtn.setAttribute('aria-label',(next?'Expand ':'Collapse ')+i.title);
+    };
+    actions.append(flag,collapseBtn);
+    head.append(actions);
+
+    const num=el('div',null,'task-number');
+    num.append(el('span','Task','tn-word'),el('span',''+(data.indexOf(i)+1),'tn-digits'));
+    head.append(num);
+
+    if(portMiss){
+      const tag=el('span','port '+req.join('/')+' not open','port-na-tag');
+      tag.title='No open port recorded for this service on this machine';
+      head.append(tag);
+    }
+    const ttl=el('h3',null,'task-title');ttl.append(hlText(i.title,q));head.append(ttl);
+
+    const meta=el('div',null,'task-meta');
+    meta.append(el('span',null,'tm-dot'));
+    meta.append(el('span',GROUP_META[group]));
+    const phaseLabel=shortLabel(i.phase);
+    if(phaseLabel!==GROUP_META[group]){
+      meta.append(el('span','·','tm-sep'),el('span',phaseLabel));
+    }
+    head.append(meta);
+
+    card.append(head);
+
+    /* ── Body: Objective · Execution · Evidence · Commands · References ── */
+    const body=el('div',null,'task-body');
+    const SEC_KEY='oscp-atlas-sec-open';
+    let secState={};
+    try{secState=JSON.parse(localStorage.getItem(SEC_KEY)||'{}')}catch(e){}
+    const section=(label,...nodes)=>{
+      const d=document.createElement('details');
+      d.className='task-sec';
+      const sk=i.id+'-'+label;
+      if(secState[sk]!==undefined?secState[sk]:true)d.open=true;
+      const sum=document.createElement('summary');
+      sum.className='sec-label';sum.textContent=label;
+      d.append(sum,...nodes);
+      d.ontoggle=()=>{secState[sk]=d.open;try{localStorage.setItem(SEC_KEY,JSON.stringify(secState))}catch(e){}};
+      body.append(d);
+      return d;
+    };
+
+    if(i.description){const dp=el('p',null,'sec-text');dp.append(hlText(i.description,q));section('Objective',dp)}
+
+    // Built here, appended last: you decide the status after working the task,
+    // so the control belongs at the foot of the card.
+    const execRow=el('div',null,'exec-row');
+    const select=el('select');
+    select.setAttribute('aria-label','Status: '+i.title);
+    for(const [v,t] of Object.entries(STATUS_LABELS)){
+      const o=el('option',t);o.value=v;select.append(o);
+    }
+    select.value=c.status;
+    select.onchange=()=>setStatus(i.id,select.value);
+    const doneBtn=el('button',c.status==='done'?'Undo':'Mark done','quick-done'+(c.status==='done'?' undo':''));
+    doneBtn.onclick=()=>setStatus(i.id,c.status==='done'?'todo':'done');
+    execRow.append(select,doneBtn);
+
+    const note=el('textarea');
+    note.placeholder='Evidence, prerequisites and next action';
+    note.setAttribute('aria-label','Evidence: '+i.title);
+    note.value=c.note;
+    const saveNote=v=>{w.checks[i.id]={...chk(w,i.id),note:v};save()};
+    note.oninput=()=>saveNote(note.value);
+    const evWrap=el('div',null,'field-expand');
+    evWrap.append(note,expandBtn('Evidence — '+i.title,note,saveNote));
+    const evDetails=document.createElement('details');
+    evDetails.className='evidence-section';
+    if(c.note)evDetails.open=true;
+    const evSummary=document.createElement('summary');
+    evSummary.textContent=c.note?'Evidence (has notes)':'Evidence';
+    evDetails.append(evSummary,evWrap);
+    const cur0=chk(w,i.id);
+    const customCmds=Array.isArray(cur0.custom)?cur0.custom:[];
+    const hiddenMap=cur0.hidden||{};
+    if((i.commands&&i.commands.length>0)||customCmds.length){
+      const details=document.createElement('details');
+      details.className='commands-section';
+      // Remember open/closed per task so switching pages/machines keeps it as left
+      const CMD_KEY='oscp-atlas-cmd-open';
+      let cmdState={};
+      try{cmdState=JSON.parse(localStorage.getItem(CMD_KEY)||'{}')}catch(e){}
+      if(cmdState[i.id]!==undefined?cmdState[i.id]:true)details.open=true;
+      details.ontoggle=()=>{
+        let s={};try{s=JSON.parse(localStorage.getItem(CMD_KEY)||'{}')}catch(e){}
+        s[i.id]=details.open;
+        try{localStorage.setItem(CMD_KEY,JSON.stringify(s))}catch(e){}
+      };
+      const summary=document.createElement('summary');
+      const mCredsForCount=machineCreds(w);
+      const visCount=(i.commands||[]).reduce((n,cmd,ci)=>{
+        if(hiddenMap[ci])return n;
+        return n+(cmdHasCreds(cmd.cmd)&&mCredsForCount.length>1?mCredsForCount.length:1);
+      },0)+customCmds.length;
+      summary.textContent=`Commands (${visCount})`;
+      details.append(summary);
+      const list=el('div',null,'cmd-list');
+      const renderCmd=(cmd,ci,isCustom,cred,suppressExplain)=>{
+        const cmdBlock=el('div',null,'cmd-block'+(((chk(w,i.id).res||{})[ci]==='good')?' res-good':(((chk(w,i.id).res||{})[ci]==='bad')?' res-bad':'')));
+        const cmdRow=el('div',null,'cmd-row');
+        const code=el('code',null,'cmd-code');
+        code.append(highlightCmd(sub(cmd.cmd,cred)));
+        hlNodes(code,q);
+
+        const btns=el('div',null,'cmd-btns');
+
+        // Did this command turn anything up? Marked per machine, per command.
+        const verdict=(chk(w,i.id).res||{})[ci]||'';
+        const marks=el('div',null,'cmd-marks');
+        const setVerdict=v=>{
+          const cur=chk(w,i.id);
+          const store={...(cur.res||{})};
+          if(v)store[ci]=v; else delete store[ci];
+          w.checks[i.id]={...cur,res:store};
+          save();
+          cmdBlock.classList.toggle('res-good',v==='good');
+          cmdBlock.classList.toggle('res-bad',v==='bad');
+          [...marks.children].forEach(b=>b.classList.toggle('on',b.dataset.v===v));
+        };
+        for(const [v,glyph,tip] of [['good','✓','Found something useful'],
+                                    ['bad','✗','Nothing here']]){
+          const b=el('button',glyph,'mark-btn mark-'+v+(verdict===v?' on':''));
+          b.dataset.v=v;
+          b.title=tip+' — click again to clear';
+          b.onclick=e=>{e.stopPropagation();setVerdict(verdict===v?'':(b.dataset.v));
+            // keep the closure honest after a change
+            const now=(chk(w,i.id).res||{})[ci]||'';
+            [...marks.children].forEach(x=>x.classList.toggle('on',x.dataset.v===now));
+          };
+          marks.append(b);
+        }
+
+        const copyBtn=el('button','Copy','copy-btn');
+        copyBtn.onclick=(e)=>{
+          e.stopPropagation();
+          const ev=(chk(w,i.id).edit||{})[ci];
+          // An edited command is verbatim (no substitution); only originals substitute.
+          if(ev)copyText(ev,copyBtn); else copyCmd(cmd.cmd,copyBtn);
+        };
+
+        const editBtn=el('button','✎','edit-btn');
+        editBtn.title='Edit command for this machine';
+        const savedEdit=(chk(w,i.id).edit||{})[ci]||'';
+        if(savedEdit)editBtn.classList.add('edited');
+
+        // Revert an edited command back to the original curriculum command.
+        // Always present; shown only while an edit exists (toggled live on edit/reset).
+        const resetBtn=el('button','↺','reset-btn');
+        resetBtn.title='Reset to the original command';
+        resetBtn.style.display=savedEdit?'':'none';
+        resetBtn.onclick=(e)=>{
+          e.stopPropagation();
+          const cur=chk(w,i.id);
+          const store={...(cur.edit||{})};
+          delete store[ci];
+          w.checks[i.id]={...cur,edit:store};
+          save();
+          // Update this command in place — no full re-render, so the page
+          // doesn't jump and the command stays where you're looking.
+          const inEdit=cmdRow.querySelector('.cmd-edit-input');
+          if(inEdit)inEdit.remove();
+          code.style.display='';
+          code.textContent='';
+          code.append(highlightCmd(sub(cmd.cmd,cred)));
+          editBtn.classList.remove('edited','on');
+          resetBtn.style.display='none';
+        };
+        editBtn.onclick=(e)=>{
+          e.stopPropagation();
+          const isEditing=cmdRow.querySelector('.cmd-edit-input');
+          if(isEditing){
+            const val=isEditing.value.trim();
+            const cur=chk(w,i.id);
+            const store={...(cur.edit||{})};
+            // Only store if it differs from both the raw template and the substituted form.
+            if(val&&val!==cmd.cmd&&val!==sub(cmd.cmd,cred))store[ci]=val; else delete store[ci];
+            w.checks[i.id]={...cur,edit:store};
+            save();
+            code.textContent='';
+            // Edited = verbatim; original = substituted.
+            code.append(highlightCmd(store[ci]?store[ci]:sub(cmd.cmd,cred)));
+            code.style.display='';
+            isEditing.remove();
+            editBtn.classList.remove('on');
+            editBtn.classList.toggle('edited',!!store[ci]);
+            resetBtn.style.display=store[ci]?'':'none';
+          }else{
+            const inp=document.createElement('input');
+            inp.type='text';
+            inp.className='cmd-edit-input';
+            // Fresh edit starts from the substituted command (real IPs/creds), since
+            // an edited command is frozen verbatim. Re-editing shows your saved text.
+            inp.value=(chk(w,i.id).edit||{})[ci]||sub(cmd.cmd,cred);
+            code.style.display='none';
+            cmdRow.insertBefore(inp,code);
+            inp.focus();inp.select();
+            editBtn.classList.add('on');
+            inp.onkeydown=(ev)=>{if(ev.key==='Enter'){editBtn.click();ev.preventDefault()}};
+          }
+        };
+
+        // Show edited command if one was saved — verbatim, no substitution.
+        if(savedEdit){code.textContent='';code.append(highlightCmd(savedEdit));hlNodes(code,q)}
+
+        const savedOut=(chk(w,i.id).out||{})[ci]||'';
+        const outBtn=el('button','▾ Output','out-btn'+(savedOut?' has':''));
+        outBtn.title=savedOut?'Saved output for this command':'Save the output of this command';
+        outBtn.setAttribute('aria-expanded',savedOut?'true':'false');
+
+        // Hide a redundant built-in command, or delete a custom one.
+        const hideBtn=el('button',isCustom?'✕':'👁','hide-btn');
+        hideBtn.title=isCustom?'Delete this custom command':'Hide this command (duplicate / not needed)';
+        hideBtn.onclick=(e)=>{
+          e.stopPropagation();
+          const cur=chk(w,i.id);
+          if(isCustom){
+            const k=parseInt(String(ci).slice(1),10);
+            const arr=[...(cur.custom||[])];arr.splice(k,1);
+            w.checks[i.id]={...cur,custom:arr};
+          }else{
+            const h={...(cur.hidden||{})};h[ci]=true;
+            w.checks[i.id]={...cur,hidden:h};
+          }
+          save();renderChecklist();
+        };
+        btns.append(editBtn,resetBtn,copyBtn,outBtn,hideBtn);
+
+        // Code gets the full width; the controls sit on their own row beneath,
+        // which stops four buttons squeezing into a narrow column.
+        if(cmd.explanation&&!suppressExplain){const ex=el('span',null,'cmd-explain');ex.append(hlText(cmd.explanation,q));cmdBlock.append(ex)}
+        cmdRow.append(code);
+        cmdBlock.append(cmdRow);
+        const actions=el('div',null,'cmd-actions');
+        actions.append(marks,btns);
+        cmdBlock.append(actions);
+
+        const out=el('textarea',null,'cmd-out');
+        out.placeholder='Paste the output of this command — saved with this machine';
+        out.setAttribute('aria-label','Output for: '+cmd.cmd);
+        out.value=savedOut;
+        const saveOut=v=>{
+          const cur=chk(w,i.id);
+          const store={...(cur.out||{})};
+          if(v.trim())store[ci]=v; else delete store[ci];
+          w.checks[i.id]={...cur,out:store};
+          save();
+          const has=!!v.trim();
+          outBtn.classList.toggle('has',has);
+          outBtn.title=has?'Saved output for this command':'Save the output of this command';
+        };
+        out.oninput=()=>saveOut(out.value);
+        const outWrap=el('div',null,'field-expand');
+        outWrap.append(out,expandBtn('Output — '+cmd.cmd.slice(0,60),out,saveOut));
+        if(savedOut)cmdBlock.classList.add('out-open');
+        outBtn.onclick=(e)=>{
+          e.stopPropagation();
+          const open=!cmdBlock.classList.contains('out-open');
+          cmdBlock.classList.toggle('out-open',open);
+          outBtn.setAttribute('aria-expanded',open?'true':'false');
+          if(open)out.focus();
+        };
+        cmdBlock.append(outWrap);
+        return cmdBlock;
+      };
+
+      const mCreds=machineCreds(w);
+      const active=activeCred();
+      // Every command uses the single active cred (picked in the config-bar
+      // dropdown). To spray the whole vault, use the users.txt/passwords.txt
+      // file-based commands or the Loot "Export for spraying" panel.
+      (i.commands||[]).forEach((cmd,ci)=>{
+        if(hiddenMap[ci])return;
+        list.append(renderCmd(cmd,ci,false,active));
+      });
+      customCmds.forEach((cmd,k)=>list.append(renderCmd(cmd,'c'+k,true)));
+
+      // Reveal any hidden built-ins
+      const hiddenKeys=Object.keys(hiddenMap).filter(k=>hiddenMap[k]);
+      if(hiddenKeys.length){
+        const showBtn=el('button','👁 '+hiddenKeys.length+' hidden — show','cmd-ghost-btn');
+        showBtn.onclick=()=>{const cur=chk(w,i.id);w.checks[i.id]={...cur,hidden:{}};save();renderChecklist()};
+        list.append(showBtn);
+      }
+      // Add your own command for this task
+      const addBtn=el('button','+ Add command','cmd-ghost-btn');
+      addBtn.onclick=()=>{
+        const c=prompt('Command (use $IP, $HOSTNAME, domain.local — they substitute):');
+        if(!c||!c.trim())return;
+        const ex=prompt('Short note (optional):')||'';
+        const cur=chk(w,i.id);
+        const arr=[...(Array.isArray(cur.custom)?cur.custom:[]),{cmd:c.trim(),explanation:ex.trim()}];
+        w.checks[i.id]={...cur,custom:arr};save();renderChecklist();
+      };
+      list.append(addBtn);
+
+      details.append(list);
+      const s=el('div',null,'task-sec');
+      s.append(el('div','Commands','sec-label'),details);
+      body.append(s);
+    }
+
+    section('Evidence',evDetails);
+
+    const linkBar=(list,label,extraClass)=>{
+      if(!list||!list.length)return null;
+      const lnks=el('div',null,'ref-links'+(extraClass?' '+extraClass:''));
+      lnks.append(el('span',label,'ref-links-icon'));
+      for(const lk of list){
+        const a=document.createElement('a');
+        a.href=lk.url;a.target='_blank';a.rel='noopener noreferrer';
+        a.textContent=lk.label;a.className='ref-link';
+        lnks.append(a);
+      }
+      return lnks;
+    };
+    const guides=linkBar(i.guides,'Walkthrough','guide-links');
+    const refs=linkBar(i.links,'Reading');
+    const tools=linkBar(i.tools,'Tooling','tool-links');
+    const bars=[guides,refs,tools].filter(Boolean);
+    if(bars.length)section('References',...bars);
+
+    section('Execution',execRow).classList.add('task-sec-exec');
+
+    card.append(body);
+    return card;
+  }));
+  if(!shown.length){
+    const empty=el('div',null,'empty-state');
+    empty.append(el('strong','Nothing matches'),el('span','No checks match the current search and status filter.'));
+    checks.append(empty);
+  }
+
+  // ── Consolidated evidence & output dump ──
+  // Pulls every note and saved command output across the shown tasks into one
+  // collapsible block so you can read/copy your whole running log at a glance.
+  const dumpParts=[];
+  for(const i of shown){
+    const c=chk(w,i.id);
+    const note=(c.note||'').trim();
+    const outs=c.out||{};
+    const outBlocks=[];
+    for(const ci of Object.keys(outs).sort((a,b)=>a-b)){
+      const t=(outs[ci]||'').trim();
+      if(!t)continue;
+      const cmd=(i.commands&&i.commands[ci])?sub(i.commands[ci].cmd):('command '+ci);
+      outBlocks.push('$ '+cmd+'\n'+t);
+    }
+    if(!note&&!outBlocks.length)continue;
+    let block='### '+i.title+'  ['+shortLabel(i.phase)+']\n';
+    if(note)block+='\n[evidence]\n'+note+'\n';
+    if(outBlocks.length)block+='\n'+outBlocks.join('\n\n')+'\n';
+    dumpParts.push(block);
+  }
+  if(dumpParts.length){
+    const fullText=dumpParts.join('\n'+'─'.repeat(60)+'\n\n');
+    const dump=document.createElement('details');
+    dump.className='evidence-dump';
+    const dk='oscp-atlas-dump-open';
+    try{dump.open=JSON.parse(localStorage.getItem(dk)||'false')}catch(e){}
+    dump.ontoggle=()=>{try{localStorage.setItem(dk,JSON.stringify(dump.open))}catch(e){}};
+    const sum=document.createElement('summary');
+    sum.className='evidence-dump-head';
+    sum.textContent='▦ All evidence & output ('+dumpParts.length+' task'+(dumpParts.length===1?'':'s')+')';
+    const copyAll=el('button','Copy all','copy-btn');
+    copyAll.onclick=(e)=>{e.stopPropagation();copyCmd(fullText,copyAll)};
+    sum.append(copyAll);
+    const pre=el('pre',null,'evidence-dump-body');
+    pre.textContent=fullText;
+    dump.append(sum,pre);
+    checks.append(dump);
+  }
+
+  const entries=$('entries');
+  if(entries)entries.replaceChildren(...w.entries.slice().reverse().map(e=>{const n=el('div',null,'entry');n.append(el('small',e.type+' · '+e.time),el('p',e.text));return n}));
+  const lc=$('legacycount');
+  if(lc)lc.textContent=Object.values(w.legacy).filter(Boolean).length+' legacy completion IDs retained';
+}
+
+/* ---------- Summary page ---------- */
+function renderSummary(){
+  const body=$('summary-body');if(!body)return;
+  const w=current();
+  const counts={done:0,working:0,blocked:0,todo:0};
+  for(const i of data)counts[chk(w,i.id).status]++;
+  const total=data.length;
+  const pct=total?Math.round(counts.done/total*100):0;
+
+  body.replaceChildren();
+
+  const SS_KEY='oscp-atlas-sum-open';
+  let ssState={};
+  try{ssState=JSON.parse(localStorage.getItem(SS_KEY)||'{}')}catch(e){}
+  const sumSec=(key,title,defaultOpen)=>{
+    const d=document.createElement('details');
+    d.className='page-section sum-section';
+    if(ssState[key]!==undefined?ssState[key]:defaultOpen!==false)d.open=true;
+    const s=document.createElement('summary');
+    s.className='page-section-head';s.textContent=title;
+    d.append(s);
+    d.ontoggle=()=>{ssState[key]=d.open;try{localStorage.setItem(SS_KEY,JSON.stringify(ssState))}catch(e){}};
+    return d;
+  };
+
+  // Overall
+  const overall=sumSec('overview','Overview');
+  const row=el('div',null,'sum-overall');
+  const big=el('div',null,'sum-bignum');big.append(document.createTextNode(pct+'%'),el('small',w.name+' — COMPLETE'));
+  row.append(big);
+  const chips=el('div',null,'sum-chips');
+  for(const [k,label] of [['done','Done'],['working','In progress'],['blocked','Blocked'],['todo','To do']]){
+    const chip=el('div',null,'sum-chip '+k);
+    chip.append(el('b',''+counts[k]),el('span',label));
+    chips.append(chip);
+  }
+  row.append(chips);
+  overall.append(row);
+  body.append(overall);
+
+  // Per-phase progress
+  const phaseOrder=[...new Set(data.map(x=>x.phase))];
+  const phaseSec=sumSec('phases','Progress by phase');
+  for(const p of phaseOrder){
+    const done=data.filter(i=>i.phase===p&&chk(w,i.id).status==='done').length;
+    const tot=data.filter(i=>i.phase===p).length;
+    const pr=el('div',null,'phase-row');
+    const name=el('div',shortLabel(p),'pr-name');name.onclick=()=>gotoCheck(p);
+    const barWrap=el('div',null,'pr-bar');
+    const fill=el('i',null,done===tot&&tot>0?'full':'');fill.style.width=(tot?done/tot*100:0)+'%';
+    barWrap.append(fill);
+    pr.append(name,barWrap,el('div',done+'/'+tot,'pr-count'));
+    phaseSec.append(pr);
+  }
+  body.append(phaseSec);
+
+  // Blocked items
+  const blocked=data.filter(i=>chk(w,i.id).status==='blocked');
+  if(blocked.length){
+    const sec=sumSec('blocked','⛔ Blocked — needs attention ('+blocked.length+')');
+    for(const i of blocked){
+      const it=el('div',null,'sum-list-item');it.onclick=()=>gotoCheck(i.phase);
+      it.append(el('span',shortLabel(i.phase),'sli-phase'),el('span',i.title,'sli-title'));
+      sec.append(it);
+    }
+    body.append(sec);
+  }
+
+  // In-progress items
+  const working=data.filter(i=>chk(w,i.id).status==='working');
+  if(working.length){
+    const sec=sumSec('working','◐ In progress ('+working.length+')');
+    for(const i of working){
+      const it=el('div',null,'sum-list-item');it.onclick=()=>gotoCheck(i.phase);
+      it.append(el('span',shortLabel(i.phase),'sli-phase'),el('span',i.title,'sli-title'));
+      sec.append(it);
+    }
+    body.append(sec);
+  }
+
+  // Completed items
+  const doneItems=data.filter(i=>chk(w,i.id).status==='done');
+  const sec=sumSec('done','✓ Completed ('+doneItems.length+')');
+  if(!doneItems.length)sec.append(el('p','Nothing marked complete yet.','muted'));
+  for(const i of doneItems){
+    const it=el('div',null,'sum-list-item');it.onclick=()=>gotoCheck(i.phase);
+    it.append(el('span',shortLabel(i.phase),'sli-phase'),el('span',i.title,'sli-title'));
+    sec.append(it);
+  }
+  body.append(sec);
+}
+
+/* ---------- Workbook page ---------- */
+let wbDragIdx=null;
+function renderWorkbook(){
+  const body=$('workbook-body');if(!body)return;
+  body.replaceChildren();
+
+  const w0=current();
+  ensureMachineFields(w0);
+
+  // Collapsible section helper — remembers open/closed per key
+  const WB_OPEN_KEY='oscp-atlas-wb-open';
+  let wbOpenState={};
+  try{wbOpenState=JSON.parse(localStorage.getItem(WB_OPEN_KEY)||'{}')}catch(e){}
+  function collapsible(key,title,defaultOpen){
+    const d=document.createElement('details');
+    d.className='wb-collapsible';
+    if(wbOpenState[key]!==undefined?wbOpenState[key]:defaultOpen!==false)d.open=true;
+    const s=document.createElement('summary');
+    s.className='wb-collapse-head';
+    s.innerHTML=title;
+    d.append(s);
+    d.ontoggle=()=>{wbOpenState[key]=d.open;try{localStorage.setItem(WB_OPEN_KEY,JSON.stringify(wbOpenState))}catch(e){}};
+    return d;
+  }
+
+  // ---- Machines: switch, rename, classify, delete ----
+  // Wrapper div (not collapsible itself — each group gets its own collapsible)
+  const machSec=el('div');
+
+  // Colour machines by the networks their interfaces sit in. A box on two
+  // networks shows both chips — that is the pivot candidate.
+  state.workspaces.forEach(ensureMachineFields);
+  const nets=[...new Set(state.workspaces.flatMap(machineNets))];
+  if(nets.length>1){
+    const legend=el('div',null,'net-legend');
+    legend.append(el('span','Networks','tf-label'));
+    nets.forEach((n,ni)=>{
+      const chip=el('span',n+'.0/24','net-chip net-'+(ni%6));
+      legend.append(chip);
+    });
+    machSec.append(legend);
+  }
+
+  // Group machines by role: Standalones together, AD Set together
+  const ROLE_GROUP={standalone:'Standalone machines',member:'AD Set',dc:'AD Set'};
+  const ROLE_ORDER=['Standalone machines','AD Set'];
+  const order=[];
+  const buckets={};
+  state.workspaces.forEach((m,idx)=>{
+    ensureMachineFields(m);
+    const k=ROLE_GROUP[m.role]||'Standalone machines';
+    if(!buckets[k]){buckets[k]=[];order.push(k)}
+    buckets[k].push(idx);
+  });
+  // Sort order to match the canonical OSCP order
+  order.sort((a,b)=>ROLE_ORDER.indexOf(a)-ROLE_ORDER.indexOf(b));
+
+  const grid=el('div',null,'wb-machines');
+  const renderTile=idx=>{
+    const w=state.workspaces[idx];
+    ensureMachineFields(w);
+    const myNets=machineNets(w);
+    const nk=netOf(w.target);
+    const ni=nets.indexOf(nk);
+    const done=data.filter(i=>chk(w,i.id).status==='done').length;
+    const flags=Object.values(w.checks).filter(c=>c&&c.flagged).length;
+    const pct=data.length?Math.round(done/data.length*100):0;
+    const openPorts=(w.ports||[]).filter(p=>p.open).length;
+    const credCount=((state.loot&&state.loot.creds)||[]).filter(c=>(c.machine||c.source)===w.name).length;
+    const tile=el('div',null,'wb-machine'+(idx===state.active?' active':'')+' role-'+w.role
+      +(nk?' net-'+(ni%6):''));
+
+    // Drag to reorder machines (via the grip handle so inputs stay usable).
+    tile.ondragover=(e)=>{if(wbDragIdx!==null){e.preventDefault();e.dataTransfer.dropEffect='move';if(wbDragIdx!==idx)tile.classList.add('drag-over')}};
+    tile.ondragleave=()=>tile.classList.remove('drag-over');
+    tile.ondrop=(e)=>{
+      e.preventDefault();tile.classList.remove('drag-over');
+      if(wbDragIdx===null||wbDragIdx===idx)return;
+      const activeWs=state.workspaces[state.active];
+      const moved=state.workspaces[wbDragIdx];
+      const targetWs=state.workspaces[idx];
+      state.workspaces.splice(wbDragIdx,1);
+      state.workspaces.splice(state.workspaces.indexOf(targetWs),0,moved);
+      state.active=state.workspaces.indexOf(activeWs);
+      wbDragIdx=null;save();fields();
+    };
+
+    const top=el('div',null,'wb-m-top');
+    const nameRow=el('div',null,'wb-name-row');
+    const grip=el('span','⠿','wb-grip');
+    grip.title='Drag to reorder';
+    grip.draggable=true;
+    grip.ondragstart=(e)=>{wbDragIdx=idx;e.dataTransfer.effectAllowed='move';e.dataTransfer.setData('text/plain',String(idx));tile.classList.add('dragging')};
+    grip.ondragend=()=>tile.classList.remove('dragging');
+    // Reliable move buttons (swap with the previous/next machine in the list)
+    const moveBy=(dir)=>{
+      const j=idx+dir;
+      if(j<0||j>=state.workspaces.length)return;
+      const activeWs=state.workspaces[state.active];
+      const tmp=state.workspaces[idx];state.workspaces[idx]=state.workspaces[j];state.workspaces[j]=tmp;
+      state.active=state.workspaces.indexOf(activeWs);
+      save();fields();
+    };
+    const up=el('button','◀','wb-move');up.title='Move earlier';up.onclick=()=>moveBy(-1);up.disabled=idx===0;
+    const dn=el('button','▶','wb-move');dn.title='Move later';dn.onclick=()=>moveBy(1);dn.disabled=idx===state.workspaces.length-1;
+    nameRow.append(grip,el('h3',w.name),up,dn);
+    top.append(nameRow);
+    const badges=el('div',null,'wb-badges');
+    for(const n of myNets){
+      badges.append(el('span',n+'.0/24','wb-net net-'+(nets.indexOf(n)%6)));
+    }
+    if(myNets.length>1)badges.append(el('span','DUAL-HOMED','wb-dual'));
+    badges.append(el('span',ROLES[w.role]||ROLES.standalone,'wb-role role-'+w.role));
+    if(w.os&&w.os!=='unknown')badges.append(el('span',OSES[w.os],'wb-os'));
+    if(w.owned&&w.owned.user)badges.append(el('span','USER','wb-own user'));
+    if(w.owned&&w.owned.root)badges.append(el('span','ROOT','wb-own root'));
+    top.append(badges);
+    tile.append(top);
+
+    // Interfaces — a dual-homed box is the whole reason pivoting works, so
+    // every address it answers on is recorded here, not just one.
+    const ifWrap=el('div',null,'wb-ifaces');
+    w.ifaces.forEach((f,fi)=>{
+      const row=el('div',null,'wb-if-row'+(f.primary?' primary':''));
+      const nm=el('input');
+      nm.className='wb-if-name';
+      nm.placeholder='eth0';
+      nm.value=f.name||'';
+      nm.setAttribute('aria-label','Interface name');
+      nm.oninput=()=>{f.name=nm.value;save()};
+
+      const ip=el('input');
+      ip.className='wb-if-ip';
+      ip.placeholder='10.10.10.x';
+      ip.value=f.ip||'';
+      ip.setAttribute('aria-label','Address for '+(f.name||'interface'));
+      ip.oninput=()=>{
+        f.ip=ip.value;
+        if(f.primary){
+          w.target=ip.value;
+          if(idx===state.active){const t=$('target');if(t)t.value=ip.value}
+        }
+        save();
+      };
+      ip.onblur=()=>renderWorkbook();   // recolour by subnet once typing stops
+
+      row.append(nm,ip);
+
+      const star=el('button',f.primary?'★':'☆','wb-if-star');
+      star.title=f.primary?'Primary — this is what $IP uses':'Make this the primary address';
+      star.onclick=()=>{
+        w.ifaces.forEach(x=>{x.primary=false});
+        f.primary=true;
+        w.target=f.ip||'';
+        save();fields();
+      };
+      row.append(star);
+
+      if(w.ifaces.length>1){
+        const rm=el('button','✕','wb-if-rm');
+        rm.title='Remove this interface';
+        rm.onclick=()=>{
+          const wasPrimary=f.primary;
+          w.ifaces.splice(fi,1);
+          if(wasPrimary&&w.ifaces.length){w.ifaces[0].primary=true;w.target=w.ifaces[0].ip||''}
+          save();fields();
+        };
+        row.append(rm);
+      }
+      ifWrap.append(row);
+    });
+    const addIf=el('button','+ interface','wb-if-add');
+    addIf.onclick=()=>{w.ifaces.push({name:'',ip:'',primary:false});save();renderWorkbook()};
+    ifWrap.append(addIf);
+    tile.append(ifWrap);
+
+    const subs=(w.subnets||[]).filter(s=>s.cidr).length;
+    tile.append(el('div',pct+'% · '+openPorts+' ports · '+credCount+' cred'+(credCount===1?'':'s')+' · '+subs+' subnets · '+flags+' flagged','wb-meta'));
+    const bar=el('div',null,'wb-mini-bar');const fi=el('i');fi.style.width=pct+'%';bar.append(fi);
+    tile.append(bar);
+
+    const acts=el('div',null,'wb-m-acts');
+    const sw=el('button',idx===state.active?'Active':'Switch to','wb-m-btn'+(idx===state.active?' on':''));
+    sw.onclick=e=>{e.stopPropagation();state.active=idx;save();fields()};
+    const ren=el('button','Rename','wb-m-btn');
+    ren.onclick=e=>{
+      e.stopPropagation();
+      const n=prompt('Machine name',w.name);
+      if(n&&n.trim()){w.name=n.trim();save();fields()}
+    };
+    const del=el('button','Delete','wb-m-btn danger');
+    del.onclick=e=>{
+      e.stopPropagation();
+      if(state.workspaces.length<2){alert('This is your only machine — add another before deleting this one.');return}
+      const n=data.filter(i=>chk(w,i.id).status==='done').length;
+      if(!confirm('Delete "'+w.name+'"?\n\nThis removes its '+n+' completed check(s), notes, ports and saved command output.\nThis cannot be undone.'))return;
+      state.workspaces.splice(idx,1);
+      if(state.active>=state.workspaces.length)state.active=state.workspaces.length-1;
+      save();fields();
+    };
+    acts.append(sw,ren,del);
+    tile.append(acts);
+
+    // Apply custom colour if set — set inline so it works regardless of
+    // whether the CSS attribute selector matches, and so active state shows it.
+    if(w.color){
+      tile.style.setProperty('--m-color',w.color);
+      tile.style.borderColor=w.color;
+      const strength=idx===state.active?28:16;
+      tile.style.background='color-mix(in srgb,'+w.color+' '+strength+'%, var(--s-1))';
+      if(idx===state.active)tile.style.boxShadow='0 0 12px color-mix(in srgb,'+w.color+' 45%, transparent)';
+    }
+    return tile;
+  };
+
+  // Build a collapsible section per group, or one "All machines" if ungrouped
+  const renderGroup=(groupKey,indices,isAD)=>{
+    const gk=isAD?'ad-set':'standalone';
+    const title=isAD
+      ?'🔗 AD Set ('+indices.length+' machines)'
+      :'🖥 Standalone Machines ('+indices.length+')';
+    const sec=collapsible('grp-'+gk,title,true);
+    sec.dataset.group=gk;
+
+    if(isAD){
+      const adIndices=[...indices].sort((a,b)=>{
+        const ra=state.workspaces[a].role,rb=state.workspaces[b].role;
+        if(ra==='dc'&&rb!=='dc')return 1;
+        if(rb==='dc'&&ra!=='dc')return -1;
+        return 0;
+      });
+      const adMachines=adIndices.map(i=>state.workspaces[i]);
+      const sharedDomain=[...new Set(adMachines.map(m=>(m.domain||'').trim()).filter(Boolean))];
+
+      // ---- SVG Network Map ----
+      const mapWrap=el('div',null,'ad-map-wrap');
+      const count=adMachines.length||1;
+      const W=Math.max(600,count*220);
+      const H=320;
+      const ns='http://www.w3.org/2000/svg';
+      const svg=document.createElementNS(ns,'svg');
+      svg.setAttribute('viewBox','0 0 '+W+' '+H);
+      svg.setAttribute('class','ad-map');
+      svg.style.width='100%';svg.style.maxWidth=W+'px';
+
+      const defs=document.createElementNS(ns,'defs');
+      const filt=document.createElementNS(ns,'filter');filt.id='glow';
+      const blur=document.createElementNS(ns,'feGaussianBlur');blur.setAttribute('stdDeviation','3');blur.setAttribute('result','g');
+      const merge=document.createElementNS(ns,'feMerge');
+      const m1=document.createElementNS(ns,'feMergeNode');m1.setAttribute('in','g');
+      const m2=document.createElementNS(ns,'feMergeNode');m2.setAttribute('in','SourceGraphic');
+      merge.append(m1,m2);filt.append(blur,merge);defs.append(filt);
+      svg.append(defs);
+
+      const subnetOf=m=>netOf(m.target)||(machineNets(m)[0]||'');
+      const SUBNET_COLORS=['#4cc6d8','#ff8c42','#9d7bff','#3fd98a','#ff5d8f','#ffd23f'];
+      const subnetList=[...new Set(adMachines.map(subnetOf))];
+      const subnetColor={};
+      subnetList.forEach((s,i)=>subnetColor[s]=SUBNET_COLORS[i%SUBNET_COLORS.length]);
+
+      // Put the DC's subnet last (right side) — it reads as the objective.
+      const dcNet=(()=>{const dc=adMachines.find(m=>m.role==='dc');return dc?subnetOf(dc):null})();
+      const zones=subnetList.slice().sort((a,b)=>(a===dcNet?1:0)-(b===dcNet?1:0));
+
+      // Layout: each subnet is a labelled zone laid left->right; its machines sit
+      // in a row inside it. No buses, no arrows — just clean grouping.
+      const NODE_W=132, ZPADX=22, ZGAP=46;
+      const ZONE_TOP=44, ZONE_BOT=H-38;
+      const BOX_Y=92, BOXH_M=42, BOXH_DC=52;
+      const pos={}; const zoneRects=[];
+      let x=ZGAP;
+      for(const sn of zones){
+        const members=adMachines.map((m,mi)=>({m,mi})).filter(o=>subnetOf(o.m)===sn);
+        const zoneW=members.length*NODE_W+ZPADX*2;
+        members.forEach((o,k)=>{pos[o.mi]=x+ZPADX+NODE_W*k+NODE_W/2});
+        zoneRects.push({sn,zx:x,zoneW});
+        x+=zoneW+ZGAP;
+      }
+      const W2=Math.max(W,x+ZGAP);
+      svg.setAttribute('viewBox','0 0 '+W2+' '+H);
+      svg.style.maxWidth=W2+'px';
+
+      // Zone backgrounds + subnet header
+      for(const z of zoneRects){
+        const col=subnetColor[z.sn];
+        const zr=document.createElementNS(ns,'rect');
+        zr.setAttribute('x',z.zx);zr.setAttribute('y',ZONE_TOP);
+        zr.setAttribute('width',z.zoneW);zr.setAttribute('height',ZONE_BOT-ZONE_TOP);
+        zr.setAttribute('rx','12');
+        zr.setAttribute('class','ad-zone');
+        zr.setAttribute('stroke',col);
+        zr.setAttribute('fill',col);zr.setAttribute('fill-opacity','0.05');
+        svg.append(zr);
+        const zl=document.createElementNS(ns,'text');
+        zl.setAttribute('x',z.zx+z.zoneW/2);zl.setAttribute('y',ZONE_TOP-10);
+        zl.setAttribute('class','ad-map-label');zl.setAttribute('fill',col);
+        zl.textContent=(z.sn?z.sn+'.0/24':'subnet')+(z.sn===dcNet?'  ·  objective':'');
+        svg.append(zl);
+      }
+
+      // Bottom note: domain + pivot warning
+      if(sharedDomain.length||zones.length>1){
+        const dl=document.createElementNS(ns,'text');
+        dl.setAttribute('x',W2/2);dl.setAttribute('y',H-12);
+        dl.setAttribute('class','ad-map-label');
+        const parts=[];
+        if(sharedDomain.length)parts.push('domain: '+sharedDomain.join(', '));
+        if(zones.length>1)parts.push('⚠ '+zones.length+' subnets — pivot required to reach the DC');
+        dl.textContent=parts.join('   ·   ');
+        svg.append(dl);
+      }
+
+      // Nodes
+      adMachines.forEach((m,mi)=>{
+        const cx=pos[mi];
+        const isDC=m.role==='dc';
+        const hasUser=m.owned&&m.owned.user;
+        const hasRoot=m.owned&&m.owned.root;
+        const openPorts=(m.ports||[]).filter(p=>p.open);
+        const credN=((state.loot&&state.loot.creds)||[]).filter(c=>(c.machine||c.source)===m.name).length;
+        const color=m.color||(isDC?'#ffbe3d':'#2ad6ef');
+        const boxH=isDC?BOXH_DC:BOXH_M, boxW=isDC?74:60;
+
+        const g=document.createElementNS(ns,'g');
+        g.setAttribute('class','ad-node'+(isDC?' ad-dc':''));
+        g.style.cursor='pointer';
+        g.onclick=()=>{state.active=adIndices[mi];save();fields()};
+
+        if(isDC){
+          const goalT=document.createElementNS(ns,'text');
+          goalT.setAttribute('x',cx);goalT.setAttribute('y',ZONE_TOP+18);
+          goalT.setAttribute('class','ad-step-num');
+          goalT.textContent='★ GOAL';
+          g.append(goalT);
+        }
+
+        const nameT=document.createElementNS(ns,'text');
+        nameT.setAttribute('x',cx);nameT.setAttribute('y',BOX_Y-8);
+        nameT.setAttribute('class','ad-node-name');
+        nameT.textContent=m.name||'Machine '+(mi+1);
+        g.append(nameT);
+
+        const rect=document.createElementNS(ns,'rect');
+        rect.setAttribute('x',cx-boxW/2);rect.setAttribute('y',BOX_Y);
+        rect.setAttribute('width',boxW);rect.setAttribute('height',boxH);
+        rect.setAttribute('rx','6');
+        rect.setAttribute('class','ad-node-box');
+        rect.setAttribute('fill',color);rect.setAttribute('fill-opacity','0.15');
+        rect.setAttribute('stroke',color);
+        if(hasRoot)rect.setAttribute('filter','url(#glow)');
+        g.append(rect);
+
+        const icon=document.createElementNS(ns,'text');
+        icon.setAttribute('x',cx);icon.setAttribute('y',BOX_Y+boxH/2+6);
+        icon.setAttribute('class','ad-node-icon');
+        icon.textContent=isDC?'👑':'🖥';
+        g.append(icon);
+
+        let y=BOX_Y+boxH+18;
+        const ipT=document.createElementNS(ns,'text');
+        ipT.setAttribute('x',cx);ipT.setAttribute('y',y);
+        ipT.setAttribute('class','ad-node-ip');
+        ipT.textContent=m.target||'no IP';
+        g.append(ipT);
+
+        if(hasUser||hasRoot){
+          y+=16;
+          const badge=document.createElementNS(ns,'text');
+          badge.setAttribute('x',cx);badge.setAttribute('y',y);
+          badge.setAttribute('class','ad-node-owned');
+          badge.textContent=hasRoot?'ROOT ✓':'USER ✓';
+          badge.setAttribute('fill',hasRoot?'#ff5d52':'#ffbe3d');
+          g.append(badge);
+        }
+        if(openPorts.length){
+          y+=16;
+          const pt=document.createElementNS(ns,'text');
+          pt.setAttribute('x',cx);pt.setAttribute('y',y);
+          pt.setAttribute('class','ad-node-ports');
+          pt.textContent=openPorts.length+' ports open';
+          g.append(pt);
+        }
+        if(credN){
+          y+=16;
+          const ct=document.createElementNS(ns,'text');
+          ct.setAttribute('x',cx);ct.setAttribute('y',y);
+          ct.setAttribute('class','ad-node-ports');
+          ct.setAttribute('fill','#ffd23f');
+          ct.textContent='🔑 '+credN+' cred'+(credN===1?'':'s');
+          g.append(ct);
+        }
+        svg.append(g);
+      });
+
+      mapWrap.append(svg);
+      sec.append(mapWrap);
+
+      // Tiles follow your manual order (move buttons); only the map forces DC-right.
+      const tiles=el('div',null,'wb-machines');
+      indices.forEach(idx=>tiles.append(renderTile(idx)));
+      sec.append(tiles);
+    }else{
+      const tiles=el('div',null,'wb-machines');
+      indices.forEach(idx=>tiles.append(renderTile(idx)));
+      sec.append(tiles);
+    }
+    return sec;
+  };
+
+  // Always render each group through renderGroup so the AD Set keeps its
+  // network map even when it is the only group (e.g. every machine is AD).
+  for(const k of order){
+    const isAD=k==='AD Set';
+    machSec.append(renderGroup(k,buckets[k],isAD));
+  }
+  machSec.append((()=>{const b=el('button','+ New machine','config-btn');b.onclick=()=>$('new').click();return b})());
+
+  // Classification for the active machine
+  const cls=el('div',null,'wb-class');
+  const mkSel=(label,key,opts)=>{
+    const l=el('label',null,'target-field');
+    l.append(el('span',label,'tf-label'));
+    const s=el('select');
+    for(const [v,t] of Object.entries(opts)){const o=el('option',t);o.value=v;s.append(o)}
+    s.value=w0[key];
+    s.onchange=()=>{w0[key]=s.value;save();renderWorkbook()};
+    l.append(s);
+    cls.append(l);
+  };
+  mkSel('Role','role',ROLES);
+  mkSel('Operating system','os',OSES);
+  const ownWrap=el('label',null,'target-field');
+  ownWrap.append(el('span','Ownership','tf-label'));
+  const ownRow=el('div',null,'wb-own-row');
+  for(const [k,lab] of [['user','User / low-priv shell'],['root','Root / SYSTEM']]){
+    const cb=el('label',null,'tick');
+    const box=el('input');box.type='checkbox';box.checked=!!w0.owned[k];
+    box.onchange=()=>{w0.owned[k]=box.checked;save();renderWorkbook()};
+    cb.append(box,el('span',lab));
+    ownRow.append(cb);
+  }
+  ownWrap.append(ownRow);
+  cls.append(ownWrap);
+  machSec.append(cls);
+  body.append(machSec);
+
+  // ---- Ports & services for the active machine ----
+  const portSec=collapsible('ports','③ Open ports &amp; services — "'+w0.name+'"');
+  portSec.append(el('p','Tick a port as you find it open. Ticked ports get a note field for the version banner and a jump straight to the task that enumerates that service.','muted'));
+
+  const portOf=p=>w0.ports.find(x=>x.port===p);
+  const setPort=(p,open)=>{
+    const ex=portOf(p);
+    if(open&&!ex)w0.ports.push({port:p,service:PORT_SERVICE[p]||'',note:'',open:true});
+    else if(ex)ex.open=open;
+    w0.ports=w0.ports.filter(x=>x.open||x.note);
+    save();renderWorkbook();
+  };
+
+  const openList=w0.ports.filter(p=>p.open)
+    .sort((a,b)=>(parseInt(a.port,10)||0)-(parseInt(b.port,10)||0));
+  if(openList.length){
+    const tbl=el('div',null,'port-rows');
+    for(const p of openList){
+      const row=el('div',null,'port-row');
+      row.append(el('span',p.port,'pr-port'));
+      row.append(el('span',p.service||PORT_SERVICE[p.port]||'—','pr-svc'));
+      const note=el('input');
+      note.placeholder='version / banner / notes';
+      note.value=p.note||'';
+      note.oninput=()=>{p.note=note.value;save()};
+      row.append(note);
+      const task=PORT_TASK[p.port];
+      if(task){
+        const go=el('button','Enumerate →','pr-go');
+        go.title='Go to the checklist task for '+(p.service||p.port);
+        go.onclick=()=>gotoTaskByTitle(task);
+        row.append(go);
+      }
+      const rm=el('button','✕','pr-rm');
+      rm.title='Mark closed';
+      rm.onclick=()=>setPort(p.port,false);
+      row.append(rm);
+      tbl.append(row);
+    }
+    portSec.append(tbl);
+  }else{
+    portSec.append(el('p','No open ports recorded yet — tick them below as your scan comes back.','wb-empty'));
+  }
+
+  // Once a scan is recorded the full port list is just noise, so fold it away.
+  const picker=document.createElement('details');
+  picker.className='port-pick';
+  picker.open=true;
+  const pickSum=document.createElement('summary');
+  pickSum.textContent=openList.length
+    ? 'Add another port ('+COMMON_PORTS.length+' common ports)'
+    : 'Common ports — tick what your scan found';
+  picker.append(pickSum);
+
+  const chips=el('div',null,'port-chips');
+  for(const [p,svc] of COMMON_PORTS){
+    const ex=portOf(p);
+    const c=el('button',null,'port-chip'+(ex&&ex.open?' on':''));
+    c.append(el('b',p),el('span',svc));
+    c.onclick=()=>setPort(p,!(ex&&ex.open));
+    chips.append(c);
+  }
+  picker.append(chips);
+
+  const addRow=el('div',null,'port-add');
+  const np=el('input');np.placeholder='other port, e.g. 8888';
+  const ns=el('input');ns.placeholder='service';
+  const nb=el('button','+ Add port','config-btn');
+  nb.onclick=()=>{
+    const p=np.value.trim();if(!p)return;
+    const ex=portOf(p);
+    if(ex)ex.open=true;
+    else w0.ports.push({port:p,service:ns.value.trim(),note:'',open:true});
+    save();renderWorkbook();
+  };
+  addRow.append(np,ns,nb);
+  picker.append(addRow);
+  portSec.append(picker);
+  body.append(portSec);
+
+  // ---- Subnets reachable from this machine ----
+  const subSec=collapsible('subnets','④ Subnets &amp; routes — "'+w0.name+'"');
+  subSec.append(el('p','Record every internal range you find on a compromised host — second NIC, routing table, ARP cache. Each one gets a ready-made Ligolo route command.','muted'));
+
+  if(w0.subnets.length){
+    const list=el('div',null,'subnet-rows');
+    w0.subnets.forEach((s,si)=>{
+      const row=el('div',null,'subnet-row');
+      const cidr=el('input');cidr.placeholder='172.16.0.0/24';cidr.value=s.cidr||'';
+      cidr.className='sn-cidr';
+      cidr.oninput=()=>{s.cidr=cidr.value;save();cmd.replaceChildren(highlightCmd('sudo ip route add '+(s.cidr||'<cidr>')+' dev ligolo'))};
+      const via=el('input');via.placeholder='reached via (host)';via.value=s.via||'';
+      via.oninput=()=>{s.via=via.value;save()};
+      const rm=el('button','✕','pr-rm');
+      rm.onclick=()=>{w0.subnets.splice(si,1);save();renderWorkbook()};
+      row.append(cidr,via,rm);
+      const cmd=el('code',null,'cmd-code sn-cmd');
+      cmd.append(highlightCmd('sudo ip route add '+(s.cidr||'<cidr>')+' dev ligolo'));
+      const copy=el('button','Copy','copy-btn');
+      copy.onclick=()=>copyCmd('sudo ip route add '+(s.cidr||'<cidr>')+' dev ligolo',copy);
+      const cmdRow=el('div',null,'cmd-row');
+      cmdRow.append(cmd,copy);
+      const wrap=el('div',null,'subnet-item');
+      wrap.append(row,cmdRow);
+      list.append(wrap);
+    });
+    subSec.append(list);
+  }else{
+    subSec.append(el('p','No internal subnets recorded yet.','wb-empty'));
+  }
+  const addSub=el('button','+ Add subnet','config-btn');
+  addSub.onclick=()=>{w0.subnets.push({cidr:'',via:'',note:''});save();renderWorkbook()};
+  subSec.append(addSub);
+  body.append(subSec);
+
+  // Workbook scratchpad notes (per machine)
+  const w=current();
+  const noteSec=collapsible('notes','📝 Workbook notes — "'+w.name+'"');
+  noteSec.append(el('p','Free scratchpad for this machine: milestones, next steps, things to remember. Saved with the workspace.','muted'));
+  const wbNote=el('textarea');
+  wbNote.className='wb-notes';
+  wbNote.placeholder='e.g.  10:20 foothold via Tomcat upload · creds svc:Summer2024 · TODO: check SeImpersonate · stuck on cron escalation, revisit';
+  wbNote.value=w.workbookNote||'';
+  const saveWbNote=v=>{w.workbookNote=v;save()};
+  wbNote.oninput=()=>saveWbNote(wbNote.value);
+  const wbWrap=el('div',null,'field-expand');
+  wbWrap.append(wbNote,expandBtn('Workbook notes — '+w.name,wbNote,saveWbNote));
+  noteSec.append(wbWrap);
+  body.append(noteSec);
+
+  // Flagged items for active workspace
+  const flagged=data.filter(i=>chk(w,i.id).flagged);
+  const flagSec=collapsible('flagged','★ Flagged on "'+w.name+'" ('+flagged.length+')',flagged.length>0);
+  if(!flagged.length){
+    flagSec.append(el('p','No flagged items. Hit the ☆ on any checklist card to park it here so you can come back to it.','wb-empty'));
+  }
+  for(const i of flagged){
+    const c=chk(w,i.id);
+    const item=el('div',null,'wb-flag-item');
+    const main=el('div',null,'wb-fi-main');
+    main.append(el('div',i.phase,'wb-fi-phase'));
+    const titleRow=el('div',null,'wb-fi-title');
+    const dot=el('span',null,'wb-status-dot '+c.status);
+    titleRow.append(dot,document.createTextNode(i.title));
+    main.append(titleRow);
+    if(c.note)main.append(el('div',c.note,'wb-fi-note'));
+    item.append(main);
+    const actions=el('div',null,'wb-fi-actions');
+    const go=el('button','Go to →');go.onclick=()=>gotoCheck(i.phase);
+    const unflag=el('button','Unflag');unflag.onclick=()=>toggleFlag(i.id);
+    actions.append(go,unflag);
+    item.append(actions);
+    flagSec.append(item);
+  }
+  body.append(flagSec);
+
+  // ---- Challenge saves (named snapshots) ----
+  if(serverSync){
+    const saveSec=collapsible('saves','💾 Challenge saves',false);
+    saveSec.append(el('p','Save the entire notebook as a named challenge — exam attempts, specific labs, training sets. Load any saved challenge to restore all machines, checks, loot, and notes.','muted'));
+
+    const saveRow=el('div',null,'save-row');
+    const nameInp=el('input');nameInp.placeholder='e.g.  OSCP Exam Attempt 1';
+    nameInp.value=state.notebookName||'';
+    nameInp.className='save-name';
+    nameInp.setAttribute('aria-label','Challenge name');
+    const saveBtn=el('button','💾 Save current','config-btn save-btn');
+    saveBtn.onclick=async()=>{
+      const name=nameInp.value.trim();
+      if(!name){nameInp.focus();return}
+      saveBtn.disabled=true;saveBtn.textContent='Saving…';
+      try{
+        const r=await fetch('api/saves',{method:'PUT',headers:apiHeaders(),body:JSON.stringify({name})});
+        const j=await r.json();
+        if(!r.ok){notify(j.error||'Save failed');return}
+        notify('Saved "'+name+'"');nameInp.value='';
+        renderWorkbook();
+      }catch(e){notify('Save failed: '+e.message)}
+      finally{saveBtn.disabled=false;saveBtn.textContent='💾 Save current'}
+    };
+    saveRow.append(nameInp,saveBtn);
+    saveSec.append(saveRow);
+
+    // List existing saves
+    const saveList=el('div',null,'save-list');
+    saveList.textContent='Loading saves…';
+    saveSec.append(saveList);
+    body.append(saveSec);
+
+    // Async fetch the list
+    fetch('api/saves',{headers:apiHeaders(),cache:'no-store'}).then(r=>r.json()).then(j=>{
+      saveList.replaceChildren();
+      const saves=j.saves||[];
+      if(!saves.length){saveList.append(el('p','No saved challenges yet.','muted'));return}
+      for(const s of saves){
+        const row=el('div',null,'save-entry');
+        const info=el('div',null,'save-info');
+        info.append(el('strong',s.name));
+        const meta=[];
+        if(s.machines)meta.push(s.machines+' machine'+(s.machines===1?'':'s'));
+        if(s.savedAt)meta.push(new Date(s.savedAt).toLocaleString());
+        if(meta.length)info.append(el('span',' · '+meta.join(' · '),'muted'));
+        row.append(info);
+        const actions=el('div',null,'save-actions');
+        const loadBtn=el('button','⬆ Load','config-btn');
+        loadBtn.onclick=async()=>{
+          if(!confirm('Load "'+s.name+'"? This replaces your current notebook. Make sure you\'ve saved first.'))return;
+          loadBtn.disabled=true;loadBtn.textContent='Loading…';
+          try{
+            const r=await fetch('api/saves/load',{method:'PUT',headers:apiHeaders(),body:JSON.stringify({slug:s.slug})});
+            const j=await r.json();
+            if(!r.ok){notify(j.error||'Load failed');return}
+            state=j.state;
+            state.workspaces.forEach(w=>{w.attacker=w.attacker||'';w.domain=w.domain||''});
+            state.workspaces.forEach(ensureMachineFields);
+            save();fields();
+            notify('Loaded "'+s.name+'"');
+          }catch(e){notify('Load failed: '+e.message)}
+          finally{loadBtn.disabled=false;loadBtn.textContent='⬆ Load'}
+        };
+        const delBtn=el('button','✕','danger-btn save-del');
+        delBtn.title='Delete this save';
+        delBtn.onclick=async()=>{
+          if(!confirm('Permanently delete "'+s.name+'"?'))return;
+          try{
+            await fetch('api/saves',{method:'DELETE',headers:apiHeaders(),body:JSON.stringify({slug:s.slug})});
+            renderWorkbook();
+          }catch(e){notify('Delete failed: '+e.message)}
+        };
+        actions.append(loadBtn,delBtn);
+        row.append(actions);
+        saveList.append(row);
+      }
+    }).catch(()=>{saveList.textContent='Could not load saves (server offline?)'});
+  }
+}
+
+/* ---------- Loot page ---------- */
+function renderLoot(){
+  const body=$('loot-body');if(!body)return;
+  const L=loot();
+  body.replaceChildren();
+
+  const LS_KEY='oscp-atlas-loot-open';
+  let lsState={};try{lsState=JSON.parse(localStorage.getItem(LS_KEY)||'{}')}catch(e){}
+  const lootSec=(key,titleText)=>{
+    const d=document.createElement('details');d.className='page-section loot-section';
+    if(lsState[key]!==undefined?lsState[key]:true)d.open=true;
+    d.ontoggle=()=>{lsState[key]=d.open;try{localStorage.setItem(LS_KEY,JSON.stringify(lsState))}catch(e){}};
+    const s=document.createElement('summary');s.className='page-section-head';s.textContent=titleText;
+    d.append(s);return d;
+  };
+
+  // Points / milestone tally
+  const tallySec=el('section');
+  tallySec.append(el('h2','Milestone tally'));
+  const pts=L.flags.reduce((s,f)=>s+(Number(f.points)||0),0);
+  const tally=el('div',null,'points-tally');
+  tally.append(document.createTextNode('Captured: '),el('b',''+pts),document.createTextNode(' / 100 pts  ·  '+L.flags.length+' flags  ·  '+L.creds.length+' creds'));
+  tallySec.append(tally);
+  tallySec.append(el('p',pts>=70?'✓ Above the 70-point pass line.':'Need '+(70-pts)+' more points to pass.','muted'));
+  body.append(tallySec);
+
+  // ----- Credentials -----
+  const credSec=lootSec('creds','🔑 Credentials ('+L.creds.length+')');
+  credSec.append(el('p','Every username, password, hash or key you recover. Reuse these across machines — credential reuse is the #1 way to chain boxes.','muted'));
+
+  const cForm=el('div',null,'loot-form');
+  const cUser=el('input');cUser.placeholder='username';
+  const cSecret=el('input');cSecret.placeholder='password / hash / key';
+  const cKind=el('select');for(const k of ['password','ntlm','dcc2','net-ntlmv2','kerberoast','as-rep','shadow','key','ticket'])cKind.append(el('option',k));
+  const cMachine=el('select');
+  const cmBlank=el('option','— from box —');cmBlank.value='';cMachine.append(cmBlank);
+  state.workspaces.forEach(m=>{const o=el('option',m.name);o.value=m.name;cMachine.append(o)});
+  cMachine.value=current().name;
+  const cWorks=el('select');
+  const cwBlank=el('option','— works on —');cwBlank.value='';cWorks.append(cwBlank);
+  const cwUnk=el('option','unknown');cwUnk.value='unknown';cWorks.append(cwUnk);
+  state.workspaces.forEach(m=>{const o=el('option',m.name);o.value=m.name;cWorks.append(o)});
+  const cAdd=el('button','+ Add cred');
+  for(const [lab,inp] of [['User',cUser],['Secret',cSecret],['Type',cKind],['From box',cMachine],['Works on',cWorks]]){
+    const l=el('label',lab);l.append(inp);cForm.append(l);
+  }
+  cForm.append(cAdd);
+  cAdd.onclick=()=>{
+    if(!cUser.value.trim()&&!cSecret.value.trim())return;
+    L.creds.push({user:cUser.value.trim(),secret:cSecret.value.trim(),kind:cKind.value,machine:cMachine.value.trim(),source:cMachine.value.trim(),works:cWorks.value.trim(),time:new Date().toISOString()});
+    save();renderAll();
+  };
+  credSec.append(cForm);
+
+  if(L.creds.length){
+    // Group creds by the box they came from, each group collapsible with a count
+    const groups={};const gorder=[];
+    L.creds.forEach((c,idx)=>{
+      const k=(c.machine||c.source||'').trim()||'Unassigned';
+      if(!groups[k]){groups[k]=[];gorder.push(k)}
+      groups[k].push({c,idx});
+    });
+    const CS_KEY='oscp-atlas-cred-open';
+    let csState={};try{csState=JSON.parse(localStorage.getItem(CS_KEY)||'{}')}catch(e){}
+    for(const gk of gorder){
+      const d=document.createElement('details');d.className='cred-group';
+      if(csState[gk]!==undefined?csState[gk]:true)d.open=true;
+      d.ontoggle=()=>{csState[gk]=d.open;try{localStorage.setItem(CS_KEY,JSON.stringify(csState))}catch(e){}};
+      const s=document.createElement('summary');s.className='cred-group-head';
+      s.textContent='🔑 '+gk+' ('+groups[gk].length+')';
+      d.append(s);
+      const tbl=el('table','','loot-table');
+      const thead=el('thead');const htr=el('tr');
+      for(const h of ['#','','User','Secret','Type','Works on',''])htr.append(el('th',h));
+      thead.append(htr);tbl.append(thead);
+      const tb=el('tbody');
+      for(const {c,idx} of groups[gk]){
+        const tr=el('tr');
+        if(c.active)tr.classList.add('cred-active');
+        tr.append(el('td',String(idx+1),'cred-num'));
+        const sttd=el('td');
+        const star=el('button',c.active?'★':'☆','loot-star'+(c.active?' on':''));
+        star.title=c.active?'Active cred — commands use this one':'Set as the cred commands use';
+        star.onclick=()=>{const was=c.active;L.creds.forEach(x=>x.active=false);c.active=!was;save();renderAll()};
+        sttd.append(star);tr.append(sttd);
+        tr.append(el('td',c.user||'—','mono'));
+        const std=el('td');const sp=el('span',c.secret||'—','loot-secret');sp.title='Click to select';std.append(sp);tr.append(std);
+        const ktd=el('td');ktd.append(el('span',c.kind,'loot-kind '+c.kind));tr.append(ktd);
+        tr.append(el('td',c.works||'—'));
+        const dtd=el('td');
+        const editBtn=el('button','✎','loot-edit');editBtn.title='Edit this credential';
+        const del=el('button','✕','loot-del');del.onclick=()=>{L.creds.splice(idx,1);save();renderAll()};
+        editBtn.onclick=()=>{
+          const tds=tr.children;
+          const uIn=el('input','','loot-edit-in');uIn.value=c.user||'';
+          const sIn=el('input','','loot-edit-in');sIn.value=c.secret||'';
+          const tSel=document.createElement('select');tSel.className='loot-edit-in';
+          ['password','ntlm','dcc2','net-ntlmv2','kerberoast','as-rep','shadow','key','ticket'].forEach(o=>{const op=el('option',o);op.value=o;if((c.kind||c.type)===o)op.selected=true;tSel.append(op)});
+          const wIn=document.createElement('select');wIn.className='loot-edit-in';
+          const wBlank=el('option','— works on —');wBlank.value='';wIn.append(wBlank);
+          const wUnk=el('option','unknown');wUnk.value='unknown';if((c.works||'')==='unknown')wUnk.selected=true;wIn.append(wUnk);
+          state.workspaces.forEach(m=>{const op=el('option',m.name);op.value=m.name;if((c.works||'')===m.name)op.selected=true;wIn.append(op)});
+          tds[2].textContent='';tds[2].append(uIn);
+          tds[3].textContent='';tds[3].append(sIn);
+          tds[4].textContent='';tds[4].append(tSel);
+          tds[5].textContent='';tds[5].append(wIn);
+          dtd.textContent='';
+          const saveBtn=el('button','✓','loot-save');saveBtn.title='Save';
+          saveBtn.onclick=()=>{c.user=uIn.value.trim();c.secret=sIn.value.trim();c.kind=tSel.value;c.works=wIn.value.trim();save();renderAll()};
+          const cancel=el('button','✕','loot-del');cancel.title='Cancel';cancel.onclick=()=>renderAll();
+          dtd.append(saveBtn,cancel);
+          uIn.focus();
+        };
+        dtd.append(editBtn,del);tr.append(dtd);
+        tb.append(tr);
+      }
+      tbl.append(tb);d.append(tbl);credSec.append(d);
+    }
+  }else{
+    credSec.append(el('p','No credentials recorded yet.','loot-empty'));
+  }
+  body.append(credSec);
+
+  // ----- Export for spraying -----
+  if(L.creds.length){
+    const sprSec=lootSec('spray','📤 Export for spraying');
+    sprSec.append(el('p','Spray-ready lists grouped by hash type, stripped to the correct format for john/hashcat. "Copy as file" gives a heredoc you can paste straight into Kali.','muted'));
+    const uniq=a=>[...new Set(a.filter(Boolean))];
+    const HASH_KINDS=new Set(['hash','ntlm','dcc2','net-ntlmv2','kerberoast','as-rep','shadow']);
+    const isHash=c=>HASH_KINDS.has(c.kind||c.type||'');
+    const stripNT=s=>{const v=(s||'').trim();if(v.includes(':')&&/^[a-f0-9]{32}:[a-f0-9]{32}$/i.test(v))return v.split(':')[1];return v};
+    const users=uniq(L.creds.map(c=>(c.user||'').trim()));
+    const pws=uniq(L.creds.filter(c=>!isHash(c)).map(c=>(c.secret||'').trim()));
+    const ntlmH=uniq(L.creds.filter(c=>(c.kind||c.type||'')==='ntlm'||(c.kind||c.type||'')==='hash').map(c=>stripNT(c.secret)));
+    const dcc2H=uniq(L.creds.filter(c=>(c.kind||c.type||'')==='dcc2').map(c=>(c.secret||'').trim()));
+    const netntlmH=uniq(L.creds.filter(c=>(c.kind||c.type||'')==='net-ntlmv2').map(c=>(c.secret||'').trim()));
+    const kerbH=uniq(L.creds.filter(c=>(c.kind||c.type||'')==='kerberoast').map(c=>(c.secret||'').trim()));
+    const asrepH=uniq(L.creds.filter(c=>(c.kind||c.type||'')==='as-rep').map(c=>(c.secret||'').trim()));
+    const shadowH=uniq(L.creds.filter(c=>(c.kind||c.type||'')==='shadow').map(c=>(c.secret||'').trim()));
+    const spL=(L.sprayLists=L.sprayLists||{});
+    const block=(name,arr)=>{
+      const wrap=el('div',null,'spray-block');
+      const head=el('div',null,'spray-head');
+      // Content is the vault-built list unless you've hand-edited this list
+      const content=()=>spL[name]!=null?spL[name]:arr.join('\n');
+      const count=()=>content().split('\n').filter(x=>x.trim()).length;
+      const edited=spL[name]!=null;
+      head.append(el('span',name+' ('+count()+')'+(edited?' · edited':''),'spray-name'));
+      const editBtn=el('button','✎','copy-btn');editBtn.title='Hand-edit this list (add usernames you found, remove noise)';
+      const cList=el('button','Copy list','copy-btn');
+      cList.onclick=()=>copyText(content(),cList);
+      const cFile=el('button','Copy as file','copy-btn');
+      cFile.onclick=()=>copyText('cat > '+name+" <<'EOF'\n"+content()+'\nEOF',cFile);
+      head.append(editBtn,cList,cFile);
+      if(edited){
+        const rst=el('button','↺','copy-btn');rst.title='Reset to the vault-built list';
+        rst.onclick=()=>{delete spL[name];save();renderLoot()};
+        head.append(rst);
+      }
+      const pre=el('pre',content()||'(none)','spray-pre');
+      editBtn.onclick=()=>{
+        const ta=el('textarea',null,'spray-edit');ta.value=content();
+        pre.replaceWith(ta);ta.focus();
+        editBtn.style.display='none';cList.style.display='none';cFile.style.display='none';
+        const saveB=el('button','✓ Save','copy-btn');
+        saveB.onclick=()=>{spL[name]=ta.value.replace(/\n+$/,'');save();renderLoot()};
+        const cancelB=el('button','✕','copy-btn');cancelB.onclick=()=>renderLoot();
+        head.append(saveB,cancelB);
+      };
+      wrap.append(head,pre);
+      return wrap;
+    };
+    sprSec.append(block('users.txt',users),block('passwords.txt',pws));
+    if(ntlmH.length)sprSec.append(block('nt-hashes.txt',ntlmH));
+    if(dcc2H.length)sprSec.append(block('dcc2-hashes.txt',dcc2H));
+    if(netntlmH.length)sprSec.append(block('netntlmv2-hashes.txt',netntlmH));
+    if(kerbH.length)sprSec.append(block('kerberoast-hashes.txt',kerbH));
+    if(asrepH.length)sprSec.append(block('asrep-hashes.txt',asrepH));
+    if(shadowH.length)sprSec.append(block('shadow-hashes.txt',shadowH));
+    body.append(sprSec);
+  }
+
+  // ----- Flags / proofs -----
+  const flagSec=lootSec('flags','🚩 Flags & proofs ('+L.flags.length+')');
+  flagSec.append(el('p','Record each local.txt / proof.txt you capture and the points it carries. This is your running exam score.','muted'));
+
+  const fForm=el('div',null,'loot-form');
+  const fMachine=el('select');
+  state.workspaces.forEach(m=>{const o=el('option',m.name);o.value=m.name;fMachine.append(o)});
+  if(current())fMachine.value=current().name;
+  const fType=el('select');for(const k of ['local.txt','proof.txt'])fType.append(el('option',k));
+  const fValue=el('input');fValue.placeholder='flag hash value';
+  const fPoints=el('input');fPoints.placeholder='pts';fPoints.type='number';fPoints.value='10';
+  const fAdd=el('button','+ Add flag');
+  for(const [lab,inp] of [['Machine',fMachine],['Type',fType],['Flag value',fValue],['Points',fPoints]]){
+    const l=el('label',lab);l.append(inp);fForm.append(l);
+  }
+  fForm.append(fAdd);
+  fAdd.onclick=()=>{
+    if(!fValue.value.trim()&&!fMachine.value.trim())return;
+    L.flags.push({machine:fMachine.value.trim(),type:fType.value,value:fValue.value.trim(),points:Number(fPoints.value)||0,time:new Date().toISOString()});
+    save();renderLoot();
+  };
+  flagSec.append(fForm);
+
+  if(L.flags.length){
+    const tbl=el('table','','loot-table');
+    const thead=el('thead');const htr=el('tr');
+    for(const h of ['Machine','Type','Flag','Pts',''])htr.append(el('th',h));
+    thead.append(htr);tbl.append(thead);
+    const tb=el('tbody');
+    L.flags.forEach((f,idx)=>{
+      const tr=el('tr');
+      tr.append(el('td',f.machine||'—','mono'));
+      tr.append(el('td',f.type||'—'));
+      const vtd=el('td');vtd.append(el('span',f.value||'—','flag-chip'));tr.append(vtd);
+      tr.append(el('td',''+(f.points||0),'mono'));
+      const dtd=el('td');const del=el('button','✕','loot-del');del.onclick=()=>{L.flags.splice(idx,1);save();renderLoot()};dtd.append(del);tr.append(dtd);
+      tb.append(tr);
+    });
+    tbl.append(tb);flagSec.append(tbl);
+  }else{
+    flagSec.append(el('p','No flags captured yet.','loot-empty'));
+  }
+  body.append(flagSec);
+}
+
+/* ---------- Theme ---------- */
+const THEME_KEY='oscp-atlas-theme';
+function applyTheme(mode){
+  const dark=mode==='dark';
+  document.documentElement.classList.toggle('dark',dark);
+  const btn=$('theme');if(btn)btn.textContent=dark?'☀ Light':'🌙 Dark';
+  try{localStorage.setItem(THEME_KEY,mode)}catch(e){}
+}
+(function initPageSections(){
+  const PS_KEY='oscp-atlas-ps-open';
+  let ps={};
+  try{ps=JSON.parse(localStorage.getItem(PS_KEY)||'{}')}catch(e){}
+  document.querySelectorAll('.page-section').forEach(d=>{
+    const k=d.id;
+    if(ps[k]!==undefined)d.open=ps[k];
+    d.ontoggle=()=>{ps[k]=d.open;try{localStorage.setItem(PS_KEY,JSON.stringify(ps))}catch(e){}};
+  });
+})();
+
+(function initTheme(){
+  let mode='light';
+  try{mode=localStorage.getItem(THEME_KEY)||(window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light')}catch(e){}
+  applyTheme(mode);
+})();
+
+/* ---------- Tab layout (top / side) ---------- */
+const TABPOS_KEY='oscp-atlas-tabpos';
+function applyTabPos(pos){
+  const side=pos==='side';
+  document.body.classList.toggle('tabs-side',side);
+  const btn=$('toggle-tabpos');
+  if(btn){btn.textContent=side?'▤':'▥';btn.title=side?'Tabs on the side — click for tabs on top':'Tabs on top — click for tabs on the side'}
+  try{localStorage.setItem(TABPOS_KEY,pos)}catch(e){}
+}
+(function initTabPos(){
+  let pos='top';
+  try{pos=localStorage.getItem(TABPOS_KEY)||'top'}catch(e){}
+  applyTabPos(pos);
+})();
+
+/* ---------- Sidebar width (side tab layout) ---------- */
+const SIDEW_KEY='oscp-atlas-sidew',SIDEW_MIN=200,SIDEW_MAX=560;
+function applySideWidth(px){
+  const w=Math.round(Math.min(SIDEW_MAX,Math.max(SIDEW_MIN,px)));
+  document.documentElement.style.setProperty('--side-w',w+'px');
+  try{localStorage.setItem(SIDEW_KEY,String(w))}catch(e){}
+  return w;
+}
+function sideWidth(){
+  return parseInt(getComputedStyle(document.documentElement).getPropertyValue('--side-w'),10)||300;
+}
+(function initSideWidth(){
+  let w=300;
+  try{const s=parseInt(localStorage.getItem(SIDEW_KEY),10);if(Number.isFinite(s))w=s}catch(e){}
+  applySideWidth(w);
+})();
+/* ---------- Colour palette ---------- */
+const PALETTE_KEY='oscp-atlas-palette';
+const PALETTES=['signal','ember','ice','mono'];
+const PALETTE_NAMES={signal:'Signal',ember:'Ember',ice:'Ice',mono:'Muted'};
+function applyPalette(name){
+  const p=PALETTES.includes(name)?name:'signal';
+  document.documentElement.setAttribute('data-palette',p);
+  const b=$('palette');
+  if(b){b.textContent='🎨 '+PALETTE_NAMES[p];b.title='Colour palette: '+PALETTE_NAMES[p]+' — click to change'}
+  try{localStorage.setItem(PALETTE_KEY,p)}catch(e){}
+}
+(function initPalette(){
+  let p='signal';
+  try{p=localStorage.getItem(PALETTE_KEY)||'signal'}catch(e){}
+  applyPalette(p);
+})();
+
+/* ---------- Icon-rail collapse ---------- */
+const RAIL_KEY='oscp-atlas-rail';
+function applyRail(on){
+  document.body.classList.toggle('rail',on);
+  const btn=$('rail-toggle');
+  if(btn){
+    btn.title=on?'Expand tab sidebar':'Collapse tab sidebar to icons';
+    btn.setAttribute('aria-label',btn.title);
+    const chev=btn.querySelector('.rail-chev');if(chev)chev.textContent=on?'»':'«';
+  }
+  try{localStorage.setItem(RAIL_KEY,on?'1':'0')}catch(e){}
+}
+(function initRail(){
+  let on=false;
+  try{on=localStorage.getItem(RAIL_KEY)==='1'}catch(e){}
+  applyRail(on);
+})();
+
+(function initResizer(){
+  const rz=$('tab-resizer');if(!rz)return;
+  let dragging=false;
+  rz.addEventListener('mousedown',e=>{
+    dragging=true;rz.classList.add('dragging');
+    document.body.style.userSelect='none';document.body.style.cursor='col-resize';
+    e.preventDefault();
+  });
+  window.addEventListener('mousemove',e=>{if(dragging)applySideWidth(e.clientX)});
+  window.addEventListener('mouseup',()=>{
+    if(!dragging)return;
+    dragging=false;rz.classList.remove('dragging');
+    document.body.style.userSelect='';document.body.style.cursor='';
+  });
+  rz.addEventListener('dblclick',()=>applySideWidth(300));
+  rz.addEventListener('keydown',e=>{
+    if(e.key==='ArrowLeft'){applySideWidth(sideWidth()-16);e.preventDefault()}
+    else if(e.key==='ArrowRight'){applySideWidth(sideWidth()+16);e.preventDefault()}
+    else if(e.key==='Home'){applySideWidth(300);e.preventDefault()}
+  });
+})();
+
+/* ---------- Reset (with warning) ---------- */
+function resetAll(){
+  const w=current();
+  const done=data.filter(i=>chk(w,i.id).status==='done').length;
+  const L=state.loot||{creds:[],flags:[]};
+  const msg='⚠ RESET EVERYTHING?\n\nThis erases ALL progress on ALL machines:\n'
+    +`• ${state.workspaces.length} workspace(s)\n`
+    +`• every status, note and flag\n`
+    +`• ${(L.creds||[]).length} saved cred(s) and ${(L.flags||[]).length} flag(s) in Loot\n\n`
+    +'This CANNOT be undone. Export a backup first if unsure.\n\nType OK to wipe.';
+  if(!confirm(msg))return;
+  if(!confirm('Last chance — really erase everything and start fresh?'))return;
+  state={version:2,active:0,workspaces:[fresh('Practice lab')],loot:{creds:[],flags:[]}};
+  setPhase(data.length?data[0].phase:'All');
+  save();fields();setPage('checklist');
+  notify('All progress reset. Fresh start — '+data.length+' tasks ready.');
+}
+
+/* ---------- Events ---------- */
+document.querySelectorAll('.page-btn').forEach(b=>b.onclick=()=>setPage(b.dataset.page));
+const themeBtn=$('theme');if(themeBtn)themeBtn.onclick=()=>applyTheme(document.documentElement.classList.contains('dark')?'light':'dark');
+const resetBtn=$('reset');if(resetBtn)resetBtn.onclick=resetAll;
+const CFG_KEY='oscp-atlas-config-open';
+const tc=$('toggle-config');if(tc)tc.onclick=()=>{
+  const open=$('config-bar').classList.toggle('collapsed')===false;
+  try{localStorage.setItem(CFG_KEY,open?'1':'0')}catch(e){}
+};
+const tn=$('toggle-notes');if(tn)tn.onclick=()=>$('notes-panel').classList.toggle('collapsed');
+const ncl=$('notes-close');if(ncl)ncl.onclick=()=>$('notes-panel').classList.add('collapsed');
+const tp=$('toggle-tabpos');if(tp)tp.onclick=()=>applyTabPos(document.body.classList.contains('tabs-side')?'top':'side');
+const rt=$('rail-toggle');if(rt)rt.onclick=()=>applyRail(!document.body.classList.contains('rail'));
+const pal=$('palette');if(pal)pal.onclick=(e)=>{
+  e.stopPropagation();
+  // Remove any existing popup
+  let old=document.querySelector('.palette-popup');if(old){old.remove();return}
+  const popup=el('div',null,'palette-popup');
+  const SWATCHES={
+    signal:['#ff5d52','#18c8e0','#ffb01f','#c07bff','#2fd98a'],
+    ember:['#ff4d4d','#ff8c1a','#ffd11a','#ff5fa8','#7bd938'],
+    ice:['#ff5f7a','#36b6ff','#4fd6c4','#8f8cff','#5fe0a0'],
+    mono:['#e06c62','#9aa3ad','#d9b25a','#a99ec4','#79b894']
+  };
+  for(const p of PALETTES){
+    const row=el('button',null,'pal-option');
+    const cur=document.documentElement.getAttribute('data-palette')||'signal';
+    if(p===cur)row.classList.add('pal-active');
+    const name=el('span',PALETTE_NAMES[p],'pal-label');
+    const dots=el('span',null,'pal-dots');
+    for(const c of SWATCHES[p]){const d=el('span',null,'pal-dot');d.style.background=c;dots.append(d)}
+    row.append(name,dots);
+    row.onclick=(ev)=>{ev.stopPropagation();applyPalette(p);popup.remove()};
+    popup.append(row);
+  }
+  pal.parentElement.style.position='relative';
+  pal.parentElement.append(popup);
+  const shut=()=>{popup.remove();document.removeEventListener('click',shut)};
+  setTimeout(()=>document.addEventListener('click',shut),0);
+};
+const fs=$('filesync');
+if(fs)fs.onclick=()=>{
+  if(serverSync)pushServer();
+  else if(syncState==='reconnect')reconnectFile();
+  else if(fileHandle)writeFileNow();
+  else linkFile();
+};
+
+$('workspace').onchange=()=>{state.active=Number($('workspace').value);save();fields()};
+$('new').onclick=()=>{const name=prompt('Machine / workspace name (e.g. Standalone 1, Standalone 2, Standalone 3, AD Set)');if(!name?.trim())return;const m=fresh(name.trim());const cur=current();if(cur){m.attacker=cur.attacker||''}state.workspaces.push(m);state.active=state.workspaces.length-1;save();fields()};
+function propagateDomain(w){
+  if(w&&(w.role==='member'||w.role==='dc')&&!(w.domain||'').trim()){
+    const ad=state.workspaces.find(m=>m!==w&&(m.role==='member'||m.role==='dc')&&(m.domain||'').trim());
+    if(ad){w.domain=ad.domain;return true}
+  }
+  return false;
+}
+for(const key of ['domain'])$(key).oninput=()=>{current()[key]=$(key).value;save();renderAll()};
+// Attacker IP (your tun0) is the same across the whole exam, so it maps to
+// every machine — except any you deliberately gave a different value.
+$('attacker').oninput=()=>{
+  const nv=$('attacker').value;
+  const old=current().attacker||'';
+  for(const m of state.workspaces){
+    if((m.attacker||'')===old||!(m.attacker||'').trim())m.attacker=nv;
+  }
+  current().attacker=nv;
+  save();renderAll();
+};
+// Target IP is the primary interface's address — write through so
+// ensureMachineFields (which reads target back FROM the primary iface) can't
+// clobber what you just typed.
+$('target').oninput=()=>{
+  const w=current();
+  ensureMachineFields(w);
+  const prim=w.ifaces.find(f=>f.primary)||w.ifaces[0];
+  if(prim)prim.ip=$('target').value;
+  w.target=$('target').value;
+  save();renderAll();
+};
+$('notebook-name').oninput=()=>{state.notebookName=$('notebook-name').value;save()};
+$('cfg-role').onchange=()=>{current().role=$('cfg-role').value;propagateDomain(current());save();fields()};
+$('cfg-color').oninput=()=>{current().color=$('cfg-color').value;save();renderAll()};
+$('cfg-cred').onchange=()=>{
+  const v=$('cfg-cred').value;const creds=(state.loot&&state.loot.creds)||[];
+  creds.forEach(c=>c.active=false);
+  if(v!==''&&creds[+v])creds[+v].active=true;
+  save();renderAll();
+};
+$('search').oninput=renderChecklist;$('filter').onchange=renderChecklist;
+(function(){
+  const gs=$('global-search'),ls=$('search'),cnt=$('search-count');
+  if(!gs)return;
+  let matchIdx=-1,marks=[];
+  function updateMarks(){
+    marks=Array.from(document.querySelectorAll('#checks mark'));
+    const old=document.querySelector('mark.hl-current');
+    if(old)old.classList.remove('hl-current');
+    if(!marks.length){if(cnt)cnt.textContent='';matchIdx=-1;return}
+    matchIdx=0;
+    marks[0].classList.add('hl-current');
+    marks[0].scrollIntoView({behavior:'smooth',block:'center'});
+    if(cnt)cnt.textContent='1 / '+marks.length;
+  }
+  function go(dir){
+    if(!marks.length)return;
+    marks[matchIdx].classList.remove('hl-current');
+    matchIdx=(matchIdx+dir+marks.length)%marks.length;
+    marks[matchIdx].classList.add('hl-current');
+    marks[matchIdx].scrollIntoView({behavior:'smooth',block:'center'});
+    // expand collapsed card if match is inside one
+    const card=marks[matchIdx].closest('.task-card.collapsed');
+    if(card){card.classList.remove('collapsed');card.querySelector('.task-body')&&(card.querySelector('.task-body').hidden=false)}
+    if(cnt)cnt.textContent=(matchIdx+1)+' / '+marks.length;
+  }
+  gs.addEventListener('input',function(){
+    if(ls)ls.value=gs.value;
+    const cp=$('page-checklist');
+    if(cp&&cp.hidden){
+      document.querySelectorAll('.page-btn').forEach(function(b){b.classList.toggle('active',b.dataset.page==='checklist')});
+      document.querySelectorAll('.page').forEach(function(p){p.hidden=true});
+      cp.hidden=false;
+    }
+    renderChecklist();
+    updateMarks();
+  });
+  gs.addEventListener('keydown',function(e){
+    if(e.key==='Escape'){gs.value='';if(ls)ls.value='';renderChecklist();updateMarks();return}
+    if(e.key==='Enter'){e.preventDefault();go(e.shiftKey?-1:1)}
+  });
+  var pb=$('search-prev'),nb=$('search-next');
+  if(pb)pb.onclick=function(){go(-1)};
+  if(nb)nb.onclick=function(){go(1)};
+})();
+$('add').onclick=()=>{const text=$('evidence').value.trim();if(!text)return;current().entries.push({type:$('type').value,text,time:new Date().toISOString()});$('evidence').value='';renderChecklist();save()};
+if($('export'))$('export').onclick=()=>download(state,'oscp-atlas-v2-backup.json');if($('import'))$('import').onclick=()=>$('file').click();
+$('file').onchange=async()=>{const f=$('file').files[0];if(!f)return;try{if(f.size>5000000)throw Error('Backup exceeds 5 MB');const next=JSON.parse(await f.text());if(!valid(next))throw Error('Not a valid Atlas v2 backup');if(!confirm('Replace workspaces? Export your current backup first.'))return;state=next;save();fields();notify('Backup imported.')}catch(e){notify('Import failed: '+e.message)}finally{$('file').value=''}};
+$('legacy').onclick=()=>{try{const old=JSON.parse(localStorage.getItem('oscp_checked')||'{}');if(!old||Array.isArray(old)||typeof old!=='object'||!Object.values(old).every(x=>typeof x==='boolean'))throw Error('Unexpected legacy data');current().legacy=old;save();renderChecklist();notify('Legacy completion IDs copied. Original browser data was not changed.')}catch(e){notify('Legacy read failed: '+e.message)}};
+
+(async()=>{try{
+  const saved=localStorage.getItem(KEY);
+  if(saved){const parsed=JSON.parse(saved);if(!valid(parsed))throw Error('Stored backup is invalid; existing data has not been overwritten');state=parsed;
+    state.workspaces.forEach(w=>{w.attacker=w.attacker||'';w.domain=w.domain||''});
+  }
+
+  // Prefer the inlined copy so the app works from file:// with no web server.
+  // Fall back to fetch when served over http, e.g. during development.
+  if(Array.isArray(window.__CURRICULUM__)&&window.__CURRICULUM__.length){
+    data=window.__CURRICULUM__;
+  }else{
+    const response=await fetch('curriculum.json');
+    if(!response.ok)throw Error('Curriculum HTTP '+response.status);
+    data=await response.json();
+  }
+  mergeCustomPhases();
+  // Put the user back where they were rather than resetting to the first phase
+  const view=loadView();
+  phase=(view&&view.phase&&data.some(i=>i.phase===view.phase))
+    ? view.phase
+    : (data.length?data[0].phase:'All');
+  fields();
+  if(view&&['checklist','summary','workbook','loot'].includes(view.page)&&view.page!==page){
+    setPage(view.page);
+  }
+  // Restore the saved config-bar open/closed choice; fall back to opening it
+  // on a fresh start (no target yet) so the IP fields are visible.
+  {
+    const cb=$('config-bar');
+    let pref=null;try{pref=localStorage.getItem(CFG_KEY)}catch(e){}
+    if(cb){
+      if(pref==='1')cb.classList.remove('collapsed');
+      else if(pref==='0')cb.classList.add('collapsed');
+      else if(!(current().target||'').trim())cb.classList.remove('collapsed');
+    }
+  }
+  const nb=$('notice');if(nb)nb.hidden=true;
+}catch(e){notify('Startup failed: '+e.message)}
+
+/* Durable-storage setup runs AFTER the app is usable and can never block it.
+   Both of these can hang indefinitely in some browsers, so they are raced
+   against a timeout rather than awaited in the startup path. */
+setTimeout(async()=>{
+  const cap=(p,ms)=>Promise.race([p,new Promise(r=>setTimeout(()=>r(undefined),ms))]);
+  try{
+    if(navigator.storage&&navigator.storage.persist)await cap(navigator.storage.persist(),2500);
+  }catch(e){}
+  // Server storage wins when present; the file picker is the standalone fallback
+  try{
+    if(await cap(initServerSync(),6000))return;
+  }catch(e){}
+  try{
+    const fromFile=await cap(restoreFromFile(),5000);
+    if(fromFile&&(fromFile.savedAt||0)>(state.savedAt||0)){
+      state=fromFile;
+      state.workspaces.forEach(w=>{w.attacker=w.attacker||'';w.domain=w.domain||''});
+      fields();
+      notify('Loaded the newer copy from your linked file.');
+    }
+  }catch(e){setSync('off')}
+},0);
+})();

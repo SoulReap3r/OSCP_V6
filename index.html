@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>OSCP Atlas v3 • Exam Methodology</title>
+<link rel="icon" href="favicon.svg?v=1" type="image/svg+xml">
+<link rel="mask-icon" href="favicon.svg?v=1" color="#e8b24a">
+<meta name="theme-color" content="#15140f">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css?v=133">
+</head>
+<body>
+
+<header>
+  <span class="brand-inline">OSCP <b>ATLAS</b></span>
+  <nav class="page-nav">
+    <button class="page-btn active" data-page="checklist">▣ Checklist</button>
+    <button class="page-btn" data-page="summary">▦ Summary</button>
+    <button class="page-btn" data-page="workbook">★ Workbook</button>
+    <button class="page-btn" data-page="loot">⚑ Loot</button>
+    <div class="global-search-wrap"><svg class="search-icon" viewBox="0 0 16 16" width="14" height="14"><circle cx="6.5" cy="6.5" r="5" fill="none" stroke="currentColor" stroke-width="1.8"/><line x1="10.2" y1="10.2" x2="14.5" y2="14.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg><input id="global-search" class="global-search" placeholder="Search…" autocomplete="off"><span id="search-count" class="search-count"></span><button id="search-prev" class="search-nav" title="Previous (Shift+Enter)">&#9650;</button><button id="search-next" class="search-nav" title="Next (Enter)">&#9660;</button></div>
+  </nav>
+  <nav class="util-nav">
+    <button id="theme" title="Toggle light / dark">🌙 Dark</button>
+    <button id="toggle-tabpos" title="Tab position">▥</button>
+    <button id="toggle-config" title="Toggle workspace config">⚙</button>
+    <button id="toggle-notes" title="Toggle evidence panel">📝</button>
+    <button id="filesync" title="Save progress to a file on disk as well as in this browser">💾 Synced</button>
+    <button id="reset" class="danger-btn" title="Erase all progress on all machines">✕ Reset</button>
+    <input id="file" type="file" accept="application/json" hidden>
+  </nav>
+</header>
+
+<div id="notice" role="status">Loading curriculum…</div>
+
+<!-- Collapsible workspace config bar -->
+<div id="config-bar" class="config-bar collapsed">
+  <div class="config-row">
+    <label>Machine / Workspace<select id="workspace"></select></label>
+    <button id="new" class="config-btn">+ New</button>
+    <label>Target IP<input id="target" placeholder="10.10.10.X"></label>
+    <label>Attacker IP<input id="attacker" placeholder="Your tun0 IP"></label>
+    <label>Domain<input id="domain" placeholder="domain.local"></label>
+    <label>Active cred<select id="cfg-cred" title="The credential all commands fill with"></select></label>
+    <label>Role<select id="cfg-role"><option value="standalone">Standalone</option><option value="member">AD · Member</option><option value="dc">AD · DC</option></select></label>
+    <label class="cfg-color-label">Colour<input type="color" id="cfg-color" value="#4cc6d8"></label>
+  </div>
+</div>
+
+<!-- ============ CHECKLIST PAGE ============ -->
+<div id="page-checklist" class="page">
+
+
+  <div class="progress-bar-wrap">
+    <strong id="progress"></strong>
+    <progress id="bar" max="100"></progress>
+  </div>
+
+  <div id="tab-resizer" class="tab-resizer" role="separator" aria-orientation="vertical"
+       aria-label="Resize tab sidebar" tabindex="0"></div>
+
+  <details class="page-section" id="sec-phases" open>
+    <summary class="page-section-head">Phases &amp; Progress</summary>
+    <div class="tab-strip">
+      <button id="rail-toggle" class="rail-toggle" type="button"
+              aria-label="Collapse tab sidebar"><span class="rail-chev">«</span><span class="rail-word">Collapse</span></button>
+      <details class="tab-group" id="tab-group-exam" open><summary class="tab-group-head"></summary><div class="tab-group-body"></div></details>
+      <details class="tab-group" id="tab-group-custom" open><summary class="tab-group-head"></summary><div class="tab-group-body"></div></details>
+      <details class="tab-group" id="tab-group-standalone" open><summary class="tab-group-head"></summary><div class="tab-group-body"></div></details>
+      <details class="tab-group" id="tab-group-ad" open><summary class="tab-group-head"></summary><div class="tab-group-body"></div></details>
+      <details class="tab-group" id="tab-group-reference" open><summary class="tab-group-head"></summary><div class="tab-group-body"></div></details>
+    </div>
+  </details>
+
+  <details class="page-section" id="sec-tasks" open>
+    <summary class="page-section-head">Tasks</summary>
+    <div class="filters">
+      <input id="search" aria-label="Search checklist" placeholder="Search checks…" hidden>
+      <select id="filter" aria-label="Filter status">
+        <option value="all">All statuses</option>
+        <option value="todo">To do</option>
+        <option value="working">In progress</option>
+        <option value="done">Complete</option>
+        <option value="blocked">Blocked</option>
+        <option value="flagged">★ Flagged</option>
+      </select>
+    </div>
+    <div class="content-wrap">
+      <div id="checks" class="checks-grid"></div>
+  </div>
+  </details>
+</div>
+
+<!-- ============ SUMMARY PAGE ============ -->
+<div id="page-summary" class="page" hidden>
+  <section class="hero">
+    <small>PROGRESS DASHBOARD</small>
+    <h2>Summary</h2>
+    <p class="muted">Everything you've done so far, across every machine workspace.</p>
+  </section>
+  <div id="summary-body"></div>
+</div>
+
+<!-- ============ WORKBOOK PAGE ============ -->
+<div id="page-workbook" class="page" hidden>
+  <section class="hero">
+    <small>MASTER WORKBOOK</small>
+    <div class="notebook-title-row">
+      <input id="notebook-name" class="notebook-name" placeholder="Name this challenge…" aria-label="Notebook / challenge name">
+    </div>
+    <p class="muted">Name your challenge, flag checks with ★, and track machines across the AD set.</p>
+  </section>
+  <div id="workbook-body"></div>
+</div>
+
+<!-- ============ LOOT PAGE ============ -->
+<div id="page-loot" class="page" hidden>
+  <section class="hero">
+    <small>MASTER LOOT &amp; CREDENTIALS</small>
+    <h2>⚑ Loot tracker</h2>
+    <p class="muted">One shared vault across every machine — the creds you reuse, the flags you've captured, and the milestones you've hit. Shared by all workspaces.</p>
+  </section>
+  <div id="loot-body"></div>
+</div>
+
+<!-- Global evidence drawer — floats on every page -->
+<aside id="notes-panel" class="notes-panel collapsed">
+  <div class="notes-panel-head">
+    <h2>Evidence register</h2>
+    <button id="notes-close" class="notes-close" title="Close">✕</button>
+  </div>
+  <div class="notes-panel-body">
+    <section>
+      <small>CASE NOTES</small>
+      <label>Classification<select id="type"><option>Observed</option><option>Hypothesis</option><option>Unknown</option></select></label>
+      <label>Observation<textarea id="evidence" placeholder="Result, source and proof location."></textarea></label>
+      <button id="add">Add evidence</button>
+      <div id="entries"></div>
+    </section>
+    <section>
+      <h2>Legacy progress</h2>
+      <p class="muted">Read old Atlas completion IDs from this browser origin.</p>
+      <button id="legacy">Read legacy progress</button>
+      <p id="legacycount"></p>
+    </section>
+  </div>
+</aside>
+
+<footer>OSCP Atlas v3 • Standalone + AD workflow • Local storage • Export regularly</footer>
+
+<script src="curriculum.js?v=133" defer></script>
+<script src="custom-methodology.js?v=133" defer></script>
+<script src="app.js?v=133" defer></script>
+</body>
+</html>

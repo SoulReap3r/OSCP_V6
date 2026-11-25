@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="OSCP Atlas">
+  <rect width="64" height="64" rx="14" fill="#15140f"/>
+  <rect x="1.75" y="1.75" width="60.5" height="60.5" rx="12.25" fill="none" stroke="#e8b24a" stroke-width="2.5"/>
+  <g fill="#e8b24a">
+    <!-- swept-back horn crest -->
+    <path d="M42 22 L61 7 L52 26 Z"/>
+    <path d="M34 20 L47 9 L42 23 Z"/>
+    <!-- upper skull and long snout -->
+    <path d="M5 31 L34 21 C45 19 52 24 51 34 L47 36 L22 35 Z"/>
+    <!-- lower jaw -->
+    <path d="M8 38 L41 39 L46 47 L12 43 Z"/>
+    <!-- neck spine -->
+    <path d="M49 40 L60 50 L45 49 Z"/>
+  </g>
+  <!-- teeth -->
+  <g fill="#e8b24a">
+    <path d="M15 35 L20 35 L17.5 39 Z"/>
+    <path d="M25 35 L30 35 L27.5 39 Z"/>
+    <path d="M36 35 L41 35 L38.5 39 Z"/>
+  </g>
+  <circle cx="40" cy="28" r="3.4" fill="#15140f"/>
+  <circle cx="40.6" cy="27.3" r="1.5" fill="#4cc6d8"/>
+  <circle cx="11" cy="30.5" r="1.5" fill="#15140f"/>
+</svg>
