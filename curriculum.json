@@ -10202,7 +10202,7 @@
   "id": "v3-ad-newcred-loop",
   "phase": "AD Set: Credential Attacks",
   "title": "New cred? Do this first — spray + BloodHound consult",
-  "description": "The 'New Cred Start' tab lands you here. Every credential — your given starting one AND every one you find later — runs the same short loop before you dig deeper: spray it, feed it to BloodHound, re-check the path to DA. Key point: a higher-priv cred does NOT reveal more of the directory graph (any domain user already reads users/groups/ACLs/trusts). What it improves is Session + LocalAdmin collection — who is logged in where, and who is local admin where — because that needs local admin on the target. So re-collect each time your access grows.",
+  "description": "The 'New Cred Start' tab lands you here. Every credential — your given starting one AND every one you find later — runs the same short loop before you dig deeper: spray it, feed it to BloodHound, re-check the path to DA. Key point: an ordinary domain user reads MOST of the directory — users, groups, trusts and the ACLs on ordinary objects — but not reliably all of it. Attributes flagged confidential, objects inside restrictively-ACL'd OUs, and some security descriptors stay invisible to a low-privileged account, so an early graph is a partial map rather than the whole truth. Higher privileges improve more than sessions and local admins: they can also expose LAPS and GMSA password readability, confidential attributes and ACLs on protected objects, on top of the HasSession and AdminTo edges that genuinely do require local admin on each host. So re-collect after every privilege gain.",
   "commands": [
    {
     "cmd": "nxc smb $SUBNET -u user -p 'password' --continue-on-success",
@@ -10210,11 +10210,11 @@
    },
    {
     "cmd": "bloodhound-python -u user -p 'password' -d domain.local -ns $DC_IP -c All --zip",
-    "explanation": "2) COLLECT once with your first cred — pulls the whole graph. Any valid domain user sees all of it"
+    "explanation": "2) COLLECT with your first cred — pulls most of the graph. A plain domain user gets objects, memberships, trusts and ordinary ACLs, but not guaranteed everything"
    },
    {
     "cmd": "bloodhound-python -u user -p 'password' -d domain.local -ns $DC_IP -c Session,LoggedOn,LocalAdmin --zip",
-    "explanation": "3) RE-COLLECT after you get local admin on a box — the ONLY data better creds improve: HasSession + AdminTo edges (the path to DA)"
+    "explanation": "3) RE-COLLECT after you gain local admin — adds HasSession and AdminTo edges, and can also surface LAPS/GMSA reads and attributes your first pass could not read"
    },
    {
     "cmd": "# BloodHound GUI: right-click the new principal > Mark as Owned, then run 'Shortest Path from Owned Principals'",
