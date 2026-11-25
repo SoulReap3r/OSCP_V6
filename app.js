@@ -88,7 +88,11 @@ const PORT_SERVICE=Object.fromEntries(COMMON_PORTS.map(([p,s])=>[p,s]));
 /* Reverse of PORT_TASK: which ports a service task needs in order to matter */
 const TASK_PORTS={};
 COMMON_PORTS.forEach(([p,,t])=>{if(t)(TASK_PORTS[t]=TASK_PORTS[t]||[]).push(p)});
+/* Which ports a task needs before it is worth doing. An explicit `ports` list
+   on the task wins; the title heuristic stays as the fallback for tasks that
+   do not declare one. */
 function requiredPorts(item){
+  if(Array.isArray(item.ports)&&item.ports.length)return item.ports.map(String);
   const t=item.title.toLowerCase();
   for(const task in TASK_PORTS){
     if(t.indexOf(task.toLowerCase())>=0)return TASK_PORTS[task];
@@ -338,7 +342,51 @@ async function restoreFromFile(){
   return parsed;
 }
 function current(){return state.workspaces[state.active]}
-function chk(w,id){return w.checks[id]||{status:'todo',note:'',flagged:false}}
+/* ── Domain-wide vs host-specific checks ───────────────────────────────────
+   A task marked scope:'domain' answers a question about the DOMAIN, not about
+   one machine — the LDAP inventory, Kerberos configuration, BloodHound graph.
+   Storing those per workspace meant the same domain-wide check showed as
+   outstanding again on every host. Domain-scoped progress lives once, in
+   state.domainChecks; host-scoped progress stays per workspace as before. */
+let TASK_SCOPE={};
+function indexTaskScope(){
+  TASK_SCOPE={};
+  for(const i of data)if(i.scope==='domain')TASK_SCOPE[i.id]='domain';
+}
+function isDomainTask(id){return TASK_SCOPE[id]==='domain'}
+function domainChecks(){
+  if(!state.domainChecks||typeof state.domainChecks!=='object'||Array.isArray(state.domainChecks))
+    state.domainChecks={};
+  return state.domainChecks;
+}
+function checkStore(w,id){
+  return isDomainTask(id)?domainChecks():((w||current()).checks);
+}
+function chk(w,id){return checkStore(w,id)[id]||{status:'todo',note:'',flagged:false}}
+function putChk(w,id,obj){checkStore(w,id)[id]=obj}
+
+/* One-time promotion of existing per-workspace progress on tasks that are now
+   domain-scoped. The per-workspace copies are deliberately left in place, so
+   nothing is lost if a task's scope changes back. */
+const STATUS_RANK={todo:0,working:1,review:2,blocked:2,na:3,done:4,done_none:4,done_find:5};
+function migrateDomainChecks(){
+  const dc=domainChecks();let moved=0;
+  for(const id of Object.keys(TASK_SCOPE)){
+    if(dc[id])continue;
+    let best=null;
+    for(const w of state.workspaces||[]){
+      const c=w.checks&&w.checks[id];
+      if(!c)continue;
+      const better=!best
+        ||(STATUS_RANK[c.status]||0)>(STATUS_RANK[best.status]||0)
+        ||((STATUS_RANK[c.status]||0)===(STATUS_RANK[best.status]||0)
+           &&(c.note||'').length>(best.note||'').length);
+      if(better)best=c;
+    }
+    if(best&&(best.status!=='todo'||(best.note||'').trim())){dc[id]={...best};moved++}
+  }
+  return moved;
+}
 function el(tag,text,cls){const n=document.createElement(tag);if(text!==undefined&&text!==null)n.textContent=text;if(cls)n.className=cls;return n}
 function download(value,name){const url=URL.createObjectURL(new Blob([JSON.stringify(value,null,2)],{type:'application/json'}));const a=el('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}
 
@@ -608,8 +656,8 @@ function abbrev(p){
     .filter(w=>w&&!['the','and','of','to','a','only','support','&'].includes(w.toLowerCase()));
   return words.slice(0,3).map(w=>w[0].toUpperCase()).join('')||'?';
 }
-function setStatus(id,status){const w=current();w.checks[id]={...chk(w,id),status};save();renderAll()}
-function toggleFlag(id){const w=current();const c=chk(w,id);w.checks[id]={...c,flagged:!c.flagged};save();renderAll()}
+function setStatus(id,status){const w=current();putChk(w,id,{...chk(w,id),status});save();renderAll()}
+function toggleFlag(id){const w=current();const c=chk(w,id);putChk(w,id,{...c,flagged:!c.flagged});save();renderAll()}
 
 /* ---------- Page routing ---------- */
 function loot(){if(!state.loot)state.loot={creds:[],flags:[]};if(!Array.isArray(state.loot.creds))state.loot.creds=[];if(!Array.isArray(state.loot.flags))state.loot.flags=[];return state.loot}
@@ -795,6 +843,7 @@ function hlText(text,q){
 /* ---------- Checklist page ---------- */
 function renderChecklist(){
   const checks=$('checks');if(!checks)return;
+  renderServiceNav();
   const w=current(),q=($('search')?.value||'').toLowerCase(),filter=$('filter')?.value||'all';
 
   const shown=data.filter(i=>{
@@ -930,12 +979,14 @@ function renderChecklist(){
        Every field is optional. A v3 task that carries none of them renders
        exactly as before, so the other 240-odd tasks are untouched. */
     const isV4=!!(i.objective||i.prereqs||i.expected||i.interpretation||i.decision
-                 ||i.alternatives||i.conditional||i.step);
+                 ||i.alternatives||i.conditional||i.step||i.kind||i.scope);
     if(isV4){
       card.classList.add('v4-card');
       const badges=el('div',null,'card-badges');
       if(i.step)badges.append(el('span','Phase '+i.step,'badge badge-step'));
       if(i.env)badges.append(el('span',ENV_LABELS[i.env]||i.env,'badge badge-env env-'+i.env));
+      if(i.scope==='domain')badges.append(el('span','Domain-wide','badge badge-scope'));
+      if(i.kind==='reference')badges.append(el('span','Reference','badge badge-ref'));
       if(i.conditional)badges.append(el('span','Conditional — only if','badge badge-cond'));
       if(i.install)badges.append(el('span','Needs install','badge badge-install'));
       if(badges.childNodes.length)body.append(badges);
@@ -989,7 +1040,7 @@ function renderChecklist(){
     note.placeholder='Evidence, prerequisites and next action';
     note.setAttribute('aria-label','Evidence: '+i.title);
     note.value=c.note;
-    const saveNote=v=>{w.checks[i.id]={...chk(w,i.id),note:v};save()};
+    const saveNote=v=>{putChk(w,i.id,{...chk(w,i.id),note:v});save()};
     note.oninput=()=>saveNote(note.value);
     const evWrap=el('div',null,'field-expand');
     evWrap.append(note,expandBtn('Evidence — '+i.title,note,saveNote));
@@ -1040,7 +1091,7 @@ function renderChecklist(){
           const cur=chk(w,i.id);
           const store={...(cur.res||{})};
           if(v)store[ci]=v; else delete store[ci];
-          w.checks[i.id]={...cur,res:store};
+          putChk(w,i.id,{...cur,res:store});
           save();
           cmdBlock.classList.toggle('res-good',v==='good');
           cmdBlock.classList.toggle('res-bad',v==='bad');
@@ -1082,7 +1133,7 @@ function renderChecklist(){
           const cur=chk(w,i.id);
           const store={...(cur.edit||{})};
           delete store[ci];
-          w.checks[i.id]={...cur,edit:store};
+          putChk(w,i.id,{...cur,edit:store});
           save();
           // Update this command in place — no full re-render, so the page
           // doesn't jump and the command stays where you're looking.
@@ -1103,7 +1154,7 @@ function renderChecklist(){
             const store={...(cur.edit||{})};
             // Only store if it differs from both the raw template and the substituted form.
             if(val&&val!==cmd.cmd&&val!==sub(cmd.cmd,cred))store[ci]=val; else delete store[ci];
-            w.checks[i.id]={...cur,edit:store};
+            putChk(w,i.id,{...cur,edit:store});
             save();
             code.textContent='';
             // Edited = verbatim; original = substituted.
@@ -1145,10 +1196,10 @@ function renderChecklist(){
           if(isCustom){
             const k=parseInt(String(ci).slice(1),10);
             const arr=[...(cur.custom||[])];arr.splice(k,1);
-            w.checks[i.id]={...cur,custom:arr};
+            putChk(w,i.id,{...cur,custom:arr});
           }else{
             const h={...(cur.hidden||{})};h[ci]=true;
-            w.checks[i.id]={...cur,hidden:h};
+            putChk(w,i.id,{...cur,hidden:h});
           }
           save();renderChecklist();
         };
@@ -1171,7 +1222,7 @@ function renderChecklist(){
           const cur=chk(w,i.id);
           const store={...(cur.out||{})};
           if(v.trim())store[ci]=v; else delete store[ci];
-          w.checks[i.id]={...cur,out:store};
+          putChk(w,i.id,{...cur,out:store});
           save();
           const has=!!v.trim();
           outBtn.classList.toggle('has',has);
@@ -1207,7 +1258,7 @@ function renderChecklist(){
       const hiddenKeys=Object.keys(hiddenMap).filter(k=>hiddenMap[k]);
       if(hiddenKeys.length){
         const showBtn=el('button','👁 '+hiddenKeys.length+' hidden — show','cmd-ghost-btn');
-        showBtn.onclick=()=>{const cur=chk(w,i.id);w.checks[i.id]={...cur,hidden:{}};save();renderChecklist()};
+        showBtn.onclick=()=>{const cur=chk(w,i.id);putChk(w,i.id,{...cur,hidden:{}});save();renderChecklist()};
         list.append(showBtn);
       }
       // Add your own command for this task
@@ -1218,13 +1269,15 @@ function renderChecklist(){
         const ex=prompt('Short note (optional):')||'';
         const cur=chk(w,i.id);
         const arr=[...(Array.isArray(cur.custom)?cur.custom:[]),{cmd:c.trim(),explanation:ex.trim()}];
-        w.checks[i.id]={...cur,custom:arr};save();renderChecklist();
+        putChk(w,i.id,{...cur,custom:arr});save();renderChecklist();
       };
       list.append(addBtn);
 
       details.append(list);
-      const s=el('div',null,'task-sec');
-      s.append(el('div','Commands','sec-label'),details);
+      // The <details> carries its own "Commands (N)" summary, so an outer
+      // "Commands" label here just printed the word twice.
+      const s=el('div',null,'task-sec task-sec-commands');
+      s.append(details);
       body.append(s);
     }
 
@@ -1427,6 +1480,121 @@ function applyMode(m){
   if(page==='checklist')renderChecklist();
 }
 
+/* ═══════════════ V4: service-aware navigation ═══════════════
+   Record which services a host actually runs, then surface the enumeration
+   guides that match. Nothing is hidden or executed — unmatched guides stay one
+   click away, and the port list is yours to set. */
+function portsOf(w){return Array.isArray(w.ports)?w.ports:(w.ports=[])}
+function openPortSet(w){
+  return new Set(portsOf(w).filter(p=>p.open).map(p=>String(p.port)));
+}
+function togglePort(portStr){
+  const w=current(),arr=portsOf(w);
+  const hit=arr.find(p=>String(p.port)===String(portStr));
+  if(hit)hit.open=!hit.open;
+  else arr.push({port:String(portStr),open:true,note:''});
+  save();renderAll();
+}
+/* Tasks whose required ports intersect what this host is running. */
+function tasksForOpenPorts(open){
+  const out=[];
+  for(const i of data){
+    const req=requiredPorts(i);
+    if(req&&req.some(p=>open.has(p)))out.push(i);
+  }
+  return out;
+}
+function renderServiceNav(){
+  const host=$('service-nav');if(!host)return;
+  const w=current(),open=openPortSet(w);
+  const wrap=document.createElement('details');
+  wrap.className='svc-nav';
+  const SK='oscp-atlas-svcnav-open';
+  try{wrap.open=JSON.parse(localStorage.getItem(SK)||'true')}catch(e){wrap.open=true}
+  wrap.ontoggle=()=>{try{localStorage.setItem(SK,JSON.stringify(wrap.open))}catch(e){}};
+
+  const sum=document.createElement('summary');
+  sum.className='svc-nav-head';
+  sum.append(el('span','Services on '+(w.name||'this host')
+    +((w.target||'').trim()?' · '+w.target.trim():''),'svc-nav-title'));
+  sum.append(el('span',open.size?open.size+' open':'no scan recorded','svc-nav-count'));
+  wrap.append(sum);
+
+  const body=el('div',null,'svc-nav-body');
+  body.append(el('p','Click a port to record it open or closed on this host. '
+    +'Recording services only highlights the matching guides — every other '
+    +'section stays available in the tabs above.','muted svc-nav-hint'));
+
+  const chips=el('div',null,'svc-chips');
+  for(const [port,svc] of COMMON_PORTS){
+    const on=open.has(port);
+    const b=el('button',null,'svc-chip'+(on?' on':''));
+    b.append(el('span',port,'svc-chip-p'),el('span',svc,'svc-chip-s'));
+    b.title=(on?'Recorded OPEN':'Not recorded')+' — click to toggle '+port+'/'+svc;
+    b.onclick=()=>togglePort(port);
+    chips.append(b);
+  }
+  body.append(chips);
+
+  if(open.size){
+    const rel=tasksForOpenPorts(open);
+    const byPhase=new Map();
+    for(const t of rel){
+      if(!byPhase.has(t.phase))byPhase.set(t.phase,[]);
+      byPhase.get(t.phase).push(t);
+    }
+    const relWrap=el('div',null,'svc-rel');
+    relWrap.append(el('h4','Guides matching these services ('+rel.length+' tasks)','svc-rel-h'));
+    for(const [ph,list] of byPhase){
+      const row=el('div',null,'svc-rel-row');
+      row.append(el('span',shortLabel(ph),'svc-rel-phase'));
+      const links=el('div',null,'svc-rel-links');
+      for(const t of list){
+        const doneMark=isClosed(chk(w,t.id).status);
+        const a=el('button',t.title,'svc-rel-link'+(doneMark?' done':''));
+        a.onclick=()=>gotoTaskById(t.id);
+        links.append(a);
+      }
+      row.append(links);
+      relWrap.append(row);
+    }
+    body.append(relWrap);
+  }else{
+    body.append(el('p','No open ports recorded for this host yet. Record them '
+      +'above, or from the Workbook, and the relevant enumeration guides will be '
+      +'listed here.','muted svc-nav-empty'));
+  }
+  wrap.append(body);
+  host.replaceChildren(wrap);
+}
+
+/* ═══════════════ V4: explicit credential validation ═══════════════
+   Recorded by the user per credential per host. Deliberately NOT inferred from
+   task completion: ticking "validate the credential" says you did the step, not
+   which hosts accepted it. */
+const CREDVAL_CYCLE=['untested','valid','invalid','locked'];
+const CREDVAL_MARK={untested:'·',valid:'✓',invalid:'✗',locked:'!'};
+const CREDVAL_TITLE={untested:'not tested',valid:'valid',invalid:'rejected',
+  locked:'account locked out'};
+function credKey(cr){return (cr.user||'')+'\u0000'+(cr.secret||'')}
+function credVal(){
+  if(!state.credVal||typeof state.credVal!=='object'||Array.isArray(state.credVal))
+    state.credVal={};
+  return state.credVal;
+}
+function getCredVal(cr,host){
+  const m=credVal()[credKey(cr)];
+  return (m&&m[host]&&m[host].s)||'untested';
+}
+function cycleCredVal(cr,host){
+  const v=credVal(),k=credKey(cr);
+  const next=CREDVAL_CYCLE[(CREDVAL_CYCLE.indexOf(getCredVal(cr,host))+1)%CREDVAL_CYCLE.length];
+  if(!v[k])v[k]={};
+  if(next==='untested')delete v[k][host];
+  else v[k][host]={s:next,t:new Date().toISOString()};
+  save();renderFindings();
+}
+
 /* ═══════════════ V4: consolidated AD findings dashboard ═══════════════ */
 function gotoTaskById(id){
   const hit=data.find(i=>i.id===id);
@@ -1493,34 +1661,110 @@ function renderFindings(){
 
   /* ── 3. Credentials ── */
   const creds=(state.loot&&state.loot.creds)||[];
-  const b3=block('Credentials',creds.length?null:'No credentials in Loot yet.');
+  const b3=block('Credential validation',creds.length
+    ? 'Recorded per host, by you — click a cell to cycle not tested → valid → '
+      +'rejected → locked out. This is a record of what you observed, not an '
+      +'inference from which tasks you ticked off.'
+    : 'No credentials in Loot yet.');
   if(creds.length){
     const thead=el('thead'),hr=el('tr');
-    ['#','Credential','Type','Attached to','Validated'].forEach(h=>hr.append(el('th',h)));
+    ['#','Credential','Type','Found on'].forEach(h=>hr.append(el('th',h)));
+    for(const m of machines)hr.append(el('th',m.name||m.target,'cv-col'));
     thead.append(hr);
     const tb=el('tbody');
     creds.forEach((cr,n)=>{
-      const mach=cr.machine||cr.source||'';
-      const ws=(state.workspaces||[]).find(x=>x.name===mach);
-      // "Validated" means the step-4 validation task is recorded complete in that
-      // machine's own workspace - not merely that a credential was written down.
-      const vstat=ws?chk(ws,'v3-ad-0').status:null;
       const tr=el('tr');
       tr.append(el('td',String(n+1)),
         el('td',(cr.user||'?')+' : '+(cr.secret?'•'.repeat(Math.min(10,cr.secret.length)):'—'),'mono'),
         el('td',cr.kind||cr.type||'password'),
-        el('td',mach||'— unattached'),
-        el('td',vstat?(isDone(vstat)?'✓ validated':STATUS_LABELS[vstat]||vstat):'not checked',
-          vstat&&isDone(vstat)?'ok':'unknown'));
+        el('td',cr.machine||cr.source||'— unattached'));
+      for(const m of machines){
+        const host=m.name||m.target;
+        const s=getCredVal(cr,host);
+        const td=el('td',null,'cv-cell');
+        const btn=el('button',CREDVAL_MARK[s],'cv-btn cv-'+s);
+        btn.title=(cr.user||'?')+' on '+host+': '+CREDVAL_TITLE[s]+' (click to change)';
+        btn.onclick=()=>cycleCredVal(cr,host);
+        td.append(btn);tr.append(td);
+      }
       tb.append(tr);
     });
     const t2=el('table',null,'find-table');t2.append(thead,tb);
     const wrap=el('div',null,'find-table-wrap');wrap.append(t2);
     b3.append(wrap);
+    const anyRec=creds.some(cr=>machines.some(m=>getCredVal(cr,m.name||m.target)!=='untested'));
+    if(!anyRec)b3.append(el('p','Nothing recorded yet — no credential has been '
+      +'marked valid or rejected against any host.','muted find-bucket-note'));
+  }
+
+  /* ── 3b. Where you are, and what is next ── */
+  const bNow=block('Where you are');
+  const stepped=data.filter(i=>i.step&&/^AD Set:/.test(i.phase));
+  const nextStep=stepped.filter(i=>!isClosed(chk(w,i.id).status))
+    .sort((a,b)=>(a.step||0)-(b.step||0))[0];
+  kv(bNow,'Active workspace',(w.name||'(unnamed)')+((w.target||'').trim()?' · '+w.target.trim():''));
+  kv(bNow,'Current AD phase',nextStep?('Phase '+nextStep.step+' — '+nextStep.title)
+    :(stepped.length?'All phases closed':'—'),nextStep?'':'ok');
+  // The next task that is actually actionable on THIS host, services considered.
+  const openP=openPortSet(w);
+  const actionable=data.filter(i=>{
+    if(isClosed(chk(w,i.id).status))return false;
+    if(i.kind==='reference')return false;
+    if(i.conditional)return false;
+    const req=requiredPorts(i);
+    if(req&&openP.size&&!req.some(p=>openP.has(p)))return false;
+    return true;
+  });
+  const nextTask=actionable[0];
+  if(nextTask){
+    const r=el('div',null,'find-kv');
+    r.append(el('span','Next relevant task','find-k'));
+    const btn=el('button',nextTask.title+'  ('+shortLabel(nextTask.phase)+')','find-task-link');
+    btn.onclick=()=>gotoTaskById(nextTask.id);
+    const vv=el('span',null,'find-v');vv.append(btn);
+    r.append(vv);bNow.append(r);
+  }else{
+    kv(bNow,'Next relevant task','Nothing outstanding for this host','ok');
+  }
+  kv(bNow,'Outstanding on this host',actionable.length,actionable.length?'warn':'ok');
+
+  /* ── 3c. Host-specific progress, per workspace ── */
+  const hostTasks=data.filter(i=>i.scope!=='domain'&&i.kind!=='reference');
+  const domainTasks=data.filter(i=>i.scope==='domain');
+  const bHost=block('Progress per host',
+    'Host-specific tasks only. Domain-wide tasks are tracked once for the whole '
+    +'domain and are listed separately below, so they are not repeated per machine.');
+  {
+    const thead=el('thead'),hr=el('tr');
+    ['Workspace','Address','Role','Closed','Findings','Blocked'].forEach(h=>hr.append(el('th',h)));
+    thead.append(hr);
+    const tb=el('tbody');
+    for(const m of (machines.length?machines:[w])){
+      const closed=hostTasks.filter(i=>isClosed(chk(m,i.id).status)).length;
+      const finds=hostTasks.filter(i=>chk(m,i.id).status==='done_find').length;
+      const blk=hostTasks.filter(i=>chk(m,i.id).status==='blocked').length;
+      const tr=el('tr',null,m===w?'is-dc':null);
+      tr.append(el('td',m.name||'(unnamed)'),el('td',m.target||'—','mono'),
+        el('td',ROLES[m.role]||'—'),
+        el('td',closed+' / '+hostTasks.length),
+        el('td',String(finds),finds?'ok':''),
+        el('td',String(blk)));
+      tb.append(tr);
+    }
+    const t=el('table',null,'find-table');t.append(thead,tb);
+    const wr=el('div',null,'find-table-wrap');wr.append(t);
+    bHost.append(wr);
+    const dClosed=domainTasks.filter(i=>isClosed(chk(w,i.id).status)).length;
+    kv(bHost,'Domain-wide tasks (tracked once)',dClosed+' / '+domainTasks.length+' closed');
   }
 
   /* ── 4. The check ledger: findings vs nothing vs outstanding ── */
-  const phases=AD_PHASES();
+  const LEDGER_KEY='oscp-atlas-ledger-scope';
+  let ledgerScope='ad';
+  try{ledgerScope=localStorage.getItem(LEDGER_KEY)||'ad'}catch(e){}
+  const phases=ledgerScope==='all'
+    ? [...new Set(data.map(i=>i.phase))]
+    : AD_PHASES();
   const adItems=data.filter(i=>phases.includes(i.phase));
   const buckets={done_find:[],done_none:[],done:[],review:[],blocked:[],na:[],working:[],todo:[]};
   for(const i of adItems){
@@ -1537,8 +1781,17 @@ function renderFindings(){
     ['In progress','working',null],
     ['Outstanding','todo','Not started.'],
   ];
-  const b4=block('AD check ledger',
-    adItems.length+' AD tasks across '+phases.length+' phases. Click any task to jump to it.');
+  const b4=block(ledgerScope==='all'?'Full check ledger':'AD check ledger',
+    adItems.length+' tasks across '+phases.length+' phases. Click any task to jump to it.');
+  {
+    const sw=el('div',null,'ledger-scope');
+    for(const [v,lab] of [['ad','AD set only'],['all','Whole curriculum']]){
+      const b=el('button',lab,'ledger-scope-btn'+(ledgerScope===v?' active':''));
+      b.onclick=()=>{try{localStorage.setItem(LEDGER_KEY,v)}catch(e){}renderFindings()};
+      sw.append(b);
+    }
+    b4.append(sw);
+  }
   for(const [label,key,note] of ledger){
     const list=buckets[key];
     if(!list.length)continue;
@@ -2847,8 +3100,8 @@ $('search').oninput=renderChecklist;$('filter').onchange=renderChecklist;
   if(nb)nb.onclick=function(){go(1)};
 })();
 $('add').onclick=()=>{const text=$('evidence').value.trim();if(!text)return;current().entries.push({type:$('type').value,text,time:new Date().toISOString()});$('evidence').value='';renderChecklist();save()};
-if($('export'))$('export').onclick=()=>download(state,'oscp-atlas-v2-backup.json');if($('import'))$('import').onclick=()=>$('file').click();
-$('file').onchange=async()=>{const f=$('file').files[0];if(!f)return;try{if(f.size>5000000)throw Error('Backup exceeds 5 MB');const next=JSON.parse(await f.text());if(!valid(next))throw Error('Not a valid Atlas v2 backup');if(!confirm('Replace workspaces? Export your current backup first.'))return;state=next;save();fields();notify('Backup imported.')}catch(e){notify('Import failed: '+e.message)}finally{$('file').value=''}};
+if($('export'))$('export').onclick=()=>download(state,'oscp-atlas-backup-'+new Date().toISOString().slice(0,19).replace(/[:T]/g,'-')+'.json');if($('import'))$('import').onclick=()=>$('file').click();
+$('file').onchange=async()=>{const f=$('file').files[0];if(!f)return;try{if(f.size>5000000)throw Error('Backup exceeds 5 MB');const next=JSON.parse(await f.text());if(!valid(next))throw Error('Not a valid Atlas v2 backup');if(!confirm('Replace workspaces? Export your current backup first.'))return;state=next;indexTaskScope();migrateDomainChecks();save();fields();renderAll();notify('Backup imported.')}catch(e){notify('Import failed: '+e.message)}finally{$('file').value=''}};
 $('legacy').onclick=()=>{try{const old=JSON.parse(localStorage.getItem('oscp_checked')||'{}');if(!old||Array.isArray(old)||typeof old!=='object'||!Object.values(old).every(x=>typeof x==='boolean'))throw Error('Unexpected legacy data');current().legacy=old;save();renderChecklist();notify('Legacy completion IDs copied. Original browser data was not changed.')}catch(e){notify('Legacy read failed: '+e.message)}};
 
 (async()=>{try{
@@ -2860,13 +3113,21 @@ $('legacy').onclick=()=>{try{const old=JSON.parse(localStorage.getItem('oscp_che
   // Prefer the inlined copy so the app works from file:// with no web server.
   // Fall back to fetch when served over http, e.g. during development.
   if(Array.isArray(window.__CURRICULUM__)&&window.__CURRICULUM__.length){
-    data=window.__CURRICULUM__;
+    // Copy, never alias: mergeCustomPhases() splices into `data`, and aliasing
+    // meant the user's custom tasks were spliced into the global curriculum
+    // itself. Anything re-reading window.__CURRICULUM__ then saw a polluted,
+    // ever-growing list.
+    data=window.__CURRICULUM__.slice();
   }else{
     const response=await fetch('curriculum.json');
     if(!response.ok)throw Error('Curriculum HTTP '+response.status);
     data=await response.json();
   }
   mergeCustomPhases();
+  indexTaskScope();
+  // Promote pre-V4 per-workspace progress on tasks that are now domain-scoped.
+  const promoted=migrateDomainChecks();
+  if(promoted)save();
   // Put the user back where they were rather than resetting to the first phase
   const view=loadView();
   phase=(view&&view.phase&&data.some(i=>i.phase===view.phase))

@@ -1,0 +1,17 @@
+# NEVER commit lab state, credentials or evidence.
+# state.json holds target IPs, validated credentials, loot and evidence notes.
+state.json
+state.json.*
+snapshots/
+saves/
+*.state.json
+atlas-data*.tgz
+atlas-app*.tgz
+*.ccache
+*.kirbi
+
+# Local scratch
+v4work/out/
+v4work/slices/
+__pycache__/
+*.pyc

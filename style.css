@@ -1889,3 +1889,69 @@ body.mode-exam .ref-links.guide-links{display:none}
 body.mode-exam #tab-group-reference{display:none}
 body.mode-exam #mode-toggle{
   background:var(--brand);border-color:var(--brand);color:var(--on-accent);font-weight:700}
+
+/* ── Credential validation matrix (V4 phase 2) ────────────────────────────── */
+.find-table th.cv-col{text-align:center;font-size:var(--fs-2xs)}
+.find-table td.cv-cell{text-align:center;padding:var(--s1) var(--s2)}
+.cv-btn{
+  width:24px;height:24px;border-radius:var(--r-xs);cursor:pointer;
+  border:1px solid var(--line);background:var(--s-2);color:var(--tx-3);
+  font-weight:800;font-size:var(--fs-sm);line-height:1;
+  transition:all var(--t-fast) var(--ease);
+}
+.cv-btn:hover{border-color:var(--brand);color:var(--brand)}
+.cv-btn.cv-valid{background:var(--ok-bg);border-color:var(--ok);color:var(--ok)}
+.cv-btn.cv-invalid{background:var(--stop-bg);border-color:var(--stop);color:var(--stop)}
+.cv-btn.cv-locked{background:var(--warn-bg);border-color:var(--warn);color:var(--warn)}
+
+/* ── Service-aware navigation (V4 phase 2) ────────────────────────────────── */
+.svc-nav{
+  background:var(--s-1);border:1px solid var(--line);border-radius:var(--r-md);
+  margin:0 var(--gutter) var(--s5);box-shadow:var(--shadow-1);
+}
+.svc-nav-head{
+  cursor:pointer;padding:var(--s3) var(--s4);display:flex;justify-content:space-between;
+  align-items:center;gap:var(--s4);
+}
+.svc-nav-title{font-size:var(--fs-2xs);font-weight:800;text-transform:uppercase;
+  letter-spacing:var(--track-label);color:var(--tx-2)}
+.svc-nav-count{font-size:var(--fs-xs);color:var(--tx-3);font-variant-numeric:tabular-nums}
+.svc-nav-body{padding:0 var(--s4) var(--s4)}
+.svc-nav-hint,.svc-nav-empty{font-size:var(--fs-xs);margin:0 0 var(--s3);max-width:76ch}
+.svc-chips{display:flex;flex-wrap:wrap;gap:var(--s2);margin-bottom:var(--s4)}
+.svc-chip{
+  display:flex;align-items:baseline;gap:var(--s2);cursor:pointer;
+  border:1px solid var(--line);border-radius:var(--r-pill);background:var(--s-2);
+  padding:2px var(--s3);color:var(--tx-3);transition:all var(--t-fast) var(--ease);
+}
+.svc-chip:hover{border-color:var(--brand);color:var(--brand)}
+.svc-chip.on{background:var(--ok-bg);border-color:var(--ok);color:var(--ok);font-weight:700}
+.svc-chip-p{font-family:var(--font-mono);font-size:var(--fs-xs);font-weight:700}
+.svc-chip-s{font-size:var(--fs-2xs);text-transform:uppercase;letter-spacing:var(--track-label)}
+.svc-rel{border-top:1px solid var(--line);padding-top:var(--s3)}
+.svc-rel-h{font-size:var(--fs-xs);text-transform:uppercase;letter-spacing:var(--track-label);
+  color:var(--tx-2);margin:0 0 var(--s3)}
+.svc-rel-row{display:flex;gap:var(--s4);align-items:baseline;margin-bottom:var(--s2)}
+.svc-rel-phase{flex:0 0 180px;font-size:var(--fs-xs);font-weight:700;color:var(--tx-2)}
+.svc-rel-links{display:flex;flex-wrap:wrap;gap:var(--s2) var(--s4)}
+.svc-rel-link{
+  background:none;border:none;padding:0;cursor:pointer;font-family:inherit;
+  font-size:var(--fs-sm);color:var(--brand);text-align:left;
+  text-decoration:underline;text-decoration-color:var(--line-strong);text-underline-offset:3px;
+}
+.svc-rel-link:hover{text-decoration-color:var(--brand)}
+.svc-rel-link.done{color:var(--tx-3);text-decoration-line:line-through}
+body.mode-exam .svc-nav-hint{display:none}
+
+/* ── Ledger scope switch + scope badges (V4 phase 2) ──────────────────────── */
+.badge-scope{background:var(--brand-bg);border-color:var(--brand);color:var(--brand)}
+.badge-ref{background:var(--s-2);border-color:var(--line-strong);color:var(--tx-3)}
+.ledger-scope{display:flex;gap:var(--s2);margin-bottom:var(--s4)}
+.ledger-scope-btn{
+  font-size:var(--fs-2xs);font-weight:700;text-transform:uppercase;
+  letter-spacing:var(--track-label);padding:3px var(--s3);border-radius:var(--r-pill);
+  border:1px solid var(--line);background:var(--s-2);color:var(--tx-2);cursor:pointer;
+  transition:all var(--t-fast) var(--ease);
+}
+.ledger-scope-btn:hover{border-color:var(--brand);color:var(--brand)}
+.ledger-scope-btn.active{background:var(--brand);border-color:var(--brand);color:var(--on-accent)}
