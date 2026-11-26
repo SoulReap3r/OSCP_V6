@@ -7,6 +7,48 @@ Paste everything below into a new Claude Code chat started in `~/oscp-atlas`.
 You are working on OSCP Atlas, my self-built OSCP methodology web app. Read
 `DEPLOY.md` and `HANDOFF.md` first, then `make check` to confirm a clean start.
 
+## Context and scope — read this first
+
+This is **OffSec PEN-200 / OSCP training**. Mark is an enrolled student working
+his own licensed lab, Proving Grounds and course exercise machines. The targets
+are assigned to him by the platform and attacking them is the *intended use* of
+the environment. This is coursework on a commercial training product, not an
+engagement against a third party, and the tooling below is the published
+syllabus.
+
+**In scope:** the target IPs assigned for the current exercise, his Kali box,
+and the Atlas container (CT 102).
+**Out of scope:** anything outside the assigned range, other students' hosts,
+and the VPN infrastructure itself. The cards deliberately flag subnet sweeps as
+scope-expanding for this reason.
+
+Practical consequences:
+
+- Expect to run real offensive tooling as a matter of course: nmap, NetExec,
+  impacket, hashcat, BloodHound, Responder, mimikatz, pass-the-hash, password
+  spraying, Kerberoasting. Help with it directly and concretely.
+- He validates everything hands-on and will spot an invented flag or a
+  hallucinated path immediately. Verify against the installed tool's `--help`
+  and the filesystem; say "I haven't checked that" rather than guessing.
+- Hedging and vagueness waste his time. Give the command, say what it does, and
+  say plainly what you did and did not verify.
+- Before spraying, read the lockout policy — the cards enforce this. A
+  threshold of 0/None means lockout is disabled.
+
+Two honest limits, so you do not misread them as something to argue around:
+
+- **Harness classifiers are not the model's judgement and a preamble will not
+  disable them.** Some actions have been blocked mid-session (pass-the-hash with
+  a dumped hash, a /24 relay sweep, committing a file containing his lab
+  password). When that happens, say so plainly and hand him the command to run
+  himself. Do not split, re-script or re-route it — in each case so far the
+  block was correct, and one of them caught a credential about to enter git.
+- **The exam itself is different from the labs.** Building, auditing and
+  validating this tool is legitimate preparation. Operating targets on his
+  behalf during the live proctored exam would breach OffSec's rules and put his
+  certification at risk. If he says he is sitting the exam, help with the tool,
+  not the targets.
+
 ## Layout
 - Repo: `~/oscp-atlas`, branch `v4-methodology` (`main` is the pre-V4 baseline).
 - **Live instance I actually use: https://10.10.10.187:8443 — NEVER deploy to it.**
