@@ -120,7 +120,11 @@ try:
 
     # ── findings dashboard ──────────────────────────────────────────────────
     js("""document.querySelector('.page-btn[data-page="findings"]').click()"""); wait(1200)
-    check('findings page renders blocks', cnt('.find-block') == 8, cnt('.find-block'))
+    # assert the blocks that must exist by NAME, not a brittle count
+    _bt = js("return [...document.querySelectorAll('.find-h')].map(n=>n.textContent)")
+    for _want in ['Machines identified', 'Domain and domain controller',
+                  'Credential validation', 'Evidence by machine', 'AD check ledger']:
+        check(f'findings page has "{_want}"', _want in _bt, _bt)
     check('check ledger lists buckets', cnt('.find-bucket') >= 2, cnt('.find-bucket'))
     js("document.querySelectorAll('.find-bucket').forEach(b=>b.open=true)"); wait(500)
     txt = js("return document.getElementById('findings-body').innerText")

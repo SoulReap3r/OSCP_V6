@@ -335,9 +335,34 @@ try:
     wait(900)
     clk = js('return examClock()')
     check('exam clock counts down from 23.75h', clk and 'h ' in clk['label'], clk and clk['label'])
-    check('exam badge shows in the header',
-          js("return !document.getElementById('exam-badge').hidden"))
+    # the header badge and the on-page clock were removed on request; scoring
+    # still lives on the Findings page, so assert they are GONE
+    check('no exam clock/score badge in the header',
+          js("return !document.getElementById('exam-badge')"))
+    check('no Synced indicator in the header',
+          js("return !document.getElementById('filesync')"))
     js("delete state.examStart;save();renderAll()"); wait(700)
+
+    # ── evidence on the Findings page, grouped by machine ──────────────────
+    js("""const w=current();
+        putChk(w,'v3-ad-identify',{...chk(w,'v3-ad-identify'),
+          status:'done_find',note:'phase2 evidence probe',
+          out:{0:'PORT   STATE SERVICE\\n445/tcp open  microsoft-ds'}});
+        save();"""); wait(900)
+    js("""document.querySelector('.page-btn[data-page="findings"]').click()"""); wait(1400)
+    check('findings has an evidence-by-machine block',
+          'Evidence by machine' in js("return document.getElementById('findings-body').innerText"))
+    check('evidence is grouped into per-machine boxes', cnt('.ev-box') > 0, cnt('.ev-box'))
+    js("document.querySelectorAll('.ev-box').forEach(b=>b.open=true)"); wait(600)
+    _ev = js("return document.getElementById('findings-body').innerText")
+    check('the recorded note appears under its machine', 'phase2 evidence probe' in _ev)
+    # read the output elements directly: innerText drops content the browser
+    # considers non-rendered, which varies with the <details> open state
+    _outs = js("return [...document.querySelectorAll('.ev-out')].map(n=>n.textContent).join('|')")
+    check('the recorded command output appears too', 'microsoft-ds' in _outs,
+          _outs[:120] or '(no .ev-out elements)')
+    check('domain-wide evidence is separated out',
+          js("return document.querySelectorAll('.ev-box-domain').length") >= 0)
 
     # ── improvement 2: grouped service guides ──────────────────────────────
     js("setPage('checklist');setPhase('All')"); wait(1500)

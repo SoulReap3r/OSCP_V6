@@ -1,23 +1,31 @@
 #!/usr/bin/env bash
-# Snapshot the V4 dev state, run the phase-2 suite, restore the state.
-# The tests create and delete their own workspaces, but a snapshot means a
-# crashed run can never leave the dev instance in a half-modified state.
+# Run the phase-2 suite against a THROWAWAY local instance.
+#
+# It used to run against the shared dev instance on :8444, which meant that
+# while the suite ran, anyone with that page open saw the test's workspaces and
+# fake credentials appear in front of them. The state was always restored
+# afterwards, but the disruption was real. The tests now get their own server
+# and their own empty data directory, so the dev instance is never touched.
 set -uo pipefail
-HOST=root@atlas
-REMOTE=/var/lib/oscp-atlas-v4/state.json
-STAMP=$(date +%Y%m%d-%H%M%S)
-LOCAL=${TMPDIR:-/tmp}/atlas-v4-state-$STAMP.json
+HERE=$(cd "$(dirname "$0")" && pwd)
+ROOT=$(cd "$HERE/.." && pwd)
+PORT=${ATLAS_TEST_PORT:-8898}
+DATA=$(mktemp -d "${TMPDIR:-/tmp}/atlas-test-XXXXXX")
 
-echo "== snapshotting $REMOTE"
-scp -q "$HOST:$REMOTE" "$LOCAL" || { echo "snapshot FAILED - aborting"; exit 1; }
-echo "   saved to $LOCAL"
+cleanup() {
+  [ -n "${SRV:-}" ] && kill "$SRV" 2>/dev/null
+  rm -rf "$DATA"
+}
+trap cleanup EXIT
 
-python3 -I "$(dirname "$0")/test_v4_phase2.py"
+echo "== starting throwaway instance on 127.0.0.1:$PORT (data: $DATA)"
+python3 -I "$ROOT/server.py" --bind 127.0.0.1 --port "$PORT" --data "$DATA" \
+  >/dev/null 2>&1 &
+SRV=$!
+sleep 2
+curl -s -o /dev/null "http://127.0.0.1:$PORT/" || { echo "instance did not start"; exit 1; }
+
+ATLAS_URL="http://127.0.0.1:$PORT/" python3 -I "$HERE/test_v4_phase2.py"
 RC=$?
-
-echo "== restoring state"
-scp -q "$LOCAL" "$HOST:$REMOTE" \
-  && ssh "$HOST" "chown atlas:atlas $REMOTE && systemctl restart oscp-atlas-v4" \
-  && echo "   restored" || echo "   RESTORE FAILED - state backup is at $LOCAL"
-
+echo "== throwaway instance stopped; the dev instance on :8444 was never touched"
 exit $RC

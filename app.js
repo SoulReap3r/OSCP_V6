@@ -1782,8 +1782,12 @@ function clearExamClock(){
 }
 /* Header readout, refreshed on a timer so it stays live without re-rendering
    the whole checklist underneath it. */
+/* The header badge is gone: the clock and a running score in the chrome were
+   noise, not information you act on. Scoring still lives on the Findings page. */
 function updateExamBadge(){
   const b=$('exam-badge');if(!b)return;
+  b.hidden=true;b.replaceChildren();
+  if(true)return;
   const c=examClock(),s=examScore();
   if(!c&&!s.max){b.hidden=true;return}
   b.hidden=false;
@@ -2233,11 +2237,11 @@ function renderFindings(){
     b0.append(el('p','No machines with an address yet, so there is nothing to score.',
       'muted find-bucket-note'));
   }
-  // clock
+  // clock removed on request; score stays
   const row=el('div',null,'find-kv');
   row.append(el('span','Exam clock','find-k'));
   const cv=el('span',null,'find-v');
-  if(clk){
+  if(false&&clk){
     const over=clk.leftMs<0;
     cv.append(el('span',(over?'OVER by ':'')+clk.label+(over?'':' remaining'),
       over?'warn-text':''));
@@ -2248,7 +2252,7 @@ function renderFindings(){
     go.onclick=startExamClock;cv.append(go);
   }
   row.append(cv);b0.append(row);
-  if(clk){
+  if(false&&clk){
     kv(b0,'Started',new Date(clk.start).toLocaleString());
     const live=sc.rows.filter(r=>r.p.got<r.p.max).length;
     if(live&&clk.leftMs>0){
@@ -2378,6 +2382,107 @@ function renderFindings(){
     }
     d.append(ul);
     b4.append(d);
+  }
+
+  /* ── 4b. Evidence, broken down by box ── */
+  const bEv=block('Evidence by machine',
+    'Everything you recorded, per host: the notes you wrote and the command output '
+    +'you kept. Domain-wide work is listed once at the end rather than repeated.');
+  {
+    let anyEv=false;
+    // Any workspace that HOLDS evidence, not just ones with an address set -
+    // otherwise work recorded before you filled in the target IP is invisible
+    // here, which is exactly when you would go looking for it.
+    const hasEvidence=m=>data.some(i=>{
+      if(i.scope==='domain')return false;
+      const c=(m.checks||{})[i.id];
+      return !!c&&(((c.note||'').trim())||Object.values(c.out||{}).some(v=>(v||'').trim()));
+    });
+    const hostList=[...new Set([
+      ...machines,
+      ...(state.workspaces||[]).filter(hasEvidence),
+      ...(machines.length?[]:[w]),
+    ])];
+    for(const m of hostList){
+      const rows=[];
+      for(const i of data){
+        if(i.scope==='domain')continue;
+        const c=chk(m,i.id);
+        const note=(c.note||'').trim();
+        const outs=c.out||{};
+        const keys=Object.keys(outs).filter(k=>(outs[k]||'').trim());
+        if(!note&&!keys.length)continue;
+        rows.push({i,c,note,outs,keys});
+      }
+      const det=document.createElement('details');
+      det.className='ev-box';
+      if(rows.length)anyEv=true;
+      const sm=document.createElement('summary');
+      sm.className='ev-box-head';
+      sm.append(el('span',(m.name||'(unnamed)')
+        +((m.target||'').trim()?' · '+m.target.trim():''),'ev-box-name'));
+      sm.append(el('span',rows.length?rows.length+' task'+(rows.length===1?'':'s')+' with evidence'
+        :'nothing recorded','ev-box-count'+(rows.length?'':' empty')));
+      det.append(sm);
+      if(rows.length){
+        for(const r of rows){
+          const blk=el('div',null,'ev-item');
+          const t=el('button',r.i.title,'find-task-link');
+          t.onclick=()=>gotoTaskById(r.i.id);
+          const hd=el('div',null,'ev-item-head');
+          hd.append(t,el('span',STATUS_LABELS[r.c.status]||r.c.status,
+            'status-pill '+r.c.status));
+          blk.append(hd);
+          if(r.note)blk.append(el('p',r.note,'ev-note'));
+          for(const k of r.keys.sort((a,b)=>a-b)){
+            const cmd=(r.c.edit&&r.c.edit[k])||((r.i.commands||[])[k]||{}).cmd||'';
+            const pre=el('pre',null,'ev-out');
+            pre.textContent='$ '+sub(cmd)+'\n'+(r.outs[k]||'').trim();
+            blk.append(pre);
+          }
+          det.append(blk);
+        }
+      }
+      bEv.append(det);
+    }
+    // domain-wide evidence, recorded once
+    const domRows=[];
+    for(const i of data){
+      if(i.scope!=='domain')continue;
+      const c=chk(w,i.id);
+      const note=(c.note||'').trim();
+      const keys=Object.keys(c.out||{}).filter(k=>((c.out||{})[k]||'').trim());
+      if(note||keys.length)domRows.push({i,c,note,keys});
+    }
+    if(domRows.length){
+      anyEv=true;
+      const det=document.createElement('details');
+      det.className='ev-box ev-box-domain';
+      const sm=document.createElement('summary');
+      sm.className='ev-box-head';
+      sm.append(el('span','Domain-wide','ev-box-name'),
+        el('span',domRows.length+' task'+(domRows.length===1?'':'s')+' with evidence','ev-box-count'));
+      det.append(sm);
+      for(const r of domRows){
+        const blk=el('div',null,'ev-item');
+        const t=el('button',r.i.title,'find-task-link');
+        t.onclick=()=>gotoTaskById(r.i.id);
+        const hd=el('div',null,'ev-item-head');
+        hd.append(t,el('span',STATUS_LABELS[r.c.status]||r.c.status,'status-pill '+r.c.status));
+        blk.append(hd);
+        if(r.note)blk.append(el('p',r.note,'ev-note'));
+        for(const k of r.keys.sort((a,b)=>a-b)){
+          const cmd=(r.c.edit&&r.c.edit[k])||((r.i.commands||[])[k]||{}).cmd||'';
+          const pre=el('pre',null,'ev-out');
+          pre.textContent='$ '+sub(cmd)+'\n'+((c=>c)(r.c.out||{})[k]||'').trim();
+          blk.append(pre);
+        }
+        det.append(blk);
+      }
+      bEv.append(det);
+    }
+    if(!anyEv)bEv.append(el('p','No evidence recorded yet. Notes and saved command '
+      +'output appear here, grouped by the machine they came from.','muted find-bucket-note'));
   }
 
   /* ── 5. Confirmed vs assumed ── */
