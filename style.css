@@ -188,8 +188,8 @@ html[data-palette="mono"]{
 }
 .mark-good:hover,.mark-good.on{color:var(--ok);border-color:var(--ok);background:var(--ok-bg)}
 .mark-bad:hover,.mark-bad.on{color:var(--stop);border-color:var(--stop);background:var(--stop-bg)}
-.cmd-block.res-good .cmd-code{border-left:3px solid var(--ok)}
-.cmd-block.res-bad .cmd-code{border-left:3px solid var(--stop)}
+.cmd-block.res-good .cmd-code{border:2px solid var(--ok)}
+.cmd-block.res-bad .cmd-code{border:2px solid var(--stop)}
 .cmd-block.res-bad{opacity:.72}
 .cmd-block.res-bad:hover{opacity:1}
 
@@ -926,8 +926,9 @@ details.commands-section>summary:hover,details.evidence-section>summary:hover{co
   flex:1;min-width:0;
   font-family:var(--font-mono);font-size:var(--fs-base);line-height:1.75;
   color:var(--tx-inv);background:var(--s-inv);
-  padding:var(--s4) var(--s5);
-  border:1px solid var(--line);border-radius:var(--r-md);
+  padding:var(--s4);
+  /* 2px always, so turning the verdict on or off does not shift the layout */
+  border:2px solid var(--line);border-radius:var(--r-md);
   overflow-x:auto;white-space:pre-wrap;word-break:break-word;
 }
 /* Controls live on their own row under the command, not squeezed beside it */
@@ -2071,13 +2072,14 @@ body.mode-exam .svc-nav-hint{display:none}
    shows against the command itself, which is what you scan when picking up a
    box after a break. */
 .cmd-verdict{
-  flex:0 0 auto;align-self:center;width:1.4em;font-weight:800;
-  font-size:var(--fs-md);line-height:1;text-align:center;user-select:none;
+  flex:0 0 auto;align-self:center;width:1.5em;font-weight:800;
+  font-size:var(--fs-lg);line-height:1;text-align:center;user-select:none;
+  padding-left:var(--s2);
 }
 /* the row stacks on narrow screens, so the glyph goes inline instead */
 @media (max-width:720px){
   .cmd-verdict:empty{display:none}
-  .cmd-verdict{align-self:flex-start;text-align:left;padding-left:var(--s3)}
+  .cmd-verdict{align-self:flex-end;text-align:right;padding:0 var(--s3) var(--s2) 0}
 }
 .cmd-verdict.v-good{color:var(--ok)}
 .cmd-verdict.v-bad{color:var(--stop)}
@@ -2104,3 +2106,22 @@ body.mode-exam .svc-nav-hint{display:none}
 }
 .wf-map-count{flex:0 0 auto}
 .wf-map:not([open]) .wf-map-title{color:var(--tx-2)}
+
+/* ── command bar stops at the control column ──────────────────────────────
+   The black bar ran nearly full width while the ✎/Copy/Output controls sat
+   under its right-hand end, which read as two unrelated rows. Reserving a
+   gutter the width of that control group lines the bar up with the pencil.
+   Tunable in one place; dropped entirely once the row stacks. */
+:root{--cmd-gutter:14rem}
+.cmd-row{padding-right:var(--cmd-gutter)}
+/* The control group is a fixed width, so the gutter stays constant until the
+   row stacks - shrinking it mid-range just pushed the bar past the pencil. */
+@media (max-width:860px){:root{--cmd-gutter:0px}}
+
+/* ── command text centred in the bar ──────────────────────────────────────
+   Single-line commands centre; multi-line ones (heredocs, the PowerShell
+   two-liners) stay left-aligned, because centring each line of a heredoc
+   makes it unreadable and misrepresents the content. */
+.cmd-code{text-align:center}
+.cmd-code:has(br),
+.cmd-block.cmd-multiline .cmd-code{text-align:left}

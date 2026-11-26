@@ -270,3 +270,65 @@ ssh root@atlas 'tar czf - -C /var/lib oscp-atlas-v4' \
 Restore with `↑ Import` in the UI, or by copying `state.json` back and
 restarting the service. The server also keeps the last 50 timestamped
 snapshots in `snapshots/` automatically.
+
+---
+
+# Branches, and reverting fast
+
+| Branch | What it is |
+|---|---|
+| `main` | the pre-V4 v3 baseline, captured from the live container |
+| `v4-methodology` | V4 complete: all 261 tasks converted, the nine improvements |
+| `v5-methodology` | V4 plus the later content fixes and UI work — the active line |
+
+**The live instance on :8443 is not affected by any of this.** It still runs the
+v3 files and nothing in this repo has ever been deployed to it. The only thing
+a bad change can break is the dev instance on :8444.
+
+## Revert the dev instance
+
+```bash
+cd ~/oscp-atlas
+git checkout v5-methodology   # or v4-methodology, or a tag below
+make deploy                   # re-runs every check, then ships to :8444
+```
+Then hard-refresh (Ctrl+Shift+R) — the browser caches by the `?v=` in
+`index.html`, so a revert that lowers it still needs the refresh.
+
+## Tags worth knowing
+
+```bash
+git tag -n9            # list them with their notes
+git checkout v4.0      # detached at a known-good point
+```
+
+`v4.0` is the last commit before the v5 line started. Be aware of what going
+back there costs, because it is not nothing:
+
+- 23 commands across 8 AD tasks revert to using `admin` as the account
+  placeholder, which the substitution engine does not know — they render a
+  literal `admin` that never fills in.
+- Pass-the-hash goes back to hardcoding `-H '<NTLM_HASH>'` instead of letting
+  the engine convert the active credential.
+- Task numbers go back to running 1..306 across the whole curriculum.
+- The services panel and workflow map stop being collapsible.
+
+If you only want to undo the most recent change, prefer reverting that one
+commit over going back a whole version:
+
+```bash
+git log --oneline -10          # find it
+git revert <sha>               # undo just that, keeping everything after
+make deploy
+```
+
+## Restoring the LIVE instance
+
+Only relevant if :8443 is ever touched, which it has not been:
+
+```bash
+BK=~/atlas-backups/20261125-204411
+scp $BK/atlas-app.tgz root@atlas:/tmp/
+ssh root@atlas 'tar xzf /tmp/atlas-app.tgz -C /opt --no-same-owner \
+  --no-same-permissions && systemctl restart oscp-atlas'
+```

@@ -1107,6 +1107,8 @@ function renderChecklist(){
         const cmdRow=el('div',null,'cmd-row');
         const code=el('code',null,'cmd-code');
         code.append(highlightCmd(sub(cmd.cmd,cred)));
+        // a heredoc or multi-line command must stay left-aligned to stay readable
+        if(/\n/.test(sub(cmd.cmd,cred)))cmdBlock.classList.add('cmd-multiline');
         hlNodes(code,q);
 
         const btns=el('div',null,'cmd-btns');
@@ -1193,6 +1195,8 @@ function renderChecklist(){
           code.style.display='';
           code.textContent='';
           code.append(highlightCmd(sub(cmd.cmd,cred)));
+        // a heredoc or multi-line command must stay left-aligned to stay readable
+        if(/\n/.test(sub(cmd.cmd,cred)))cmdBlock.classList.add('cmd-multiline');
           editBtn.classList.remove('edited','on');
           resetBtn.style.display='none';
         };
@@ -1269,7 +1273,7 @@ function renderChecklist(){
                      :v==='bad'?'Ran, nothing here':'';
         };
         paintMark(verdict);
-        cmdRow.append(vMark,code);
+        cmdRow.append(code,vMark);
         cmdBlock.append(cmdRow);
         const actions=el('div',null,'cmd-actions');
         actions.append(marks,btns);

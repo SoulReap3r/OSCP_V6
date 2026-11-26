@@ -260,9 +260,13 @@ try:
     js("setPhase('All');setPage('checklist')"); wait(3000)
     check('all tasks render in All view', cnt('.task-card') == js("return data.length"),
           f"{cnt('.task-card')} of {js('return data.length')}")
+    # derived from the data, so adding a workflow step does not fail the suite
+    want_steps = js("""return new Set(window.__CURRICULUM__
+        .filter(i=>i.phase==='AD Set: Assume-Breach Workflow'&&i.step)
+        .map(i=>i.step)).size""")
     check('AD workflow map still renders',
           (js("setPhase('AD Set: Assume-Breach Workflow');setPage('checklist')"),
-           wait(1200), cnt('.wf-step'))[2] == 13)
+           wait(1200), cnt('.wf-step'))[2] == want_steps, f'expected {want_steps}')
 
     # ── improvement 9: reference links match their topic ───────────────────
     badlinks = js("""return (()=>{const T={lfi:/\\blfi\\b|file inclusion/i,
@@ -386,8 +390,11 @@ try:
     js("setPhase('AD Set: Assume-Breach Workflow');setPage('checklist')"); wait(1500)
     check('AD set starts at task 1', num() == '1', num())
     js("setPhase('AD Set: Credential Attacks');setPage('checklist')"); wait(1500)
+    # derived: the count of AD-group tasks that precede this phase, plus one
+    want = js("""return data.filter(i=>classifyPhase(i.phase)==='ad').findIndex(
+        i=>i.phase==='AD Set: Credential Attacks')+1""")
     check('a later AD phase continues the same section, not restarting',
-          num() == '17', num())
+          num() == str(want), f'{num()} (expected {want})')
     js("setPhase('Standalone: Recon & Scanning');setPage('checklist')"); wait(1500)
     check('a different section restarts at 1', num() == '1', num())
 

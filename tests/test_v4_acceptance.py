@@ -31,8 +31,9 @@ try:
 
     n = js('return typeof data!=="undefined" ? data.length : 0')
     custom = js("return data.filter(i=>i.custom).length")
-    check('curriculum loads in browser', n - custom == 261,
-          f'{n} rendered = 261 built-in + {custom} custom')
+    builtin = js("return window.__CURRICULUM__.length")
+    check('curriculum loads in browser', n - custom == builtin,
+          f'{n} rendered = {builtin} built-in + {custom} custom')
 
     # a lab context, so substitution has real values to work with
     js("document.getElementById('toggle-config').click()"); wait(400)
@@ -49,10 +50,17 @@ try:
 
     cnt = lambda sel: js(f"return document.querySelectorAll('{sel}').length")
 
+    # derived, so adding a workflow step does not fail the suite
+    want_steps = js("""return new Set(window.__CURRICULUM__
+        .filter(i=>i.phase==='AD Set: Assume-Breach Workflow'&&i.step).map(i=>i.step)).size""")
     steps = cnt('.wf-step')
-    check('workflow map renders numbered steps', steps == 13, f'{steps} steps')
+    check('workflow map renders one marker per numbered step',
+          steps == want_steps, f'{steps} of {want_steps}')
     check('current-task indicator present', cnt('.wf-step.current') == 1)
-    check('workflow tasks render', cnt('.task-card') == 15, f'{cnt(".task-card")} cards')
+    want_cards = js("""return window.__CURRICULUM__
+        .filter(i=>i.phase==='AD Set: Assume-Breach Workflow').length""")
+    check('workflow tasks render', cnt('.task-card') == want_cards,
+          f'{cnt(".task-card")} of {want_cards}')
 
     check('objective sections render', cnt('.task-sec.sec-objective') >= 13, cnt('.task-sec.sec-objective'))
     check('prerequisites render', cnt('.prereq-list') >= 10, cnt('.prereq-list'))
@@ -105,9 +113,10 @@ try:
 
     cond = js("""return window.__CURRICULUM__
         .filter(i=>i.phase==='AD Set: Assume-Breach Workflow'&&i.conditional).length""")
-    check('conditional tasks flagged in data', cond == 4, f'{cond}')
+    check('conditional tasks flagged in data', cond >= 4, f'{cond}')
     js("setPhase('AD Set: Assume-Breach Workflow');setPage('checklist')"); wait(1100)
-    check('conditional badges shown on cards', cnt('.badge-cond') == 4, cnt('.badge-cond'))
+    check('conditional badges shown on cards', cnt('.badge-cond') == cond,
+          f'{cnt(".badge-cond")} badges vs {cond} in data')
 
     # ── findings dashboard ──────────────────────────────────────────────────
     js("""document.querySelector('.page-btn[data-page="findings"]').click()"""); wait(1200)
