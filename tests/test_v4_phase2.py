@@ -451,9 +451,38 @@ try:
           not js("return document.querySelector('.wf-map').open"))
     js("document.querySelector('.wf-map>summary').click()"); wait(700)
 
+    # ── a 409 from the server must MERGE, never discard local work ─────────
+    _m = js("""return (()=>{
+      const mine={version:2,active:0,workspaces:[{name:'M',target:'10.9.9.1',scope:'',
+        checks:{x1:{status:'done_find',note:'a longer local note',flagged:false,out:{0:'local'}}},
+        entries:[],legacy:{}}],loot:{creds:[{user:'alice',secret:'p'}],flags:[]}};
+      const theirs={version:2,active:0,workspaces:[{name:'M',target:'10.9.9.1',scope:'',
+        checks:{x1:{status:'todo',note:'short',flagged:true,out:{1:'remote'}},
+                x2:{status:'done',note:'remote only',flagged:false}},entries:[],legacy:{}},
+        {name:'R',target:'10.9.9.2',scope:'',checks:{},entries:[],legacy:{}}],
+        loot:{creds:[{user:'bob',secret:'q'}],flags:[]}};
+      const g=mergeStates(mine,theirs);
+      const M=g.workspaces.find(w=>w.name==='M');
+      return {valid:valid(g),ws:g.workspaces.map(w=>w.name).sort(),
+        status:M.checks.x1.status,note:M.checks.x1.note,
+        outs:Object.keys(M.checks.x1.out).length,remoteOnly:!!M.checks.x2,
+        creds:g.loot.creds.length};})()""")
+    check('conflict merge produces a valid state', _m['valid'] is True)
+    check('conflict merge keeps workspaces from both sides',
+          _m['ws'] == ['M', 'R'], _m['ws'])
+    check('conflict merge keeps the more advanced status',
+          _m['status'] == 'done_find', _m['status'])
+    check('conflict merge keeps the longer note',
+          _m['note'] == 'a longer local note', _m['note'])
+    check('conflict merge unions per-command output', _m['outs'] == 2, _m['outs'])
+    check('conflict merge keeps a task only the server had', _m['remoteOnly'] is True)
+    check('conflict merge keeps credentials from both sides', _m['creds'] == 2, _m['creds'])
+
     logs = [l['message'] for l in d.get_log('browser') if l['level'] == 'SEVERE']
+    # ERR_CONNECTION_REFUSED is the throwaway server being torn down at the end
+    # of the run, not a fault in the page
     real = [l for l in logs if not any(x in l for x in
-            ('favicon', 'fonts.g', 'ERR_CERT', 'ERR_NAME'))]
+            ('favicon', 'fonts.g', 'ERR_CERT', 'ERR_NAME', 'ERR_CONNECTION_REFUSED'))]
     check('no JavaScript errors in console', not real, real[:3])
 
 finally:

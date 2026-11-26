@@ -179,6 +179,105 @@ function apiHeaders(){
   if(t)h['X-Atlas-Token']=t;
   return h;
 }
+/* ═══════════════ Conflict merge ═══════════════
+   The server rejects a save with 409 when its copy is newer. The old handler
+   answered by doing state=theirs, which silently threw away whatever you had
+   just done — two tabs, or a background write racing a manual one, was enough
+   to lose work. There is no common ancestor to diff against, so this unions
+   the two copies and lets the side holding more work win each field. A merge
+   that keeps one extra stale note is survivable; a discarded status is not. */
+function mergeChecks(mine,theirs){
+  const out={...(theirs||{})};
+  for(const [id,lc] of Object.entries(mine||{})){
+    const rc=out[id];
+    if(!rc){out[id]=lc;continue}
+    const rank=s=>STATUS_RANK[s]||0;
+    const keepLocal=rank(lc.status)>=rank(rc.status);
+    out[id]={
+      ...rc,...lc,
+      status:keepLocal?lc.status:rc.status,
+      // longest note wins: it is the one someone actually typed into
+      note:((lc.note||'').length>=(rc.note||'').length?lc.note:rc.note)||'',
+      flagged:!!(lc.flagged||rc.flagged),
+      // per-command maps union; on a key clash the local text wins
+      out:{...(rc.out||{}),...(lc.out||{})},
+      edit:{...(rc.edit||{}),...(lc.edit||{})},
+      res:{...(rc.res||{}),...(lc.res||{})},
+      struck:{...(rc.struck||{}),...(lc.struck||{})},
+      hidden:{...(rc.hidden||{}),...(lc.hidden||{})},
+      custom:[...(rc.custom||[]),...(lc.custom||[])]
+        .filter((c,i,a)=>a.findIndex(x=>x&&c&&x.cmd===c.cmd)===i),
+    };
+  }
+  return out;
+}
+function mergePorts(mine,theirs){
+  const by=new Map();
+  for(const p of theirs||[])by.set(String(p.port),{...p});
+  for(const p of mine||[]){
+    const t=by.get(String(p.port));
+    by.set(String(p.port),t?{...t,...p,open:!!(p.open||t.open),
+      note:(p.note||'').trim()||t.note||''}:{...p});
+  }
+  return [...by.values()];
+}
+function mergeWorkspaces(mine,theirs){
+  const by=new Map();
+  for(const w of theirs||[])by.set(w.name,{...w});
+  for(const w of mine||[]){
+    const t=by.get(w.name);
+    if(!t){by.set(w.name,{...w});continue}
+    const seen=new Set();
+    const entries=[...(t.entries||[]),...(w.entries||[])].filter(e=>{
+      const k=(e&&e.time||'')+'|'+(e&&e.text||'');
+      if(seen.has(k))return false;seen.add(k);return true;});
+    by.set(w.name,{...t,...w,
+      checks:mergeChecks(w.checks,t.checks),
+      ports:mergePorts(w.ports,t.ports),
+      entries:entries,
+      target:(w.target||'').trim()||t.target||'',
+      domain:(w.domain||'').trim()||t.domain||'',
+      attacker:(w.attacker||'').trim()||t.attacker||'',
+      owned:{user:!!((w.owned||{}).user||(t.owned||{}).user),
+             root:!!((w.owned||{}).root||(t.owned||{}).root)},
+    });
+  }
+  return [...by.values()];
+}
+function mergeStates(mine,theirs){
+  if(!theirs||!valid(theirs))return mine;
+  if(!mine||!valid(mine))return theirs;
+  const credKeyOf=c=>(c.user||'')+'\u0000'+(c.secret||'');
+  const creds=new Map();
+  for(const c of ((theirs.loot||{}).creds)||[])creds.set(credKeyOf(c),{...c});
+  for(const c of ((mine.loot||{}).creds)||[])
+    creds.set(credKeyOf(c),{...(creds.get(credKeyOf(c))||{}),...c});
+  const flagKey=f=>(f&&(f.machine||f.source)||'')+'|'+(f&&(f.value||f.text)||'');
+  const flags=new Map();
+  for(const f of ((theirs.loot||{}).flags)||[])flags.set(flagKey(f),f);
+  for(const f of ((mine.loot||{}).flags)||[])flags.set(flagKey(f),f);
+  const cv={...(theirs.credVal||{})};
+  for(const [k,hosts] of Object.entries(mine.credVal||{}))
+    cv[k]={...(cv[k]||{}),...hosts};
+  const ws=mergeWorkspaces(mine.workspaces,theirs.workspaces);
+  const active=Math.min(Math.max(0,mine.active|0),Math.max(0,ws.length-1));
+  return {
+    ...theirs,...mine,
+    workspaces:ws,
+    active:active,
+    domainChecks:mergeChecks(mine.domainChecks,theirs.domainChecks),
+    credVal:cv,
+    loot:{...(theirs.loot||{}),...(mine.loot||{}),
+      creds:[...creds.values()],flags:[...flags.values()],
+      enumUsers:[...new Set([...(((theirs.loot||{}).enumUsers)||[]),
+                             ...(((mine.loot||{}).enumUsers)||[])])],
+      sprayLists:{...(((theirs.loot||{}).sprayLists)||{}),
+                  ...(((mine.loot||{}).sprayLists)||{})}},
+    notebookName:(mine.notebookName||'').trim()||theirs.notebookName||'',
+  };
+}
+
+let mergeRetries=0;
 async function pushServer(){
   if(!serverSync||serverBusy)return;
   serverBusy=true;
@@ -187,10 +286,27 @@ async function pushServer(){
     if(r.status===409){
       const body=await r.json().catch(()=>({}));
       if(body.state&&valid(body.state)){
-        state=body.state;
-        state.workspaces.forEach(ensureMachineFields);
-        fields();
-        notify('A newer copy was already saved on the server — loaded that instead.');
+        const merged=mergeStates(state,body.state);
+        if(valid(merged)){
+          state=merged;
+          state.workspaces.forEach(ensureMachineFields);
+          indexTaskScope();fields();renderAll();
+          // push the union straight back, once, so both sides converge
+          if(mergeRetries<2){
+            mergeRetries++;serverBusy=false;
+            await pushServer();
+            mergeRetries=0;
+            notify('A newer copy existed on the server — merged both and saved.');
+            return;
+          }
+          notify('Merged a newer server copy into yours.');
+        }else{
+          // merge produced something unloadable: keep YOURS and say so, rather
+          // than overwriting either side with a broken object
+          notify('Server had a newer copy that could not be merged. Your copy '
+            +'is unchanged here — export a backup before reloading.');
+          setSync('error');return;
+        }
       }
       setSync('saved');
     }else if(r.status===401){

