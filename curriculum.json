@@ -340,16 +340,20 @@
   ],
   "commands": [
    {
-    "cmd": "if ip -4 addr show tun0 2>/dev/null | grep -q \"inet \"; then echo \"tun0 UP: $(ip -4 -o addr show tun0 | awk '{print $4}')\"; else echo \"tun0 has no IPv4 address - the VPN is not connected\"; fi; ip route get $IP 2>/dev/null | head -1 || echo \"no route to $IP\"",
-    "explanation": "Confirms tun0 holds an address AND that a route to the target exists — an interface can exist with no address and no route"
+    "cmd": "ip -4 -o addr show tun0 || echo \"tun0 has no IPv4 address — the VPN is not connected\"",
+    "explanation": "One line: either your tun0 address prints, or the VPN is down"
    },
    {
-    "cmd": "for ip in $IP; do ping -c1 -W2 \"$ip\" >/dev/null 2>&1 && echo \"$ip up\" || echo \"$ip no ICMP reply (may still be filtered)\"; done",
-    "explanation": "Quick reachability pass over the addresses you were given. No reply is not proof of a dead host, since ICMP is often filtered — the TCP scan in step 2 is the real test"
+    "cmd": "for ip in $ALL_IPS; do ip route get \"$ip\" >/dev/null 2>&1 && echo \"$ip routable\" || echo \"$ip NO ROUTE\"; done",
+    "explanation": "Checks a route exists to every address you were assigned, not just the one selected above — $ALL_IPS expands to all of them"
+   },
+   {
+    "cmd": "for ip in $ALL_IPS; do ping -c1 -W2 \"$ip\" >/dev/null 2>&1 && echo \"$ip answers ping\" || echo \"$ip silent (ICMP is often filtered — not proof it is down)\"; done",
+    "explanation": "Reachability pass over every assigned address. Silence is normal on Windows; the TCP scan in step 2 is the real test"
    }
   ],
-  "expected": "tun0 reporting an IPv4 address, a route line for the target, and an \"up\" or a filtered-ICMP note per assigned address.",
-  "interpretation": "If the route line is missing or points at the wrong interface, stop and fix the VPN — everything after this fails in confusing ways. No ICMP reply means very little on its own: Windows hosts commonly drop ping while answering on 445, which is why the next step scans with -Pn regardless. There is deliberately no host-discovery sweep here. The exam assigns you the addresses, so sweeping finds nothing you were not already told and reaches beyond your scope while doing it.",
+  "expected": "The tun0 line with your VPN address, then one line per assigned host saying routable or NO ROUTE, then one line per host for ping.",
+  "interpretation": "If the route line is missing or points at the wrong interface, stop and fix the VPN — everything after this fails in confusing ways. No ICMP reply means very little on its own: Windows hosts commonly drop ping while answering on 445, which is why the next step scans with -Pn regardless. There is deliberately no host-discovery sweep here. The exam assigns you the addresses, so sweeping finds nothing you were not already told and reaches beyond your scope while doing it. $ALL_IPS expands to every address in your workspaces, so one command covers the whole assigned set — you are given the IPs in the exam, so there is nothing to discover and no subnet to sweep.",
   "decision": [
    {
     "set": "done_find",
@@ -421,8 +425,8 @@
   ],
   "commands": [
    {
-    "cmd": "mkdir -p scans && sudo nmap -Pn --reason -p- --min-rate 1000 -oA scans/alltcp $IP",
-    "explanation": "Full TCP SYN scan of all 65535 ports at a rate that stays reliable over a VPN"
+    "cmd": "mkdir -p scans && sudo nmap -Pn --reason -p- --min-rate 1000 -oA scans/alltcp $ALL_IPS",
+    "explanation": "Full TCP sweep of EVERY assigned host into one file — one scan, one XML, and one import that fills in all your hosts at once"
    },
    {
     "cmd": "mkdir -p scans && sudo nmap -Pn -p- --min-rate 1000 -oA scans/alltcp $IP >/dev/null; ports=$(grep -E '^[0-9]+/tcp[[:space:]]+open[[:space:]]' scans/alltcp.nmap | cut -d/ -f1 | paste -sd,); if [ -z \"$ports\" ]; then echo \"NO open TCP ports parsed - check the scan finished and the host is reachable\"; else echo \"OPEN PORTS: $ports\"; fi",
@@ -535,8 +539,8 @@
   ],
   "commands": [
    {
-    "cmd": "mkdir -p scans && nmap -Pn --reason -sCV -p <PORTS> -oA scans/targeted $IP",
-    "explanation": "Version detection plus the default NSE scripts, against the open ports only"
+    "cmd": "mkdir -p scans && nmap -Pn --reason -sCV -p <PORTS> -oA scans/targeted $ALL_IPS",
+    "explanation": "Version detection across every assigned host. This is the XML worth keeping: only -sV/-sCV writes product and version, which is what the importer reads"
    }
   ],
   "expected": "Each open port annotated with a product and version, and default-script output underneath — HTTP titles, SMB signing and OS guess, certificate names, anonymous FTP. <PORTS> fills in from the ports you ticked for this host. The -oA run also writes scans/targeted.xml, which the Services panel imports to fill in open ports, service versions, hostname and OS for every host in the file.",

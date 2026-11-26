@@ -411,6 +411,12 @@ function sub(text,cred){
   // network instead of re-hitting the one box you already own.
   const m4=target.match(/^(\d{1,3}\.\d{1,3}\.\d{1,3})\.\d{1,3}$/);
   const subnet=m4?m4[1]+'.0/24':'$SUBNET';
+  // $ALL_IPS = every assigned target address, space-separated, so one nmap run
+  // covers the whole set. You are GIVEN the IPs in the OSCP, so there is no
+  // subnet to sweep — this scans exactly the hosts you were assigned.
+  const allIps=(state.workspaces||[]).map(m=>(m.target||'').trim())
+    .filter(Boolean);
+  const allIpsStr=allIps.length?[...new Set(allIps)].join(' '):(target!=='$IP'?target:'$ALL_IPS');
   // Default to the active cred (the one you're currently operating as) when a
   // specific cred isn't passed for this render.
   if(cred===undefined)cred=activeCred();
@@ -418,6 +424,7 @@ function sub(text,cred){
     .replace(/\$DC_HOST\b/g,dcHost)
     .replace(/\$DC_IP\b/g,dcIp)
     .replace(/\$SUBNET\b/g,subnet)
+    .replace(/\$ALL_IPS\b/g,allIpsStr)
     .replace(/\$IP\b/g,target)
     .replace(/ATTACKER_IP/g,attacker)
     .replace(/\$HOSTNAME\b/g,hostname)

@@ -291,6 +291,19 @@ try:
                 /seclists\\/(Usernames\\/tomcat|Passwords\\/tomcat)|Web-Content\\/CGIs\\.txt|IIS\\.fuzz/.test(c.cmd))
               ).length""") == 0)
 
+    # ── $ALL_IPS token: one scan covers every assigned host ────────────────
+    js("""state.workspaces=[{...fresh('h1'),target:'10.9.0.1'},
+         {...fresh('h2'),target:'10.9.0.2'}];state.active=0;save();renderAll()"""); wait(600)
+    _allip = js("return sub('nmap -p- $ALL_IPS')")
+    check('$ALL_IPS expands to every assigned IP',
+          _allip == 'nmap -p- 10.9.0.1 10.9.0.2', _allip)
+    check('no subnet-sweep commands remain in recon',
+          js("""return window.__CURRICULUM__
+             .filter(i=>i.phase==='Standalone: Recon & Scanning')
+             .flatMap(i=>(i.commands||[]).concat(i.alternatives||[]))
+             .filter(c=>/\\$SUBNET|nmap[^\\n]*-sn\\b|arp-scan/.test(c.cmd)).length""") == 0)
+    js("""state.workspaces=[fresh('Practice lab')];state.active=0;save();renderAll()"""); wait(500)
+
     # ── improvement 1: nmap XML import ─────────────────────────────────────
     LAB = ('<?xml version="1.0"?><nmaprun><host><status state="up"/>'
            '<address addr="10.77.0.5" addrtype="ipv4"/>'

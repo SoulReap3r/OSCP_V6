@@ -13,7 +13,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 CURR_JSON = os.path.join(HERE, 'curriculum.json')
 CURR_JS = os.path.join(HERE, 'curriculum.js')
 
-SUB = {'$SUBNET': '10.10.10.0/24', '$DC_IP': '10.10.10.1', '$IP': '10.10.10.5',
+SUB = {'$SUBNET': '10.10.10.0/24', '$ALL_IPS': '10.10.10.5 10.10.10.6', '$DC_IP': '10.10.10.1', '$IP': '10.10.10.5',
        '$HOSTNAME': 'box', '$DC_HOST': 'dc01', '<PORTS>': '22,80',
        'ATTACKER_IP': '10.10.14.2'}
 WIN = re.compile(
