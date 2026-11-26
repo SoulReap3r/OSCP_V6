@@ -2041,3 +2041,15 @@ body.mode-exam .svc-nav-hint{display:none}
   border-radius:var(--r-pill);padding:0 var(--s3);font-weight:700;
   font-size:var(--fs-2xs);
 }
+
+/* ── spray list: add enumerated usernames ─────────────────────────────────── */
+.spray-add{display:flex;flex-direction:column;gap:var(--s2);margin:var(--s3) 0 var(--s5)}
+.spray-add .muted{margin:0;font-size:var(--fs-xs);max-width:80ch}
+.spray-add-ta{
+  width:100%;min-height:62px;font-family:var(--font-mono);font-size:var(--fs-xs);
+  background:var(--s-2);border:1px solid var(--line);border-radius:var(--r-sm);
+  padding:var(--s3);color:var(--tx-1);resize:vertical;
+}
+.spray-add>.copy-btn{align-self:flex-start}
+.spray-excluded{font-size:var(--fs-xs);border-left:2px solid var(--warn-line);
+  padding-left:var(--s3);margin-top:var(--s3)}

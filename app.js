@@ -1630,6 +1630,47 @@ function renderServiceNav(){
   host.replaceChildren(wrap);
 }
 
+/* ═══════════════ V4: enumerated usernames for spraying ═══════════════
+   Loot's users.txt was built only from accounts you already hold credentials
+   for - exactly the accounts not worth spraying. The users you want are the
+   ones enumeration found and you have nothing for. They live here, merged
+   into the spray list, so the vault list stays authoritative instead of
+   being hand-edited every time. */
+function enumUsers(){
+  const L=loot();
+  if(!Array.isArray(L.enumUsers))L.enumUsers=[];
+  return L.enumUsers;
+}
+/* Accepts a bare list, or raw `nxc ldap --users` output, or a
+   `DOMAIN\\user` dump, and returns clean sAMAccountNames. */
+function parseUsernames(text){
+  const out=[];
+  for(let line of String(text||'').split(/[\r\n]+/)){
+    line=line.trim();
+    if(!line||line.startsWith('#'))continue;
+    // nxc table rows: LDAP <ip> <port> <HOST> <username> <pw-set> <badpw> ...
+    const m=line.match(/^(?:LDAP|SMB)\s+\S+\s+\d+\s+\S+\s+(\S+)/);
+    if(m)line=m[1];
+    if(/^[-\[]/.test(line))continue;              // banners, separators
+    if(/^-?Username-?$/i.test(line))continue;      // header row
+    line=line.replace(/^[^\\\/]+[\\\/]/,'');       // strip DOMAIN\ or DOMAIN/
+    line=line.replace(/@.*$/,'');                  // strip @domain
+    if(!/^[A-Za-z0-9._$-]{1,64}$/.test(line))continue;
+    out.push(line);
+  }
+  return [...new Set(out)];
+}
+function addEnumUsers(text){
+  const found=parseUsernames(text);
+  if(!found.length){notify('No usernames recognised in that text');return}
+  const cur=enumUsers();
+  const added=found.filter(u=>!cur.some(x=>x.toLowerCase()===u.toLowerCase()));
+  cur.push(...added);
+  save();renderLoot();
+  notify('Added '+added.length+' username(s) to the spray list'
+    +(found.length-added.length?' ('+(found.length-added.length)+' already present)':''));
+}
+
 /* ═══════════════ V4: exam scoring and clock ═══════════════
    OSCP is scored out of 100 with a pass at 70: three standalones at 20 each
    (10 for initial access, 10 for escalation) and an AD set worth 10 + 10 + 20.
@@ -3186,7 +3227,13 @@ function renderLoot(){
     const HASH_KINDS=new Set(['hash','ntlm','dcc2','net-ntlmv2','kerberoast','as-rep','shadow']);
     const isHash=c=>HASH_KINDS.has(c.kind||c.type||'');
     const stripNT=s=>{const v=(s||'').trim();if(v.includes(':')&&/^[a-f0-9]{32}:[a-f0-9]{32}$/i.test(v))return v.split(':')[1];return v};
-    const users=uniq(L.creds.map(c=>(c.user||'').trim()));
+    // users you hold creds for, plus every username enumeration turned up:
+    // spraying only the former is pointless, since you already have those.
+    const bare=u=>(u||'').trim().replace(/^[^\\/]+[\\/]/,'');
+    const credUsers=L.creds.map(c=>bare(c.user));
+    const allUsers=uniq([...credUsers,...enumUsers().map(bare)]);
+    const users=allUsers.filter(u=>u&&!u.endsWith('$'));
+    const machineAccts=allUsers.filter(u=>u&&u.endsWith('$'));
     const pws=uniq(L.creds.filter(c=>!isHash(c)).map(c=>(c.secret||'').trim()));
     const ntlmH=uniq(L.creds.filter(c=>(c.kind||c.type||'')==='ntlm'||(c.kind||c.type||'')==='hash').map(c=>stripNT(c.secret)));
     const dcc2H=uniq(L.creds.filter(c=>(c.kind||c.type||'')==='dcc2').map(c=>(c.secret||'').trim()));
@@ -3227,7 +3274,28 @@ function renderLoot(){
       wrap.append(head,pre);
       return wrap;
     };
-    sprSec.append(block('users.txt',users),block('passwords.txt',pws));
+    const addRow=el('div',null,'spray-add');
+    const addTa=el('textarea',null,'spray-add-ta');
+    addTa.placeholder='Paste usernames here — a plain list, or raw `nxc ldap --users` '
+      +'output, or DOMAIN\\user lines. Domain prefixes are stripped and duplicates ignored.';
+    const addBtn=el('button','+ Add to users.txt','copy-btn');
+    addBtn.onclick=()=>{addEnumUsers(addTa.value);addTa.value=''};
+    const hint=el('p','users.txt is built from your saved credentials PLUS any usernames '
+      +'you add here. Enumerated accounts you have no credential for are the ones worth '
+      +'spraying, and they only get here if you add them: nxc ldap $DC_IP -u user '
+      +"-p 'password' --users-export users.txt, then paste the file in.",'muted');
+    addRow.append(hint,addTa,addBtn);
+    if(enumUsers().length){
+      const clr=el('button','Clear '+enumUsers().length+' added','copy-btn');
+      clr.onclick=()=>{if(confirm('Remove all usernames you added by hand?')){
+        L.enumUsers=[];save();renderLoot()}};
+      addRow.append(clr);
+    }
+    sprSec.append(block('users.txt',users),addRow,block('passwords.txt',pws));
+    if(machineAccts.length)
+      sprSec.append(el('p','Excluded from users.txt: '+machineAccts.join(', ')
+        +' — machine accounts have 120-character random passwords, so spraying or '
+        +'roasting them is wasted time.','muted spray-excluded'));
     if(ntlmH.length)sprSec.append(block('nt-hashes.txt',ntlmH));
     if(dcc2H.length)sprSec.append(block('dcc2-hashes.txt',dcc2H));
     if(netntlmH.length)sprSec.append(block('netntlmv2-hashes.txt',netntlmH));
