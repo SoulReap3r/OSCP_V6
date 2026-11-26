@@ -20,3 +20,6 @@ __pycache__/
 # real lab state. A substituted command renders the active credential in clear
 # text, so a screenshot of a real workspace is a credential leak.
 docs/screenshots/*-raw.png
+
+# local-only leak markers for screenshot checks (never committed)
+tests/real-markers.local

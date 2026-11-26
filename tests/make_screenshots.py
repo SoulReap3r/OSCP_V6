@@ -17,7 +17,7 @@ Start the throwaway instance first:
     python3 -I server.py --bind 127.0.0.1 --port 8899 --data /tmp/atlas-shotdata &
     python3 -I tests/make_screenshots.py
 """
-import os, sys, time, json
+import os, sys, time, json, io
 from selenium import webdriver
 from selenium.webdriver.chrome.options import Options
 from selenium.webdriver.chrome.service import Service
@@ -30,8 +30,19 @@ os.makedirs(OUT, exist_ok=True)
 
 FAKE = {'web': '10.0.0.21', 'dc': '10.0.0.10', 'attacker': '10.0.0.2',
         'domain': 'demo.lab', 'user': 'svc_demo', 'secret': 'Demo_Password_1'}
-REAL_MARKERS = ('SECURA', 'Eric.Wallows', '192.168.119', 'EricLikes', 'TGT3',
-                'cloudbase-init', 'apache :')
+# Strings that must never appear in a documentation screenshot. Kept OUT of
+# this file: a marker list naming your real domain, user and subnet would put
+# that lab data in the repo, which is the very thing the check exists to stop.
+# Supply them per-run, or drop one per line in tests/real-markers.local
+# (gitignored). The generic defaults below always apply.
+def _markers():
+    out = ['proof.txt', 'local.txt']
+    out += [m for m in os.environ.get('ATLAS_REAL_MARKERS', '').split(',') if m.strip()]
+    local = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'real-markers.local')
+    if os.path.exists(local):
+        out += [l.strip() for l in io.open(local, encoding='utf-8') if l.strip()
+                and not l.startswith('#')]
+    return [m.strip() for m in out if m.strip()]
 
 if 'localhost' not in URL and '127.0.0.1' not in URL:
     sys.exit(f'refusing to run against {URL} - use the local throwaway instance')
@@ -125,7 +136,7 @@ try:
 
     # last line of defence: fail loudly if any real marker reached the page
     page = js("return document.body.innerText")
-    leaked = [m for m in REAL_MARKERS if m in page]
+    leaked = [m for m in _markers() if m in page]
     if leaked:
         sys.exit(f'ABORT: real lab data visible in the page: {leaked}')
 finally:
