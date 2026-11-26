@@ -842,6 +842,24 @@ function hlText(text,q){
 }
 
 /* ---------- Checklist page ---------- */
+/* Task numbers restart per SECTION, where a section is the tab group - so the
+   whole AD Set numbers 1..n across all of its phases, not per phase, and a
+   flat "Task 179" never appears. */
+let TASK_NO={};
+function indexTaskNumbers(){
+  TASK_NO={};
+  const seen={};
+  for(const it of data){
+    const g=classifyPhase(it.phase);
+    seen[g]=(seen[g]||0)+1;
+    TASK_NO[it.id]=seen[g];
+  }
+}
+function taskNo(it){
+  if(TASK_NO[it.id]===undefined)indexTaskNumbers();
+  return TASK_NO[it.id]||0;
+}
+
 function renderChecklist(){
   const checks=$('checks');if(!checks)return;
   renderServiceNav();
@@ -884,7 +902,7 @@ function renderChecklist(){
     const jump=el('select',null,'jump-select');
     jump.title='Jump to another task';
     jump.setAttribute('aria-label','Jump to task');
-    const here=el('option','Task '+(data.indexOf(i)+1));
+    const here=el('option','Task '+taskNo(i));
     here.value=i.id;
     jump.append(here);
     let filled=false;
@@ -892,7 +910,7 @@ function renderChecklist(){
       if(filled)return;
       filled=true;
       jump.replaceChildren(...shown.map(it=>{
-        const o=el('option','Task '+(data.indexOf(it)+1)+' — '+it.title);
+        const o=el('option','Task '+taskNo(it)+' — '+it.title);
         o.value=it.id;
         return o;
       }));
@@ -936,7 +954,7 @@ function renderChecklist(){
     head.append(actions);
 
     const num=el('div',null,'task-number');
-    num.append(el('span','Task','tn-word'),el('span',''+(data.indexOf(i)+1),'tn-digits'));
+    num.append(el('span','Task','tn-word'),el('span',''+taskNo(i),'tn-digits'));
     head.append(num);
 
     if(portMiss){
@@ -1083,7 +1101,9 @@ function renderChecklist(){
       details.append(summary);
       const list=el('div',null,'cmd-list');
       const renderCmd=(cmd,ci,isCustom,cred,suppressExplain)=>{
-        const cmdBlock=el('div',null,'cmd-block'+(((chk(w,i.id).res||{})[ci]==='good')?' res-good':(((chk(w,i.id).res||{})[ci]==='bad')?' res-bad':'')));
+        const cmdBlock=el('div',null,'cmd-block'
+          +(((chk(w,i.id).res||{})[ci]==='good')?' res-good':(((chk(w,i.id).res||{})[ci]==='bad')?' res-bad':''))
+          +(((chk(w,i.id).struck||{})[ci])?' cmd-struck':''));
         const cmdRow=el('div',null,'cmd-row');
         const code=el('code',null,'cmd-code');
         code.append(highlightCmd(sub(cmd.cmd,cred)));
@@ -1102,6 +1122,7 @@ function renderChecklist(){
           save();
           cmdBlock.classList.toggle('res-good',v==='good');
           cmdBlock.classList.toggle('res-bad',v==='bad');
+          paintMark(v);
           [...marks.children].forEach(b=>b.classList.toggle('on',b.dataset.v===v));
         };
         for(const [v,glyph,tip] of [['good','✓','Found something useful'],
@@ -1109,13 +1130,36 @@ function renderChecklist(){
           const b=el('button',glyph,'mark-btn mark-'+v+(verdict===v?' on':''));
           b.dataset.v=v;
           b.title=tip+' — click again to clear';
-          b.onclick=e=>{e.stopPropagation();setVerdict(verdict===v?'':(b.dataset.v));
+          b.onclick=e=>{e.stopPropagation();
+            // read the CURRENT value, not the one captured when this rendered
+            const nowV=(chk(w,i.id).res||{})[ci]||'';
+            setVerdict(nowV===v?'':v);
             // keep the closure honest after a change
             const now=(chk(w,i.id).res||{})[ci]||'';
             [...marks.children].forEach(x=>x.classList.toggle('on',x.dataset.v===now));
           };
           marks.append(b);
         }
+
+        /* Strike-through: this one is dealt with. Distinct from ✗ (ran, found
+           nothing) and from 👁 hide (gone entirely) — the command stays
+           readable so you can see what you already worked. */
+        const isStruck=()=>!!(chk(w,i.id).struck||{})[ci];
+        const strikeBtn=el('button','⊘','mark-btn mark-struck'+(isStruck()?' on':''));
+        strikeBtn.title='Strike through — done with this one, or not needed here. '
+          +'Click again to restore.';
+        strikeBtn.onclick=e=>{
+          e.stopPropagation();
+          const cur=chk(w,i.id);
+          const store={...(cur.struck||{})};
+          if(store[ci])delete store[ci]; else store[ci]=true;
+          putChk(w,i.id,{...cur,struck:store});
+          save();
+          const on=!!store[ci];
+          cmdBlock.classList.toggle('cmd-struck',on);
+          strikeBtn.classList.toggle('on',on);
+        };
+        marks.append(strikeBtn);
 
         const copyBtn=el('button','Copy','copy-btn');
         copyBtn.onclick=(e)=>{
@@ -1215,7 +1259,17 @@ function renderChecklist(){
         // Code gets the full width; the controls sit on their own row beneath,
         // which stops four buttons squeezing into a narrow column.
         if(cmd.explanation&&!suppressExplain){const ex=el('span',null,'cmd-explain');ex.append(hlText(cmd.explanation,q));cmdBlock.append(ex)}
-        cmdRow.append(code);
+        // Pressing the tick or cross should mark the COMMAND, not just light up
+        // the button — this is the glyph that sits beside it.
+        const vMark=el('span',null,'cmd-verdict');
+        const paintMark=v=>{
+          vMark.textContent=v==='good'?'✓':v==='bad'?'✗':'';
+          vMark.className='cmd-verdict'+(v?' v-'+v:'');
+          vMark.title=v==='good'?'Found something useful'
+                     :v==='bad'?'Ran, nothing here':'';
+        };
+        paintMark(verdict);
+        cmdRow.append(vMark,code);
         cmdBlock.append(cmdRow);
         const actions=el('div',null,'cmd-actions');
         actions.append(marks,btns);
@@ -1390,11 +1444,25 @@ function renderChecklist(){
     // The current task is the first step not yet finished or ruled out.
     const nextStep=nums.find(n=>stepped.filter(i=>i.step===n)
       .some(i=>!isClosed(chk(w,i.id).status)));
-    const map=el('nav',null,'wf-map');
+    const map=document.createElement('details');
+    map.className='wf-map';
     map.setAttribute('aria-label','Workflow map');
-    const head=el('div',null,'wf-map-head');
+    // Collapsible, and remembered per phase. Open by default because the
+    // current-step marker is the point of it, but it is three rows of chrome
+    // above the tasks and you should be able to put it away.
+    const WFK='oscp-atlas-wfmap-open';
+    let wfState={};
+    try{wfState=JSON.parse(localStorage.getItem(WFK)||'{}')}catch(e){}
+    map.open=wfState[phase]!==undefined?wfState[phase]:true;
+    map.ontoggle=()=>{wfState[phase]=map.open;
+      try{localStorage.setItem(WFK,JSON.stringify(wfState))}catch(e){}};
+    const head=document.createElement('summary');
+    head.className='wf-map-head';
     head.append(el('span',shortLabel(phase),'wf-map-title'));
     const doneN=stepped.filter(i=>isClosed(chk(w,i.id).status)).length;
+    // when collapsed this line is all you see, so say where you actually are
+    const cur=nextStep?stepped.find(i=>i.step===nextStep):null;
+    if(cur)head.append(el('span','next: '+cur.title,'wf-map-next'));
     head.append(el('span',doneN+' / '+stepped.length+' tasks closed','wf-map-count'));
     map.append(head);
     const strip=el('ol',null,'wf-strip');
@@ -3651,6 +3719,7 @@ $('legacy').onclick=()=>{try{const old=JSON.parse(localStorage.getItem('oscp_che
   }
   mergeCustomPhases();
   indexTaskScope();
+  indexTaskNumbers();
   // Promote pre-V4 per-workspace progress on tasks that are now domain-scoped.
   const promoted=migrateDomainChecks();
   if(promoted)save();

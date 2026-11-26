@@ -352,6 +352,57 @@ try:
              const bc=new Set((b.commands||[]).concat(b.alternatives||[]).map(c=>c.cmd));
              return ac.length<=4 && ac.every(c=>bc.has(c));})()"""))
 
+    # ── per-command marks: tick/cross glyph and strike-through ─────────────
+    js("setPhase('AD Set: Assume-Breach Workflow');setPage('checklist')"); wait(1600)
+    CB = '.task-card[data-id=\\"v3-ade-6\\"] .cmd-block'
+    vtxt = lambda: js(f'return document.querySelector("{CB} .cmd-verdict").textContent')
+    check('every command has a verdict glyph slot',
+          js(f'return document.querySelectorAll("{CB} .cmd-verdict").length') > 0)
+    check('glyph empty until marked', vtxt() == '', repr(vtxt()))
+    js(f'document.querySelector("{CB} .mark-good").click()'); wait(600)
+    check('tick button shows a tick beside the command', vtxt() == '\u2713', repr(vtxt()))
+    js(f'document.querySelector("{CB} .mark-good").click()'); wait(600)
+    check('pressing the same mark again clears it', vtxt() == '', repr(vtxt()))
+    js(f'document.querySelector("{CB} .mark-bad").click()'); wait(600)
+    check('cross button shows a cross beside the command', vtxt() == '\u2717', repr(vtxt()))
+    js(f'document.querySelector("{CB} .mark-struck").click()'); wait(600)
+    check('strike-through is independent of the verdict',
+          js(f'return document.querySelectorAll("{CB}.cmd-struck").length') == 1
+          and vtxt() == '\u2717')
+    # open the enclosing Commands section first - offsetParent is null for
+    # anything inside a closed <details>, strike or no strike
+    # offsetParent is null for anything inside a closed <details> OR inside a
+    # collapsed task card, strike or no strike - unfold both before asserting
+    js(f'''const b=document.querySelector("{CB}.cmd-struck");
+           let p=b.parentElement;
+           while(p){{ if(p.tagName==='DETAILS') p.open=true;
+                      if(p.classList) p.classList.remove('collapsed');
+                      p=p.parentElement; }}'''); wait(600)
+    check('struck command stays visible rather than hidden',
+          js(f'return document.querySelector("{CB}.cmd-struck").offsetParent!==null'))
+
+    # ── task numbering restarts per SECTION, AD set counted as one ──────────
+    num = lambda: js("return document.querySelector('.task-card .tn-digits').textContent")
+    js("setPhase('AD Set: Assume-Breach Workflow');setPage('checklist')"); wait(1500)
+    check('AD set starts at task 1', num() == '1', num())
+    js("setPhase('AD Set: Credential Attacks');setPage('checklist')"); wait(1500)
+    check('a later AD phase continues the same section, not restarting',
+          num() == '17', num())
+    js("setPhase('Standalone: Recon & Scanning');setPage('checklist')"); wait(1500)
+    check('a different section restarts at 1', num() == '1', num())
+
+    # ── workflow map collapses ─────────────────────────────────────────────
+    js("setPhase('AD Set: Assume-Breach Workflow');setPage('checklist')"); wait(1500)
+    check('workflow map is collapsible',
+          js("return document.querySelector('.wf-map').tagName") == 'DETAILS')
+    check('workflow map shows a chevron',
+          js("return getComputedStyle(document.querySelector('.wf-map>summary'),'::before').content")
+          not in ('none', 'normal', ''))
+    js("document.querySelector('.wf-map>summary').click()"); wait(700)
+    check('workflow map collapses on click',
+          not js("return document.querySelector('.wf-map').open"))
+    js("document.querySelector('.wf-map>summary').click()"); wait(700)
+
     logs = [l['message'] for l in d.get_log('browser') if l['level'] == 'SEVERE']
     real = [l for l in logs if not any(x in l for x in
             ('favicon', 'fonts.g', 'ERR_CERT', 'ERR_NAME'))]

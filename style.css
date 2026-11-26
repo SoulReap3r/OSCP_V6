@@ -2053,3 +2053,54 @@ body.mode-exam .svc-nav-hint{display:none}
 .spray-add>.copy-btn{align-self:flex-start}
 .spray-excluded{font-size:var(--fs-xs);border-left:2px solid var(--warn-line);
   padding-left:var(--s3);margin-top:var(--s3)}
+
+/* ── per-command strike-through (V4) ──────────────────────────────────────
+   Distinct from ✗ "ran, found nothing" and from hiding: the command stays
+   readable so you can see at a glance what you have already worked. */
+.cmd-block.cmd-struck .cmd-code{text-decoration:line-through;opacity:.45}
+.cmd-block.cmd-struck .cmd-expl,
+.cmd-block.cmd-struck .cmd-note{opacity:.45}
+.cmd-block.cmd-struck{border-left-color:var(--line-strong)}
+.mark-btn.mark-struck:hover,.mark-btn.mark-struck.on{
+  color:var(--tx-1);border-color:var(--line-strong);background:var(--s-2);
+}
+.mark-btn.mark-struck.on{text-decoration:line-through}
+
+/* ── verdict glyph beside the command (V4) ────────────────────────────────
+   The tick/cross buttons previously only recoloured a border. The result now
+   shows against the command itself, which is what you scan when picking up a
+   box after a break. */
+.cmd-verdict{
+  flex:0 0 auto;align-self:center;width:1.4em;font-weight:800;
+  font-size:var(--fs-md);line-height:1;text-align:center;user-select:none;
+}
+/* the row stacks on narrow screens, so the glyph goes inline instead */
+@media (max-width:720px){
+  .cmd-verdict:empty{display:none}
+  .cmd-verdict{align-self:flex-start;text-align:left;padding-left:var(--s3)}
+}
+.cmd-verdict.v-good{color:var(--ok)}
+.cmd-verdict.v-bad{color:var(--stop)}
+.cmd-block.cmd-struck .cmd-verdict{opacity:.45}
+
+/* ── workflow map: collapsible ────────────────────────────────────────────
+   Same treatment as the services panel: a <summary> with display:flex loses
+   its disclosure triangle, so the chevron is drawn explicitly. */
+.wf-map>summary.wf-map-head{
+  display:flex;align-items:center;gap:var(--s3);cursor:pointer;margin-bottom:0;
+}
+.wf-map[open]>summary.wf-map-head{margin-bottom:var(--s3)}
+.wf-map>summary.wf-map-head::-webkit-details-marker{display:none}
+.wf-map>summary.wf-map-head::marker{content:""}
+.wf-map>summary.wf-map-head::before{
+  content:"\25B8";color:var(--brand);font-size:var(--fs-sm);line-height:1;
+  flex:0 0 auto;transition:transform var(--t-fast) var(--ease);
+}
+.wf-map[open]>summary.wf-map-head::before{transform:rotate(90deg)}
+.wf-map>summary.wf-map-head:hover .wf-map-title{color:var(--brand)}
+.wf-map-next{
+  flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+  font-size:var(--fs-xs);color:var(--brand);font-weight:600;
+}
+.wf-map-count{flex:0 0 auto}
+.wf-map:not([open]) .wf-map-title{color:var(--tx-2)}
