@@ -1531,14 +1531,26 @@ function renderServiceNav(){
   const wrap=document.createElement('details');
   wrap.className='svc-nav';
   const SK='oscp-atlas-svcnav-open';
-  try{wrap.open=JSON.parse(localStorage.getItem(SK)||'true')}catch(e){wrap.open=true}
+  // Collapsed by default: the panel is tall, and the summary line below already
+  // says everything you need at a glance. Whatever you choose is remembered.
+  try{wrap.open=JSON.parse(localStorage.getItem(SK)||'false')}catch(e){wrap.open=false}
   wrap.ontoggle=()=>{try{localStorage.setItem(SK,JSON.stringify(wrap.open))}catch(e){}};
+
+  // Counted up front so the collapsed header is still worth reading.
+  const relAll=open.size?tasksForOpenPorts(open):[];
+  const relOpen=relAll.filter(t=>!isClosed(chk(w,t.id).status)).length;
 
   const sum=document.createElement('summary');
   sum.className='svc-nav-head';
-  sum.append(el('span','Services on '+(w.name||'this host')
+  const head=el('div',null,'svc-nav-headline');
+  head.append(el('span','Services on '+(w.name||'this host')
     +((w.target||'').trim()?' · '+w.target.trim():''),'svc-nav-title'));
-  sum.append(el('span',open.size?open.size+' open':'no scan recorded','svc-nav-count'));
+  const counts=el('div',null,'svc-nav-counts');
+  counts.append(el('span',open.size?open.size+' open':'no scan recorded','svc-nav-count'));
+  if(relAll.length)
+    counts.append(el('span',relOpen+' guides outstanding','svc-nav-count svc-nav-guides'));
+  head.append(counts);
+  sum.append(head);
   wrap.append(sum);
 
   const body=el('div',null,'svc-nav-body');
@@ -1565,7 +1577,7 @@ function renderServiceNav(){
   body.append(chips);
 
   if(open.size){
-    const rel=tasksForOpenPorts(open);
+    const rel=relAll;
     const byPhase=new Map();
     for(const t of rel){
       if(!byPhase.has(t.phase))byPhase.set(t.phase,[]);

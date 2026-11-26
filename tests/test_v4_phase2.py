@@ -104,6 +104,20 @@ try:
     # ── service-aware navigation ───────────────────────────────────────────
     js("setPage('checklist');setPhase('All')"); wait(1200)
     check('service nav renders', cnt('.svc-nav') == 1)
+    # the panel is tall, so it must collapse and must LOOK collapsible:
+    # a <summary> with display:flex loses its disclosure triangle entirely
+    nav = "document.querySelector('.svc-nav')"
+    check('service panel is collapsed by default', js(f'return !{nav}.open'))
+    check('service panel shows a disclosure chevron',
+          js(f"return getComputedStyle({nav}.querySelector('summary'),'::before').content")
+          not in ('none', 'normal', ''))
+    # at this point the test workspace has no ports yet, so the correct header
+    # is "no scan recorded"; either way the collapsed line must say where it stands
+    _hdr = js(f"return {nav}.querySelector('summary').innerText").lower()
+    check('collapsed header still reports port status',
+          'open' in _hdr or 'no scan recorded' in _hdr, _hdr.replace('\n', ' | '))
+    js(f"{nav}.querySelector('summary').click()"); wait(900)
+    check('clicking the header expands the panel', js(f'return {nav}.open'))
     before = cnt('.svc-rel-link')
     js("""[...document.querySelectorAll('.svc-chip')]
           .filter(c=>['445','80'].includes(c.querySelector('.svc-chip-p').textContent))

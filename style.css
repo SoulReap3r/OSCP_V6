@@ -2016,3 +2016,28 @@ body.mode-exam .svc-nav-hint{display:none}
 .seealso-list{display:flex;flex-direction:column;gap:var(--s2)}
 .seealso-row{display:flex;gap:var(--s2);align-items:baseline;flex-wrap:wrap}
 .seealso-why{font-size:var(--fs-sm);color:var(--tx-2)}
+
+/* ── service panel: make the collapse affordance visible ──────────────────
+   A <summary> with display:flex loses its disclosure triangle in every
+   browser, so the panel toggled but looked static. Chevron drawn explicitly,
+   matching the .port-pick pattern used elsewhere. */
+.svc-nav>summary.svc-nav-head{display:flex;align-items:center;gap:var(--s3)}
+.svc-nav>summary.svc-nav-head::-webkit-details-marker{display:none}
+.svc-nav>summary.svc-nav-head::marker{content:""}
+.svc-nav>summary.svc-nav-head::before{
+  content:"\25B8";color:var(--brand);font-size:var(--fs-sm);line-height:1;
+  flex:0 0 auto;transition:transform var(--t-fast) var(--ease);
+}
+.svc-nav[open]>summary.svc-nav-head::before{transform:rotate(90deg)}
+.svc-nav>summary.svc-nav-head:hover{background:var(--s-2)}
+.svc-nav>summary.svc-nav-head:hover .svc-nav-title{color:var(--brand)}
+.svc-nav-headline{
+  flex:1 1 auto;display:flex;justify-content:space-between;align-items:center;
+  gap:var(--s4);min-width:0;
+}
+.svc-nav-counts{display:flex;gap:var(--s3);align-items:center;flex:0 0 auto}
+.svc-nav-guides{
+  background:var(--warn-bg);border:1px solid var(--warn-line);color:var(--warn);
+  border-radius:var(--r-pill);padding:0 var(--s3);font-weight:700;
+  font-size:var(--fs-2xs);
+}
