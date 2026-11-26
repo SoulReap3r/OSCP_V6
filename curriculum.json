@@ -15311,15 +15311,19 @@
    }
   ],
   "expected": "A [+] per host you can authenticate to, with \"(Pwn3d!)\" appended where the account is a local admin. Protocols that refuse the credential simply return [-].",
-  "interpretation": "(Pwn3d!) on any host is the single most valuable finding in this phase — it means code execution, and usually credentials in memory. A [+] without (Pwn3d!) still matters: it confirms the account is a valid domain principal on that box. Record which protocols answered on which host; WinRM or RDP access decides how you will return later.",
+  "interpretation": "(Pwn3d!) on any host is the single most valuable finding in this phase — it means code execution, and usually credentials in memory. The moment you see (Pwn3d!) on any host, stop enumerating and dump that host — local admin is code execution and almost always more credentials, and those creds open the next box faster than finishing the LDAP and Kerberos sweep will. Come back to the rest of the domain-wide steps afterward. A [+] without (Pwn3d!) still matters: it confirms the account is a valid domain principal on that box. Record which protocols answered on which host; WinRM or RDP access decides how you will return later.",
   "decision": [
    {
     "set": "done_find",
-    "when": "Authentication results recorded for every assigned host, with admin rights noted"
+    "when": "(Pwn3d!) on a host — go straight to credential dumping on it, then return here"
+   },
+   {
+    "set": "done_find",
+    "when": "Authentication recorded for every host, admin rights noted"
    },
    {
     "set": "done_none",
-    "when": "Credential authenticates but grants no local admin anywhere — a complete, useful result"
+    "when": "Credential authenticates but is admin nowhere — a complete, useful result"
    },
    {
     "set": "review",
@@ -15342,7 +15346,14 @@
   ],
   "tools": [],
   "links": [],
-  "kind": "check"
+  "kind": "check",
+  "seeAlso": [
+   {
+    "id": "v3-ad-6b",
+    "title": "Credential dumping from compromised hosts",
+    "why": "where (Pwn3d!) leads — dump every credential the owned host stores"
+   }
+  ]
  },
  {
   "id": "v3-ade-5",
@@ -16445,12 +16456,9 @@
     "explanation": "Step 1. One account against every host in the subnet. (Pwn3d!) marks a host where this account is local admin"
    },
    {
-    "cmd": "bloodhound-python -u user -p 'password' -d domain.local -ns $DC_IP -c All --zip",
-    "explanation": "Step 2. Collect the graph with this credential. -ns $DC_IP because collection queries the domain, not any single host"
-   },
-   {
-    "cmd": "bloodhound-python -u user -p 'password' -d domain.local -ns $DC_IP -c Session,LoggedOn,LocalAdmin --zip",
-    "explanation": "Step 3. Re-collect only the session and local-admin edges after you gain admin anywhere - those are the ones a low-privileged account cannot see"
+    "cmd": "nxc smb $SUBNET -u user -p 'password' --local-auth --continue-on-success",
+    "explanation": "The SAME spray as a LOCAL account. A credential dumped from a host's SAM or LSA is almost always local, and the domain spray above will miss it entirely",
+    "note": "A $SUBNET sweep reaches your whole assigned range; keep it to the hosts you were given."
    },
    {
     "cmd": "# BloodHound GUI: right-click the new principal > Mark as Owned, then run 'Shortest Path from Owned Principals'",
@@ -16500,7 +16508,7 @@
    }
   ],
   "expected": "The spray prints one line per host: a plus marker for a valid logon, (Pwn3d!) where the account is local admin, STATUS_LOGON_FAILURE where the credential is wrong. bloodhound-python prints counts of users, computers, groups, trusts and ACLs collected and writes a timestamped zip ready for upload. The shortest-path query returns a path, or no results.",
-  "interpretation": "Keep the two shapes of credential testing apart. This is one account against many hosts, which costs that account one failed logon per host it is not valid on - low risk, but still authentication, so if the account is already carrying failures, read the lockout policy before you continue. One password against many accounts is the spraying card, and it is the dangerous one. Read the spray output precisely: (Pwn3d!) is local admin over SMB and is immediately actionable; a plain success is a valid credential with no admin rights, which is still a finding worth recording. --continue-on-success is not optional, because nxc stops at the first hit without it. $SUBNET already carries its /24, so never append another. On the collection side, an empty or tiny graph almost always means the domain name is wrong, the clock is skewed, or -ns points at something that is not the DC - not that the domain is small. A graph collected by a plain domain user is a partial map: objects, memberships, trusts and ordinary ACLs are there, while session and local-admin edges, and some protected attributes, are not, which is why the re-collection after each privilege gain genuinely finds new paths. \"No path to Domain Admins\" is a real answer and should send you to roasting, ACL hunting or another host, not into re-collecting the same data.",
+  "interpretation": "The trap that wastes the most time here: a credential you pulled from a host's SAM or LSA is a LOCAL account, not a domain one. Sprayed as a domain credential it returns STATUS_LOGON_FAILURE on every host and looks worthless, when the same credential with --local-auth may be admin on a sibling box that shares the local Administrator password. Always try a dumped credential both ways. A domain credential (one you were issued, or one from GPP, LDAP descriptions or a cracked hash) sprays domain-wide as normal. Keep the two shapes of credential testing apart. This is one account against many hosts, which costs that account one failed logon per host it is not valid on - low risk, but still authentication, so if the account is already carrying failures, read the lockout policy before you continue. One password against many accounts is the spraying card, and it is the dangerous one. Read the spray output precisely: (Pwn3d!) is local admin over SMB and is immediately actionable; a plain success is a valid credential with no admin rights, which is still a finding worth recording. --continue-on-success is not optional, because nxc stops at the first hit without it. $SUBNET already carries its /24, so never append another. On the collection side, an empty or tiny graph almost always means the domain name is wrong, the clock is skewed, or -ns points at something that is not the DC - not that the domain is small. A graph collected by a plain domain user is a partial map: objects, memberships, trusts and ordinary ACLs are there, while session and local-admin edges, and some protected attributes, are not, which is why the re-collection after each privilege gain genuinely finds new paths. \"No path to Domain Admins\" is a real answer and should send you to roasting, ACL hunting or another host, not into re-collecting the same data.",
   "decision": [
    {
     "set": "done_find",
@@ -16517,6 +16525,16 @@
    {
     "set": "blocked",
     "when": "Credential rejected everywhere including the DC - check the username format and the domain before assuming it is dead"
+   }
+  ],
+  "alternatives": [
+   {
+    "cmd": "bloodhound-python -u user -p 'password' -d domain.local -ns $DC_IP -c Session,LoggedOn,LocalAdmin --zip",
+    "explanation": "Step 3. Re-collect only the session and local-admin edges after you gain admin anywhere - those are the ones a low-privileged account cannot see"
+   },
+   {
+    "cmd": "bloodhound-python -u user -p 'password' -d domain.local -ns $DC_IP -c All --zip",
+    "explanation": "Step 2. Collect the graph with this credential. -ns $DC_IP because collection queries the domain, not any single host"
    }
   ]
  },
@@ -17052,7 +17070,8 @@
   "commands": [
    {
     "cmd": "impacket-secretsdump domain.local/user:password@$IP",
-    "explanation": "One command for all three stores: SAM hashes, cached domain credentials and LSA secrets. Start here and only narrow if it fails"
+    "explanation": "One command for all three stores: SAM hashes, cached domain credentials and LSA secrets. Start here and only narrow if it fails",
+    "note": "Credentials dumped here are LOCAL to this host. Spray them with --local-auth as well as domain auth — password reuse across local Administrator accounts is a common lateral path, and a plain domain spray silently misses it."
    }
   ],
   "links": [
