@@ -455,7 +455,7 @@
    }
   ],
   "expected": "A PORT/STATE/SERVICE/REASON table listing only the ports that responded, and files scans/alltcp.{nmap,gnmap,xml}. The extraction command prints \"OPEN PORTS: 22,80,445\" or an explicit message when nothing was open.",
-  "interpretation": "Only \"open\" counts. \"closed\" means something answered with a reset, \"filtered\" means nothing came back at all, and the two have very different causes — a wholly filtered result usually means the host is down or the VPN dropped, not that the box is hardened. If the scan reports all 65535 ports filtered, go back to the connectivity check in step 1 before scanning again. --min-rate is a floor, not a target: 1000 is a reliable default over a lab VPN, and the faster variant in Alternatives trades reliability for time, which on a scored exam is rarely worth it.",
+  "interpretation": "Only \"open\" counts. \"closed\" means something answered with a reset, \"filtered\" means nothing came back at all, and the two have very different causes — a wholly filtered result usually means the host is down or the VPN dropped, not that the box is hardened. If the scan reports all 65535 ports filtered, go back to the connectivity check in step 1 before scanning again. --min-rate is a floor, not a target: 1000 is a reliable default over a lab VPN, and the faster variant in Alternatives trades reliability for time, which on a scored exam is rarely worth it. nmap takes several targets at once, so scan every assigned IP into ONE file — \"nmap ... -oA scans/alltcp IP1 IP2 IP3\". One file means one import on the Services panel, which fills in all your hosts in a single step instead of three. Measured on a three-host AD set: the full -p- sweep took 107 seconds and found 67 open ports.",
   "decision": [
    {
     "set": "done_find",
@@ -501,6 +501,11 @@
     "cmd": "ping -c2 -W2 $IP; nc -zvw3 $IP 445 2>&1 | tail -1",
     "explanation": "Reachability check from two angles",
     "note": "Neither failing proves the host is down: ICMP is often filtered and 445 may simply be closed. Read this alongside the route check in step 1."
+   },
+   {
+    "cmd": "mkdir -p scans && sudo nmap -Pn -p- --min-rate 1000 -oA scans/alltcp $IP",
+    "explanation": "The same sweep, written for one host — append your other assigned IPs to the end of the line to cover them all in one file",
+    "note": "Passing every assigned address to a single nmap run is the faster path and produces one XML the nmap import can read in one go."
    }
   ],
   "links": [
@@ -559,8 +564,8 @@
     "explanation": "Version detection plus the default NSE scripts, against the open ports only"
    }
   ],
-  "expected": "Each open port annotated with a product and version, and default-script output underneath — HTTP titles, SMB signing and OS guess, certificate names, anonymous FTP. <PORTS> fills in from the ports you ticked for this host.",
-  "interpretation": "A precise version is a finding; \"tcpwrapped\" or a bare service name is not, and means you should probe that port by hand. Read the script output, not just the version column — an HTTP title naming an application, or SMB signing being disabled, is often more useful than the banner. Where nmap reports a version it is inferring from behaviour, so treat it as strong evidence rather than proof, and confirm before committing to a version-specific exploit.",
+  "expected": "Each open port annotated with a product and version, and default-script output underneath — HTTP titles, SMB signing and OS guess, certificate names, anonymous FTP. <PORTS> fills in from the ports you ticked for this host. The -oA run also writes scans/targeted.xml, which the Services panel imports to fill in open ports, service versions, hostname and OS for every host in the file.",
+  "interpretation": "A precise version is a finding; \"tcpwrapped\" or a bare service name is not, and means you should probe that port by hand. Read the script output, not just the version column — an HTTP title naming an application, or SMB signing being disabled, is often more useful than the banner. Where nmap reports a version it is inferring from behaviour, so treat it as strong evidence rather than proof, and confirm before committing to a version-specific exploit. This is the scan whose XML is worth keeping: -sCV is what writes product and version into the file, so a plain -p- sweep imports ports with every service blank. Run it against all your assigned hosts at once and feed scans/targeted.xml to the Import nmap XML button. Measured on a three-host set: 279 seconds for -sCV across the 42 distinct open ports, against 200 seconds for a single --top-ports 1000 -sCV pass that MISSED 24 ports including 9389 (AD Web Services), 47001 (WinRM over HTTP) and a non-standard 44444 — exactly the kind of port that turns out to be the intended way in. Six and a half minutes once, for every host, is cheap against a 24-hour clock.",
   "decision": [
    {
     "set": "done_find",
