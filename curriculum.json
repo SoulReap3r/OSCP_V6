@@ -349,7 +349,7 @@
    }
   ],
   "expected": "tun0 reporting an IPv4 address, a route line for the target, and an \"up\" or a filtered-ICMP note per assigned address.",
-  "interpretation": "If the route line is missing or points at the wrong interface, stop and fix the VPN — everything after this will fail in confusing ways. No ICMP reply means very little on its own: Windows hosts commonly drop ping while answering on 445, which is why step 2 scans with -Pn regardless. You are not looking for hosts here, only confirming you can reach the ones you were given; the discovery sweeps under Alternatives exist for the lab case where you get a range, and they reach beyond your assigned scope.",
+  "interpretation": "If the route line is missing or points at the wrong interface, stop and fix the VPN — everything after this fails in confusing ways. No ICMP reply means very little on its own: Windows hosts commonly drop ping while answering on 445, which is why the next step scans with -Pn regardless. There is deliberately no host-discovery sweep here. The exam assigns you the addresses, so sweeping finds nothing you were not already told and reaches beyond your scope while doing it.",
   "decision": [
    {
     "set": "done_find",
@@ -364,32 +364,7 @@
     "when": "Routable but nothing answers on any port in step 2 either — check you have the right addresses"
    }
   ],
-  "alternatives": [
-   {
-    "cmd": "mkdir -p scans && sudo nmap -sn $SUBNET -oG - | awk '/Up$/{print $2}' | sort -t. -k4 -n | tee scans/live-hosts.txt",
-    "explanation": "Primary host discovery across the range, written to scans/live-hosts.txt",
-    "note": "Only if you were handed a RANGE rather than specific addresses. The OSCP exam assigns you the target IPs, so there is normally nothing to discover, and sweeping beyond your assigned hosts is out of scope."
-   },
-   {
-    "cmd": "mkdir -p scans && sudo nmap -sn -PA -PS21,22,80,443,445,3389 $SUBNET -oG - | awk '/Up$/{print $2}' | sort -t. -k4 -n | tee scans/live-hosts.txt",
-    "explanation": "Discovery by TCP ACK/SYN probes instead of ICMP — use when the plain -sn sweep comes back empty"
-   },
-   {
-    "cmd": "net=$(echo \"$SUBNET\" | cut -d/ -f1 | cut -d. -f1-3); mkdir -p scans; seq 1 254 | xargs -P 64 -I{} sh -c \"ping -c1 -W1 $net.{} >/dev/null 2>&1 && echo $net.{}\" | sort -t. -k4 -n | tee scans/live-hosts.txt",
-    "explanation": "Parallel ping sweep with no nmap, 64 at a time, correctly sorted",
-    "note": "Rewritten: the previous version hardcoded 10.10.10.x, printed job-control notices, and piped `wait` into sort so the output was never actually sorted. This version derives the network from $SUBNET and uses xargs -P instead of background jobs."
-   },
-   {
-    "cmd": "while read ip; do ttl=$(ping -c1 -W1 \"$ip\" 2>/dev/null | grep -oP 'ttl=\\K[0-9]+'); echo \"$ip ttl=$ttl\"; done < scans/live-hosts.txt | tee scans/host-ttl.txt",
-    "explanation": "Rough OS guess per host from the TTL (~64 Linux, ~128 Windows)",
-    "note": "A hint only. TTL is decremented by each hop and can be set arbitrarily, so never let it override what the service scan tells you."
-   },
-   {
-    "cmd": "sudo arp-scan -I eth0 -l | tee scans/arp-scan.txt",
-    "explanation": "Layer-2 discovery, which finds hosts that drop all IP probes",
-    "note": "Only works on a local Ethernet segment, and only with the right -I interface. Across a routed VPN tunnel (tun0) there is no ARP, so this returns nothing useful — check your interface with `ip -4 addr` first."
-   }
-  ],
+  "alternatives": [],
   "links": [
    {
     "label": "Nmap Service/Version Detection",
@@ -875,7 +850,8 @@
    }
   ],
   "links": [],
-  "tools": []
+  "tools": [],
+  "alternatives": []
  },
  {
   "id": "v3-recon-searchmap",
