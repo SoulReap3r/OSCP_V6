@@ -149,7 +149,11 @@ try:
     ctxvis = js("""return [...document.querySelectorAll('p.sec-context')]
                    .filter(n=>n.offsetParent!==null).length""")
     check('exam mode hides background context', ctxvis == 0, f'{ctxvis} visible')
-    check('decisions stay visible in exam mode', cnt('.decision-btn') >= 30)
+    # exam mode renders the compact card, where the status chooser is a radio
+    # list rather than the decision buttons used in reference mode
+    check('a status chooser stays visible in exam mode',
+          cnt('.exam-radio') > 0 or cnt('.decision-btn') > 0,
+          f"{cnt('.exam-radio')} radios / {cnt('.decision-btn')} decision buttons")
     d.save_screenshot(f'{SHOTS}/03-exam-mode.png')
     js("document.getElementById('mode-toggle').click()"); wait(1000)
     check('reference mode restores everything',

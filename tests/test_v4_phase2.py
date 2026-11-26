@@ -188,6 +188,24 @@ try:
     check('exam mode hides alternatives across the whole curriculum', vis == 0, vis)
     check('decisions remain visible in exam mode', cnt('.decision-btn') > 0)
     d.save_screenshot(f'{SHOTS}/p2-03-exam-mode.png')
+    # ── exam mode renders the compact card ─────────────────────────────────
+    _C = '.task-card .exam-body'
+    check('exam mode uses the compact card', cnt(_C) > 0, cnt(_C))
+    check('compact card marks Required or Conditional',
+          js("return !!document.querySelector('.task-card .exam-req')"))
+    # not every task carries an expected/next line, so look across the phase
+    _all = js("return [...document.querySelectorAll('.task-card')].map(c=>c.innerText).join('\\n')")
+    check('compact cards say what to look for', 'What to look for' in _all)
+    check('compact cards say what to do next', 'Next:' in _all)
+    check('everything else sits behind ONE disclosure',
+          js("return document.querySelectorAll('.task-card .exam-more').length") ==
+          js("return document.querySelectorAll('.task-card .exam-body').length"))
+    check('alternatives are collapsed inside it, not deleted',
+          js("""return [...document.querySelectorAll('.task-card')].some(c=>
+               c.querySelectorAll('.exam-more .exam-alt').length>0)"""))
+    check('status radios replace the dropdown in exam mode',
+          js("return document.querySelectorAll('.task-card .exam-radio').length") > 0)
+
     js("document.getElementById('mode-toggle').click()"); wait(1100)
     check('reference mode restores alternatives',
           js("""return [...document.querySelectorAll('.alt-section')]

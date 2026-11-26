@@ -1108,12 +1108,21 @@ function renderChecklist(){
        the supporting detail starts folded and the decision-critical parts do
        not. Whatever the user opens is remembered per task. */
     const SEC_DEFAULT_CLOSED=new Set(['Prerequisites','Expected output','References']);
+    /* Exam mode shows only what you act on: the objective, the command, what to
+       look for, what to do next, and where you record it. Everything else is
+       COLLAPSED rather than hidden - under pressure you want less to read, but
+       when you are stuck you still need the detail one click away. */
+    const EXAM_OPEN=new Set(['Objective','Expected output','Decision','Evidence',
+                             'When this applies']);
+    const examMode=atlasMode()==='exam';
     const section=(label,...nodes)=>{
       const d=document.createElement('details');
       // Per-label class so exam mode can fold specific sections away in CSS.
       d.className='task-sec sec-'+label.toLowerCase().replace(/[^a-z0-9]+/g,'-');
-      const sk=i.id+'-'+label;
-      const dflt=!SEC_DEFAULT_CLOSED.has(label);
+      // open/closed is remembered per MODE, so folding something away for the
+      // exam does not also fold it away when you are revising
+      const sk=(examMode?'x|':'')+i.id+'-'+label;
+      const dflt=examMode?EXAM_OPEN.has(label):!SEC_DEFAULT_CLOSED.has(label);
       if(secState[sk]!==undefined?secState[sk]:dflt)d.open=true;
       const sum=document.createElement('summary');
       sum.className='sec-label';sum.textContent=label;
@@ -1122,6 +1131,140 @@ function renderChecklist(){
       body.append(d);
       return d;
     };
+
+    /* ── Exam mode: a deliberately terse card ──────────────────────────────
+       Objective in one line, the command, what to look for, what to do next,
+       one disclosure holding everything else, and the status chooser. Nothing
+       is removed - the detail lives behind the single "Alternatives,
+       troubleshooting and technical notes" toggle and in Reference mode. */
+    if(examMode){
+      const B=el('div',null,'task-body exam-body');
+      const firstSentence=t=>{
+        const m=String(t||'').match(/^[^.!?]*[.!?]/);
+        return (m?m[0]:String(t||'')).trim();
+      };
+      // Required vs Conditional, so you can skip what does not apply
+      B.append(el('span',i.conditional?'Conditional':'Required',
+        'exam-req'+(i.conditional?' cond':'')));
+      if(i.objective)B.append(el('p',firstSentence(i.objective),'exam-obj'));
+      if(i.conditional&&i.conditional.when)
+        B.append(el('p','Only if: '+firstSentence(i.conditional.when),'exam-only'));
+
+      for(const [ci,cmd] of (i.commands||[]).entries()){
+        if((chk(w,i.id).hidden||{})[ci])continue;
+        const row=el('div',null,'exam-cmd'
+          +(((chk(w,i.id).res||{})[ci]==='good')?' res-good':'')
+          +(((chk(w,i.id).res||{})[ci]==='bad')?' res-bad':'')
+          +(((chk(w,i.id).struck||{})[ci])?' cmd-struck':''));
+        const pre=el('pre',null,'exam-cmd-code');
+        pre.append(highlightCmd(sub(cmd.cmd,activeCred())));
+        const bar=el('div',null,'exam-cmd-bar');
+        const cp=el('button','Copy','copy-btn');
+        cp.onclick=()=>copyCmd(cmd.cmd,cp);
+        // keep the marks: they are how a command gets recorded as done
+        for(const [v,glyph,tip] of [['good','\u2713','Found something'],
+                                    ['bad','\u2717','Nothing here']]){
+          const b=el('button',glyph,'mark-btn mark-'+v
+            +(((chk(w,i.id).res||{})[ci]===v)?' on':''));
+          b.title=tip;
+          b.onclick=()=>{
+            const c2=chk(w,i.id),store={...(c2.res||{})};
+            if(store[ci]===v)delete store[ci];else store[ci]=v;
+            putChk(w,i.id,{...c2,res:store});save();renderChecklist();
+          };
+          bar.append(b);
+        }
+        bar.append(cp);
+        row.append(pre,bar);
+        B.append(row);
+      }
+
+      if(i.expected){
+        const p1=el('p',null,'exam-line');
+        p1.append(el('strong','What to look for: '),
+                  document.createTextNode(firstSentence(i.expected)));
+        B.append(p1);
+      }
+      // "Next" is the following numbered step where there is one, because that
+      // is the actual next action; otherwise the findings branch of Decision.
+      let nextTxt='';
+      if(i.step){
+        const later=data.filter(x=>x.phase===i.phase&&x.step&&x.step>i.step)
+          .sort((a,b)=>a.step-b.step)[0];
+        if(later)nextTxt='step '+later.step+' \u2014 '+later.title;
+      }
+      if(!nextTxt){
+        const dfind=(i.decision||[]).find(x=>x.set==='done_find');
+        if(dfind)nextTxt=firstSentence(dfind.when);
+      }
+      if(nextTxt){
+        const p2=el('p',null,'exam-line');
+        p2.append(el('strong','Next: '),document.createTextNode(nextTxt));
+        B.append(p2);
+      }
+
+      // one disclosure for everything else
+      const more=document.createElement('details');
+      more.className='exam-more';
+      const ms=document.createElement('summary');
+      ms.textContent='Alternatives, troubleshooting and technical notes';
+      more.append(ms);
+      const add=(label,text)=>{if(!text)return;
+        const d=el('p',null,'exam-more-p');
+        d.append(el('strong',label+' '),document.createTextNode(text));more.append(d)};
+      add('Prerequisites:',(i.prereqs||[]).map(p=>p.text).join('; '));
+      add('Detail:',i.interpretation);
+      add('Expected in full:',i.expected);
+      if((i.alternatives||[]).length){
+        more.append(el('p','Alternative tools and fallbacks','exam-more-h'));
+        for(const a of i.alternatives){
+          const r=el('div',null,'exam-alt');
+          const ap=el('pre',null,'exam-cmd-code');
+          ap.append(highlightCmd(sub(a.cmd)));
+          const ab=el('button','Copy','copy-btn');
+          ab.onclick=()=>copyCmd(a.cmd,ab);
+          r.append(el('span',a.explanation||'','alt-expl'),ap,ab);
+          if(a.note)r.append(el('p',a.note,'alt-note'));
+          more.append(r);
+        }
+      }
+      if(i.install)add('Needs installing:',i.install);
+      for(const r of (i.seeAlso||[])){
+        const sa=el('div',null,'exam-more-p');
+        const b=el('button',r.title,'find-task-link');
+        b.onclick=()=>gotoTaskById(r.id);
+        sa.append(el('strong','See also: '),b);more.append(sa);
+      }
+      B.append(more);
+
+      // status chooser, reading like the radio list it is
+      const st=el('div',null,'exam-status');
+      for(const v of ['todo','done_find','done_none','na','blocked','review']){
+        const b=el('button',null,'exam-radio'+(c.status===v?' on':''));
+        b.append(el('span','','exam-dot'),el('span',STATUS_LABELS[v],'exam-radio-t'));
+        b.onclick=()=>setStatus(i.id,v);
+        st.append(b);
+      }
+      B.append(st);
+      // evidence stays on the card: it is where the report comes from
+      const exEv=document.createElement('details');
+      exEv.className='evidence-section exam-ev';
+      if((c.note||'').trim())exEv.open=true;
+      const exSum=document.createElement('summary');
+      exSum.textContent=(c.note||'').trim()?'Evidence (has notes)':'Evidence';
+      const exTa=el('textarea');
+      exTa.placeholder='What you saw, and the next action';
+      exTa.setAttribute('aria-label','Evidence: '+i.title);
+      exTa.value=c.note||'';
+      exTa.oninput=()=>{putChk(w,i.id,{...chk(w,i.id),note:exTa.value});save()};
+      const exWrap=el('div',null,'field-expand');
+      exWrap.append(exTa,expandBtn('Evidence — '+i.title,exTa,
+        v=>{putChk(w,i.id,{...chk(w,i.id),note:v});save()}));
+      exEv.append(exSum,exWrap);
+      B.append(exEv);
+      card.append(B);
+      return card;
+    }
 
     /* ── V4 decision card ──────────────────────────────────────────────────
        Every field is optional. A v3 task that carries none of them renders
@@ -1208,6 +1351,7 @@ function renderChecklist(){
       const CMD_KEY='oscp-atlas-cmd-open';
       let cmdState={};
       try{cmdState=JSON.parse(localStorage.getItem(CMD_KEY)||'{}')}catch(e){}
+      // the command is the point of the card: open in both modes
       if(cmdState[i.id]!==undefined?cmdState[i.id]:true)details.open=true;
       details.ontoggle=()=>{
         let s={};try{s=JSON.parse(localStorage.getItem(CMD_KEY)||'{}')}catch(e){}
@@ -1496,6 +1640,8 @@ function renderChecklist(){
        commands must not read as five mandatory steps. */
     if(Array.isArray(i.alternatives)&&i.alternatives.length){
       const alt=document.createElement('details');
+      // Collapsed, never hidden: exam mode previously removed alternatives
+      // outright, which is the opposite of useful when the primary fails.
       alt.className='alt-section';
       const altSum=document.createElement('summary');
       altSum.className='sec-label';
@@ -1685,6 +1831,14 @@ function atlasMode(){
 function applyMode(m){
   const exam=m==='exam';
   document.body.classList.toggle('mode-exam',exam);
+  // the phase/progress board is orientation, not action - fold it in exam mode
+  // the first time you switch, while leaving it yours to reopen
+  const ph=$('sec-phases');
+  if(ph){
+    const k='oscp-atlas-phases-exam';
+    let touched=false;try{touched=localStorage.getItem(k)==='1'}catch(e){}
+    if(exam&&!touched){ph.open=false;try{localStorage.setItem(k,'1')}catch(e){}}
+  }
   try{localStorage.setItem(MODE_KEY,exam?'exam':'reference')}catch(e){}
   const btn=$('mode-toggle');
   if(btn){
