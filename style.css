@@ -2125,3 +2125,52 @@ body.mode-exam .svc-nav-hint{display:none}
 .cmd-code{text-align:center}
 .cmd-code:has(br),
 .cmd-block.cmd-multiline .cmd-code{text-align:left}
+
+/* ── section headers: colour-coded by role ───────────────────────────────
+   Every header was the same muted grey, so a card read as one undifferentiated
+   column. Four tiers, using the existing palette tokens so all four palettes
+   and both themes follow:
+     gate    (amber)  — what must be true before you start
+     act     (cyan)   — what you actually execute
+     decide  (green)  — what you record when you are done
+     read    (text)   — the prose you read, objective brightest
+     support (muted)  — evidence and references, deliberately quiet          */
+.sec-label{
+  font-weight:700;letter-spacing:var(--track-label);text-transform:uppercase;
+  font-size:var(--fs-2xs);
+}
+.sec-label::before{opacity:.8}
+/* a short colour bar before the word, so the role reads at a glance */
+.task-sec>.sec-label .sec-tag,
+.sec-label .sec-tag{display:none}
+
+.task-sec.sec-objective>.sec-label{color:var(--brand)}
+.task-sec.sec-objective>.sec-label::after{background:var(--brand);opacity:.35}
+
+.task-sec.sec-prerequisites>.sec-label,
+.task-sec.sec-when-this-applies>.sec-label{color:var(--warn)}
+.task-sec.sec-prerequisites>.sec-label::after,
+.task-sec.sec-when-this-applies>.sec-label::after{background:var(--warn);opacity:.35}
+
+.task-sec.sec-expected-output>.sec-label,
+.task-sec.sec-interpretation>.sec-label{color:var(--tx-2)}
+.task-sec.sec-interpretation>.sec-label::after,
+.task-sec.sec-expected-output>.sec-label::after{background:var(--line-strong)}
+
+.task-sec.sec-decision>.sec-label{color:var(--ok)}
+.task-sec.sec-decision>.sec-label::after{background:var(--ok);opacity:.35}
+
+.task-sec.sec-evidence>.sec-label,
+.task-sec.sec-references>.sec-label,
+.task-sec.sec-see-also>.sec-label{color:var(--tx-3)}
+
+/* Commands is the execution section and gets the strongest treatment */
+details.commands-section>summary{
+  color:var(--c-standalone);font-weight:800;letter-spacing:var(--track-label);
+  text-transform:uppercase;font-size:var(--fs-2xs);
+}
+details.commands-section>summary:hover{color:var(--c-standalone);filter:brightness(1.15)}
+details.commands-section{border-left:2px solid var(--c-standalone);padding-left:var(--s4)}
+/* evidence is support material, so it stays quiet rather than borrowing the accent */
+details.evidence-section>summary{color:var(--tx-3)}
+.task-sec-exec>.sec-label{color:var(--c-standalone)}

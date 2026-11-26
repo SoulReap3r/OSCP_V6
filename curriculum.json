@@ -329,12 +329,9 @@
   "step": 1,
   "env": "kali",
   "kind": "check",
-  "title": "Confirm connectivity, and discover hosts only if you need to",
-  "objective": "Establish that you can actually reach the target range, and — only when you were given a subnet rather than a list of IPs — work out which hosts are alive.",
-  "description": "Connectivity first: almost every \"the box is down\" moment is a dropped VPN or a missing route, not a dead target. Host discovery is a separate question, and one you often do not need to ask.",
-  "conditional": {
-   "when": "you were handed a subnet or network range. If you were assigned specific target IPs — which is the normal OSCP case — confirm connectivity and go straight to step 2."
-  },
+  "title": "Confirm you can reach the assigned targets",
+  "objective": "Prove the VPN is up and every assigned IP is routable, before you spend time scanning something you cannot reach.",
+  "description": "You are given the target addresses, so there is nothing to discover. What goes wrong at this stage is connectivity: a dropped VPN or a missing route looks exactly like a dead host.",
   "prereqs": [
    {
     "text": "A target address or range in the workspace",
@@ -347,31 +344,32 @@
     "explanation": "Confirms tun0 holds an address AND that a route to the target exists — an interface can exist with no address and no route"
    },
    {
-    "cmd": "mkdir -p scans && sudo nmap -sn $SUBNET -oG - | awk '/Up$/{print $2}' | sort -t. -k4 -n | tee scans/live-hosts.txt",
-    "explanation": "Primary host discovery across the range, written to scans/live-hosts.txt"
+    "cmd": "for ip in $IP; do ping -c1 -W2 \"$ip\" >/dev/null 2>&1 && echo \"$ip up\" || echo \"$ip no ICMP reply (may still be filtered)\"; done",
+    "explanation": "Quick reachability pass over the addresses you were given. No reply is not proof of a dead host, since ICMP is often filtered — the TCP scan in step 2 is the real test"
    }
   ],
-  "expected": "The VPN check prints \"tun0 UP: <address>/24\" and a route line. The sweep prints one address per live host, lowest last-octet first. On a range where ICMP is filtered it can legitimately print nothing.",
-  "interpretation": "An empty sweep does not mean an empty network — it usually means ICMP is filtered, which is why the -PA/-PS probe variant exists in Alternatives. If the route line is missing or points at the wrong interface, stop and fix the VPN; scanning will only waste time. Discovery is about finding hosts, not ports: do not read anything into it beyond \"this address answered\".",
+  "expected": "tun0 reporting an IPv4 address, a route line for the target, and an \"up\" or a filtered-ICMP note per assigned address.",
+  "interpretation": "If the route line is missing or points at the wrong interface, stop and fix the VPN — everything after this will fail in confusing ways. No ICMP reply means very little on its own: Windows hosts commonly drop ping while answering on 445, which is why step 2 scans with -Pn regardless. You are not looking for hosts here, only confirming you can reach the ones you were given; the discovery sweeps under Alternatives exist for the lab case where you get a range, and they reach beyond your assigned scope.",
   "decision": [
    {
     "set": "done_find",
-    "when": "Live hosts identified and recorded, or connectivity confirmed to your assigned IPs"
-   },
-   {
-    "set": "done_none",
-    "when": "The range answered nothing on ICMP and the TCP-probe variant also found nothing — note it and scan your assigned IPs directly"
-   },
-   {
-    "set": "na",
-    "when": "You were given specific target IPs, so there is no range to discover"
+    "when": "VPN up and every assigned address routable — go to the full TCP scan"
    },
    {
     "set": "blocked",
-    "when": "No tun0 address or no route — the VPN is down, fix that first"
+    "when": "No tun0 address or no route — reconnect the VPN before anything else"
+   },
+   {
+    "set": "review",
+    "when": "Routable but nothing answers on any port in step 2 either — check you have the right addresses"
    }
   ],
   "alternatives": [
+   {
+    "cmd": "mkdir -p scans && sudo nmap -sn $SUBNET -oG - | awk '/Up$/{print $2}' | sort -t. -k4 -n | tee scans/live-hosts.txt",
+    "explanation": "Primary host discovery across the range, written to scans/live-hosts.txt",
+    "note": "Only if you were handed a RANGE rather than specific addresses. The OSCP exam assigns you the target IPs, so there is normally nothing to discover, and sweeping beyond your assigned hosts is out of scope."
+   },
    {
     "cmd": "mkdir -p scans && sudo nmap -sn -PA -PS21,22,80,443,445,3389 $SUBNET -oG - | awk '/Up$/{print $2}' | sort -t. -k4 -n | tee scans/live-hosts.txt",
     "explanation": "Discovery by TCP ACK/SYN probes instead of ICMP — use when the plain -sn sweep comes back empty"
