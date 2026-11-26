@@ -3801,10 +3801,19 @@ $('search').oninput=renderChecklist;$('filter').onchange=renderChecklist;
   if(nb)nb.onclick=function(){go(1)};
 })();
 $('add').onclick=()=>{const text=$('evidence').value.trim();if(!text)return;current().entries.push({type:$('type').value,text,time:new Date().toISOString()});$('evidence').value='';renderChecklist();save()};
-if($('export'))$('export').onclick=()=>download(state,'oscp-atlas-backup-'+new Date().toISOString().slice(0,19).replace(/[:T]/g,'-')+'.json');if($('import'))$('import').onclick=()=>$('file').click();
+/* The Export/Import buttons were removed from the header. The functions stay
+   reachable from the console so a backup is still possible without them:
+     atlasExport()            download a full JSON backup
+     atlasImport()            pick a file and restore
+   Server-side state and its 50 rolling snapshots are unaffected either way. */
+function atlasExport(){download(state,'oscp-atlas-backup-'
+  +new Date().toISOString().slice(0,19).replace(/[:T]/g,'-')+'.json')}
+function atlasImport(){const f=$('file');if(f)f.click()}
+window.atlasExport=atlasExport;window.atlasImport=atlasImport;
 const nf=$('nmap-file');
 if(nf)nf.onchange=()=>{const f=nf.files[0];if(f)handleNmapFile(f);nf.value=''};
-$('file').onchange=async()=>{const f=$('file').files[0];if(!f)return;try{if(f.size>5000000)throw Error('Backup exceeds 5 MB');const next=JSON.parse(await f.text());if(!valid(next))throw Error('Not a valid Atlas v2 backup');if(!confirm('Replace workspaces? Export your current backup first.'))return;state=next;indexTaskScope();migrateDomainChecks();save();fields();renderAll();notify('Backup imported.')}catch(e){notify('Import failed: '+e.message)}finally{$('file').value=''}};
+const _fi=$('file');
+if(_fi)_fi.onchange=async()=>{const f=$('file').files[0];if(!f)return;try{if(f.size>5000000)throw Error('Backup exceeds 5 MB');const next=JSON.parse(await f.text());if(!valid(next))throw Error('Not a valid Atlas v2 backup');if(!confirm('Replace workspaces? Export your current backup first.'))return;state=next;indexTaskScope();migrateDomainChecks();save();fields();renderAll();notify('Backup imported.')}catch(e){notify('Import failed: '+e.message)}finally{$('file').value=''}};
 $('legacy').onclick=()=>{try{const old=JSON.parse(localStorage.getItem('oscp_checked')||'{}');if(!old||Array.isArray(old)||typeof old!=='object'||!Object.values(old).every(x=>typeof x==='boolean'))throw Error('Unexpected legacy data');current().legacy=old;save();renderChecklist();notify('Legacy completion IDs copied. Original browser data was not changed.')}catch(e){notify('Legacy read failed: '+e.message)}};
 
 (async()=>{try{

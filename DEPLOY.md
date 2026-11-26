@@ -261,14 +261,16 @@ a copy on someone else's disk — for a third-party host, prefer pushing only
 ## Backing up progress (separately, and encrypted)
 
 ```bash
-# from the UI: ↓ Export  -> oscp-atlas-backup-<timestamp>.json
+# the header Export/Import buttons were removed; from the browser console:
+#   atlasExport()   -> downloads oscp-atlas-backup-<timestamp>.json
+#   atlasImport()   -> file picker, restores a backup
 # or pull the server state and encrypt it before it goes anywhere
 ssh root@atlas 'tar czf - -C /var/lib oscp-atlas-v4' \
   | gpg -c --cipher-algo AES256 -o ~/atlas-state-$(date +%F).tgz.gpg
 ```
 
-Restore with `↑ Import` in the UI, or by copying `state.json` back and
-restarting the service. The server also keeps the last 50 timestamped
+Restore with `atlasImport()` in the browser console, or by copying
+`state.json` back and restarting the service. The server also keeps the last 50 timestamped
 snapshots in `snapshots/` automatically.
 
 ---

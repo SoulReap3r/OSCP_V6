@@ -238,8 +238,11 @@ try:
     wait(1000)
 
     # ── backup and restore ─────────────────────────────────────────────────
-    check('export button exists', js("return !!document.getElementById('export')"))
-    check('import button exists', js("return !!document.getElementById('import')"))
+    # the header buttons were removed on request; the capability stays reachable
+    check('no Export/Import buttons in the header',
+          js("return !document.getElementById('export') && !document.getElementById('import')"))
+    check('backup is still available as a console function',
+          js("return typeof window.atlasExport==='function' && typeof window.atlasImport==='function'"))
     snap = js("return JSON.stringify(state)")
     check('exported payload carries V4 keys',
           'domainChecks' in snap and 'credVal' in snap)
