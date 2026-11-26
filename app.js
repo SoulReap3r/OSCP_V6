@@ -735,6 +735,7 @@ function renderAll(){
   else if(page==='loot')renderLoot();
   else if(page==='findings')renderFindings();
   renderTabsAndProgress();
+  updateExamBadge();
 }
 
 /* ---------- Tabs + progress (shared) ---------- */
@@ -1339,6 +1340,20 @@ function renderChecklist(){
       body.append(alt);
     }
 
+    /* Related-but-distinct tasks. Overlapping cards were cross-referenced
+       rather than merged, so the sibling has to be reachable. */
+    if(Array.isArray(i.seeAlso)&&i.seeAlso.length){
+      const sl=el('div',null,'seealso-list');
+      for(const r of i.seeAlso){
+        const row=el('div',null,'seealso-row');
+        const btn=el('button',r.title,'find-task-link');
+        btn.onclick=()=>gotoTaskById(r.id);
+        row.append(btn,el('span',' — '+(r.why||''),'seealso-why'));
+        sl.append(row);
+      }
+      section('See also',sl);
+    }
+
     section('Evidence',evDetails);
 
     const linkBar=(list,label,extraClass)=>{
@@ -1527,9 +1542,16 @@ function renderServiceNav(){
   wrap.append(sum);
 
   const body=el('div',null,'svc-nav-body');
-  body.append(el('p','Click a port to record it open or closed on this host. '
+  const hintRow=el('div',null,'svc-hint-row');
+  hintRow.append(el('p','Click a port to record it open or closed on this host. '
     +'Recording services only highlights the matching guides — every other '
     +'section stays available in the tabs above.','muted svc-nav-hint'));
+  const imp=el('button','\u21ea Import nmap XML','svc-import-btn');
+  imp.title='Read an nmap -oX / -oA XML file and fill in open ports, service '
+    +'versions, hostname and OS. Parsed in your browser; nothing is uploaded.';
+  imp.onclick=()=>$('nmap-file').click();
+  hintRow.append(imp);
+  body.append(hintRow);
 
   const chips=el('div',null,'svc-chips');
   for(const [port,svc] of COMMON_PORTS){
@@ -1549,20 +1571,42 @@ function renderServiceNav(){
       if(!byPhase.has(t.phase))byPhase.set(t.phase,[]);
       byPhase.get(t.phase).push(t);
     }
+    /* Grouped and collapsed. A single open web port matches every web task, so
+       listing them flat produced a sixty-link wall that was worse than no
+       navigation at all. Outstanding work is what you want to see first. */
     const relWrap=el('div',null,'svc-rel');
-    relWrap.append(el('h4','Guides matching these services ('+rel.length+' tasks)','svc-rel-h'));
-    for(const [ph,list] of byPhase){
-      const row=el('div',null,'svc-rel-row');
-      row.append(el('span',shortLabel(ph),'svc-rel-phase'));
+    const openCount=rel.filter(t=>!isClosed(chk(w,t.id).status)).length;
+    relWrap.append(el('h4','Guides matching these services — '+openCount
+      +' outstanding of '+rel.length,'svc-rel-h'));
+    const SVCK='oscp-atlas-svcgrp-open';
+    let grpState={};
+    try{grpState=JSON.parse(localStorage.getItem(SVCK)||'{}')}catch(e){}
+    // smallest groups first: a 3-task match is a far stronger signal than the
+    // whole web phase lighting up because port 80 is open
+    const groups=[...byPhase.entries()].sort((a,b)=>a[1].length-b[1].length);
+    for(const [ph,list] of groups){
+      const todo=list.filter(t=>!isClosed(chk(w,t.id).status));
+      const g=document.createElement('details');
+      g.className='svc-rel-group';
+      g.open=grpState[ph]!==undefined?grpState[ph]:(list.length<=8);
+      g.ontoggle=()=>{grpState[ph]=g.open;
+        try{localStorage.setItem(SVCK,JSON.stringify(grpState))}catch(e){}};
+      const sm=document.createElement('summary');
+      sm.className='svc-rel-sum';
+      sm.append(el('span',shortLabel(ph),'svc-rel-phase'),
+                el('span',todo.length+' / '+list.length,'svc-rel-count'
+                  +(todo.length?'':' all-done')));
+      g.append(sm);
       const links=el('div',null,'svc-rel-links');
-      for(const t of list){
-        const doneMark=isClosed(chk(w,t.id).status);
-        const a=el('button',t.title,'svc-rel-link'+(doneMark?' done':''));
+      // outstanding first, finished last and struck through
+      for(const t of [...todo,...list.filter(t=>isClosed(chk(w,t.id).status))]){
+        const done=isClosed(chk(w,t.id).status);
+        const a=el('button',t.title,'svc-rel-link'+(done?' done':''));
         a.onclick=()=>gotoTaskById(t.id);
         links.append(a);
       }
-      row.append(links);
-      relWrap.append(row);
+      g.append(links);
+      relWrap.append(g);
     }
     body.append(relWrap);
   }else{
@@ -1572,6 +1616,331 @@ function renderServiceNav(){
   }
   wrap.append(body);
   host.replaceChildren(wrap);
+}
+
+/* ═══════════════ V4: exam scoring and clock ═══════════════
+   OSCP is scored out of 100 with a pass at 70: three standalones at 20 each
+   (10 for initial access, 10 for escalation) and an AD set worth 10 + 10 + 20.
+   Knowing where you stand decides which box deserves the next hour. */
+const EXAM_PASS=70, EXAM_HOURS=23.75;
+function machinePoints(w){
+  const o=w.owned||{};
+  if(w.role==='dc')      return {max:20,got:o.root?20:0,note:'AD domain controller'};
+  if(w.role==='member')  return {max:10,got:o.root?10:0,note:'AD member'};
+  return {max:20,got:(o.user?10:0)+(o.root?10:0),note:'standalone'};
+}
+function examScore(){
+  const ms=(state.workspaces||[]).filter(m=>(m.target||'').trim());
+  let got=0,max=0;
+  const rows=ms.map(m=>{const p=machinePoints(m);got+=p.got;max+=p.max;return {m,p}});
+  return {rows,got,max,bonus:!!state.bonusClaimed};
+}
+function examClock(){
+  if(!state.examStart)return null;
+  const start=new Date(state.examStart).getTime();
+  if(!isFinite(start))return null;
+  const endMs=start+EXAM_HOURS*3600*1000;
+  const leftMs=endMs-Date.now();
+  const h=Math.floor(Math.abs(leftMs)/3600000);
+  const m=Math.floor((Math.abs(leftMs)%3600000)/60000);
+  return {start,endMs,leftMs,label:(leftMs<0?'-':'')+h+'h '+String(m).padStart(2,'0')+'m',
+          elapsedH:(Date.now()-start)/3600000};
+}
+function startExamClock(){
+  if(state.examStart&&!confirm('Restart the exam clock? The current start time is '
+    +new Date(state.examStart).toLocaleString()+'.'))return;
+  state.examStart=new Date().toISOString();save();renderAll();
+}
+function clearExamClock(){
+  if(!confirm('Clear the exam clock?'))return;
+  delete state.examStart;save();renderAll();
+}
+/* Header readout, refreshed on a timer so it stays live without re-rendering
+   the whole checklist underneath it. */
+function updateExamBadge(){
+  const b=$('exam-badge');if(!b)return;
+  const c=examClock(),s=examScore();
+  if(!c&&!s.max){b.hidden=true;return}
+  b.hidden=false;
+  b.replaceChildren();
+  if(c){
+    const over=c.leftMs<0, low=c.leftMs<3*3600*1000;
+    b.append(el('span',(over?'OVER by ':'')+c.label,
+      'exam-time'+(over?' over':low?' low':'')));
+  }
+  if(s.max){
+    const pass=s.got>=EXAM_PASS;
+    b.append(el('span',s.got+'/'+s.max+' pts','exam-pts'+(pass?' pass':'')));
+  }
+}
+
+/* ═══════════════ V4: report draft ═══════════════
+   Atlas already holds the commands you ran, the output you kept, your evidence
+   notes and your proof flags. This assembles them into a Markdown draft so the
+   write-up starts from recorded fact instead of memory at hour 20. */
+function downloadText(text,name,mime){
+  const url=URL.createObjectURL(new Blob([text],{type:mime||'text/markdown'}));
+  const a=el('a');a.href=url;a.download=name;a.click();
+  setTimeout(()=>URL.revokeObjectURL(url),1000);
+}
+function fence(s){
+  // keep a payload containing ``` from breaking out of its own code fence
+  return /```/.test(s)?'~~~':'```';
+}
+function reportForWorkspace(w,lines){
+  const title=(w.name||'(unnamed)')+((w.target||'').trim()?' — '+w.target.trim():'');
+  lines.push('','## '+title,'');
+  const open=(w.ports||[]).filter(p=>p.open);
+  lines.push('| Field | Value |','|---|---|');
+  lines.push('| Address | '+((w.target||'').trim()||'_not recorded_')+' |');
+  lines.push('| Role | '+(ROLES[w.role]||w.role||'—')+' |');
+  lines.push('| OS | '+(OSES[w.os]||w.os||'—')+' |');
+  lines.push('| Domain | '+((w.domain||'').trim()||'—')+' |');
+  lines.push('| Open ports | '+(open.length
+    ?open.map(p=>p.port+(p.note?' ('+p.note+')':'')).join(', '):'_none recorded_')+' |');
+  lines.push('| Local flag | '+(w.owned&&w.owned.user?'captured':'not recorded')+' |');
+  lines.push('| Proof / root flag | '+(w.owned&&w.owned.root?'captured':'not recorded')+' |');
+
+  const creds=((state.loot&&state.loot.creds)||[])
+    .filter(c=>(c.machine||c.source)===w.name);
+  if(creds.length){
+    lines.push('','### Credentials obtained','');
+    lines.push('| Account | Secret | Type |','|---|---|---|');
+    for(const c of creds)
+      lines.push('| '+(c.user||'?')+' | `'+(c.secret||'')+'` | '+(c.kind||c.type||'password')+' |');
+  }
+
+  // Everything actually done on this host, in curriculum order.
+  const steps=[];
+  for(const i of data){
+    if(i.scope==='domain')continue;             // reported once, further down
+    const c=chk(w,i.id);
+    const note=(c.note||'').trim();
+    const outs=c.out||{};
+    const ranKeys=Object.keys(outs).filter(k=>(outs[k]||'').trim());
+    if(!note&&!ranKeys.length&&!isDone(c.status))continue;
+    steps.push({i,c,note,outs,ranKeys});
+  }
+  if(!steps.length){
+    lines.push('','_No recorded work on this host yet._');
+    return;
+  }
+  lines.push('','### Steps performed','');
+  for(const s of steps){
+    lines.push('#### '+s.i.title+'  _['+(STATUS_LABELS[s.c.status]||s.c.status)+']_','');
+    if(s.i.objective)lines.push('Objective: '+s.i.objective,'');
+    for(const k of s.ranKeys.sort((a,b)=>a-b)){
+      const cmd=(s.c.edit&&s.c.edit[k])||((s.i.commands||[])[k]||{}).cmd||'';
+      const f=fence(cmd+(s.outs[k]||''));
+      lines.push(f,'$ '+sub(cmd),'',(s.outs[k]||'').trim(),f,'');
+    }
+    if(s.note)lines.push('Evidence: '+s.note,'');
+  }
+  const ev=(w.entries||[]).filter(e=>e&&(e.text||'').trim());
+  if(ev.length){
+    lines.push('### Evidence register','');
+    for(const e of ev)
+      lines.push('- **'+(e.type||'Observed')+'** ('+(e.time||'').slice(0,19)+'): '+e.text);
+    lines.push('');
+  }
+}
+function buildReportDraft(){
+  const L=[];
+  const now=new Date().toISOString().slice(0,19).replace('T',' ');
+  L.push('# '+(state.notebookName||'OSCP engagement')+' — working report draft','',
+    '_Assembled '+now+' from evidence recorded in OSCP Atlas. This is a working '+
+    'draft, not a submission: check every command and claim before you hand it in, '+
+    'and add the screenshots the exam guide requires._','');
+
+  const machines=(state.workspaces||[]).filter(m=>(m.target||'').trim()||
+    Object.keys(m.checks||{}).length);
+  L.push('## Machines','');
+  L.push('| Machine | Address | Role | OS | Local | Proof |','|---|---|---|---|---|---|');
+  for(const m of machines)
+    L.push('| '+(m.name||'(unnamed)')+' | '+((m.target||'').trim()||'—')+' | '
+      +(ROLES[m.role]||'—')+' | '+(OSES[m.os]||'—')+' | '
+      +(m.owned&&m.owned.user?'yes':'—')+' | '+(m.owned&&m.owned.root?'yes':'—')+' |');
+
+  for(const m of machines)reportForWorkspace(m,L);
+
+  // Domain-wide work, reported once rather than repeated per host.
+  const dom=data.filter(i=>i.scope==='domain');
+  const domDone=dom.filter(i=>{
+    const c=chk(current(),i.id);
+    return isDone(c.status)||(c.note||'').trim()||Object.keys(c.out||{}).length;
+  });
+  if(domDone.length){
+    L.push('','## Domain-wide enumeration','');
+    for(const i of domDone){
+      const c=chk(current(),i.id);
+      L.push('#### '+i.title+'  _['+(STATUS_LABELS[c.status]||c.status)+']_','');
+      for(const k of Object.keys(c.out||{}).filter(k=>(c.out[k]||'').trim())){
+        const cmd=(c.edit&&c.edit[k])||((i.commands||[])[k]||{}).cmd||'';
+        const f=fence(cmd+c.out[k]);
+        L.push(f,'$ '+sub(cmd),'',(c.out[k]||'').trim(),f,'');
+      }
+      if((c.note||'').trim())L.push('Evidence: '+c.note,'');
+    }
+  }
+
+  const flags=((state.loot&&state.loot.flags)||[]).filter(f=>f&&(f.value||f.text));
+  if(flags.length){
+    L.push('','## Flags captured','');
+    for(const f of flags)
+      L.push('- '+(f.machine||f.source||'?')+' — `'+(f.value||f.text)+'`'
+        +(f.kind?' ('+f.kind+')':''));
+  }
+
+  // What is explicitly still open, so the draft does not read as complete.
+  const openItems=[];
+  for(const m of machines)
+    for(const i of data){
+      if(i.kind==='reference'||i.scope==='domain')continue;
+      const st=chk(m,i.id).status;
+      if(st==='blocked'||st==='review')
+        openItems.push('- '+(m.name||'?')+' — '+i.title+' ('+(STATUS_LABELS[st])+')');
+    }
+  if(openItems.length){
+    L.push('','## Outstanding and unverified','',
+      '_Recorded as blocked or needing review. Resolve or remove before submission._','');
+    L.push(...openItems);
+  }
+  L.push('');
+  return L.join('\n');
+}
+function downloadReportDraft(){
+  const md=buildReportDraft();
+  const stamp=new Date().toISOString().slice(0,19).replace(/[:T]/g,'-');
+  downloadText(md,'oscp-report-draft-'+stamp+'.md');
+  notify('Report draft downloaded ('+md.split('\n').length+' lines). '
+    +'It contains credentials in clear text — keep it with your exam material.');
+}
+
+/* ═══════════════ V4: import an nmap scan ═══════════════
+   You already produce scans/alltcp.xml. Reading it here fills in open ports,
+   service versions, hostname and OS per host, which is otherwise the most
+   tedious manual step and the thing service-aware navigation depends on.
+   Parsed in the browser; nothing is uploaded anywhere. */
+function parseNmapXml(text){
+  const doc=new DOMParser().parseFromString(text,'application/xml');
+  if(doc.querySelector('parsererror'))throw Error('That file is not valid XML');
+  if(!doc.querySelector('nmaprun'))
+    throw Error('No <nmaprun> element — this is not an nmap XML file. Produce one with nmap -oX or -oA');
+  const hosts=[];
+  for(const h of doc.querySelectorAll('host')){
+    const st=h.querySelector('status');
+    if(st&&st.getAttribute('state')!=='up')continue;
+    const addr=[...h.querySelectorAll('address')]
+      .find(a=>a.getAttribute('addrtype')==='ipv4');
+    if(!addr)continue;
+    const ports=[];
+    for(const p of h.querySelectorAll('ports > port')){
+      const ps=p.querySelector('state');
+      if(!ps||ps.getAttribute('state')!=='open')continue;   // only genuinely open
+      const s=p.querySelector('service');
+      ports.push({
+        port:p.getAttribute('portid'),
+        proto:p.getAttribute('protocol')||'tcp',
+        service:(s&&s.getAttribute('name'))||'',
+        product:(s&&s.getAttribute('product'))||'',
+        version:(s&&s.getAttribute('version'))||'',
+      });
+    }
+    const osm=h.querySelector('os > osmatch');
+    hosts.push({
+      ip:addr.getAttribute('addr'),
+      names:[...h.querySelectorAll('hostnames > hostname')]
+        .map(n=>n.getAttribute('name')).filter(Boolean),
+      os:(osm&&osm.getAttribute('name'))||'',
+      ports,
+    });
+  }
+  return hosts;
+}
+function osGuess(h){
+  if(/windows/i.test(h.os))return 'windows';
+  if(/linux|unix|ubuntu|debian/i.test(h.os))return 'linux';
+  const blob=h.ports.map(p=>p.service+' '+p.product).join(' ').toLowerCase();
+  if(/microsoft|netbios|msrpc|\bsmb\b|windows/.test(blob))return 'windows';
+  if(/openssh|apache|nginx|postfix|dovecot/.test(blob))return 'linux';
+  return 'unknown';
+}
+function nmapImportPlan(hosts){
+  const plan=[];
+  for(const h of hosts){
+    const w=state.workspaces.find(x=>(x.target||'').trim()===h.ip);
+    const pset=new Set(h.ports.filter(p=>p.proto==='tcp').map(p=>p.port));
+    plan.push({host:h,ws:w,isNew:!w,os:osGuess(h),
+      dc:pset.has('88')&&pset.has('389'),
+      newPorts:h.ports.filter(p=>!(w&&(w.ports||[]).some(
+        x=>String(x.port)===String(p.port)&&x.open))).length});
+  }
+  return plan;
+}
+function applyNmapImport(plan,createNew){
+  let hostsTouched=0,portsSet=0,created=0;
+  for(const row of plan){
+    const h=row.host;
+    let w=row.ws;
+    if(!w){
+      if(!createNew)continue;
+      w=fresh(h.names[0]?h.names[0].split('.')[0]:h.ip);
+      w.ifaces=[{name:'eth0',ip:h.ip,primary:true}];
+      w.target=h.ip;
+      state.workspaces.push(w);created++;
+    }
+    ensureMachineFields(w);
+    for(const p of h.ports){
+      const label=[p.service,p.product,p.version].filter(Boolean).join(' ').trim();
+      let e=(w.ports||[]).find(x=>String(x.port)===String(p.port));
+      if(!e){e={port:String(p.port),open:true,note:label};w.ports.push(e);portsSet++}
+      else{if(!e.open)portsSet++;e.open=true;if(label&&!(e.note||'').trim())e.note=label}
+    }
+    if(h.names.length&&(!w.name||w.name===h.ip))w.name=h.names[0].split('.')[0];
+    if(w.os==='unknown'&&row.os!=='unknown')w.os=row.os;
+    // Kerberos and LDAP together is a strong DC signal, but it stays a
+    // suggestion the user sees in the preview rather than a silent change.
+    if(row.dc&&w.role!=='dc')w.role='dc';
+    hostsTouched++;
+  }
+  save();indexTaskScope();fields();renderAll();
+  return {hostsTouched,portsSet,created};
+}
+function handleNmapFile(file){
+  const reader=new FileReader();
+  reader.onload=()=>{
+    let hosts;
+    try{hosts=parseNmapXml(String(reader.result))}
+    catch(e){notify('nmap import failed: '+e.message);return}
+    if(!hosts.length){notify('nmap import: the file parsed but contains no hosts that were up');return}
+    const plan=nmapImportPlan(hosts);
+    const known=plan.filter(p=>!p.isNew),fresh_=plan.filter(p=>p.isNew);
+    const lines=plan.map(p=>{
+      const n=p.host.names[0]?' ('+p.host.names[0]+')':'';
+      return '  '+p.host.ip+n+' — '+p.host.ports.length+' open'
+        +(p.newPorts?', '+p.newPorts+' new':'')
+        +(p.os!=='unknown'?', '+p.os:'')
+        +(p.dc?', looks like the DC':'')
+        +(p.isNew?'   [NEW WORKSPACE]':'');
+    });
+    let msg='Import this nmap scan?\n\n'+lines.join('\n')
+      +'\n\n'+known.length+' match an existing workspace.';
+    let createNew=false;
+    if(fresh_.length){
+      msg+='\n'+fresh_.length+' host(s) have no workspace.\n\n'
+        +'OK = import and CREATE workspaces for them.\n'
+        +'Cancel = stop, and nothing is changed.';
+      if(!confirm(msg))return;
+      createNew=true;
+    }else{
+      if(!confirm(msg+'\n\nOK = import. Cancel = nothing is changed.'))return;
+    }
+    const r=applyNmapImport(plan,createNew);
+    notify('nmap import: '+r.hostsTouched+' host(s), '+r.portsSet+' port(s) recorded'
+      +(r.created?', '+r.created+' workspace(s) created':''));
+  };
+  reader.onerror=()=>notify('nmap import: could not read that file');
+  reader.readAsText(file);
 }
 
 /* ═══════════════ V4: explicit credential validation ═══════════════
@@ -1701,6 +2070,70 @@ function renderFindings(){
     const anyRec=creds.some(cr=>machines.some(m=>getCredVal(cr,m.name||m.target)!=='untested'));
     if(!anyRec)b3.append(el('p','Nothing recorded yet — no credential has been '
       +'marked valid or rejected against any host.','muted find-bucket-note'));
+  }
+
+  /* ── 0. Exam score and clock ── */
+  const sc=examScore(), clk=examClock();
+  const b0=block('Exam score and clock',
+    'Scored out of 100 with a pass at '+EXAM_PASS+'. Points come from the flags you '
+    +'tick as captured on each machine, so keep those honest.');
+  if(sc.max){
+    const thead=el('thead'),hr=el('tr');
+    ['Machine','Type','Local','Root / admin','Points'].forEach(h=>hr.append(el('th',h)));
+    thead.append(hr);
+    const tb=el('tbody');
+    for(const {m,p} of sc.rows){
+      const o=m.owned||{};
+      const tr=el('tr',null,p.got===p.max?'is-dc':null);
+      tr.append(el('td',m.name||'(unnamed)'),el('td',p.note),
+        el('td',o.user?'✓':'—'),el('td',o.root?'✓':'—'),
+        el('td',p.got+' / '+p.max,p.got?'ok':''));
+      tb.append(tr);
+    }
+    const t=el('table',null,'find-table');t.append(thead,tb);
+    const wr=el('div',null,'find-table-wrap');wr.append(t);b0.append(wr);
+
+    const pct=Math.min(100,Math.round(100*sc.got/100));
+    const bar=el('div',null,'score-bar');
+    const fill=el('div',null,'score-fill'+(sc.got>=EXAM_PASS?' pass':''));
+    fill.style.width=pct+'%';
+    const mark=el('div',null,'score-pass-mark');mark.style.left=EXAM_PASS+'%';
+    bar.append(fill,mark);
+    b0.append(bar);
+    kv(b0,'Recorded points',sc.got+' of 100'
+      +(sc.got>=EXAM_PASS?' — above the pass mark':' — '+(EXAM_PASS-sc.got)+' short of '+EXAM_PASS),
+      sc.got>=EXAM_PASS?'ok':'warn');
+    kv(b0,'Available on the machines listed',sc.max+' points');
+  }else{
+    b0.append(el('p','No machines with an address yet, so there is nothing to score.',
+      'muted find-bucket-note'));
+  }
+  // clock
+  const row=el('div',null,'find-kv');
+  row.append(el('span','Exam clock','find-k'));
+  const cv=el('span',null,'find-v');
+  if(clk){
+    const over=clk.leftMs<0;
+    cv.append(el('span',(over?'OVER by ':'')+clk.label+(over?'':' remaining'),
+      over?'warn-text':''));
+    const stop=el('button','Clear','decision-btn');stop.onclick=clearExamClock;
+    cv.append(document.createTextNode('  '),stop);
+  }else{
+    const go=el('button','Start '+EXAM_HOURS+'h clock','decision-btn st-done_find');
+    go.onclick=startExamClock;cv.append(go);
+  }
+  row.append(cv);b0.append(row);
+  if(clk){
+    kv(b0,'Started',new Date(clk.start).toLocaleString());
+    const live=sc.rows.filter(r=>r.p.got<r.p.max).length;
+    if(live&&clk.leftMs>0){
+      const perBox=(clk.leftMs/3600000)/live;
+      kv(b0,'Budget per unfinished machine',
+        perBox.toFixed(1)+' h across '+live+' machine(s)',perBox<1.5?'warn':'');
+    }
+    if(clk.elapsedH>0){
+      kv(b0,'Points per hour so far',(sc.got/Math.max(clk.elapsedH,0.1)).toFixed(1));
+    }
   }
 
   /* ── 3b. Where you are, and what is next ── */
@@ -2970,6 +3403,11 @@ function resetAll(){
 
 /* ---------- Events ---------- */
 document.querySelectorAll('.page-btn').forEach(b=>b.onclick=()=>setPage(b.dataset.page));
+updateExamBadge();
+// the clock has to tick without re-rendering the checklist beneath it
+setInterval(updateExamBadge,30000);
+const rpt=$('report-draft');
+if(rpt)rpt.onclick=downloadReportDraft;
 const modeBtn=$('mode-toggle');
 if(modeBtn)modeBtn.onclick=()=>applyMode(atlasMode()==='exam'?'reference':'exam');
 applyMode(atlasMode());
@@ -3107,6 +3545,8 @@ $('search').oninput=renderChecklist;$('filter').onchange=renderChecklist;
 })();
 $('add').onclick=()=>{const text=$('evidence').value.trim();if(!text)return;current().entries.push({type:$('type').value,text,time:new Date().toISOString()});$('evidence').value='';renderChecklist();save()};
 if($('export'))$('export').onclick=()=>download(state,'oscp-atlas-backup-'+new Date().toISOString().slice(0,19).replace(/[:T]/g,'-')+'.json');if($('import'))$('import').onclick=()=>$('file').click();
+const nf=$('nmap-file');
+if(nf)nf.onchange=()=>{const f=nf.files[0];if(f)handleNmapFile(f);nf.value=''};
 $('file').onchange=async()=>{const f=$('file').files[0];if(!f)return;try{if(f.size>5000000)throw Error('Backup exceeds 5 MB');const next=JSON.parse(await f.text());if(!valid(next))throw Error('Not a valid Atlas v2 backup');if(!confirm('Replace workspaces? Export your current backup first.'))return;state=next;indexTaskScope();migrateDomainChecks();save();fields();renderAll();notify('Backup imported.')}catch(e){notify('Import failed: '+e.message)}finally{$('file').value=''}};
 $('legacy').onclick=()=>{try{const old=JSON.parse(localStorage.getItem('oscp_checked')||'{}');if(!old||Array.isArray(old)||typeof old!=='object'||!Object.values(old).every(x=>typeof x==='boolean'))throw Error('Unexpected legacy data');current().legacy=old;save();renderChecklist();notify('Legacy completion IDs copied. Original browser data was not changed.')}catch(e){notify('Legacy read failed: '+e.message)}};
 

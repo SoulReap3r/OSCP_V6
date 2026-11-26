@@ -111,7 +111,7 @@ try:
 
     # ── findings dashboard ──────────────────────────────────────────────────
     js("""document.querySelector('.page-btn[data-page="findings"]').click()"""); wait(1200)
-    check('findings page renders blocks', cnt('.find-block') == 7, cnt('.find-block'))
+    check('findings page renders blocks', cnt('.find-block') == 8, cnt('.find-block'))
     check('check ledger lists buckets', cnt('.find-bucket') >= 2, cnt('.find-bucket'))
     js("document.querySelectorAll('.find-bucket').forEach(b=>b.open=true)"); wait(500)
     txt = js("return document.getElementById('findings-body').innerText")

@@ -1,0 +1,188 @@
+#!/usr/bin/env python3
+"""Pre-deploy checks for OSCP Atlas.
+
+A bad command in this tool gets read under exam pressure and trusted, so
+nothing ships without passing these. Exit code is non-zero if any check fails.
+
+  python3 -I check.py          run everything
+  python3 -I check.py --quick  skip the per-command shell parsing (the slow one)
+"""
+import json, io, os, re, sys, subprocess
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+CURR_JSON = os.path.join(HERE, 'curriculum.json')
+CURR_JS = os.path.join(HERE, 'curriculum.js')
+
+SUB = {'$SUBNET': '10.10.10.0/24', '$DC_IP': '10.10.10.1', '$IP': '10.10.10.5',
+       '$HOSTNAME': 'box', '$DC_HOST': 'dc01', '<PORTS>': '22,80',
+       'ATTACKER_IP': '10.10.14.2'}
+WIN = re.compile(
+    r'^\s*(reg|powershell|cmd|certutil|copy|type|clip|net |netsh|wmic|dir |schtasks|'
+    r'sc |icacls|systeminfo|tasklist|nltest|dsquery|setspn|vssadmin|Get-|Set-|Invoke-|'
+    r'New-|Add-|Find-|Import-|\.\\|[A-Za-z]:\\|IEX|\$env:|msiexec|mshta|regsvr32|'
+    r'rundll32|bitsadmin|cmdkey|findstr|ipconfig|diskshadow|ntdsutil|dnscmd|gpupdate|'
+    r'lsadump|privilege|token|sekurlsa|kerberos|crypto|misc|for /f|echo Set |'
+    r'MATCH |SELECT |SET )', re.I)
+
+failures = []
+
+
+def ok(msg):
+    print('  ok    ' + msg)
+
+
+def bad(msg, detail=()):
+    print('  FAIL  ' + msg)
+    for d in list(detail)[:25]:
+        print('          ' + str(d))
+    failures.append(msg)
+
+
+def all_cmds(data):
+    for i in data:
+        for c in i.get('commands', []) + (i.get('alternatives') or []):
+            yield i, c
+
+
+def check_parsers(data):
+    for f in ('app.js', 'custom-methodology.js'):
+        r = subprocess.run(['node', '--check', os.path.join(HERE, f)],
+                           capture_output=True, text=True)
+        ok(f + ' parses') if r.returncode == 0 else bad(f + ' does not parse',
+                                                        [r.stderr.strip()[:200]])
+    css = io.open(os.path.join(HERE, 'style.css'), encoding='utf-8').read()
+    (ok if css.count('{') == css.count('}') else
+     lambda m: bad(m))('style.css braces balanced')
+
+
+def check_generated(data):
+    js = io.open(CURR_JS, encoding='utf-8').read()
+    m = re.search(r'window\.__CURRICULUM__=(.*);\s*$', js, re.S)
+    if not m:
+        return bad('curriculum.js has no window.__CURRICULUM__ assignment')
+    gen = json.loads(m.group(1).replace('<\\/', '</'))
+    if gen != data:
+        return bad('curriculum.js is STALE relative to curriculum.json — run build-curriculum.py')
+    ok(f'curriculum.js matches curriculum.json ({len(data)} tasks)')
+    ids = [i['id'] for i in data]
+    (ok if len(set(ids)) == len(ids) else lambda m: bad(m, ['duplicate ids']))('task ids unique')
+
+
+def check_schema(data):
+    issues = []
+    STATUSES = {'todo', 'working', 'done', 'done_find', 'done_none', 'na', 'blocked', 'review'}
+    ENVS = {'kali', 'windows', 'linux', 'either'}
+    for i in data:
+        if not i.get('objective'):
+            issues.append(f"{i['id']}: no objective (unconverted)")
+        if i.get('kind') not in ('check', 'reference'):
+            issues.append(f"{i['id']}: kind={i.get('kind')!r}")
+        if i.get('env') not in ENVS:
+            issues.append(f"{i['id']}: env={i.get('env')!r}")
+        if len(i.get('commands', [])) > 4:
+            issues.append(f"{i['id']}: {len(i['commands'])} primary commands (max 4)")
+        for dd in i.get('decision') or []:
+            if dd.get('set') not in STATUSES:
+                issues.append(f"{i['id']}: decision status {dd.get('set')!r}")
+        if i.get('kind') == 'check':
+            for f in ('expected', 'interpretation'):
+                if not i.get(f):
+                    issues.append(f"{i['id']}: check missing {f}")
+    bad(f'{len(issues)} schema problems', issues) if issues else ok('every task has a complete card')
+
+
+def check_resources(data):
+    dead = set()
+    for i, c in all_cmds(data):
+        if '2>/dev/null' in c['cmd']:
+            continue
+        for p in re.findall(r'/usr/share/[A-Za-z0-9_.%/-]+', c['cmd']):
+            p = p.rstrip('.,;:)')
+            if not os.path.exists(p):
+                dead.add(f"{i['id']}: {p}")
+    bad(f'{len(dead)} dead resource paths', sorted(dead)) if dead else ok('no dead resource paths')
+
+
+def check_tokens(data):
+    issues = []
+    for i, c in all_cmds(data):
+        if '$SUBNET/24' in c['cmd']:
+            issues.append(f"{i['id']}: $SUBNET/24 (already includes /24)")
+        if re.search(r'(?<![-\w])certipy(?!-ad)', c['cmd']):
+            issues.append(f"{i['id']}: bare 'certipy' (Kali ships certipy-ad)")
+        if re.search(r'(?<![-\w])nxc\b.*--spider_plus', c['cmd']):
+            issues.append(f"{i['id']}: --spider_plus is a module (-M spider_plus), not a flag")
+    bad(f'{len(issues)} executable/token defects', issues) if issues else ok('tokens and executables clean')
+
+
+def check_links(data):
+    # Word-anchored: an unanchored 'erb' matched "Kerberos" and an unanchored
+    # 'api' matches plenty of prose, which produced confident nonsense.
+    TOPIC = {'lfi': r'\blfi\b|file inclusion', 'rfi': r'\brfi\b|remote file',
+             'cmdinj': r'command inj|cmd inj|bypass filters', 'upload': r'\bupload',
+             'wordpress': r'wordpress', 'drupal': r'drupal', 'jwt': r'\bjwt\b',
+             'api': r'\bapi\b', 'vhost': r'\bvhost|subdomain',
+             'ssti': r'\bssti\b|template inj|\btwig\b|\bjinja\b|\berb\b|freemarker|velocity',
+             'sql': r'\bsql\b|sqli|union attack|mssql|postgres|mysql|nosql',
+             'xxe': r'\bxxe\b', 'ssrf': r'\bssrf\b',
+             'deser': r'deserial|ysoserial|phpggc', 'traversal': r'traversal|path traversal',
+             'cgi': r'shellshock|\bcgi\b', 'iis': r'\biis\b',
+             'webdav': r'webdav|cadaver', 'brute': r'brute|default cred'}
+    topics = lambda s: {k for k, p in TOPIC.items() if re.search(p, s.lower())}
+    bad_links = []
+    for i in data:
+        tt = topics(i['title'])
+        if not tt:
+            continue
+        for l in i.get('links') or []:
+            lt = topics(l.get('label', ''))
+            if lt and not (tt & lt):
+                bad_links.append(f"{i['id']} ({i['title'][:34]}) -> {l.get('label')}")
+    (bad(f'{len(bad_links)} links point at the wrong topic', bad_links)
+     if bad_links else ok('reference links match their task topic'))
+
+
+def check_shell(data):
+    n = 0
+    broken = []
+    for i, c in all_cmds(data):
+        s = c['cmd']
+        if WIN.match(s) or not re.match(r'^\s*[a-z0-9_./$~-]+(\s|$)', s):
+            continue
+        t = s
+        for k, v in SUB.items():
+            t = t.replace(k, v)
+        n += 1
+        for sh in ('bash', 'zsh'):
+            if subprocess.run([sh, '-n'], input=t, capture_output=True,
+                              text=True).returncode != 0:
+                broken.append(f"{i['id']}: {s[:70]}")
+                break
+    (bad(f'{len(broken)} commands do not parse', broken)
+     if broken else ok(f'{n} shell commands parse in bash and zsh'))
+
+
+def main():
+    quick = '--quick' in sys.argv
+    data = json.load(io.open(CURR_JSON, encoding='utf-8'))
+    print(f'=== OSCP Atlas checks ({len(data)} tasks) ===')
+    check_parsers(data)
+    check_generated(data)
+    check_schema(data)
+    check_resources(data)
+    check_tokens(data)
+    check_links(data)
+    if quick:
+        print('  skip  per-command shell parsing (--quick)')
+    else:
+        check_shell(data)
+    print()
+    if failures:
+        print(f'FAILED: {len(failures)} check(s)')
+        return 1
+    print('ALL CHECKS PASSED')
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())

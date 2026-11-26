@@ -250,6 +250,94 @@ try:
           (js("setPhase('AD Set: Assume-Breach Workflow');setPage('checklist')"),
            wait(1200), cnt('.wf-step'))[2] == 13)
 
+    # ── improvement 9: reference links match their topic ───────────────────
+    badlinks = js("""return (()=>{const T={lfi:/\\blfi\\b|file inclusion/i,
+        sql:/\\bsql\\b|sqli|mssql|postgres|mysql|nosql/i,ssti:/\\bssti\\b|twig|jinja/i,
+        xxe:/\\bxxe\\b/i,upload:/upload/i,jwt:/\\bjwt\\b/i,ssrf:/\\bssrf\\b/i};
+      const tp=s=>Object.keys(T).filter(k=>T[k].test(s));
+      const out=[];
+      for(const i of window.__CURRICULUM__){
+        const tt=tp(i.title); if(!tt.length)continue;
+        for(const l of i.links||[]){const lt=tp(l.label);
+          if(lt.length&&!lt.some(x=>tt.includes(x)))out.push(i.id+' -> '+l.label);}}
+      return out;})()""")
+    check('reference links match their task topic', not badlinks, badlinks[:4])
+
+    # ── improvement 8: no dead resource paths in rendered commands ──────────
+    check('seclists paths use current locations',
+          js("""return window.__CURRICULUM__.filter(i=>
+              (i.commands||[]).concat(i.alternatives||[]).some(c=>
+                /seclists\\/(Usernames\\/tomcat|Passwords\\/tomcat)|Web-Content\\/CGIs\\.txt|IIS\\.fuzz/.test(c.cmd))
+              ).length""") == 0)
+
+    # ── improvement 1: nmap XML import ─────────────────────────────────────
+    LAB = ('<?xml version="1.0"?><nmaprun><host><status state="up"/>'
+           '<address addr="10.77.0.5" addrtype="ipv4"/>'
+           '<hostnames><hostname name="imp01.test.lab"/></hostnames><ports>'
+           '<port protocol="tcp" portid="445"><state state="open"/><service name="microsoft-ds"/></port>'
+           '<port protocol="tcp" portid="88"><state state="open"/><service name="kerberos-sec"/></port>'
+           '<port protocol="tcp" portid="389"><state state="open"/><service name="ldap"/></port>'
+           '<port protocol="tcp" portid="23"><state state="closed"/><service name="telnet"/></port>'
+           '</ports><os><osmatch name="Microsoft Windows Server 2019"/></os></host></nmaprun>')
+    hosts = js('return parseNmapXml(arguments[0])', LAB)
+    check('nmap XML parses', len(hosts) == 1 and hosts[0]['ip'] == '10.77.0.5')
+    check('closed ports excluded from import', len(hosts[0]['ports']) == 3,
+          len(hosts[0]['ports']))
+    check('nmap OS guess works', js('return osGuess(arguments[0])', hosts[0]) == 'windows')
+    plan = js('return nmapImportPlan(arguments[0])', hosts)
+    check('import plan flags the DC', plan[0]['dc'] is True)
+    res = js('return applyNmapImport(arguments[0],true)', plan)
+    check('nmap import creates the workspace and ports',
+          res['created'] == 1 and res['portsSet'] == 3, res)
+    check('imported host is named from its hostname',
+          js("return !!state.workspaces.find(w=>w.name==='imp01')"))
+    check('nmap import rejects non-nmap XML',
+          'nmaprun' in js("try{parseNmapXml('<a/>');return ''}catch(e){return e.message}"))
+    js("""state.workspaces=state.workspaces.filter(w=>w.name!=='imp01');
+           state.active=0;save();fields();renderAll()"""); wait(900)
+
+    # ── improvement 3: report draft ────────────────────────────────────────
+    md = js('return buildReportDraft()')
+    check('report draft generates Markdown', md.startswith('#') and len(md) > 400, len(md))
+    for sect in ['## Machines', 'working report draft']:
+        check(f'report contains "{sect}"', sect in md)
+    check('report marks itself a draft, not a submission', 'not a submission' in md)
+    check('report button exists', js("return !!document.getElementById('report-draft')"))
+
+    # ── improvements 4 and 7: score and clock ──────────────────────────────
+    sc = js('return examScore()')
+    check('exam score computes', isinstance(sc.get('max'), int) and sc['max'] >= 0, sc.get('max'))
+    pts = js("""return machinePoints({role:'standalone',owned:{user:true,root:true}}).got""")
+    check('a fully owned standalone is worth 20', pts == 20, pts)
+    check('an AD DC is worth 20',
+          js("return machinePoints({role:'dc',owned:{root:true}}).got") == 20)
+    check('an AD member is worth 10',
+          js("return machinePoints({role:'member',owned:{root:true}}).got") == 10)
+    js("state.examStart=new Date(Date.now()-3600000).toISOString();save();renderAll()")
+    wait(900)
+    clk = js('return examClock()')
+    check('exam clock counts down from 23.75h', clk and 'h ' in clk['label'], clk and clk['label'])
+    check('exam badge shows in the header',
+          js("return !document.getElementById('exam-badge').hidden"))
+    js("delete state.examStart;save();renderAll()"); wait(700)
+
+    # ── improvement 2: grouped service guides ──────────────────────────────
+    js("setPage('checklist');setPhase('All')"); wait(1500)
+    check('service guides are grouped, not a flat wall',
+          cnt('.svc-rel-group') > 0 or cnt('.svc-chip.on') == 0,
+          f"{cnt('.svc-rel-group')} groups")
+
+    # ── improvement 6: cross references ────────────────────────────────────
+    check('overlapping tasks cross-reference each other',
+          js("return window.__CURRICULUM__.filter(i=>i.seeAlso&&i.seeAlso.length).length") >= 8,
+          js("return window.__CURRICULUM__.filter(i=>i.seeAlso&&i.seeAlso.length).length"))
+    check('the duplicated ligolo card was slimmed, not deleted',
+          js("""return (()=>{const a=window.__CURRICULUM__.find(i=>i.id==='v3-ad-8'),
+             b=window.__CURRICULUM__.find(i=>i.id==='v3-pivot-0');
+             const ac=(a.commands||[]).concat(a.alternatives||[]).map(c=>c.cmd);
+             const bc=new Set((b.commands||[]).concat(b.alternatives||[]).map(c=>c.cmd));
+             return ac.length<=4 && ac.every(c=>bc.has(c));})()"""))
+
     logs = [l['message'] for l in d.get_log('browser') if l['level'] == 'SEVERE']
     real = [l for l in logs if not any(x in l for x in
             ('favicon', 'fonts.g', 'ERR_CERT', 'ERR_NAME'))]

@@ -1955,3 +1955,64 @@ body.mode-exam .svc-nav-hint{display:none}
 }
 .ledger-scope-btn:hover{border-color:var(--brand);color:var(--brand)}
 .ledger-scope-btn.active{background:var(--brand);border-color:var(--brand);color:var(--on-accent)}
+
+/* ── nmap import (V4 phase 2) ─────────────────────────────────────────────── */
+.svc-hint-row{display:flex;gap:var(--s4);align-items:flex-start;justify-content:space-between}
+.svc-import-btn{
+  flex:0 0 auto;font-size:var(--fs-xs);font-weight:700;cursor:pointer;
+  padding:4px var(--s4);border-radius:var(--r-sm);
+  border:1px solid var(--brand);background:var(--brand-bg);color:var(--brand);
+  transition:all var(--t-fast) var(--ease);white-space:nowrap;
+}
+.svc-import-btn:hover{background:var(--brand);color:var(--on-accent)}
+
+/* ── grouped service guides (V4 phase 2) ──────────────────────────────────── */
+.svc-rel-group{border-top:1px solid var(--line);padding:var(--s2) 0}
+.svc-rel-group:first-of-type{border-top:none}
+.svc-rel-sum{
+  cursor:pointer;display:flex;align-items:baseline;gap:var(--s3);
+  padding:var(--s1) 0;list-style:revert;
+}
+.svc-rel-sum .svc-rel-phase{flex:0 0 auto;font-size:var(--fs-xs);font-weight:700;color:var(--tx-1)}
+.svc-rel-count{
+  font-size:var(--fs-2xs);font-weight:800;font-variant-numeric:tabular-nums;
+  background:var(--warn-bg);border:1px solid var(--warn-line);color:var(--warn);
+  border-radius:var(--r-pill);padding:0 var(--s2);
+}
+.svc-rel-count.all-done{background:var(--ok-bg);border-color:var(--ok-line);color:var(--ok)}
+.svc-rel-group .svc-rel-links{padding:var(--s2) 0 var(--s3) var(--s5)}
+
+/* ── report draft button (V4 phase 2) ─────────────────────────────────────── */
+.hero-btn{
+  margin-top:var(--s4);font-size:var(--fs-sm);font-weight:700;cursor:pointer;
+  padding:var(--s2) var(--s5);border-radius:var(--r-sm);
+  border:1px solid var(--brand);background:var(--brand-bg);color:var(--brand);
+  transition:all var(--t-fast) var(--ease);
+}
+.hero-btn:hover{background:var(--brand);color:var(--on-accent)}
+
+/* ── exam score and clock (V4 phase 2) ────────────────────────────────────── */
+.exam-badge{display:inline-flex;gap:var(--s2);align-items:center;margin-right:var(--s2)}
+.exam-time,.exam-pts{
+  font-size:var(--fs-2xs);font-weight:800;letter-spacing:var(--track-label);
+  font-variant-numeric:tabular-nums;padding:3px var(--s3);border-radius:var(--r-pill);
+  border:1px solid var(--line);background:var(--s-2);color:var(--tx-2);white-space:nowrap;
+}
+.exam-time.low{background:var(--warn-bg);border-color:var(--warn);color:var(--warn)}
+.exam-time.over{background:var(--stop-bg);border-color:var(--stop);color:var(--stop)}
+.exam-pts.pass{background:var(--ok-bg);border-color:var(--ok);color:var(--ok)}
+.score-bar{
+  position:relative;height:12px;border-radius:var(--r-pill);background:var(--s-2);
+  border:1px solid var(--line);margin:var(--s4) 0 var(--s3);overflow:hidden;
+}
+.score-fill{height:100%;background:var(--warn);transition:width var(--t-slow) var(--ease)}
+.score-fill.pass{background:var(--ok)}
+.score-pass-mark{
+  position:absolute;top:-3px;bottom:-3px;width:2px;background:var(--tx-1);opacity:.65;
+}
+.find-v .warn-text{color:var(--warn);font-weight:700}
+
+/* ── see-also cross references (V4 phase 2) ───────────────────────────────── */
+.seealso-list{display:flex;flex-direction:column;gap:var(--s2)}
+.seealso-row{display:flex;gap:var(--s2);align-items:baseline;flex-wrap:wrap}
+.seealso-why{font-size:var(--fs-sm);color:var(--tx-2)}

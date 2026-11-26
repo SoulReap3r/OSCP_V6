@@ -119,6 +119,14 @@ def main():
             findings['not-converted'].append(f'{tid} ({i["phase"][:30]}) has no objective')
 
         for where, cmd in iter_cmds(i):
+            # A wordlist or template path that does not exist fails the command
+            # instantly when pasted. SecLists reorganises periodically, so this
+            # is checked against the filesystem rather than a static list.
+            if '2>/dev/null' not in cmd:
+                for rp in re.findall(r'/usr/share/[A-Za-z0-9_.%/-]+', cmd):
+                    rp = rp.rstrip('.,;:)')
+                    if not os.path.exists(rp):
+                        findings['dead-resource-path'].append(f'{tid} [{where}]: {rp}')
             if '$SUBNET/24' in cmd:
                 findings['subnet-double-24'].append(f'{tid}: {cmd[:70]}')
             m = HARDCODED_IP.search(cmd)
@@ -158,7 +166,7 @@ def main():
 
     total = sum(len(v) for v in findings.values())
     print(f'=== curriculum audit: {len(data)} tasks, {total} findings ===\n')
-    order = ['subnet-double-24', 'uppercase-domain', 'hardcoded-ip', 'should-use-dc-ip',
+    order = ['dead-resource-path', 'subnet-double-24', 'uppercase-domain', 'hardcoded-ip', 'should-use-dc-ip',
              'env-mismatch', 'unknown-flag', 'tool-missing-no-install-note',
              'duplicate-title', 'not-converted']
     for k in order:
