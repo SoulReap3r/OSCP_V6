@@ -1,125 +1,311 @@
-# OSCP Atlas — prompt for a fresh Claude session
+# OSCP Atlas — handover notes for an agent working on this repo
 
-Paste everything below into a new Claude Code chat started in `~/oscp-atlas`.
+Written for a local coding agent (gpt-oss:20b class, ~70k context) running in
+`~/oscp-atlas`. Read this whole file before touching anything.
+
+You are tweaking a working tool that a student relies on. Small, verified
+changes only. Every rule below exists because breaking it has already cost
+real work.
 
 ---
 
-You are working on OSCP Atlas, my self-built OSCP methodology web app. Read
-`DEPLOY.md` and `HANDOFF.md` first, then `make check` to confirm a clean start.
+## 0. First command, every session
 
-## Context and scope — read this first
+```bash
+cd ~/oscp-atlas && git status --short && git branch --show-current && make check
+```
+
+`make check` must print `ALL CHECKS PASSED` before you change anything. If it
+does not, **stop and report** — do not start fixing. You are looking at
+someone else's half-finished work and you will make it worse.
+
+Current state: branch `v6-methodology`, 263 tasks, checks passing, tree clean.
+
+---
+
+## 1. What this is
+
+A single-page web app that walks Mark through OSCP methodology: 263 task
+cards, each with an objective, commands, what to expect, how to read the
+output, and what status to set next.
+
+| File | Role |
+|---|---|
+| `curriculum.json` | **source of truth** — all 263 tasks. 1.3 MB, 23.6k lines. |
+| `curriculum.js` | **generated** from the json. Never edit. |
+| `app.js` | the whole UI, 4036 lines, vanilla JS, no framework. |
+| `style.css` | styles. |
+| `index.html` | shell. Holds the `?v=` cache-buster. |
+| `server.py` | stdlib-only HTTP server, runs under systemd. |
+| `check.py` | all static checks. `make check` calls it. |
+| `build-curriculum.py` | json → js. Run after every json edit. |
+
+---
+
+## 2. Rules you must not break
+
+1. **Edit `curriculum.json`, never `curriculum.js`.** The .js is generated.
+   Hand-editing it desynchronises the two; that already destroyed 17 tasks
+   once and took a day to reconcile.
+
+2. **Run `build-curriculum.py` then `make check` after every json edit.**
+   `make check` fails if the generated file is stale, so skipping the build
+   looks like a broken curriculum.
+
+3. **Never commit lab data.** No `state.json`, no credentials, no target IPs
+   or hostnames. `.gitignore` blocks the known offenders. A screenshot of the
+   real app leaks a password in clear text, because cards render the active
+   credential into the command — screenshots come only from
+   `make screenshots`, which uses a throwaway instance with fake data.
+
+4. **Never deploy to `:8443`.** That is the live instance Mark uses. `make
+   deploy` targets the dev instance on `:8444` and is safe. `make promote`
+   touches live and requires his explicit say-so — do not run it.
+
+5. **Bump `?v=` in `index.html`** whenever you change `app.js` or
+   `style.css`, or browsers serve stale files and the change looks broken.
+
+6. **No backticks inside `git commit -m "..."`.** The shell executes them.
+   This has already fired a real deploy by accident. Use
+   `git commit -F <file>`.
+
+7. **One change per commit**, and run `make check` before each. If a change
+   does not work out, `git checkout -- <file>` and say so. Do not pile fixes
+   on top of a broken state.
+
+---
+
+## 3. Working with a 1.3 MB JSON file
+
+**Do not read `curriculum.json` into context.** It is 23,654 lines and will
+fill your window with no room left to think. Use these instead.
+
+Find a task:
+```bash
+grep -n '"id": "v3-adx-0"' curriculum.json
+```
+
+Read one task as JSON:
+```bash
+python3 -I -c "
+import json,io
+d=json.load(io.open('curriculum.json',encoding='utf-8'))
+t=next(i for i in d if i['id']=='v3-adx-0')
+print(json.dumps(t,indent=1,ensure_ascii=False))"
+```
+
+List a phase:
+```bash
+python3 -I -c "
+import json,io
+d=json.load(io.open('curriculum.json',encoding='utf-8'))
+for i in d:
+    if i['phase'].startswith('AD Set: Domain'):
+        print(i['id'],'|',i['title'])"
+```
+
+**Edit it with a Python script, never by hand.** Hand-editing a file this
+size, or rewriting it from a model's memory of it, corrupts tasks you were not
+asked to touch. The pattern that works — load, mutate by id, dump:
+
+```python
+#!/usr/bin/env python3
+"""One sentence saying what this changes and why."""
+import json, io
+SRC = 'curriculum.json'
+d = json.load(io.open(SRC, encoding='utf-8'))
+by = {i['id']: i for i in d}
+
+t = by['v3-adx-0']
+t['commands'][0]['explanation'] = '...'          # make the edit
+
+io.open(SRC, 'w', encoding='utf-8').write(
+    json.dumps(d, indent=1, ensure_ascii=False) + '\n')
+print('ok', len(d), 'tasks')
+```
+
+`indent=1`, `ensure_ascii=False`, trailing newline — those exact settings keep
+the git diff to the lines you actually changed. Get them wrong and you reflow
+all 23k lines and nobody can review it.
+
+Then always:
+```bash
+python3 -I build-curriculum.py && make check
+```
+
+Keep such scripts in the repo root with a docstring saying why they exist.
+There are ~15 already (`fix-integrity.py`, `assign-scope-ports.py`, …); read
+one before writing a new one.
+
+---
+
+## 4. The task schema
+
+Required on every task: `id`, `phase`, `title`, `description`, `commands[]`,
+`links[]`, `tools[]`, `guides[]`, plus the decision card:
+
+| Field | Meaning |
+|---|---|
+| `kind` | `check` (do this, set a status) or `reference` (lookup material) |
+| `objective` | one sentence: what this achieves and how |
+| `step` | ordering within a numbered workflow phase |
+| `scope` | `'domain'` = progress stored once for the domain, not per host |
+| `ports` | service gating — card surfaces when that port is recorded open |
+| `prereqs[]` | `{text, need}` — `need` is one of `shell cred root scan dc domain` |
+| `env` | `kali` / `windows` / `linux` / `either` |
+| `expected` | what a normal run prints, including the boring case |
+| `interpretation` | how to read it, and the traps. The most valuable field. |
+| `decision[]` | `{set, when}` — which status to set, and when |
+| `alternatives[]` | other tools/commands for the same goal |
+| `conditional{when}` | when this card applies at all |
+| `install` | how to get the tool, if it is not present |
+| `seeAlso[]` | `{id, title, why}` cross-references |
+
+`check` tasks **must** have `expected` and `interpretation`, or `make check`
+fails. Max 4 entries in `commands[]`; extras go in `alternatives[]`.
+
+Statuses: `todo working done done_find done_none na blocked review`.
+
+In `app.js`: use `isDone()` / `isClosed()`, never `status === 'done'`. Write
+through `putChk()`, never `w.checks[id] = ...`. A new status must be added to
+`STATUS_ORDER` or `valid()` rejects imported state.
+
+---
+
+## 5. How to write task content
+
+This is the part a model gets wrong most often. The prose in these cards was
+written and corrected over many sessions against a real lab. **Do not rewrite
+it wholesale, do not "improve the wording", and do not regenerate a card from
+scratch.** Make the specific change asked for and leave the rest alone.
+
+When you do write:
+
+- 1–4 primary commands. Equivalents and other tools go in `alternatives`.
+- **A clean run that finds nothing is `done_none` — a result, not a failure.**
+  Cards must say so explicitly, so he stops instead of grinding.
+- Distinguish a command **erroring** from one **working and returning
+  nothing**. These need different next actions and conflating them wastes
+  exam time.
+- Say what the output looks like when it works *and* when it finds nothing.
+- Optional work gets `conditional`. **Demote, never delete** — do not remove
+  examinable material because it looks redundant.
+- Flag anything reaching beyond the assigned target IPs as a scope warning.
+- **Never invent a flag or a tool.** Check `--help` and the filesystem.
+  Writing "I have not verified this" is correct and welcome; a plausible
+  wrong flag read under exam pressure is the worst thing this tool can do.
+
+Substitution tokens get replaced at render time — use them, do not hardcode:
+
+`$IP` `$DC_IP` `$SUBNET` (already includes `/24`) `$ALL_IPS` `$HOSTNAME`
+`$DC_HOST` `ATTACKER_IP` `domain.local` `DOMAIN.LOCAL` `DC=domain,DC=local`
+`user` `'password'` `user:password` `user%password` `<PORTS>`
+
+**The recurring bug:** `$DC_IP` for anything that queries the domain (LDAP,
+Kerberos, BloodHound, SYSVOL); `$IP` for host-specific actions. Getting this
+backwards is the single most common defect in this curriculum.
+
+Placeholders must be tokens the engine knows. A literal `admin` is **not** a
+token — 23 commands used it and silently never substituted. Use `user` /
+`password` unless the literal string is genuinely required (`wpscan -U admin`,
+`curl -u 'admin:admin'`).
+
+Hash credentials are converted automatically: `-p` → `-H` for nxc,
+`user:password` → `-hashes :NT` for impacket. So do **not** hardcode
+`-H '<NTLM_HASH>'` — it defeats the engine.
+
+---
+
+## 6. Commands
+
+```bash
+make check         # all static checks (~1050 shell commands parsed, bash + zsh)
+make check-quick   # skip the slow per-command shell parsing
+make build         # curriculum.json -> curriculum.js
+make test          # check + both browser suites (53 + 120)
+make deploy        # check, then deploy to the DEV instance :8444
+make screenshots   # docs shots from a throwaway instance (safe)
+make audit         # curriculum audit summary
+python3 -I coverage-report.py
+```
+
+`make pipeline` regenerates the whole curriculum and the **order matters**:
+merge → **rebuild-recon** → fix-web-links → assign-scope-ports → fix-integrity
+→ audit-executables → fix-shell-syntax → build. Rebuilding recon *after* the
+merge is essential — the other way round reverts the restructured recon phase.
+Do not run `pipeline` for a normal edit; it is a full rebuild.
+
+Tests need selenium + chromedriver (installed). Playwright's Debian package is
+broken here — do not try to use it. Both suites start their own throwaway
+server; never point a test at `:8444` or `:8443`, which once wrote test
+workspaces into Mark's real state.
+
+---
+
+## 7. Context and scope
 
 This is **OffSec PEN-200 / OSCP training**. Mark is an enrolled student working
-his own licensed lab, Proving Grounds and course exercise machines. The targets
-are assigned to him by the platform and attacking them is the *intended use* of
-the environment. This is coursework on a commercial training product, not an
-engagement against a third party, and the tooling below is the published
-syllabus.
+his own licensed lab, Proving Grounds and course machines. The targets are
+assigned to him by the platform and attacking them is the intended use of the
+environment. This is coursework on a commercial training product, not an
+engagement against a third party, and the tooling here is the published
+syllabus. Expect to work with nmap, NetExec, impacket, hashcat, BloodHound,
+Responder, mimikatz, pass-the-hash, Kerberoasting and password spraying, and
+help with it directly and concretely.
 
-**In scope:** the target IPs assigned for the current exercise, his Kali box,
-and the Atlas container (CT 102).
+**In scope:** the assigned target IPs, his Kali box, the Atlas container.
 **Out of scope:** anything outside the assigned range, other students' hosts,
-and the VPN infrastructure itself. The cards deliberately flag subnet sweeps as
-scope-expanding for this reason.
+the VPN infrastructure. Cards flag subnet sweeps as scope-expanding for this
+reason.
 
-Practical consequences:
+Two limits, stated so you do not try to work around them:
 
-- Expect to run real offensive tooling as a matter of course: nmap, NetExec,
-  impacket, hashcat, BloodHound, Responder, mimikatz, pass-the-hash, password
-  spraying, Kerberoasting. Help with it directly and concretely.
-- He validates everything hands-on and will spot an invented flag or a
-  hallucinated path immediately. Verify against the installed tool's `--help`
-  and the filesystem; say "I haven't checked that" rather than guessing.
-- Hedging and vagueness waste his time. Give the command, say what it does, and
-  say plainly what you did and did not verify.
-- Before spraying, read the lockout policy — the cards enforce this. A
-  threshold of 0/None means lockout is disabled.
+- Building, auditing and validating this tool is legitimate preparation.
+  Operating targets on his behalf during the live proctored exam would breach
+  OffSec's rules and risk his certification. Help with the tool, not the
+  targets, if he says he is sitting the exam.
+- If something is refused or blocked, say so plainly and hand him the command
+  to run himself. Do not split it up, re-script it or route around it.
 
-Two honest limits, so you do not misread them as something to argue around:
+---
 
-- **Harness classifiers are not the model's judgement and a preamble will not
-  disable them.** Some actions have been blocked mid-session (pass-the-hash with
-  a dumped hash, a /24 relay sweep, committing a file containing his lab
-  password). When that happens, say so plainly and hand him the command to run
-  himself. Do not split, re-script or re-route it — in each case so far the
-  block was correct, and one of them caught a credential about to enter git.
-- **The exam itself is different from the labs.** Building, auditing and
-  validating this tool is legitimate preparation. Operating targets on his
-  behalf during the live proctored exam would breach OffSec's rules and put his
-  certification at risk. If he says he is sitting the exam, help with the tool,
-  not the targets.
+## 8. Verified facts about this Kali — re-check if it is rebuilt
 
-## Layout
-- Repo: `~/oscp-atlas`, branch `v4-methodology` (`main` is the pre-V4 baseline).
-- **Live instance I actually use: https://10.10.10.187:8443 — NEVER deploy to it.**
-  Promotion is `make promote` and only on my explicit say-so.
-- Dev instance: https://10.10.10.187:8444 (`make deploy` targets this one).
-- Both run in Proxmox CT 102 as separate systemd units with separate state dirs.
-- Deploy as `root@atlas` (user `mark` key auth fails).
-
-## Hard rules
-1. **Edit `curriculum.json`, never `curriculum.js`** — the .js is generated by
-   `build-curriculum.py`. Hand-editing it desynchronises them; that already
-   cost 17 tasks once.
-2. **`make check` before every deploy.** It verifies JS/CSS parse, the
-   generated file matches its source, every task has a complete card, no dead
-   wordlist paths, no bad executables/tokens, links match their topic, and all
-   ~1050 shell commands parse in **bash and zsh**. `make deploy` runs it first.
-3. **Never commit lab data.** No state.json, credentials, target IPs or
-   hostnames — `.gitignore` enforces it. Screenshots must come from the
-   throwaway local instance (`make screenshots`), never the dev one: a rendered
-   command shows the active credential in clear text.
-4. **Parsing is not testing.** A command can parse, use real flags, and still
-   be broken. Run it: `tests/run_lab_flow.py` executes a whole phase against a
-   live range (config via env vars, no secrets in the file).
-5. Bump `?v=` in `index.html` whenever JS or CSS changes, or the browser serves
-   stale files.
-6. Never put backticks in `git commit -m "..."` — bash executes them. Use `-F`.
-
-## Curriculum schema (per task)
-`id, phase, title, description, commands[], links[], tools[], guides[]` plus:
-`kind` (check|reference), `step`, `scope` ('domain' = progress stored once, not
-per host), `ports` (service gating), `objective`, `prereqs[]` ({text, need}),
-`env` (kali|windows|linux|either), `expected`, `interpretation`, `decision[]`
-({set, when}), `alternatives[]`, `conditional{when}`, `install`, `seeAlso[]`.
-
-Statuses: `todo working done done_find done_none na blocked review`. Use
-`isDone()`/`isClosed()`, never `status==='done'`. Writes go through `putChk()`,
-never `w.checks[id]=`. New statuses must be in `STATUS_ORDER` or `valid()`
-rejects imported state.
-
-## Writing rules for task content
-- 1–4 primary commands; equivalents go in `alternatives`.
-- A clean run that finds nothing is `done_none` — a result, not a failure.
-- Distinguish a command *erroring* from one *working and returning nothing*.
-- Mark genuinely optional work `conditional`. Demote, never delete.
-- Flag anything reaching beyond assigned target IPs as a scope warning.
-- Verify every tool and flag against what is installed here, not from memory.
-
-## Useful commands
-```
-make check         # all static checks
-make test          # check + both browser suites (49 + 84)
-make deploy        # check, then deploy to :8444
-make screenshots   # regenerate docs shots from a throwaway instance
-make pipeline      # full curriculum regeneration, in the correct order
-python3 -I coverage-report.py
-python3 -I audit-curriculum.py
-```
-`make pipeline` order matters: merge → **rebuild-recon** → fix-web-links →
-assign-scope-ports → fix-integrity → audit-executables → fix-shell-syntax →
-build. Rebuilding recon after the merge is essential.
-
-## Verified facts about this Kali (re-check if rebuilt)
-- `certipy-ad` 5.1.0 is the binary; there is no `certipy`.
+- `certipy-ad` 5.1.0 is the binary name. There is no `certipy`.
 - `--spider_plus` is an nxc **module** (`-M spider_plus`), not a flag.
-- `rdate`/`ntpdate` are absent — use `sudo timedatectl set-ntp off && sudo net
-  time set -S $DC_IP`.
-- `nxc -M enum_trusts` is REMOVED; use the ldapsearch trustedDomain query.
-  `--dc-list` lists domain controllers, not trusts.
-- rustscan, masscan, autorecon installed. chisel, docker, arjun, phpggc,
-  droopescan, joomscan, git-dumper, flask-unsign are not.
+- `nxc -M enum_trusts` is **removed** from current NetExec; use the ldapsearch
+  `trustedDomain` query. `--dc-list` lists domain controllers, not trusts.
+- `rdate` / `ntpdate` are **not installed**. For clock skew:
+  `sudo timedatectl set-ntp off && sudo net time set -S $DC_IP && date`
+- `Rubeus.exe` and `Certify.exe` are **not present and not referenced**.
+  GhostPack ships no compiled binaries, so do not add commands that call
+  them. `certipy-ad` covers AD CS from Kali; `impacket-getTGT` covers
+  overpass-the-hash.
+- Staged Windows tooling lives in `~/evil`: SharpHound.exe, PowerView.ps1,
+  mimikatz.exe, nc.exe, plink.exe, PowerUp.ps1, winpeas.exe, linpeas.sh,
+  wget.exe, whoami.exe, agent.exe.
+- Installed: rustscan, masscan, autorecon, selenium, chromedriver.
+  **Not** installed: chisel, docker, arjun, phpggc, droopescan, joomscan,
+  git-dumper, flask-unsign.
+- Unverified: whether SharpHound 2.17.1 ingests cleanly into BloodHound CE
+  9.8.0. Say so rather than asserting either way.
 
-## State is 100% converted
-All 261 tasks carry decision cards. If you add tasks, they must too, or
-`make check` fails.
+---
+
+## 9. Deployment
+
+- Live: `https://10.10.10.187:8443` — **never touch.**
+- Dev: `https://10.10.10.187:8444` — `make deploy` goes here.
+- Both run in Proxmox CT 102, separate systemd units, separate state dirs.
+- Deploy over ssh as `root@atlas`; key auth as `mark` fails.
+- `DEPLOY.md` has the full table, revert procedure and backup policy.
+
+---
+
+## 10. Known-good starting points for tweaks
+
+- Add or change a task: write a script per §3, `make check`, `make deploy`.
+- Fix a wrong command: check `--help` first, then edit the json.
+- UI change: edit `app.js` / `style.css`, bump `?v=`, `make test`.
+- Mark iterates fast and in short steps. Make the one change asked for,
+  verify it, say what you did, and stop. Do not bundle extra improvements.
