@@ -2098,6 +2098,13 @@ function downloadReportDraft(){
    tedious manual step and the thing service-aware navigation depends on.
    Parsed in the browser; nothing is uploaded anywhere. */
 function parseNmapXml(text){
+  // The commonest mistake is -oN output saved under a .xml name. Say so
+  // explicitly: "not valid XML" sends people looking for a corrupt file.
+  if(/^\s*(#\s*)?Nmap\s+\d|^\s*Starting Nmap|Nmap scan report for/m.test(text)
+     &&!/<nmaprun/.test(text))
+    throw Error('This is nmap TEXT output (-oN or -oG), not XML — renaming it .xml '
+      +'does not change that. Re-run the scan with -oA (writes .nmap, .xml and .gnmap) '
+      +'or -oX, then import the .xml file.');
   const doc=new DOMParser().parseFromString(text,'application/xml');
   if(doc.querySelector('parsererror'))throw Error('That file is not valid XML');
   if(!doc.querySelector('nmaprun'))

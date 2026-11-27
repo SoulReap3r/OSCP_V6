@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE nmaprun>
+<?xml-stylesheet href="file:///usr/share/nmap/nmap.xsl" type="text/xsl"?>
+<!-- Nmap 7.991 scan initiated Fri Nov 27 16:10:55 2026 as: /usr/lib/nmap/nmap -&#45;privileged -Pn -p 22,80,443,445,88,389 -oA nmaptest 127.0.0.1 127.0.0.2 -->
+<nmaprun scanner="nmap" args="/usr/lib/nmap/nmap -&#45;privileged -Pn -p 22,80,443,445,88,389 -oA nmaptest 127.0.0.1 127.0.0.2" start="1795795855" startstr="Fri Nov 27 16:10:55 2026" version="7.991" xmloutputversion="1.05">
+<scaninfo type="syn" protocol="tcp" numservices="6" services="22,80,88,389,443,445"/>
+<verbose level="0"/>
+<debugging level="0"/>
+<host starttime="1795795857" endtime="1795795857"><status state="up" reason="user-set" reason_ttl="0"/>
+<address addr="127.0.0.1" addrtype="ipv4"/>
+<hostnames>
+<hostname name="localhost" type="PTR"/>
+</hostnames>
+<ports><port protocol="tcp" portid="22"><state state="open" reason="syn-ack" reason_ttl="64"/><service name="ssh" method="table" conf="3"/></port>
+<port protocol="tcp" portid="80"><state state="closed" reason="reset" reason_ttl="64"/><service name="http" method="table" conf="3"/></port>
+<port protocol="tcp" portid="88"><state state="closed" reason="reset" reason_ttl="64"/><service name="kerberos-sec" method="table" conf="3"/></port>
+<port protocol="tcp" portid="389"><state state="closed" reason="reset" reason_ttl="64"/><service name="ldap" method="table" conf="3"/></port>
+<port protocol="tcp" portid="443"><state state="closed" reason="reset" reason_ttl="64"/><service name="https" method="table" conf="3"/></port>
+<port protocol="tcp" portid="445"><state state="closed" reason="reset" reason_ttl="64"/><service name="microsoft-ds" method="table" conf="3"/></port>
+</ports>
+<times srtt="5" rttvar="1186" to="100000"/>
+</host>
+<host starttime="1795795857" endtime="1795795857"><status state="up" reason="user-set" reason_ttl="0"/>
+<address addr="127.0.0.2" addrtype="ipv4"/>
+<hostnames>
+</hostnames>
+<ports><port protocol="tcp" portid="22"><state state="open" reason="syn-ack" reason_ttl="64"/><service name="ssh" method="table" conf="3"/></port>
+<port protocol="tcp" portid="80"><state state="closed" reason="reset" reason_ttl="64"/><service name="http" method="table" conf="3"/></port>
+<port protocol="tcp" portid="88"><state state="closed" reason="reset" reason_ttl="64"/><service name="kerberos-sec" method="table" conf="3"/></port>
+<port protocol="tcp" portid="389"><state state="closed" reason="reset" reason_ttl="64"/><service name="ldap" method="table" conf="3"/></port>
+<port protocol="tcp" portid="443"><state state="closed" reason="reset" reason_ttl="64"/><service name="https" method="table" conf="3"/></port>
+<port protocol="tcp" portid="445"><state state="closed" reason="reset" reason_ttl="64"/><service name="microsoft-ds" method="table" conf="3"/></port>
+</ports>
+<times srtt="15" rttvar="1196" to="100000"/>
+</host>
+<runstats><finished time="1795795857" timestr="Fri Nov 27 16:10:57 2026" summary="Nmap done at Fri Nov 27 16:10:57 2026; 2 IP addresses (2 hosts up) scanned in 2.06 seconds" elapsed="2.06" exit="success"/><hosts up="2" down="0" total="2"/>
+</runstats>
+</nmaprun>

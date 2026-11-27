@@ -14913,15 +14913,16 @@
   ],
   "commands": [
    {
-    "cmd": "nmap -p88,135,139,389,445,464,636,3268,3389,5985 -sV -Pn $IP",
-    "explanation": "Fingerprints the AD-relevant ports on the ONE host in Target IP — repeat per assigned host"
+    "cmd": "mkdir -p scans && nmap -p88,135,139,389,445,464,636,3268,3389,5985 -sV -Pn $IP -oA scans/ad-ports-$IP",
+    "explanation": "Fingerprints the AD-relevant ports on the ONE host in Target IP — repeat per assigned host. -oA writes scans/ad-ports-$IP.xml alongside the readable output, which is what 'Import nmap XML' takes"
    },
    {
-    "cmd": "sudo nmap -p- --min-rate 4000 -Pn $IP -oN nmap-full-$IP.txt",
-    "explanation": "Full TCP range on this single host, so nothing non-standard is missed"
+    "cmd": "mkdir -p scans && sudo nmap -p- --min-rate 4000 -Pn $IP -oA scans/alltcp-$IP",
+    "explanation": "Full TCP range on this single host, so nothing non-standard is missed. Import scans/alltcp-$IP.xml to record every open port against this machine in one go",
+    "note": "Use -oA, not -oN. -oN writes human-readable text; naming that file .xml does not make it XML and the importer will reject it. -oA writes .nmap, .xml and .gnmap from one run, so you get both."
    }
   ],
-  "expected": "A per-host service list. On a DC expect 88 (Kerberos), 389/636 (LDAP), 3268 (Global Catalog) and 445 open together. Member servers usually show 135/139/445 and often 3389 or 5985.",
+  "expected": "A per-host service list. On a DC expect 88 (Kerberos), 389/636 (LDAP), 3268 (Global Catalog) and 445 open together. Member servers usually show 135/139/445 and often 3389 or 5985. Each run leaves scans/<name>.nmap, .xml and .gnmap — the .xml is the one the Services panel's 'Import nmap XML' button reads, and importing it records the open ports and the OS guess for you.",
   "interpretation": "Each scan above covers the single host currently in Target IP, not the whole set — switch workspace and rerun for each assigned IP. Ports tell you the role: Kerberos and LDAP together mean you are almost certainly looking at a domain controller. Absence of 5985 means nothing about whether a host is a DC.",
   "decision": [
    {

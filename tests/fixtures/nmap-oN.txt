@@ -1,0 +1,24 @@
+# Nmap 7.991 scan initiated Fri Nov 27 16:10:55 2026 as: /usr/lib/nmap/nmap --privileged -Pn -p 22,80,443,445,88,389 -oA nmaptest 127.0.0.1 127.0.0.2
+Nmap scan report for localhost (127.0.0.1)
+Host is up (0.0000050s latency).
+
+PORT    STATE  SERVICE
+22/tcp  open   ssh
+80/tcp  closed http
+88/tcp  closed kerberos-sec
+389/tcp closed ldap
+443/tcp closed https
+445/tcp closed microsoft-ds
+
+Nmap scan report for 127.0.0.2
+Host is up (0.000015s latency).
+
+PORT    STATE  SERVICE
+22/tcp  open   ssh
+80/tcp  closed http
+88/tcp  closed kerberos-sec
+389/tcp closed ldap
+443/tcp closed https
+445/tcp closed microsoft-ds
+
+# Nmap done at Fri Nov 27 16:10:57 2026 -- 2 IP addresses (2 hosts up) scanned in 2.06 seconds
