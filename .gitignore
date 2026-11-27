@@ -23,3 +23,7 @@ docs/screenshots/*-raw.png
 
 # local-only leak markers for screenshot checks (never committed)
 tests/real-markers.local
+
+# test screenshots are taken from whatever instance the run used and have
+# contained real lab hostnames and VPN addresses - never commit them
+tests/shots/
