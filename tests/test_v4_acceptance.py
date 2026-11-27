@@ -143,9 +143,11 @@ try:
     js("setPhase('AD Set: Assume-Breach Workflow');setPage('checklist')"); wait(900)
     js("document.getElementById('mode-toggle').click()"); wait(1100)
     check('exam mode engages', js("return document.body.classList.contains('mode-exam')"))
-    vis = js("""return [...document.querySelectorAll('.alt-section')]
-                 .filter(n=>n.offsetParent!==null).length""")
-    check('exam mode hides alternative tooling', vis == 0, f'{vis} still visible')
+    # exam mode COLLAPSES alternatives rather than hiding them - the moment a
+    # preferred command fails is exactly when you need the fallback
+    check('exam mode collapses alternatives rather than removing them',
+          cnt('.alt-section') > 0 and cnt('.alt-section[open]') == 0,
+          f"{cnt('.alt-section')} present / {cnt('.alt-section[open]')} open")
     ctxvis = js("""return [...document.querySelectorAll('p.sec-context')]
                    .filter(n=>n.offsetParent!==null).length""")
     check('exam mode hides background context', ctxvis == 0, f'{ctxvis} visible')

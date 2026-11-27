@@ -862,18 +862,6 @@ function renderAll(){
 }
 
 /* ---------- Tabs + progress (shared) ---------- */
-// Placeholder tab pinned to the front of the AD Set row. Not a real phase — a
-// signpost that reads "New Cred Start" and jumps to Credential Attacks, the
-// re-entry point every freshly found credential loops back to.
-function newCredTab(){
-  const b=el('button',null,'tab-btn newcred-tab');
-  b.title='New cred? Start here — spray it across every machine';
-  b.append(el('span','New Cred Start','tab-label'));
-  b.append(el('span','NEW','tab-abbr'));
-  b.onclick=()=>{setPhase('AD Set: Credential Attacks');if(page!=='checklist')setPage('checklist');else renderAll()};
-  return b;
-}
-
 function renderTabsAndProgress(){
   const w=current();
   const phaseOrder=[...new Set(data.map(x=>x.phase))];
@@ -915,7 +903,6 @@ function renderTabsAndProgress(){
       b.onclick=()=>{setPhase(p);if(page!=='checklist')setPage('checklist');else renderAll()};
       return b;
     });
-    if(key==='ad')tabBtns.unshift(newCredTab());
     body.replaceChildren(...tabBtns);
   }
 
@@ -1132,140 +1119,6 @@ function renderChecklist(){
       return d;
     };
 
-    /* ── Exam mode: a deliberately terse card ──────────────────────────────
-       Objective in one line, the command, what to look for, what to do next,
-       one disclosure holding everything else, and the status chooser. Nothing
-       is removed - the detail lives behind the single "Alternatives,
-       troubleshooting and technical notes" toggle and in Reference mode. */
-    if(examMode){
-      const B=el('div',null,'task-body exam-body');
-      const firstSentence=t=>{
-        const m=String(t||'').match(/^[^.!?]*[.!?]/);
-        return (m?m[0]:String(t||'')).trim();
-      };
-      // Required vs Conditional, so you can skip what does not apply
-      B.append(el('span',i.conditional?'Conditional':'Required',
-        'exam-req'+(i.conditional?' cond':'')));
-      if(i.objective)B.append(el('p',firstSentence(i.objective),'exam-obj'));
-      if(i.conditional&&i.conditional.when)
-        B.append(el('p','Only if: '+firstSentence(i.conditional.when),'exam-only'));
-
-      for(const [ci,cmd] of (i.commands||[]).entries()){
-        if((chk(w,i.id).hidden||{})[ci])continue;
-        const row=el('div',null,'exam-cmd'
-          +(((chk(w,i.id).res||{})[ci]==='good')?' res-good':'')
-          +(((chk(w,i.id).res||{})[ci]==='bad')?' res-bad':'')
-          +(((chk(w,i.id).struck||{})[ci])?' cmd-struck':''));
-        const pre=el('pre',null,'exam-cmd-code');
-        pre.append(highlightCmd(sub(cmd.cmd,activeCred())));
-        const bar=el('div',null,'exam-cmd-bar');
-        const cp=el('button','Copy','copy-btn');
-        cp.onclick=()=>copyCmd(cmd.cmd,cp);
-        // keep the marks: they are how a command gets recorded as done
-        for(const [v,glyph,tip] of [['good','\u2713','Found something'],
-                                    ['bad','\u2717','Nothing here']]){
-          const b=el('button',glyph,'mark-btn mark-'+v
-            +(((chk(w,i.id).res||{})[ci]===v)?' on':''));
-          b.title=tip;
-          b.onclick=()=>{
-            const c2=chk(w,i.id),store={...(c2.res||{})};
-            if(store[ci]===v)delete store[ci];else store[ci]=v;
-            putChk(w,i.id,{...c2,res:store});save();renderChecklist();
-          };
-          bar.append(b);
-        }
-        bar.append(cp);
-        row.append(pre,bar);
-        B.append(row);
-      }
-
-      if(i.expected){
-        const p1=el('p',null,'exam-line');
-        p1.append(el('strong','What to look for: '),
-                  document.createTextNode(firstSentence(i.expected)));
-        B.append(p1);
-      }
-      // "Next" is the following numbered step where there is one, because that
-      // is the actual next action; otherwise the findings branch of Decision.
-      let nextTxt='';
-      if(i.step){
-        const later=data.filter(x=>x.phase===i.phase&&x.step&&x.step>i.step)
-          .sort((a,b)=>a.step-b.step)[0];
-        if(later)nextTxt='step '+later.step+' \u2014 '+later.title;
-      }
-      if(!nextTxt){
-        const dfind=(i.decision||[]).find(x=>x.set==='done_find');
-        if(dfind)nextTxt=firstSentence(dfind.when);
-      }
-      if(nextTxt){
-        const p2=el('p',null,'exam-line');
-        p2.append(el('strong','Next: '),document.createTextNode(nextTxt));
-        B.append(p2);
-      }
-
-      // one disclosure for everything else
-      const more=document.createElement('details');
-      more.className='exam-more';
-      const ms=document.createElement('summary');
-      ms.textContent='Alternatives, troubleshooting and technical notes';
-      more.append(ms);
-      const add=(label,text)=>{if(!text)return;
-        const d=el('p',null,'exam-more-p');
-        d.append(el('strong',label+' '),document.createTextNode(text));more.append(d)};
-      add('Prerequisites:',(i.prereqs||[]).map(p=>p.text).join('; '));
-      add('Detail:',i.interpretation);
-      add('Expected in full:',i.expected);
-      if((i.alternatives||[]).length){
-        more.append(el('p','Alternative tools and fallbacks','exam-more-h'));
-        for(const a of i.alternatives){
-          const r=el('div',null,'exam-alt');
-          const ap=el('pre',null,'exam-cmd-code');
-          ap.append(highlightCmd(sub(a.cmd)));
-          const ab=el('button','Copy','copy-btn');
-          ab.onclick=()=>copyCmd(a.cmd,ab);
-          r.append(el('span',a.explanation||'','alt-expl'),ap,ab);
-          if(a.note)r.append(el('p',a.note,'alt-note'));
-          more.append(r);
-        }
-      }
-      if(i.install)add('Needs installing:',i.install);
-      for(const r of (i.seeAlso||[])){
-        const sa=el('div',null,'exam-more-p');
-        const b=el('button',r.title,'find-task-link');
-        b.onclick=()=>gotoTaskById(r.id);
-        sa.append(el('strong','See also: '),b);more.append(sa);
-      }
-      B.append(more);
-
-      // status chooser, reading like the radio list it is
-      const st=el('div',null,'exam-status');
-      for(const v of ['todo','done_find','done_none','na','blocked','review']){
-        const b=el('button',null,'exam-radio'+(c.status===v?' on':''));
-        b.append(el('span','','exam-dot'),el('span',STATUS_LABELS[v],'exam-radio-t'));
-        b.onclick=()=>setStatus(i.id,v);
-        st.append(b);
-      }
-      B.append(st);
-      // evidence stays on the card: it is where the report comes from
-      const exEv=document.createElement('details');
-      exEv.className='evidence-section exam-ev';
-      if((c.note||'').trim())exEv.open=true;
-      const exSum=document.createElement('summary');
-      exSum.textContent=(c.note||'').trim()?'Evidence (has notes)':'Evidence';
-      const exTa=el('textarea');
-      exTa.placeholder='What you saw, and the next action';
-      exTa.setAttribute('aria-label','Evidence: '+i.title);
-      exTa.value=c.note||'';
-      exTa.oninput=()=>{putChk(w,i.id,{...chk(w,i.id),note:exTa.value});save()};
-      const exWrap=el('div',null,'field-expand');
-      exWrap.append(exTa,expandBtn('Evidence — '+i.title,exTa,
-        v=>{putChk(w,i.id,{...chk(w,i.id),note:v});save()}));
-      exEv.append(exSum,exWrap);
-      B.append(exEv);
-      card.append(B);
-      return card;
-    }
-
     /* ── V4 decision card ──────────────────────────────────────────────────
        Every field is optional. A v3 task that carries none of them renders
        exactly as before, so the other 240-odd tasks are untouched. */
@@ -1276,6 +1129,8 @@ function renderChecklist(){
       const badges=el('div',null,'card-badges');
       if(i.step)badges.append(el('span','Phase '+i.step,'badge badge-step'));
       if(i.env)badges.append(el('span',ENV_LABELS[i.env]||i.env,'badge badge-env env-'+i.env));
+      if(examMode)badges.append(el('span',i.conditional?'Conditional':'Required',
+        'badge badge-req'+(i.conditional?' cond':'')));
       if(i.scope==='domain')badges.append(el('span','Domain-wide','badge badge-scope'));
       if(i.kind==='reference')badges.append(el('span','Reference','badge badge-ref'));
       if(i.conditional)badges.append(el('span','Conditional — only if','badge badge-cond'));
@@ -1613,6 +1468,21 @@ function renderChecklist(){
       body.append(s);
     }
 
+    if(examMode){
+      /* Exam mode: the two lines you actually act on, stated inline so they
+         are readable without opening anything. The full Expected output and
+         Interpretation stay below, collapsed. */
+      const firstSentence=t=>{const m=String(t||'').match(/^[^.!?]*[.!?]/);
+        return (m?m[0]:String(t||'')).trim()};
+      if(i.expected){
+        const p1=el('p',null,'exam-line');
+        p1.append(el('strong','What to look for: '),
+                  document.createTextNode(firstSentence(i.expected)));
+        body.append(p1);
+      }
+      // no "Next" line: the workflow map and the step numbering already say
+      // where you go, and you move on yourself
+    }
     if(i.expected){
       const ep=el('p',null,'sec-text sec-expected');ep.append(hlText(i.expected,q));
       section('Expected output',ep);

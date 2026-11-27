@@ -183,28 +183,26 @@ try:
 
     # ── exam / reference mode ──────────────────────────────────────────────
     js("document.getElementById('mode-toggle').click()"); wait(1300)
-    vis = js("""return [...document.querySelectorAll('.alt-section')]
-                 .filter(n=>n.offsetParent!==null).length""")
-    check('exam mode hides alternatives across the whole curriculum', vis == 0, vis)
+    check('exam mode collapses alternatives across the curriculum',
+          cnt('.alt-section') > 0 and cnt('.alt-section[open]') == 0,
+          f"{cnt('.alt-section')} present / {cnt('.alt-section[open]')} open")
     check('decisions remain visible in exam mode', cnt('.decision-btn') > 0)
     d.save_screenshot(f'{SHOTS}/p2-03-exam-mode.png')
     # ── exam mode renders the compact card ─────────────────────────────────
-    _C = '.task-card .exam-body'
-    check('exam mode uses the compact card', cnt(_C) > 0, cnt(_C))
-    check('compact card marks Required or Conditional',
-          js("return !!document.querySelector('.task-card .exam-req')"))
-    # not every task carries an expected/next line, so look across the phase
+    # exam mode reuses the SAME command component as reference mode - no
+    # parallel renderer - and adds only a Required badge and one summary line
     _all = js("return [...document.querySelectorAll('.task-card')].map(c=>c.innerText).join('\\n')")
-    check('compact cards say what to look for', 'What to look for' in _all)
-    check('compact cards say what to do next', 'Next:' in _all)
-    check('everything else sits behind ONE disclosure',
-          js("return document.querySelectorAll('.task-card .exam-more').length") ==
-          js("return document.querySelectorAll('.task-card .exam-body').length"))
-    check('alternatives are collapsed inside it, not deleted',
-          js("""return [...document.querySelectorAll('.task-card')].some(c=>
-               c.querySelectorAll('.exam-more .exam-alt').length>0)"""))
-    check('status radios replace the dropdown in exam mode',
-          js("return document.querySelectorAll('.task-card .exam-radio').length") > 0)
+    check('exam mode reuses the standard command component',
+          cnt('.task-card .cmd-block') > 0 and cnt('.task-card .edit-btn') > 0)
+    check('no parallel exam card renderer', cnt('.task-card .exam-body') == 0)
+    check('no radio status list', cnt('.task-card .exam-radio') == 0)
+    check('exam cards mark Required or Conditional',
+          'REQUIRED' in _all.upper() or 'CONDITIONAL' in _all.upper())
+    check('exam cards say what to look for', 'What to look for' in _all)
+    check('no Next line', 'Next:' not in _all)
+    check('supporting sections collapsed, not removed',
+          cnt('.task-card .alt-section') > 0 and cnt('.task-card .alt-section[open]') == 0)
+    check('status control still reachable', cnt('.task-card .exec-row select') > 0)
 
     js("document.getElementById('mode-toggle').click()"); wait(1100)
     check('reference mode restores alternatives',
