@@ -22,6 +22,7 @@ VALIDATOR = os.path.join(HERE, 'v4work', 'validate.py')
 RETIRED = {
     'v3-ad-15d',   # duplicate PrintNightmare; folded into v3-adx-4 with all its commands
     'v3-sa-2c',    # AutoRecon; removed from the recon workflow on request
+    'v3-sa-36e',   # duplicate Python library hijacking; folded into v3-lpe-6
 }
 
 # Fields the conversion owns; everything else is inherited from the original.
