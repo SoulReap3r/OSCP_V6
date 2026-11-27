@@ -14913,17 +14913,22 @@
   ],
   "commands": [
    {
-    "cmd": "mkdir -p scans && nmap -p88,135,139,389,445,464,636,3268,3389,5985 -sV -Pn $IP -oA scans/ad-ports-$IP",
-    "explanation": "Fingerprints the AD-relevant ports on the ONE host in Target IP — repeat per assigned host. -oA writes scans/ad-ports-$IP.xml alongside the readable output, which is what 'Import nmap XML' takes"
+    "cmd": "mkdir -p scans && sudo nmap -p- --min-rate 4000 -Pn $IP -oA scans/alltcp-$IP",
+    "explanation": "STEP 1 — every TCP port on this one host. -oA writes scans/alltcp-$IP.nmap, .xml and .gnmap in one run; the .xml is what the Services panel reads",
+    "note": "Use -oA, not -oN. -oN writes human-readable text and renaming it .xml does not make it XML — the importer will reject it."
    },
    {
-    "cmd": "mkdir -p scans && sudo nmap -p- --min-rate 4000 -Pn $IP -oA scans/alltcp-$IP",
-    "explanation": "Full TCP range on this single host, so nothing non-standard is missed. Import scans/alltcp-$IP.xml to record every open port against this machine in one go",
-    "note": "Use -oA, not -oN. -oN writes human-readable text; naming that file .xml does not make it XML and the importer will reject it. -oA writes .nmap, .xml and .gnmap from one run, so you get both."
+    "cmd": "Import scans/alltcp-$IP.xml with the \"Import nmap XML\" button in the Services panel",
+    "explanation": "STEP 2 — this ticks every open port for this host, which is what fills in <PORTS> in the command below and surfaces the matching enumeration guides"
+   },
+   {
+    "cmd": "nmap -sCV -Pn -p <PORTS> $IP -oA scans/targeted-$IP",
+    "explanation": "STEP 3 — versions and default scripts, against exactly the ports the import just recorded for this host. No port list to copy by hand and nothing scanned twice",
+    "note": "<PORTS> fills in from the ports ticked open for the host in Target IP. If it still reads <PORTS>, the import has not run for this workspace yet."
    }
   ],
-  "expected": "A per-host service list. On a DC expect 88 (Kerberos), 389/636 (LDAP), 3268 (Global Catalog) and 445 open together. Member servers usually show 135/139/445 and often 3389 or 5985. Each run leaves scans/<name>.nmap, .xml and .gnmap — the .xml is the one the Services panel's 'Import nmap XML' button reads, and importing it records the open ports and the OS guess for you.",
-  "interpretation": "Each scan above covers the single host currently in Target IP, not the whole set — switch workspace and rerun for each assigned IP. Ports tell you the role: Kerberos and LDAP together mean you are almost certainly looking at a domain controller. Absence of 5985 means nothing about whether a host is a DC.",
+  "expected": "Step 1 prints the open ports and leaves scans/alltcp-$IP.{nmap,xml,gnmap}. The import reports how many hosts and ports it recorded, and the Services panel lights up the ports it found. Step 3 then prints versions and script output for those ports only. On a DC expect 88 (Kerberos), 389/636 (LDAP), 3268 (Global Catalog) and 445 open together; member servers usually show 135/139/445 and often 3389 or 5985.",
+  "interpretation": "Run it in that order — ports first, then import, then versions — because step 3 is built from what step 2 recorded. The <PORTS> token expands to the ports currently ticked open for the host in Target IP, so a -sCV scan costs you nothing to aim: no copying a port list out of the scan output, and no second full-range scan. If the command still shows a literal <PORTS> when you copy it, the import has not run for this workspace. Each scan covers the single host in Target IP, not the whole set — switch workspace and repeat for each assigned IP. Ports tell you the role: Kerberos and LDAP together mean you are almost certainly looking at a domain controller, while the absence of 5985 means nothing either way. A host that is up with no open ports is a result, not a failure — it is firewalled, and the import will correctly record zero ports for it.",
   "decision": [
    {
     "set": "done_find",
@@ -14935,6 +14940,11 @@
    }
   ],
   "alternatives": [
+   {
+    "cmd": "nmap -p88,135,139,389,445,464,636,3268,3389,5985 -sV -Pn $IP -oA scans/ad-ports-$IP",
+    "explanation": "A fast AD-only port check when you want to know which host is the DC before the full scan finishes",
+    "note": "A shortcut, not a replacement — it misses the non-standard ports that full -p- finds."
+   },
    {
     "cmd": "nxc smb $SUBNET",
     "explanation": "Sweeps the whole /24 for SMB hosts",
