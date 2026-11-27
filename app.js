@@ -2171,9 +2171,16 @@ function osGuess(h){
 function nmapImportPlan(hosts){
   const plan=[];
   for(const h of hosts){
-    const w=state.workspaces.find(x=>(x.target||'').trim()===h.ip);
+    /* Several workspaces can carry the same target - two names for one host, or
+       a duplicate made by an earlier import. Picking the first silently sent a
+       scan into a machine the user was not looking at, and the preview did not
+       even name the workspace, so it read as "the import did nothing". Prefer
+       the workspace in front of you, then say how many others matched. */
+    const matches=state.workspaces.filter(x=>(x.target||'').trim()===h.ip);
+    const cur=current();
+    const w=matches.includes(cur)?cur:matches[0];
     const pset=new Set(h.ports.filter(p=>p.proto==='tcp').map(p=>p.port));
-    plan.push({host:h,ws:w,isNew:!w,os:osGuess(h),
+    plan.push({host:h,ws:w,isNew:!w,os:osGuess(h),dupes:Math.max(0,matches.length-1),
       dc:pset.has('88')&&pset.has('389'),
       newPorts:h.ports.filter(p=>!(w&&(w.ports||[]).some(
         x=>String(x.port)===String(p.port)&&x.open))).length});
@@ -2220,11 +2227,16 @@ function handleNmapFile(file){
     const known=plan.filter(p=>!p.isNew),fresh_=plan.filter(p=>p.isNew);
     const lines=plan.map(p=>{
       const n=p.host.names[0]?' ('+p.host.names[0]+')':'';
-      return '  '+p.host.ip+n+' — '+p.host.ports.length+' open'
-        +(p.newPorts?', '+p.newPorts+' new':'')
+      // Name the workspace each host lands in. Without it you cannot tell
+      // which machine the scan went into, which is the whole failure above.
+      return '  '+p.host.ip+n+(p.ws?'  ->  '+(p.ws.name||'unnamed'):'')
+        +' — '+p.host.ports.length+' open'
+        +(p.newPorts?', '+p.newPorts+' new':', nothing new')
         +(p.os!=='unknown'?', '+p.os:'')
         +(p.dc?', looks like the DC':'')
-        +(p.isNew?'   [NEW WORKSPACE]':'');
+        +(p.isNew?'   [NEW WORKSPACE]':'')
+        +(p.dupes?'\n      ! '+p.dupes+' other workspace(s) share this IP and will NOT be '
+          +'updated — switch to the one you want before importing':'');
     });
     let msg='Import this nmap scan?\n\n'+lines.join('\n')
       +'\n\n'+known.length+' match an existing workspace.';
