@@ -1777,23 +1777,43 @@ function renderServiceNav(){
   hintRow.append(el('p','Click a port to record it open or closed on this host. '
     +'Recording services only highlights the matching guides — every other '
     +'section stays available in the tabs above.','muted svc-nav-hint'));
+  body.append(hintRow);
+
+  const chips=el('div',null,'svc-chips');
+  const mkChip=(port,svc,extra)=>{
+    const on=open.has(port);
+    const b=el('button',null,'svc-chip'+(on?' on':'')+(extra?' svc-chip-extra':''));
+    b.append(el('span',port,'svc-chip-p'),el('span',svc,'svc-chip-s'));
+    b.title=(on?'Recorded OPEN':'Not recorded')+' — click to toggle '+port+'/'+svc
+      +(extra?'. Found by a scan, not one of the common ports.':'');
+    b.onclick=()=>togglePort(port);
+    return b;
+  };
+  for(const [port,svc] of COMMON_PORTS)chips.append(mkChip(port,svc,false));
+  /* Anything a scan recorded that COMMON_PORTS does not list. Without this an
+     import of 47001/winrm or the 49664+ RPC range was written to state and
+     never shown, so the panel looked like it had missed them. */
+  const known=new Set(COMMON_PORTS.map(([p])=>p));
+  const extraPorts=portsOf(w).filter(p=>!known.has(String(p.port)))
+    .sort((a,b)=>(parseInt(a.port,10)||0)-(parseInt(b.port,10)||0));
+  for(const p of extraPorts){
+    const label=((p.note||'').trim().split(/\s+/)[0]||'other').slice(0,14);
+    chips.append(mkChip(String(p.port),label,true));
+  }
+  body.append(chips);
+
+  /* Import sits at the foot, right-aligned: you scan, then import, then read
+     the chips above it. */
+  const foot=el('div',null,'svc-foot');
+  if(extraPorts.length)
+    foot.append(el('span',extraPorts.length+' port'+(extraPorts.length===1?'':'s')
+      +' outside the common list, recorded from a scan','muted svc-foot-note'));
   const imp=el('button','\u21ea Import nmap XML','svc-import-btn');
   imp.title='Read an nmap -oX / -oA XML file and fill in open ports, service '
     +'versions, hostname and OS. Parsed in your browser; nothing is uploaded.';
   imp.onclick=()=>$('nmap-file').click();
-  hintRow.append(imp);
-  body.append(hintRow);
-
-  const chips=el('div',null,'svc-chips');
-  for(const [port,svc] of COMMON_PORTS){
-    const on=open.has(port);
-    const b=el('button',null,'svc-chip'+(on?' on':''));
-    b.append(el('span',port,'svc-chip-p'),el('span',svc,'svc-chip-s'));
-    b.title=(on?'Recorded OPEN':'Not recorded')+' — click to toggle '+port+'/'+svc;
-    b.onclick=()=>togglePort(port);
-    chips.append(b);
-  }
-  body.append(chips);
+  foot.append(imp);
+  body.append(foot);
 
   if(open.size){
     const rel=relAll;

@@ -1975,6 +1975,15 @@ body.mode-exam .svc-nav-hint{display:none}
   transition:all var(--t-fast) var(--ease);white-space:nowrap;
 }
 .svc-import-btn:hover{background:var(--brand);color:var(--on-accent)}
+/* Import lives at the foot of the panel, right-aligned: scan, import, then
+   read the chips it filled in above. */
+.svc-foot{display:flex;gap:var(--s4);align-items:center;justify-content:flex-end;
+  margin-top:var(--s3);padding-top:var(--s3);border-top:1px solid var(--line)}
+.svc-foot-note{font-size:var(--fs-2xs);margin:0;margin-right:auto}
+/* A port a scan found that is not in the common list - dashed so it reads as
+   "discovered here" rather than part of the fixed catalogue. */
+.svc-chip-extra{border-style:dashed}
+.svc-chip-extra .svc-chip-s{opacity:.75;text-transform:none}
 
 /* ── grouped service guides (V4 phase 2) ──────────────────────────────────── */
 .svc-rel-group{border-top:1px solid var(--line);padding:var(--s2) 0}

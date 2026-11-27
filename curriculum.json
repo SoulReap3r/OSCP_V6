@@ -14914,16 +14914,12 @@
   "commands": [
    {
     "cmd": "mkdir -p scans && sudo nmap -p- --min-rate 4000 -Pn $IP -oA scans/alltcp-$IP",
-    "explanation": "STEP 1 — every TCP port on this one host. -oA writes scans/alltcp-$IP.nmap, .xml and .gnmap in one run; the .xml is what the Services panel reads",
+    "explanation": "Every TCP port on this one host. -oA writes scans/alltcp-$IP.nmap, .xml and .gnmap in one run — import the .xml with the button at the foot of the Services panel to tick the ports",
     "note": "Use -oA, not -oN. -oN writes human-readable text and renaming it .xml does not make it XML — the importer will reject it."
    },
    {
-    "cmd": "Import scans/alltcp-$IP.xml with the \"Import nmap XML\" button in the Services panel",
-    "explanation": "STEP 2 — this ticks every open port for this host, which is what fills in <PORTS> in the command below and surfaces the matching enumeration guides"
-   },
-   {
     "cmd": "nmap -sCV -Pn -p <PORTS> $IP -oA scans/targeted-$IP",
-    "explanation": "STEP 3 — versions and default scripts, against exactly the ports the import just recorded for this host. No port list to copy by hand and nothing scanned twice",
+    "explanation": "Versions and default scripts against exactly the ports the import recorded for this host. <PORTS> fills in from the ports ticked open in the Services panel, so there is no port list to copy and nothing is scanned twice",
     "note": "<PORTS> fills in from the ports ticked open for the host in Target IP. If it still reads <PORTS>, the import has not run for this workspace yet."
    }
   ],
