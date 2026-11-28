@@ -51,6 +51,19 @@ with atlas() as (page, js, qsa, texts, attrs, errors):
                 back.append(c['id'])
     chk('a clean negative is never sent back to enumeration', not back, str(back[:5]))
 
+    # The next card is data, not frozen text, so it can be resolved against
+    # the box in front of you instead of pointing at a folded-away tab.
+    nxt = [c for c in cards for x in c['decision'] if x.get('next')]
+    chk('decision rows carry a next-card id, not a baked-in title',
+        len(nxt) > 100, f'{len(nxt)} rows')
+    ids = {c['id'] for c in js("return data")}
+    dangling = [x['next'] for c in cards for x in c['decision']
+                if x.get('next') and x['next'] not in ids]
+    chk('every next-card id resolves to a real card', not dangling, str(dangling[:5]))
+    chk('no title was left behind in the text',
+        not [c['id'] for c in cards for x in c['decision']
+             if x.get('next') and 'Next:' in x['when']])
+
     chk('no doubled COMPLETE wording',
         not [c['id'] for c in cards
              for x in c['decision'] if re.search(r'COMPLETE\.\s*COMPLETE', x['when'])])

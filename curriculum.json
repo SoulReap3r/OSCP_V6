@@ -307,11 +307,11 @@
    },
    {
     "set": "review",
-    "when": "tun0 is up but no target answers - check the exam control panel for machines that are not started before you blame the VPN"
+    "when": "tun0 is up but no target answers - check the exam control panel for machines that are not started before you blame the VPN."
    },
    {
     "set": "blocked",
-    "when": "No tun0 after the VPN connects, or openvpn exits with an error - nothing else will work until this does"
+    "when": "No tun0 after the VPN connects, or openvpn exits with an error - nothing else will work until this does."
    },
    {
     "set": "done_none",
@@ -373,11 +373,12 @@
    },
    {
     "set": "review",
-    "when": "Routable but nothing answers on any port in step 2 either — check you have the right addresses"
+    "when": "Routable but nothing answers on any port in step 2 either — check you have the right addresses."
    },
    {
     "set": "done_none",
-    "when": "Everything on this card was tried and the host gives nothing back. COMPLETE - next: Full TCP port scan."
+    "when": "Everything on this card was tried and the host gives nothing back. COMPLETE.",
+    "next": "v3-sa-0"
    }
   ],
   "alternatives": [],
@@ -454,15 +455,16 @@
    },
    {
     "set": "done_none",
-    "when": "The scan completed and genuinely no TCP port is open — rare, so confirm with the connect scan before believing it. COMPLETE - next: Targeted service and version detection."
+    "when": "The scan completed and genuinely no TCP port is open — rare, so confirm with the connect scan before believing it. COMPLETE.",
+    "next": "v3-sa-1"
    },
    {
     "set": "review",
-    "when": "Everything came back filtered — treat as inconclusive and re-check connectivity"
+    "when": "Everything came back filtered — treat as inconclusive and re-check connectivity."
    },
    {
     "set": "blocked",
-    "when": "The scan will not run or the VPN is down"
+    "when": "The scan will not run or the VPN is down."
    }
   ],
   "alternatives": [
@@ -572,7 +574,8 @@
    },
    {
     "set": "done_none",
-    "when": "Everything on this card was tried and the host gives nothing back. COMPLETE - next: Unknown and non-standard ports - the fingerprint-strings card."
+    "when": "Everything on this card was tried and the host gives nothing back. COMPLETE.",
+    "next": "v3-sa-14e"
    }
   ],
   "alternatives": [
@@ -673,7 +676,7 @@
    },
    {
     "set": "done_none",
-    "when": "The sweep completed with everything open|filtered and nothing responding — a complete check"
+    "when": "The sweep completed with everything open|filtered and nothing responding — a complete check."
    },
    {
     "set": "na",
@@ -723,11 +726,12 @@
    },
    {
     "set": "review",
-    "when": "The evidence is contradictory — note both readings and let the first foothold settle it"
+    "when": "The evidence is contradictory — note both readings and let the first foothold settle it."
    },
    {
     "set": "done_none",
-    "when": "Everything on this card was tried and the host gives nothing back. COMPLETE - next: Resolve hostnames and virtual hosts."
+    "when": "Everything on this card was tried and the host gives nothing back. COMPLETE.",
+    "next": "v3-sa-2b"
    }
   ],
   "alternatives": [
@@ -810,7 +814,8 @@
    },
    {
     "set": "done_none",
-    "when": "No hostname has appeared for this target — nothing to add. COMPLETE - next: Move to service-specific enumeration."
+    "when": "No hostname has appeared for this target — nothing to add. COMPLETE.",
+    "next": "v4-recon-services"
    },
    {
     "set": "na",
@@ -885,11 +890,12 @@
    },
    {
     "set": "review",
-    "when": "Every service enumerated and no foothold found — go to step 7 and research versions properly"
+    "when": "Every service enumerated and no foothold found — go to step 7 and research versions properly."
    },
    {
     "set": "done_none",
-    "when": "Everything on this card was tried and the host gives nothing back. COMPLETE - next: Research and review the findings."
+    "when": "Everything on this card was tried and the host gives nothing back. COMPLETE.",
+    "next": "v3-recon-searchmap"
    }
   ],
   "links": [],
@@ -1128,7 +1134,7 @@
    },
    {
     "set": "done_none",
-    "when": "Every listening protocol answered and refused anonymous access, and you hold no credential yet - COMPLETE, come back when you find one"
+    "when": "Every listening protocol answered and refused anonymous access, and you hold no credential yet - COMPLETE, come back when you find one."
    },
    {
     "set": "review",
@@ -1136,7 +1142,7 @@
    },
    {
     "set": "blocked",
-    "when": "Not installed or it will not run - fall back to the individual per-service cards"
+    "when": "Not installed or it will not run - fall back to the individual per-service cards."
    }
   ],
   "alternatives": [
@@ -1231,7 +1237,8 @@
    },
    {
     "set": "done_none",
-    "when": "Every probe was tried and the service still gives nothing identifiable. COMPLETE - next: FTP enumeration."
+    "when": "Every probe was tried and the service still gives nothing identifiable. COMPLETE.",
+    "next": "v3-sa-6"
    },
    {
     "set": "working",
@@ -1239,7 +1246,7 @@
    },
    {
     "set": "review",
-    "when": "The scan reported the port filtered or tcpwrapped - come back after a UDP scan or from a pivot"
+    "when": "The scan reported the port filtered or tcpwrapped - come back after a UDP scan or from a pivot."
    }
   ],
   "alternatives": [
@@ -1311,11 +1318,11 @@
    },
    {
     "set": "done_none",
-    "when": "Anonymous login refused and the version has no known issue - FTP is COMPLETE until you hold a credential to retry with"
+    "when": "Anonymous login refused and the version has no known issue - FTP is COMPLETE until you hold a credential to retry with."
    },
    {
     "set": "review",
-    "when": "Login succeeds but the listing is empty, or transfers fail - retry in binary mode and check subdirectories before concluding"
+    "when": "Login succeeds but the listing is empty, or transfers fail - retry in binary mode and check subdirectories before concluding."
    },
    {
     "set": "blocked",
@@ -1413,7 +1420,8 @@
    },
    {
     "set": "done_none",
-    "when": "Publickey only, or no username and no key - SSH is enumerated and parked, this is COMPLETE until something else hands you material. Next: SMTP enumeration."
+    "when": "Publickey only, or no username and no key - SSH is enumerated and parked, this is COMPLETE until something else hands you material.",
+    "next": "v3-sa-9"
    },
    {
     "set": "review",
@@ -1524,7 +1532,8 @@
    },
    {
     "set": "done_none",
-    "when": "VRFY and RCPT both refused or non-discriminating - SMTP cannot be enumerated here, this is COMPLETE. Next: DNS enumeration."
+    "when": "VRFY and RCPT both refused or non-discriminating - SMTP cannot be enumerated here, this is COMPLETE.",
+    "next": "v3-sa-10"
    },
    {
     "set": "review",
@@ -1532,7 +1541,7 @@
    },
    {
     "set": "blocked",
-    "when": "Connection refused or the server drops you after the banner - note it and move on"
+    "when": "Connection refused or the server drops you after the banner - note it and move on."
    }
   ],
   "alternatives": [
@@ -1624,11 +1633,12 @@
    },
    {
     "set": "done_none",
-    "when": "Transfer refused against the correct zone name and the reverse lookup is empty - COMPLETE, DNS is just resolving. Next: TFTP enumeration."
+    "when": "Transfer refused against the correct zone name and the reverse lookup is empty - COMPLETE, DNS is just resolving.",
+    "next": "v6-svc-tftp"
    },
    {
     "set": "review",
-    "when": "Transfer failed and you are not sure the zone name is right - get the real domain from NTLM info or a certificate and retry once"
+    "when": "Transfer failed and you are not sure the zone name is right - get the real domain from NTLM info or a certificate and retry once."
    },
    {
     "set": "blocked",
@@ -1695,7 +1705,8 @@
    },
    {
     "set": "done_none",
-    "when": "Nothing in the filename list exists and writes are refused. COMPLETE - next: Legacy UNIX services — finger, rexec, rlogin, rsh."
+    "when": "Nothing in the filename list exists and writes are refused. COMPLETE.",
+    "next": "v6-svc-runix"
    },
    {
     "set": "working",
@@ -1775,7 +1786,8 @@
    },
    {
     "set": "done_none",
-    "when": "finger is closed or empty and every r-service demanded a password. COMPLETE - next: HTTP/HTTPS enumeration."
+    "when": "finger is closed or empty and every r-service demanded a password. COMPLETE.",
+    "next": "v3-sa-3"
    },
    {
     "set": "working",
@@ -1830,6 +1842,10 @@
    {
     "cmd": "curl -s http://$IP/robots.txt; curl -s http://$IP/sitemap.xml; curl -s http://$IP/.git/HEAD; curl -s http://$IP/.env; curl -s http://$IP/wp-config.php.bak",
     "explanation": "Five known info-leak paths in two seconds - robots.txt, sitemap, an exposed .git, .env and a backed-up wp-config"
+   },
+   {
+    "cmd": "mkdir -p scans && nikto -h <PROTO>://$IP:<PORT> -maxtime 300 -nointeractive -o scans/nikto-<PORT>.txt",
+    "explanation": "The standard scan: server, headers, known paths and obvious misconfigurations. Time-boxed, never prompts, and written to a file you can paste into the report"
    }
   ],
   "links": [
@@ -1887,7 +1903,7 @@
    },
    {
     "set": "done_none",
-    "when": "Server fingerprinted, wordlist finished, nothing but the default page and no leaked paths - record it and move to the next port or service"
+    "when": "Server fingerprinted, wordlist finished, nothing but the default page and no leaked paths - record it and move to the next port or service."
    },
    {
     "set": "review",
@@ -1900,20 +1916,20 @@
   ],
   "alternatives": [
    {
-    "cmd": "nikto -h https://$IP:<PORT> -ssl -nointeractive",
-    "explanation": "Force TLS. Nikto guesses from the port and gets 8443 wrong often enough to matter"
+    "cmd": "nikto -h https://$IP:<PORT> -ssl -maxtime 300 -nointeractive",
+    "explanation": "WHEN the standard scan reports a protocol error or an empty page: this forces TLS. Nikto guesses from the port number and gets 8443 wrong often enough to matter"
    },
    {
-    "cmd": "nikto -h http://$IP:<PORT> -vhost '<HOSTNAME>' -nointeractive",
-    "explanation": "Scan a virtual host by Host header - a vhost with no DNS record is only reachable this way"
+    "cmd": "nikto -h <PROTO>://$IP:<PORT> -vhost '<HOSTNAME>' -maxtime 300 -nointeractive",
+    "explanation": "WHEN vhost fuzzing found a name: the default site and a virtual host are different applications, and a vhost with no DNS record is reachable no other way"
    },
    {
-    "cmd": "nikto -h http://$IP:<PORT> -Tuning 123bde -nointeractive",
-    "explanation": "Interesting files, misconfigurations, disclosure, software ID, RFI and admin consoles. Excludes 6, which is denial of service"
+    "cmd": "nikto -h <PROTO>://$IP:<PORT> -Tuning 123bde -maxtime 600 -nointeractive",
+    "explanation": "WHEN the standard scan found nothing and you have time: interesting files, misconfigurations, disclosure, software ID, RFI and admin consoles. Never add 6 - that bucket is denial of service"
    },
    {
-    "cmd": "nikto -h http://$IP:<PORT> -id '<USER>:<PASS>' -nointeractive",
-    "explanation": "Re-run behind basic auth once you hold a credential - the authenticated surface is a different scan"
+    "cmd": "nikto -h <PROTO>://$IP:<PORT> -id '<USER>:<PASS>' -maxtime 300 -nointeractive",
+    "explanation": "WHEN you hold a credential: the authenticated surface is a different scan, and this is the cheapest way to see it"
    },
    {
     "cmd": "mkdir -p scans && whatweb http://$IP | tee scans/whatweb.txt; gobuster dir -u http://$IP -w /usr/share/seclists/Discovery/Web-Content/raft-medium-directories.txt -x php,txt,html,bak,conf -o scans/dirs.txt -t 50 --no-error",
@@ -1943,11 +1959,6 @@
    {
     "cmd": "curl -s http://$IP/sitemap.xml",
     "explanation": "sitemap.xml on its own, for the application's structure"
-   },
-   {
-    "cmd": "mkdir -p scans && nikto -h <PROTO>://$IP:<PORT> -maxtime 300 -nointeractive -o scans/nikto-<PORT>.txt",
-    "explanation": "Time-boxed and non-interactive, written to a file you can paste into the report",
-    "note": "Noisy and slow, and much of its output is informational rather than actionable. Run it in another terminal, do not read it first."
    }
   ],
   "conditional": {
@@ -2020,7 +2031,7 @@
    },
    {
     "set": "done_none",
-    "when": "Scan completed, everything current, no users exposed and no debug log - COMPLETE, look at the rest of the host"
+    "when": "Scan completed, everything current, no users exposed and no debug log - COMPLETE, look at the rest of the host."
    },
    {
     "set": "review",
@@ -2028,7 +2039,7 @@
    },
    {
     "set": "blocked",
-    "when": "The scan errors on the token placeholder or cannot reach the site - fix the command or the hostname and rerun"
+    "when": "The scan errors on the token placeholder or cannot reach the site - fix the command or the hostname and rerun."
    }
   ],
   "alternatives": [
@@ -2120,11 +2131,12 @@
    },
    {
     "set": "done_none",
-    "when": "Enumeration ran against the correct realm and confirmed nothing, and every account has pre-authentication enabled - COMPLETE. Next: POP3 / IMAP email enumeration."
+    "when": "Enumeration ran against the correct realm and confirmed nothing, and every account has pre-authentication enabled - COMPLETE.",
+    "next": "v3-sa-14f"
    },
    {
     "set": "review",
-    "when": "Everything invalid, or principal-unknown errors - the realm name is the suspect, verify it and run once more"
+    "when": "Everything invalid, or principal-unknown errors - the realm name is the suspect, verify it and run once more."
    },
    {
     "set": "blocked",
@@ -2214,15 +2226,16 @@
    },
    {
     "set": "done_none",
-    "when": "Capabilities enumerated and you hold no credential, or the mailbox is genuinely empty - COMPLETE for now. Next: rpcbind enumeration."
+    "when": "Capabilities enumerated and you hold no credential, or the mailbox is genuinely empty - COMPLETE for now.",
+    "next": "v6-svc-rpcbind"
    },
    {
     "set": "review",
-    "when": "Nothing comes back on the encrypted ports with a plain client - retry with a TLS-capable client before concluding"
+    "when": "Nothing comes back on the encrypted ports with a plain client - retry with a TLS-capable client before concluding."
    },
    {
     "set": "blocked",
-    "when": "The port is filtered or the server drops you after the banner - note it and move on"
+    "when": "The port is filtered or the server drops you after the banner - note it and move on."
    }
   ],
   "alternatives": [
@@ -2285,7 +2298,8 @@
    },
    {
     "set": "done_none",
-    "when": "Only portmapper itself is registered - COMPLETE. Next: MSRPC enumeration and RID cycling."
+    "when": "Only portmapper itself is registered - COMPLETE.",
+    "next": "v3-sa-11"
    },
    {
     "set": "review",
@@ -2375,11 +2389,12 @@
    },
    {
     "set": "done_none",
-    "when": "Null session explicitly refused, or only built-in accounts returned - COMPLETE until you have a credential. Next: SMB enumeration."
+    "when": "Null session explicitly refused, or only built-in accounts returned - COMPLETE until you have a credential.",
+    "next": "v3-sa-4"
    },
    {
     "set": "review",
-    "when": "Commands hang, or return an empty list without an access-denied message - that is untested, not clean"
+    "when": "Commands hang, or return an empty list without an access-denied message - that is untested, not clean."
    },
    {
     "set": "blocked",
@@ -2488,7 +2503,8 @@
    },
    {
     "set": "done_none",
-    "when": "Null session was refused or returned only default shares, and the vuln scripts came back clean - SMB is COMPLETE until you hold a credential. Next: SNMP enumeration."
+    "when": "Null session was refused or returned only default shares, and the vuln scripts came back clean - SMB is COMPLETE until you hold a credential.",
+    "next": "v3-sa-7"
    },
    {
     "set": "review",
@@ -2619,7 +2635,8 @@
    },
    {
     "set": "done_none",
-    "when": "Community strings brute-forced and the port genuinely closed or SNMPv3-only - COMPLETE, but say so explicitly rather than leaving it untested. Next: LDAP enumeration."
+    "when": "Community strings brute-forced and the port genuinely closed or SNMPv3-only - COMPLETE, but say so explicitly rather than leaving it untested.",
+    "next": "v3-sa-14a"
    },
    {
     "set": "review",
@@ -2627,7 +2644,7 @@
    },
    {
     "set": "blocked",
-    "when": "Host unreachable over UDP altogether - check the VPN before blaming SNMP"
+    "when": "Host unreachable over UDP altogether - check the VPN before blaming SNMP."
    }
   ],
   "alternatives": [
@@ -2731,15 +2748,15 @@
    },
    {
     "set": "done_none",
-    "when": "Anonymous bind explicitly refused and you hold no credential - COMPLETE for now, retry the moment you have one"
+    "when": "Anonymous bind explicitly refused and you hold no credential - COMPLETE for now, retry the moment you have one."
    },
    {
     "set": "review",
-    "when": "Empty result with no error, or output that stops at a round number - check the base DN and the size limit before concluding"
+    "when": "Empty result with no error, or output that stops at a round number - check the base DN and the size limit before concluding."
    },
    {
     "set": "blocked",
-    "when": "Cannot contact the LDAP server, or TLS negotiation fails on 636 - try the plain port and recheck the host"
+    "when": "Cannot contact the LDAP server, or TLS negotiation fails on 636 - try the plain port and recheck the host."
    }
   ],
   "alternatives": [
@@ -2814,7 +2831,8 @@
    },
    {
     "set": "done_none",
-    "when": "Every module requires a credential you do not have. COMPLETE - next: MSSQL enumeration."
+    "when": "Every module requires a credential you do not have. COMPLETE.",
+    "next": "v3-sa-12"
    },
    {
     "set": "working",
@@ -2822,7 +2840,7 @@
    },
    {
     "set": "review",
-    "when": "Modules listed but not yet each tested for read and write"
+    "when": "Modules listed but not yet each tested for read and write."
    }
   ],
   "alternatives": [
@@ -2926,11 +2944,11 @@
    },
    {
     "set": "done_none",
-    "when": "Blank and known credentials all refused with explicit login failures - COMPLETE, come back when you find a configuration file"
+    "when": "Blank and known credentials all refused with explicit login failures - COMPLETE, come back when you find a configuration file."
    },
    {
     "set": "review",
-    "when": "Connection refused or the host is not allowed to connect - the service may be localhost-bound, so retry after a foothold or through a tunnel"
+    "when": "Connection refused or the host is not allowed to connect - the service may be localhost-bound, so retry after a foothold or through a tunnel."
    },
    {
     "set": "blocked",
@@ -3028,7 +3046,8 @@
    },
    {
     "set": "done_none",
-    "when": "The listener refuses SID enumeration and no SID is available from elsewhere. COMPLETE - next: NFS enumeration."
+    "when": "The listener refuses SID enumeration and no SID is available from elsewhere. COMPLETE.",
+    "next": "v3-sa-8"
    },
    {
     "set": "working",
@@ -3110,15 +3129,16 @@
    },
    {
     "set": "done_none",
-    "when": "Exports listed but all restricted to other hosts, or no exports at all - COMPLETE, nothing here. Next: Open proxy enumeration."
+    "when": "Exports listed but all restricted to other hosts, or no exports at all - COMPLETE, nothing here.",
+    "next": "v6-svc-proxy"
    },
    {
     "set": "review",
-    "when": "Export listed but the mount fails - confirm the exact path and try the nolock variant before concluding"
+    "when": "Export listed but the mount fails - confirm the exact path and try the nolock variant before concluding."
    },
    {
     "set": "blocked",
-    "when": "RPC program not registered, or the mount hangs - NFS is not serving, move on"
+    "when": "RPC program not registered, or the mount hangs - NFS is not serving, move on."
    }
   ],
   "alternatives": [
@@ -3196,7 +3216,8 @@
    },
    {
     "set": "done_none",
-    "when": "Every destination tested was refused by the ACL. COMPLETE - next: MySQL / MariaDB enumeration."
+    "when": "Every destination tested was refused by the ACL. COMPLETE.",
+    "next": "v6-svc-mysql"
    },
    {
     "set": "working",
@@ -3269,11 +3290,12 @@
    },
    {
     "set": "done_none",
-    "when": "Every credential was refused with Access denied and no configuration file has turned up yet. COMPLETE - next: RDP enumeration."
+    "when": "Every credential was refused with Access denied and no configuration file has turned up yet. COMPLETE.",
+    "next": "v3-sa-14b"
    },
    {
     "set": "review",
-    "when": "Host is not allowed to connect, or the service is localhost-bound - retry after a foothold"
+    "when": "Host is not allowed to connect, or the service is localhost-bound - retry after a foothold."
    },
    {
     "set": "working",
@@ -3363,11 +3385,12 @@
    },
    {
     "set": "done_none",
-    "when": "Scripts ran, nothing leaked beyond the encryption level, and you hold no credential - COMPLETE until you do. Next: PostgreSQL enumeration."
+    "when": "Scripts ran, nothing leaked beyond the encryption level, and you hold no credential - COMPLETE until you do.",
+    "next": "v6-svc-postgres"
    },
    {
     "set": "review",
-    "when": "The client fails in a way that looks like a protocol or certificate problem rather than a rejected password - retry before deciding the credential is wrong"
+    "when": "The client fails in a way that looks like a protocol or certificate problem rather than a rejected password - retry before deciding the credential is wrong."
    },
    {
     "set": "blocked",
@@ -3455,7 +3478,8 @@
    },
    {
     "set": "done_none",
-    "when": "Every credential tried was refused and no anonymous access is possible. COMPLETE - next: VNC enumeration."
+    "when": "Every credential tried was refused and no anonymous access is possible. COMPLETE.",
+    "next": "v3-sa-14d"
    },
    {
     "set": "working",
@@ -3549,11 +3573,11 @@
    },
    {
     "set": "done_none",
-    "when": "Authentication required and a short password attempt failed - COMPLETE, look for the password elsewhere on the box"
+    "when": "Authentication required and a short password attempt failed - COMPLETE, look for the password elsewhere on the box."
    },
    {
     "set": "review",
-    "when": "Connection refused or the viewer errors - check the display number and the other 590x ports before concluding"
+    "when": "Connection refused or the viewer errors - check the display number and the other 590x ports before concluding."
    },
    {
     "set": "blocked",
@@ -3630,7 +3654,8 @@
    },
    {
     "set": "done_none",
-    "when": "All three require authentication you do not have. COMPLETE - next: WinRM enumeration."
+    "when": "All three require authentication you do not have. COMPLETE.",
+    "next": "v3-sa-14c"
    },
    {
     "set": "working",
@@ -3725,7 +3750,7 @@
    },
    {
     "set": "done_none",
-    "when": "Every credential you hold is explicitly rejected - COMPLETE, retry the moment you obtain another one"
+    "when": "Every credential you hold is explicitly rejected - COMPLETE, retry the moment you obtain another one."
    },
    {
     "set": "review",
@@ -3733,7 +3758,7 @@
    },
    {
     "set": "blocked",
-    "when": "Port open but no response, or TLS failures on 5986 - confirm the port and whether the client needs to be told to use TLS"
+    "when": "Port open but no response, or TLS failures on 5986 - confirm the port and whether the client needs to be told to use TLS."
    }
   ],
   "alternatives": [
@@ -3804,7 +3829,8 @@
    },
    {
     "set": "done_none",
-    "when": "The X server refuses connections from your host. COMPLETE - next: Redis / Memcached / unusual services."
+    "when": "The X server refuses connections from your host. COMPLETE.",
+    "next": "v3-sa-14"
    },
    {
     "set": "working",
@@ -3890,11 +3916,11 @@
    },
    {
     "set": "done_none",
-    "when": "Service identified, authentication required or current version with no known issue - COMPLETE, note it and move on"
+    "when": "Service identified, authentication required or current version with no known issue - COMPLETE, note it and move on."
    },
    {
     "set": "review",
-    "when": "The port answers but you cannot identify it - keep probing by hand, an unknown service is not a cleared service"
+    "when": "The port answers but you cannot identify it - keep probing by hand, an unknown service is not a cleared service."
    },
    {
     "set": "blocked",
@@ -3972,7 +3998,8 @@
    },
    {
     "set": "done_none",
-    "when": "The connector is patched or refuses, and the paired HTTP port gives nothing. COMPLETE - next: Tomcat manager."
+    "when": "The connector is patched or refuses, and the paired HTTP port gives nothing. COMPLETE.",
+    "next": "v3-sa-14g"
    },
    {
     "set": "working",
@@ -3980,7 +4007,7 @@
    },
    {
     "set": "review",
-    "when": "AJP confirmed but the read has not been tested"
+    "when": "AJP confirmed but the read has not been tested."
    }
   ],
   "alternatives": [
@@ -4071,11 +4098,11 @@
    },
    {
     "set": "done_none",
-    "when": "Default pairs all return 401, or the manager returns 403 from your address - COMPLETE, the way in is elsewhere"
+    "when": "Default pairs all return 401, or the manager returns 403 from your address - COMPLETE, the way in is elsewhere."
    },
    {
     "set": "review",
-    "when": "Login works but the deploy is refused - that is a role restriction, try the other manager path before giving up"
+    "when": "Login works but the deploy is refused - that is a role restriction, try the other manager path before giving up."
    },
    {
     "set": "blocked",
@@ -4147,7 +4174,8 @@
    },
    {
     "set": "done_none",
-    "when": "Every route here was tried and the service gives nothing. COMPLETE - next: SSH exploitation - key reuse, found keys and targeted spraying."
+    "when": "Every route here was tried and the service gives nothing. COMPLETE.",
+    "next": "v6-exp-ssh"
    },
    {
     "set": "working",
@@ -4221,7 +4249,8 @@
    },
    {
     "set": "done_none",
-    "when": "Every route here was tried and the service gives nothing. COMPLETE - next: Mail exploitation - relay, mailbox access and the client-side handoff."
+    "when": "Every route here was tried and the service gives nothing. COMPLETE.",
+    "next": "v6-exp-mail"
    },
    {
     "set": "working",
@@ -4299,7 +4328,8 @@
    },
    {
     "set": "done_none",
-    "when": "Every route here was tried and the service gives nothing. COMPLETE - next: TFTP exploitation - blind writes into a served directory."
+    "when": "Every route here was tried and the service gives nothing. COMPLETE.",
+    "next": "v6-exp-tftp"
    },
    {
     "set": "working",
@@ -4374,7 +4404,8 @@
    },
    {
     "set": "done_none",
-    "when": "Every route here was tried and the service gives nothing. COMPLETE - next: r-services exploitation - trust relationships without a password."
+    "when": "Every route here was tried and the service gives nothing. COMPLETE.",
+    "next": "v6-exp-runix"
    },
    {
     "set": "working",
@@ -4443,7 +4474,8 @@
    },
    {
     "set": "done_none",
-    "when": "Every route here was tried and the service gives nothing. COMPLETE - next: SMB exploitation - shares, exec and EternalBlue."
+    "when": "Every route here was tried and the service gives nothing. COMPLETE.",
+    "next": "v6-exp-smb"
    },
    {
     "set": "working",
@@ -4514,7 +4546,8 @@
    },
    {
     "set": "done_none",
-    "when": "Every route here was tried and the service gives nothing. COMPLETE - next: SNMP exploitation - write community to command execution."
+    "when": "Every route here was tried and the service gives nothing. COMPLETE.",
+    "next": "v6-exp-snmp"
    },
    {
     "set": "working",
@@ -4612,7 +4645,8 @@
    },
    {
     "set": "done_none",
-    "when": "Every route here was tried and the service gives nothing. COMPLETE - next: rsync exploitation - reading and writing a module."
+    "when": "Every route here was tried and the service gives nothing. COMPLETE.",
+    "next": "v6-exp-rsync"
    },
    {
     "set": "working",
@@ -4704,7 +4738,8 @@
    },
    {
     "set": "done_none",
-    "when": "Every route here was tried and the service gives nothing. COMPLETE - next: MSSQL exploitation - xp_cmdshell, impersonation and hash capture."
+    "when": "Every route here was tried and the service gives nothing. COMPLETE.",
+    "next": "v6-exp-mssql"
    },
    {
     "set": "working",
@@ -4774,7 +4809,8 @@
    },
    {
     "set": "done_none",
-    "when": "Every route here was tried and the service gives nothing. COMPLETE - next: Oracle exploitation - default accounts and file access."
+    "when": "Every route here was tried and the service gives nothing. COMPLETE.",
+    "next": "v6-exp-oracle"
    },
    {
     "set": "working",
@@ -4874,7 +4910,8 @@
    },
    {
     "set": "done_none",
-    "when": "Every route here was tried and the service gives nothing. COMPLETE - next: NFS exploitation - no_root_squash to root."
+    "when": "Every route here was tried and the service gives nothing. COMPLETE.",
+    "next": "v6-exp-nfs"
    },
    {
     "set": "working",
@@ -4945,7 +4982,8 @@
    },
    {
     "set": "done_none",
-    "when": "Every route here was tried and the service gives nothing. COMPLETE - next: Open proxy exploitation - reaching what you could not reach."
+    "when": "Every route here was tried and the service gives nothing. COMPLETE.",
+    "next": "v6-exp-proxy"
    },
    {
     "set": "working",
@@ -5023,7 +5061,8 @@
    },
    {
     "set": "done_none",
-    "when": "Every route here was tried and the service gives nothing. COMPLETE - next: MySQL exploitation - file read, file write and a webshell."
+    "when": "Every route here was tried and the service gives nothing. COMPLETE.",
+    "next": "v6-exp-mysql"
    },
    {
     "set": "working",
@@ -5097,7 +5136,8 @@
    },
    {
     "set": "done_none",
-    "when": "Every route here was tried and the service gives nothing. COMPLETE - next: RDP exploitation - interactive logon and pass the hash."
+    "when": "Every route here was tried and the service gives nothing. COMPLETE.",
+    "next": "v6-exp-rdp"
    },
    {
     "set": "working",
@@ -5179,7 +5219,8 @@
    },
    {
     "set": "done_none",
-    "when": "Every route here was tried and the service gives nothing. COMPLETE - next: PostgreSQL exploitation - COPY FROM PROGRAM to a shell."
+    "when": "Every route here was tried and the service gives nothing. COMPLETE.",
+    "next": "v6-exp-postgres"
    },
    {
     "set": "working",
@@ -5257,7 +5298,8 @@
    },
    {
     "set": "done_none",
-    "when": "Every route here was tried and the service gives nothing. COMPLETE - next: VNC exploitation - stored passwords and open desktops."
+    "when": "Every route here was tried and the service gives nothing. COMPLETE.",
+    "next": "v6-exp-vnc"
    },
    {
     "set": "working",
@@ -5331,7 +5373,8 @@
    },
    {
     "set": "done_none",
-    "when": "Every route here was tried and the service gives nothing. COMPLETE - next: NoSQL exploitation - CouchDB, Elasticsearch and MongoDB."
+    "when": "Every route here was tried and the service gives nothing. COMPLETE.",
+    "next": "v6-exp-nosql"
    },
    {
     "set": "working",
@@ -5404,7 +5447,8 @@
    },
    {
     "set": "done_none",
-    "when": "Every route here was tried and the service gives nothing. COMPLETE - next: WinRM exploitation - cashing in a Windows credential."
+    "when": "Every route here was tried and the service gives nothing. COMPLETE.",
+    "next": "v6-exp-winrm"
    },
    {
     "set": "working",
@@ -5480,7 +5524,8 @@
    },
    {
     "set": "done_none",
-    "when": "Every route here was tried and the service gives nothing. COMPLETE - next: X11 exploitation - keystrokes and screenshots from an open display."
+    "when": "Every route here was tried and the service gives nothing. COMPLETE.",
+    "next": "v6-exp-x11"
    },
    {
     "set": "working",
@@ -5558,7 +5603,8 @@
    },
    {
     "set": "done_none",
-    "when": "Every route here was tried and the service gives nothing. COMPLETE - next: Redis exploitation - writing a key into a file that runs."
+    "when": "Every route here was tried and the service gives nothing. COMPLETE.",
+    "next": "v6-exp-redis"
    },
    {
     "set": "working",
@@ -5629,7 +5675,8 @@
    },
    {
     "set": "done_none",
-    "when": "Every route here was tried and the service gives nothing. COMPLETE - next: AJP / Ghostcat exploitation - reading Tomcat files through 8009."
+    "when": "Every route here was tried and the service gives nothing. COMPLETE.",
+    "next": "v6-exp-ajp"
    },
    {
     "set": "working",
@@ -5707,7 +5754,8 @@
    },
    {
     "set": "done_none",
-    "when": "Every route here was tried and the service gives nothing. COMPLETE - next: Tomcat exploitation - manager to WAR to shell."
+    "when": "Every route here was tried and the service gives nothing. COMPLETE.",
+    "next": "v6-exp-tomcat"
    },
    {
     "set": "working",
@@ -5907,7 +5955,7 @@
    },
    {
     "set": "done_none",
-    "when": "Fingerprint done, wordlist finished, vhost fuzz filtered properly and nothing but the default page - this port is COMPLETE, move to the next web port"
+    "when": "Fingerprint done, wordlist finished, vhost fuzz filtered properly and nothing but the default page - this port is COMPLETE, move to the next web port."
    },
    {
     "set": "review",
@@ -5920,12 +5968,16 @@
   ],
   "alternatives": [
    {
-    "cmd": "nikto -h http://$IP:<PORT> -useproxy http://127.0.0.1:8080 -nointeractive",
-    "explanation": "Through Burp, so every request nikto makes is in your history to replay by hand"
+    "cmd": "mkdir -p scans && nikto -h <PROTO>://$IP:<PORT> -maxtime 300 -nointeractive -o scans/nikto-<PORT>.txt",
+    "explanation": "WHEN you want it running in the background: start it, then work the directory brute by hand while it finishes"
    },
    {
-    "cmd": "nikto -h http://$IP:<PORT> -Cgidirs all -nointeractive",
-    "explanation": "Walks every CGI directory rather than the default short list - worth it on an old-looking server"
+    "cmd": "nikto -h <PROTO>://$IP:<PORT> -useproxy http://127.0.0.1:8080 -maxtime 300 -nointeractive",
+    "explanation": "WHEN Burp is open: every request nikto makes lands in your history to replay by hand"
+   },
+   {
+    "cmd": "nikto -h <PROTO>://$IP:<PORT> -Cgidirs all -maxtime 600 -nointeractive",
+    "explanation": "WHEN the server looks old or a /cgi-bin/ path answered: walks every CGI directory instead of the default short list"
    },
    {
     "cmd": "gobuster dir -u http://$IP -w /usr/share/seclists/Discovery/Web-Content/raft-medium-directories.txt -x php,html,txt,bak -t 50",
@@ -5940,11 +5992,6 @@
    {
     "cmd": "openssl s_client -connect $IP:443 </dev/null 2>/dev/null | openssl x509 -noout -subject -ext subjectAltName",
     "explanation": "On HTTPS: pull hostnames from the TLS cert (CN + SANs) — free vhost/domain names. Add them to /etc/hosts"
-   },
-   {
-    "cmd": "nikto -h <PROTO>://$IP:<PORT> -maxtime 300 -nointeractive",
-    "explanation": "Server, headers and known paths. Start it and work the directory brute while it runs",
-    "note": "Noisy, slow, and most of its output is informational. Start it in another terminal and read it later; do not make it your first move."
    }
   ]
  },
@@ -6040,11 +6087,12 @@
    },
    {
     "set": "done_none",
-    "when": "Every input tested, responses identical for valid and broken payloads, no error leakage - no SQL injection here, this is COMPLETE and the way in is elsewhere. Next: Local File Inclusion (LFI) & log poisoning."
+    "when": "Every input tested, responses identical for valid and broken payloads, no error leakage - no SQL injection here, this is COMPLETE and the way in is elsewhere.",
+    "next": "v3-sa-16"
    },
    {
     "set": "review",
-    "when": "Errors appear but no payload renders data, or responses look filtered - note the engine and revisit after you have found more inputs"
+    "when": "Errors appear but no payload renders data, or responses look filtered - note the engine and revisit after you have found more inputs."
    },
    {
     "set": "blocked",
@@ -6179,15 +6227,16 @@
    },
    {
     "set": "done_none",
-    "when": "Parameter tested at several traversal depths with wrappers and it renders the same page regardless - not a file inclusion, COMPLETE. Next: Remote File Inclusion."
+    "when": "Parameter tested at several traversal depths with wrappers and it renders the same page regardless - not a file inclusion, COMPLETE.",
+    "next": "v3-sa-17"
    },
    {
     "set": "review",
-    "when": "Blank responses or path errors that suggest the input does reach the filesystem but the read is being blocked - try php://filter, a different depth and the Windows path card"
+    "when": "Blank responses or path errors that suggest the input does reach the filesystem but the read is being blocked - try php://filter, a different depth and the Windows path card."
    },
    {
     "set": "blocked",
-    "when": "The page requires a session you cannot get, or the parameter is unreachable without authentication - come back after you have credentials"
+    "when": "The page requires a session you cannot get, or the parameter is unreachable without authentication - come back after you have credentials."
    }
   ],
   "alternatives": [
@@ -6291,15 +6340,15 @@
    },
    {
     "set": "done_none",
-    "when": "Your server was never contacted after several attempts - remote inclusion is disabled, COMPLETE, go back to the local LFI-to-RCE routes"
+    "when": "Your server was never contacted after several attempts - remote inclusion is disabled, COMPLETE, go back to the local LFI-to-RCE routes."
    },
    {
     "set": "review",
-    "when": "The file was fetched but not executed, or output is missing - check whether an extension is appended and whether the content is being echoed rather than included"
+    "when": "The file was fetched but not executed, or output is missing - check whether an extension is appended and whether the content is being echoed rather than included."
    },
    {
     "set": "blocked",
-    "when": "You cannot serve on a port the target can reach, or you have the wrong source address - fix the listener and the IP first"
+    "when": "You cannot serve on a port the target can reach, or you have the wrong source address - fix the listener and the IP first."
    }
   ],
   "alternatives": [
@@ -6403,7 +6452,8 @@
    },
    {
     "set": "done_none",
-    "when": "All separators tried against every candidate input, properly encoded, with no output difference and no callback - no command injection, COMPLETE. Next: File upload attacks."
+    "when": "All separators tried against every candidate input, properly encoded, with no output difference and no callback - no command injection, COMPLETE.",
+    "next": "v3-sa-19"
    },
    {
     "set": "review",
@@ -6411,7 +6461,7 @@
    },
    {
     "set": "blocked",
-    "when": "The feature needs authentication you do not have, or the request cannot be replayed - come back with credentials or fix it in Burp"
+    "when": "The feature needs authentication you do not have, or the request cannot be replayed - come back with credentials or fix it in Burp."
    }
   ],
   "alternatives": [
@@ -6516,15 +6566,15 @@
    },
    {
     "set": "done_none",
-    "when": "Every bypass rejected at upload time, or files store but no variant will execute from the upload directory - COMPLETE, look for another route"
+    "when": "Every bypass rejected at upload time, or files store but no variant will execute from the upload directory - COMPLETE, look for another route."
    },
    {
     "set": "review",
-    "when": "Upload succeeds but you cannot find where the file went, or it is served as plain text - locate the directory and check the handler mapping before concluding"
+    "when": "Upload succeeds but you cannot find where the file went, or it is served as plain text - locate the directory and check the handler mapping before concluding."
    },
    {
     "set": "blocked",
-    "when": "The upload needs an account you do not have - come back once you have credentials"
+    "when": "The upload needs an account you do not have - come back once you have credentials."
    }
   ],
   "alternatives": [
@@ -6615,7 +6665,8 @@
    },
    {
     "set": "done_none",
-    "when": "Scan completed, components are current and no users recovered - COMPLETE as a version-based lead, pivot to credentials and content discovery. Next: Server-Side Template Injection."
+    "when": "Scan completed, components are current and no users recovered - COMPLETE as a version-based lead, pivot to credentials and content discovery.",
+    "next": "v3-sa-21"
    },
    {
     "set": "review",
@@ -6728,11 +6779,12 @@
    },
    {
     "set": "done_none",
-    "when": "Every input renders the expression literally with no errors - no template injection, COMPLETE. Next: XXE (XML External Entity) injection."
+    "when": "Every input renders the expression literally with no errors - no template injection, COMPLETE.",
+    "next": "v3-sa-22"
    },
    {
     "set": "review",
-    "when": "500 errors or stack traces on brace input, or 49 renders but no RCE payload works - the engine is parsing you; identify it and try the sandbox-specific payloads"
+    "when": "500 errors or stack traces on brace input, or 49 renders but no RCE payload works - the engine is parsing you; identify it and try the sandbox-specific payloads."
    },
    {
     "set": "blocked",
@@ -6827,7 +6879,8 @@
    },
    {
     "set": "done_none",
-    "when": "The parser rejects DOCTYPE or entities, and the out-of-band test never fired - entities are disabled, COMPLETE. Next: Insecure deserialization."
+    "when": "The parser rejects DOCTYPE or entities, and the out-of-band test never fired - entities are disabled, COMPLETE.",
+    "next": "v3-sa-23"
    },
    {
     "set": "review",
@@ -6835,7 +6888,7 @@
    },
    {
     "set": "blocked",
-    "when": "No XML-accepting endpoint is reachable without authentication - come back when you have an account"
+    "when": "No XML-accepting endpoint is reachable without authentication - come back when you have an account."
    }
   ],
   "alternatives": [
@@ -6929,15 +6982,16 @@
    },
    {
     "set": "done_none",
-    "when": "The blob is signed, or tampering changes nothing across several chains and frameworks - not an exploitable deserialization, COMPLETE. Next: Default credentials & brute force login."
+    "when": "The blob is signed, or tampering changes nothing across several chains and frameworks - not an exploitable deserialization, COMPLETE.",
+    "next": "v3-sa-24"
    },
    {
     "set": "review",
-    "when": "500 errors or stack traces suggest deserialization but no chain has fired - identify the framework version and try more chains"
+    "when": "500 errors or stack traces suggest deserialization but no chain has fired - identify the framework version and try more chains."
    },
    {
     "set": "blocked",
-    "when": "The generator is not installed, or needs a runtime you do not have here - skip this card rather than losing exam time to tool setup"
+    "when": "The generator is not installed, or needs a runtime you do not have here - skip this card rather than losing exam time to tool setup."
    }
   ],
   "alternatives": [
@@ -7050,7 +7104,7 @@
    },
    {
     "set": "done_none",
-    "when": "Defaults tried, hydra ran to completion with a verified failure string and found nothing - COMPLETE for this list, go back to content discovery for another route"
+    "when": "Defaults tried, hydra ran to completion with a verified failure string and found nothing - COMPLETE for this list, go back to content discovery for another route."
    },
    {
     "set": "review",
@@ -7058,7 +7112,7 @@
    },
    {
     "set": "blocked",
-    "when": "403 regardless of credentials, or an account lockout has triggered - the panel is restricted by address or policy, stop brute-forcing it"
+    "when": "403 regardless of credentials, or an account lockout has triggered - the panel is restricted by address or policy, stop brute-forcing it."
    }
   ],
   "alternatives": [
@@ -7146,15 +7200,16 @@
    },
    {
     "set": "done_none",
-    "when": "The parameter is validated or ignored and your listener was never contacted - no SSRF, COMPLETE. Next: Directory traversal / path traversal."
+    "when": "The parameter is validated or ignored and your listener was never contacted - no SSRF, COMPLETE.",
+    "next": "v3-sa-24b"
    },
    {
     "set": "review",
-    "when": "The fetch works against you but every internal probe looks identical - compare sizes and timings, and try alternative loopback spellings, before deciding"
+    "when": "The fetch works against you but every internal probe looks identical - compare sizes and timings, and try alternative loopback spellings, before deciding."
    },
    {
     "set": "blocked",
-    "when": "The feature needs an account, or outbound traffic from the target is blocked so no confirmation is possible - note it and move on"
+    "when": "The feature needs an account, or outbound traffic from the target is blocked so no confirmation is possible - note it and move on."
    }
   ],
   "alternatives": [
@@ -7252,7 +7307,8 @@
    },
    {
     "set": "done_none",
-    "when": "Every encoding and depth rejected, with the parameter clearly validated - no traversal here, COMPLETE. Next: API enumeration & testing."
+    "when": "Every encoding and depth rejected, with the parameter clearly validated - no traversal here, COMPLETE.",
+    "next": "v3-sa-24c"
    },
    {
     "set": "review",
@@ -7360,15 +7416,16 @@
    },
    {
     "set": "done_none",
-    "when": "Routes enumerated, every one returns 401 or 403 without a token, and no header or method bypass works - COMPLETE until you hold a credential. Next: JWT token attacks."
+    "when": "Routes enumerated, every one returns 401 or 403 without a token, and no header or method bypass works - COMPLETE until you hold a credential.",
+    "next": "v3-sa-24d"
    },
    {
     "set": "review",
-    "when": "Everything returns the same status and size, so the brute force is unreadable - filter that size out and rerun, and try other methods"
+    "when": "Everything returns the same status and size, so the brute force is unreadable - filter that size out and rerun, and try other methods."
    },
    {
     "set": "blocked",
-    "when": "The API needs a token issued only by a login you do not have - come back after the credential attacks"
+    "when": "The API needs a token issued only by a login you do not have - come back after the credential attacks."
    }
   ],
   "alternatives": [
@@ -7461,7 +7518,8 @@
    },
    {
     "set": "done_none",
-    "when": "Signature verification holds, the none algorithm is refused, and the secret resisted the wordlist - the token is sound, COMPLETE. Next: Subdomain & vhost enumeration."
+    "when": "Signature verification holds, the none algorithm is refused, and the secret resisted the wordlist - the token is sound, COMPLETE.",
+    "next": "v3-sa-24e"
    },
    {
     "set": "review",
@@ -7558,7 +7616,8 @@
    },
    {
     "set": "done_none",
-    "when": "Wordlist finished with the default size filtered out and every response identical - no additional vhosts for this list, COMPLETE. Next: SQL injection — MySQL UNION extraction deep dive."
+    "when": "Wordlist finished with the default size filtered out and every response identical - no additional vhosts for this list, COMPLETE.",
+    "next": "v3-web-0"
    },
    {
     "set": "review",
@@ -7662,7 +7721,7 @@
    },
    {
     "set": "done_none",
-    "when": "UNION works and the reachable database holds nothing useful - COMPLETE as an extraction, consider file read or file write instead"
+    "when": "UNION works and the reachable database holds nothing useful - COMPLETE as an extraction, consider file read or file write instead."
    },
    {
     "set": "review",
@@ -7769,7 +7828,8 @@
    },
    {
     "set": "done_none",
-    "when": "Stacked queries are accepted but every privileged operation is refused and no authentication can be forced - COMPLETE, fall back to data extraction. Next: SQL injection — PostgreSQL techniques."
+    "when": "Stacked queries are accepted but every privileged operation is refused and no authentication can be forced - COMPLETE, fall back to data extraction.",
+    "next": "v3-web-2"
    },
    {
     "set": "review",
@@ -7777,7 +7837,7 @@
    },
    {
     "set": "blocked",
-    "when": "The application rejects a second statement outright - stacked queries are unavailable and this card does not apply; use UNION or blind extraction"
+    "when": "The application rejects a second statement outright - stacked queries are unavailable and this card does not apply; use UNION or blind extraction."
    }
   ],
   "alternatives": [
@@ -7876,7 +7936,7 @@
    },
    {
     "set": "done_none",
-    "when": "Stacked queries run but every privileged operation is refused with an explicit role error - COMPLETE, go back to data extraction"
+    "when": "Stacked queries run but every privileged operation is refused with an explicit role error - COMPLETE, go back to data extraction."
    },
    {
     "set": "review",
@@ -7884,7 +7944,7 @@
    },
    {
     "set": "blocked",
-    "when": "A second statement is rejected outright - stacked queries are unavailable, use UNION or blind extraction instead"
+    "when": "A second statement is rejected outright - stacked queries are unavailable, use UNION or blind extraction instead."
    }
   ],
   "alternatives": [
@@ -8057,7 +8117,7 @@
    },
    {
     "set": "done_none",
-    "when": "The oracle is solid and the reachable data holds nothing useful - COMPLETE, look at file read or file write through the same injection"
+    "when": "The oracle is solid and the reachable data holds nothing useful - COMPLETE, look at file read or file write through the same injection."
    },
    {
     "set": "review",
@@ -8065,7 +8125,7 @@
    },
    {
     "set": "blocked",
-    "when": "No consistent true/false difference exists at all - there is no oracle here, go back and look for an error-based or UNION path"
+    "when": "No consistent true/false difference exists at all - there is no oracle here, go back and look for an error-based or UNION path."
    }
   ],
   "alternatives": [
@@ -8150,7 +8210,7 @@
    },
    {
     "set": "done_none",
-    "when": "Both JSON and form-encoded operator payloads return the ordinary failure - input is being treated as a value, COMPLETE"
+    "when": "Both JSON and form-encoded operator payloads return the ordinary failure - input is being treated as a value, COMPLETE."
    },
    {
     "set": "review",
@@ -8406,15 +8466,15 @@
    },
    {
     "set": "done_none",
-    "when": "The session file is readable but your input never appears in it, or including it never executes - COMPLETE for this route, try log or mail poisoning"
+    "when": "The session file is readable but your input never appears in it, or including it never executes - COMPLETE for this route, try log or mail poisoning."
    },
    {
     "set": "review",
-    "when": "The session file cannot be found - try the alternative path, re-read the real PHPSESSID, and confirm the session is file-based"
+    "when": "The session file cannot be found - try the alternative path, re-read the real PHPSESSID, and confirm the session is file-based."
    },
    {
     "set": "blocked",
-    "when": "The inclusion only reads files and does not execute them - this technique does not apply; use php://filter to read source instead"
+    "when": "The inclusion only reads files and does not execute them - this technique does not apply; use php://filter to read source instead."
    }
   ],
   "alternatives": [
@@ -8512,11 +8572,12 @@
    },
    {
     "set": "done_none",
-    "when": "Mail is refused or the spool is unreadable, and no descriptor returns poisonable content - COMPLETE for this route. Next: File upload — bypass techniques deep dive."
+    "when": "Mail is refused or the spool is unreadable, and no descriptor returns poisonable content - COMPLETE for this route.",
+    "next": "v3-web-10"
    },
    {
     "set": "review",
-    "when": "Mail was accepted but you cannot find or read the spool, or the body comes back mangled - try the other spool paths and recipients before deciding"
+    "when": "Mail was accepted but you cannot find or read the spool, or the body comes back mangled - try the other spool paths and recipients before deciding."
    },
    {
     "set": "blocked",
@@ -8618,7 +8679,8 @@
    },
    {
     "set": "done_none",
-    "when": "Every bypass is rejected, or files store but no variant ever executes from the upload directory - COMPLETE, find another route. Next: File upload — IIS / Windows specific."
+    "when": "Every bypass is rejected, or files store but no variant ever executes from the upload directory - COMPLETE, find another route.",
+    "next": "v3-web-11"
    },
    {
     "set": "review",
@@ -8730,11 +8792,11 @@
    },
    {
     "set": "done_none",
-    "when": "Uploads are rejected, or stored files consistently return their own source and web.config changes nothing - COMPLETE, look for another route"
+    "when": "Uploads are rejected, or stored files consistently return their own source and web.config changes nothing - COMPLETE, look for another route."
    },
    {
     "set": "review",
-    "when": "Files store but you cannot find or execute them, or a web.config upload triggers a 500 - locate the directory and read the error before deciding"
+    "when": "Files store but you cannot find or execute them, or a web.config upload triggers a 500 - locate the directory and read the error before deciding."
    },
    {
     "set": "blocked",
@@ -8829,15 +8891,16 @@
    },
    {
     "set": "done_none",
-    "when": "49 renders but every execution route is blocked and the functions are disabled - COMPLETE as RCE, pivot to leaking configuration and secrets. Next: SSTI — Freemarker & Velocity."
+    "when": "49 renders but every execution route is blocked and the functions are disabled - COMPLETE as RCE, pivot to leaking configuration and secrets.",
+    "next": "v3-web-13"
    },
    {
     "set": "review",
-    "when": "Twig errors about missing filters or methods - identify the Twig major version and try the payload form that matches it"
+    "when": "Twig errors about missing filters or methods - identify the Twig major version and try the payload form that matches it."
    },
    {
     "set": "blocked",
-    "when": "The expression is echoed literally - this is not Twig injection; go back to the detection card"
+    "when": "The expression is echoed literally - this is not Twig injection; go back to the detection card."
    }
   ],
   "alternatives": [
@@ -8931,7 +8994,8 @@
    },
    {
     "set": "done_none",
-    "when": "49 renders but every class-access route raises a sandbox or missing-class error - COMPLETE as RCE, pivot to leaking attributes and configuration. Next: SSTI — detection & engine identification."
+    "when": "49 renders but every class-access route raises a sandbox or missing-class error - COMPLETE as RCE, pivot to leaking attributes and configuration.",
+    "next": "v3-web-14"
    },
    {
     "set": "review",
@@ -8939,7 +9003,7 @@
    },
    {
     "set": "blocked",
-    "when": "The expression is echoed literally - not a Java template engine; go back to the detection card"
+    "when": "The expression is echoed literally - not a Java template engine; go back to the detection card."
    }
   ],
   "alternatives": [
@@ -9039,11 +9103,12 @@
    },
    {
     "set": "done_none",
-    "when": "Every payload renders literally with no errors across every reflected input - no template injection, COMPLETE. Next: XXE — blind out-of-band with external DTD."
+    "when": "Every payload renders literally with no errors across every reflected input - no template injection, COMPLETE.",
+    "next": "v3-web-15"
    },
    {
     "set": "review",
-    "when": "Something evaluates or errors but the engine is still ambiguous - read the stack trace and send the engine-specific probes"
+    "when": "Something evaluates or errors but the engine is still ambiguous - read the stack trace and send the engine-specific probes."
    },
    {
     "set": "blocked",
@@ -9141,11 +9206,12 @@
    },
    {
     "set": "review",
-    "when": "Your DTD was fetched but no data callback followed - retry with the base64 variant before concluding anything"
+    "when": "Your DTD was fetched but no data callback followed - retry with the base64 variant before concluding anything."
    },
    {
     "set": "done_none",
-    "when": "Listener proven working, payload submitted, and the target made no request at all - external entities are not resolved, XXE is COMPLETE here. Next: Command injection — blind techniques."
+    "when": "Listener proven working, payload submitted, and the target made no request at all - external entities are not resolved, XXE is COMPLETE here.",
+    "next": "v3-web-16"
    },
    {
     "set": "blocked",
@@ -9251,7 +9317,7 @@
    },
    {
     "set": "done_none",
-    "when": "Every separator and both platform forms tested on this parameter with no delay and no callback - this parameter is COMPLETE, move to the next input"
+    "when": "Every separator and both platform forms tested on this parameter with no delay and no callback - this parameter is COMPLETE, move to the next input."
    },
    {
     "set": "blocked",
@@ -9350,7 +9416,8 @@
    },
    {
     "set": "done_none",
-    "when": "Manager reachable, default pairs and the credential list all rejected - COMPLETE for this route until you find a credential elsewhere. Next: Jenkins exploitation."
+    "when": "Manager reachable, default pairs and the credential list all rejected - COMPLETE for this route until you find a credential elsewhere.",
+    "next": "v3-web-18"
    },
    {
     "set": "blocked",
@@ -9442,7 +9509,8 @@
    },
    {
     "set": "done_none",
-    "when": "Console returns 403 or redirects to login and you hold no Jenkins credential - COMPLETE for now, revisit if credentials turn up. Next: phpMyAdmin exploitation."
+    "when": "Console returns 403 or redirects to login and you hold no Jenkins credential - COMPLETE for now, revisit if credentials turn up.",
+    "next": "v3-web-19"
    },
    {
     "set": "blocked",
@@ -9536,11 +9604,12 @@
    },
    {
     "set": "done_none",
-    "when": "Login works but secure_file_priv or the missing FILE privilege closes both techniques - COMPLETE; mine the database contents for credentials instead. Next: WebDAV exploitation."
+    "when": "Login works but secure_file_priv or the missing FILE privilege closes both techniques - COMPLETE; mine the database contents for credentials instead.",
+    "next": "v3-web-20"
    },
    {
     "set": "blocked",
-    "when": "No valid login at all and no credential leak elsewhere yet - come back when you hold database credentials"
+    "when": "No valid login at all and no credential leak elsewhere yet - come back when you hold database credentials."
    }
   ],
   "alternatives": [
@@ -9624,11 +9693,11 @@
    },
    {
     "set": "done_none",
-    "when": "WebDAV present but every PUT refused, or uploads land without executing anywhere - COMPLETE for RCE; note the write access and move on"
+    "when": "WebDAV present but every PUT refused, or uploads land without executing anywhere - COMPLETE for RCE; note the write access and move on."
    },
    {
     "set": "review",
-    "when": "401 on the methods, or davtest reports PUT succeed with EXEC fail on every extension - authenticate or try the platform's other extensions before concluding"
+    "when": "401 on the methods, or davtest reports PUT succeed with EXEC fail on every extension - authenticate or try the platform's other extensions before concluding."
    },
    {
     "set": "blocked",
@@ -9721,11 +9790,12 @@
    },
    {
     "set": "done_none",
-    "when": "Scripts found and tested across several headers with no command output - COMPLETE, Bash is patched or the script does not shell out. Next: HTTP verb tampering & method override."
+    "when": "Scripts found and tested across several headers with no command output - COMPLETE, Bash is patched or the script does not shell out.",
+    "next": "v3-web-22"
    },
    {
     "set": "review",
-    "when": "500 errors or altered responses with no uid output - not proof; try another script, another header, and the NSE check before deciding"
+    "when": "500 errors or altered responses with no uid output - not proof; try another script, another header, and the NSE check before deciding."
    },
    {
     "set": "blocked",
@@ -9808,7 +9878,8 @@
    },
    {
     "set": "done_none",
-    "when": "OPTIONS and all the override headers tested and the path stays 403, or only ever serves the home page - COMPLETE, the control holds. Next: Cookie manipulation & session attacks."
+    "when": "OPTIONS and all the override headers tested and the path stays 403, or only ever serves the home page - COMPLETE, the control holds.",
+    "next": "v3-web-23"
    },
    {
     "set": "review",
@@ -9816,7 +9887,7 @@
    },
    {
     "set": "na",
-    "when": "The path returns 401 rather than 403 - this is an authentication problem, work the credential cards instead"
+    "when": "The path returns 401 rather than 403 - this is an authentication problem, work the credential cards instead."
    }
   ],
   "alternatives": [
@@ -9906,7 +9977,8 @@
    },
    {
     "set": "done_none",
-    "when": "Cookie is an opaque server-side identifier, or every modification is rejected and you have no SECRET_KEY - COMPLETE, the session handling holds. Next: Password reset abuse."
+    "when": "Cookie is an opaque server-side identifier, or every modification is rejected and you have no SECRET_KEY - COMPLETE, the session handling holds.",
+    "next": "v3-web-24"
    },
    {
     "set": "review",
@@ -9914,7 +9986,7 @@
    },
    {
     "set": "blocked",
-    "when": "No cookie to work with yet - get any session from the application first, registering if it lets you"
+    "when": "No cookie to work with yet - get any session from the application first, registering if it lets you."
    }
   ],
   "alternatives": [
@@ -10001,7 +10073,7 @@
    },
    {
     "set": "done_none",
-    "when": "Headers and pollution all tried, listener proven working, nothing arrived and tokens look random - COMPLETE, this flow is not the way in"
+    "when": "Headers and pollution all tried, listener proven working, nothing arrived and tokens look random - COMPLETE, this flow is not the way in."
    },
    {
     "set": "review",
@@ -10089,7 +10161,7 @@
    },
    {
     "set": "done_none",
-    "when": "Several ids tested for both read and write and all return 403, 404 or nothing - COMPLETE, authorisation holds on this endpoint"
+    "when": "Several ids tested for both read and write and all return 403, 404 or nothing - COMPLETE, authorisation holds on this endpoint."
    },
    {
     "set": "review",
@@ -10175,7 +10247,8 @@
    },
    {
     "set": "done_none",
-    "when": "The parameter is validated or ignored across all the forms tried - COMPLETE, no redirect to chain. Next: HTTP request smuggling basics."
+    "when": "The parameter is validated or ignored across all the forms tried - COMPLETE, no redirect to chain.",
+    "next": "v3-web-27"
    },
    {
     "set": "review",
@@ -10260,7 +10333,8 @@
    },
    {
     "set": "done_none",
-    "when": "Both probes answered normally or with 400 and no delay reproduces - COMPLETE, the front-end and back-end agree. Next: WordPress — xmlrpc brute force."
+    "when": "Both probes answered normally or with 400 and no delay reproduces - COMPLETE, the front-end and back-end agree.",
+    "next": "v3-web-28"
    },
    {
     "set": "review",
@@ -10268,7 +10342,7 @@
    },
    {
     "set": "na",
-    "when": "No evidence of a separate front-end at all - skip this and spend the time on enumeration"
+    "when": "No evidence of a separate front-end at all - skip this and spend the time on enumeration."
    }
   ],
   "alternatives": [
@@ -10348,15 +10422,16 @@
    },
    {
     "set": "done_none",
-    "when": "Endpoint live, list exhausted, every attempt a 403 fault - COMPLETE for this list; widen only with information the box gave you. Next: WordPress — admin to RCE."
+    "when": "Endpoint live, list exhausted, every attempt a 403 fault - COMPLETE for this list; widen only with information the box gave you.",
+    "next": "v3-web-29"
    },
    {
     "set": "review",
-    "when": "Mixed or empty responses, or the run died partway - you do not know which candidates were actually tested, so rerun rather than concluding"
+    "when": "Mixed or empty responses, or the run died partway - you do not know which candidates were actually tested, so rerun rather than concluding."
    },
    {
     "set": "blocked",
-    "when": "xmlrpc.php returns 405, or a web server 403 instead of an XML fault - blocked at the server, use the login form or another route"
+    "when": "xmlrpc.php returns 405, or a web server 403 instead of an XML fault - blocked at the server, use the login form or another route."
    }
   ],
   "alternatives": [
@@ -10443,7 +10518,7 @@
    },
    {
     "set": "done_none",
-    "when": "Both editing and plugin installation are disabled on this install - COMPLETE for this route; look for a vulnerable plugin or a database path instead"
+    "when": "Both editing and plugin installation are disabled on this install - COMPLETE for this route; look for a vulnerable plugin or a database path instead."
    },
    {
     "set": "blocked",
@@ -10535,7 +10610,7 @@
    },
    {
     "set": "done_none",
-    "when": "Exact version established and outside every known core window, with no vulnerable module - COMPLETE, look for credentials or a different service"
+    "when": "Exact version established and outside every known core window, with no vulnerable module - COMPLETE, look for credentials or a different service."
    },
    {
     "set": "review",
@@ -10633,7 +10708,7 @@
    },
    {
     "set": "done_none",
-    "when": "Exact version established, nothing applicable in the exploit database, and no credential works - COMPLETE, move to other services"
+    "when": "Exact version established, nothing applicable in the exploit database, and no credential works - COMPLETE, move to other services."
    },
    {
     "set": "review",
@@ -10732,7 +10807,7 @@
    },
    {
     "set": "done_none",
-    "when": "Short-name scan clean, IIS wordlist finished, config refused and errors handled - COMPLETE for IIS specifics, go back to the application itself"
+    "when": "Short-name scan clean, IIS wordlist finished, config refused and errors handled - COMPLETE for IIS specifics, go back to the application itself."
    },
    {
     "set": "review",
@@ -10740,7 +10815,7 @@
    },
    {
     "set": "na",
-    "when": "The server is not IIS - use the Apache or nginx card instead"
+    "when": "The server is not IIS - use the Apache or nginx card instead."
    }
   ],
   "alternatives": [
@@ -10824,15 +10899,16 @@
    },
    {
     "set": "done_none",
-    "when": "All of them 403 or 404 and the Host test returns the baseline page - COMPLETE for Apache specifics. Next: Nginx-specific attacks."
+    "when": "All of them 403 or 404 and the Host test returns the baseline page - COMPLETE for Apache specifics.",
+    "next": "v3-web-34"
    },
    {
     "set": "review",
-    "when": "403s that suggest the handlers exist - note them as reachable through an SSRF and revisit if you get one"
+    "when": "403s that suggest the handlers exist - note them as reachable through an SSRF and revisit if you get one."
    },
    {
     "set": "na",
-    "when": "The server is not Apache - use the IIS or nginx card"
+    "when": "The server is not Apache - use the IIS or nginx card."
    }
   ],
   "alternatives": [
@@ -10919,15 +10995,16 @@
    },
    {
     "set": "done_none",
-    "when": "Every static prefix tested with --path-as-is and no content escapes, and no Java back-end to confuse - COMPLETE for nginx specifics. Next: Git repository exposure."
+    "when": "Every static prefix tested with --path-as-is and no content escapes, and no Java back-end to confuse - COMPLETE for nginx specifics.",
+    "next": "v3-web-35"
    },
    {
     "set": "review",
-    "when": "200 responses whose body you have not actually read, or a client that may be rewriting your path - re-test raw before deciding"
+    "when": "200 responses whose body you have not actually read, or a client that may be rewriting your path - re-test raw before deciding."
    },
    {
     "set": "na",
-    "when": "The server is not nginx - use the Apache or IIS card"
+    "when": "The server is not nginx - use the Apache or IIS card."
    }
   ],
   "alternatives": [
@@ -11006,11 +11083,12 @@
    },
    {
     "set": "done_none",
-    "when": "/.git/HEAD returns 404 or the application's HTML on every path and vhost tried - COMPLETE, no exposed repository. Next: Backup & config file discovery."
+    "when": "/.git/HEAD returns 404 or the application's HTML on every path and vhost tried - COMPLETE, no exposed repository.",
+    "next": "v3-web-36"
    },
    {
     "set": "review",
-    "when": "HEAD responds but the dump is largely empty or git complains about objects - partial, so work with what arrived instead of writing it off"
+    "when": "HEAD responds but the dump is largely empty or git complains about objects - partial, so work with what arrived instead of writing it off."
    },
    {
     "set": "blocked",
@@ -11102,11 +11180,12 @@
    },
    {
     "set": "done_none",
-    "when": "Backup extensions, editor leftovers and the known config paths all tried against real filenames, with the soft-404 filtered out - COMPLETE for this wordlist. Next: Parameter fuzzing & hidden parameters."
+    "when": "Backup extensions, editor leftovers and the known config paths all tried against real filenames, with the soft-404 filtered out - COMPLETE for this wordlist.",
+    "next": "v3-web-37"
    },
    {
     "set": "review",
-    "when": "Hits that all share one size, or a binary file you have not opened properly - filter and read them before deciding either way"
+    "when": "Hits that all share one size, or a binary file you have not opened properly - filter and read them before deciding either way."
    },
    {
     "set": "blocked",
@@ -11213,7 +11292,8 @@
    },
    {
     "set": "done_none",
-    "when": "Wordlist finished with a correct size filter and nothing differs from the baseline - COMPLETE for this endpoint and method. Next: GraphQL exploitation."
+    "when": "Wordlist finished with a correct size filter and nothing differs from the baseline - COMPLETE for this endpoint and method.",
+    "next": "v3-web-38"
    },
    {
     "set": "review",
@@ -11304,7 +11384,8 @@
    },
    {
     "set": "done_none",
-    "when": "Well-formed queries sent, introspection refused, error-message probing exhausted and every field query denied - COMPLETE. Next: Java deserialization — ysoserial chains deep dive."
+    "when": "Well-formed queries sent, introspection refused, error-message probing exhausted and every field query denied - COMPLETE.",
+    "next": "v3-web-39"
    },
    {
     "set": "review",
@@ -11312,7 +11393,7 @@
    },
    {
     "set": "blocked",
-    "when": "The endpoint needs authentication you do not have - come back with a token"
+    "when": "The endpoint needs authentication you do not have - come back with a token."
    }
   ],
   "alternatives": [
@@ -11394,7 +11475,8 @@
    },
    {
     "set": "done_none",
-    "when": "Every available chain generated and sent with a listener confirmed working, and nothing called back - COMPLETE, this sink is not exploitable with these chains. Next: PHP deserialization — phpggc gadget chains."
+    "when": "Every available chain generated and sent with a listener confirmed working, and nothing called back - COMPLETE, this sink is not exploitable with these chains.",
+    "next": "v3-web-40"
    },
    {
     "set": "review",
@@ -11402,7 +11484,7 @@
    },
    {
     "set": "blocked",
-    "when": "No ysoserial jar or no JDK - install them, or look for a non-deserialization route"
+    "when": "No ysoserial jar or no JDK - install them, or look for a non-deserialization route."
    }
   ],
   "alternatives": [
@@ -11488,11 +11570,12 @@
    },
    {
     "set": "done_none",
-    "when": "Framework and version identified, every applicable chain generated and sent in both encodings, nothing executed - COMPLETE for this sink. Next: PHP type juggling & loose comparison."
+    "when": "Framework and version identified, every applicable chain generated and sent in both encodings, nothing executed - COMPLETE for this sink.",
+    "next": "v3-web-41"
    },
    {
     "set": "review",
-    "when": "Errors or 500s but no execution, or you are unsure which framework version is running - pin the version and retry the matching chains"
+    "when": "Errors or 500s but no execution, or you are unsure which framework version is running - pin the version and retry the matching chains."
    },
    {
     "set": "blocked",
@@ -11583,7 +11666,7 @@
    },
    {
     "set": "done_none",
-    "when": "Both magic hashes, the array form and the integer form all return the recorded failure response - COMPLETE, the comparison is strict"
+    "when": "Both magic hashes, the array form and the integer form all return the recorded failure response - COMPLETE, the comparison is strict."
    },
    {
     "set": "review",
@@ -11676,11 +11759,12 @@
    },
    {
     "set": "done_none",
-    "when": "Both the __proto__ and constructor paths sent and no subsequent request shows the injected property - COMPLETE, the merge is guarded or there is no merge. Next: CORS misconfiguration exploitation."
+    "when": "Both the __proto__ and constructor paths sent and no subsequent request shows the injected property - COMPLETE, the merge is guarded or there is no merge.",
+    "next": "v3-web-43"
    },
    {
     "set": "review",
-    "when": "Payloads mangled by shell quoting, or you have no follow-up request to check - re-send from Burp and define the observable before deciding"
+    "when": "Payloads mangled by shell quoting, or you have no follow-up request to check - re-send from Burp and define the observable before deciding."
    },
    {
     "set": "na",
@@ -11766,11 +11850,11 @@
    },
    {
     "set": "review",
-    "when": "Origin reflected but credentials not allowed, or only some origins reflected - note the partial result, it is not an exploitable finding as it stands"
+    "when": "Origin reflected but credentials not allowed, or only some origins reflected - note the partial result, it is not an exploitable finding as it stands."
    },
    {
     "set": "na",
-    "when": "No authenticated API and no victim session on this target - record it and spend the time on an execution path"
+    "when": "No authenticated API and no victim session on this target - record it and spend the time on an execution path."
    }
   ],
   "conditional": {
@@ -11904,11 +11988,12 @@
    },
    {
     "set": "done_none",
-    "when": "Searched every recorded service by product name and nothing matches - COMPLETE; the way in is configuration, credentials or the web application. Next: Reverse shell generation & listeners."
+    "when": "Searched every recorded service by product name and nothing matches - COMPLETE; the way in is configuration, credentials or the web application.",
+    "next": "v3-sa-26"
    },
    {
     "set": "review",
-    "when": "Hits exist but the version or platform is ambiguous - read the source and confirm against the service before committing"
+    "when": "Hits exist but the version or platform is ambiguous - read the source and confirm against the service before committing."
    },
    {
     "set": "blocked",
@@ -12024,11 +12109,12 @@
    },
    {
     "set": "blocked",
-    "when": "Nothing calls back on any payload after confirming the command ran - outbound is filtered; try 443 and 80, then look for a bind shell or a web shell instead"
+    "when": "Nothing calls back on any payload after confirming the command ran - outbound is filtered; try 443 and 80, then look for a bind shell or a web shell instead."
    },
    {
     "set": "done_none",
-    "when": "Everything on this card was tried and the host gives nothing back. COMPLETE - next: Shell stabilisation."
+    "when": "Everything on this card was tried and the host gives nothing back. COMPLETE.",
+    "next": "v3-sa-27"
    }
   ],
   "alternatives": [
@@ -12142,11 +12228,12 @@
    },
    {
     "set": "blocked",
-    "when": "No python and no script on the target - stay in the raw shell, avoid Ctrl+C, and run long commands with output redirected to a file"
+    "when": "No python and no script on the target - stay in the raw shell, avoid Ctrl+C, and run long commands with output redirected to a file."
    },
    {
     "set": "done_none",
-    "when": "Everything on this card was tried and the host gives nothing back. COMPLETE - next: Compile & modify public exploits."
+    "when": "Everything on this card was tried and the host gives nothing back. COMPLETE.",
+    "next": "v3-sa-27a"
    }
   ],
   "alternatives": [
@@ -12232,7 +12319,7 @@
    },
    {
     "set": "done_none",
-    "when": "Exploit compiled, ran correctly and the target is simply not vulnerable - record it and move to another service"
+    "when": "Exploit compiled, ran correctly and the target is simply not vulnerable - record it and move to another service."
    },
    {
     "set": "review",
@@ -12429,7 +12516,7 @@
    },
    {
     "set": "done_none",
-    "when": "The script completed and the manual check came back empty, and nothing in either points anywhere - COMPLETE as an automated pass, now work the cards by hand"
+    "when": "The script completed and the manual check came back empty, and nothing in either points anywhere - COMPLETE as an automated pass, now work the cards by hand."
    },
    {
     "set": "review",
@@ -12437,7 +12524,7 @@
    },
    {
     "set": "blocked",
-    "when": "No way to transfer or run the script at all - no curl, no wget, no writable directory - run the manual one-liner instead and do not keep fighting the transfer"
+    "when": "No way to transfer or run the script at all - no curl, no wget, no writable directory - run the manual one-liner instead and do not keep fighting the transfer."
    }
   ],
   "alternatives": [
@@ -12518,15 +12605,16 @@
    },
    {
     "set": "done_none",
-    "when": "The sweep ran cleanly and every entry is part of the distribution - COMPLETE, this is not the route on this box. Next: Sudo permissions."
+    "when": "The sweep ran cleanly and every entry is part of the distribution - COMPLETE, this is not the route on this box.",
+    "next": "v3-sa-30"
    },
    {
     "set": "review",
-    "when": "find was killed, the filesystem is huge or mounted read-only in odd places, or you only ran the filtered version - rerun the unfiltered sweep before trusting it"
+    "when": "find was killed, the filesystem is huge or mounted read-only in odd places, or you only ran the filtered version - rerun the unfiltered sweep before trusting it."
    },
    {
     "set": "blocked",
-    "when": "find is not present or the shell cannot run it - use the LinPEAS card or read /proc/mounts and search the obvious directories by hand"
+    "when": "find is not present or the shell cannot run it - use the LinPEAS card or read /proc/mounts and search the obvious directories by hand."
    }
   ],
   "alternatives": [
@@ -12603,15 +12691,15 @@
    },
    {
     "set": "done_none",
-    "when": "sudo ran and reported that this user may not run sudo here - COMPLETE, the route is elsewhere"
+    "when": "sudo ran and reported that this user may not run sudo here - COMPLETE, the route is elsewhere."
    },
    {
     "set": "review",
-    "when": "sudo prompted for a password you do not have, or rules exist but every one has pinned arguments - retry when you find a password, and read the pinned commands for wildcards"
+    "when": "sudo prompted for a password you do not have, or rules exist but every one has pinned arguments - retry when you find a password, and read the pinned commands for wildcards."
    },
    {
     "set": "blocked",
-    "when": "sudo is not installed, or the shell has no TTY so sudo refuses to run at all - upgrade to a PTY, then retry"
+    "when": "sudo is not installed, or the shell has no TTY so sudo refuses to run at all - upgrade to a PTY, then retry."
    }
   ],
   "alternatives": [
@@ -12713,15 +12801,15 @@
    },
    {
     "set": "done_none",
-    "when": "Everything read cleanly, the jobs are distribution defaults and nothing they touch is writable by you - COMPLETE, check systemd timers next"
+    "when": "Everything read cleanly, the jobs are distribution defaults and nothing they touch is writable by you - COMPLETE, check systemd timers next."
    },
    {
     "set": "review",
-    "when": "The log files were unreadable, or output suggests something is running that you cannot locate in any crontab - run pspy before concluding"
+    "when": "The log files were unreadable, or output suggests something is running that you cannot locate in any crontab - run pspy before concluding."
    },
    {
     "set": "blocked",
-    "when": "/etc/crontab and the cron directories are all unreadable - go via pspy and the process list instead"
+    "when": "/etc/crontab and the cron directories are all unreadable - go via pspy and the process list instead."
    }
   ],
   "alternatives": [
@@ -12807,7 +12895,8 @@
    },
    {
     "set": "done_none",
-    "when": "Commands ran cleanly, /etc/passwd is 644 root-owned, and everything writable is in your own home, /tmp or /dev/shm - COMPLETE, no write-based route. Next: Capabilities, kernel exploits & LD_PRELOAD."
+    "when": "Commands ran cleanly, /etc/passwd is 644 root-owned, and everything writable is in your own home, /tmp or /dev/shm - COMPLETE, no write-based route.",
+    "next": "v3-sa-33"
    },
    {
     "set": "review",
@@ -12815,7 +12904,7 @@
    },
    {
     "set": "blocked",
-    "when": "find cannot run, or the filesystem is mounted read-only so nothing is writable by anyone - note it and move to another vector"
+    "when": "find cannot run, or the filesystem is mounted read-only so nothing is writable by anyone - note it and move to another vector."
    }
   ],
   "alternatives": [
@@ -12911,15 +13000,15 @@
    },
    {
     "set": "done_none",
-    "when": "getcap ran and returned nothing or only the standard network capabilities, and the versions are recorded - COMPLETE as a capability check"
+    "when": "getcap ran and returned nothing or only the standard network capabilities, and the versions are recorded - COMPLETE as a capability check."
    },
    {
     "set": "review",
-    "when": "getcap was not found on PATH, or returned nothing while running as an unprivileged user over a restricted shell - retry with the full path before recording a negative"
+    "when": "getcap was not found on PATH, or returned nothing while running as an unprivileged user over a restricted shell - retry with the full path before recording a negative."
    },
    {
     "set": "blocked",
-    "when": "getcap is genuinely absent from the system - note it, rely on the SUID sweep and LinPEAS, and do not treat it as cleared"
+    "when": "getcap is genuinely absent from the system - note it, rely on the SUID sweep and LinPEAS, and do not treat it as cleared."
    }
   ],
   "alternatives": [
@@ -13013,7 +13102,8 @@
    },
    {
     "set": "done_none",
-    "when": "No exports, or exports all with root squashing, and you are in none of the three groups - COMPLETE, neither route exists here. Next: Password hunting & credential reuse."
+    "when": "No exports, or exports all with root squashing, and you are in none of the three groups - COMPLETE, neither route exists here.",
+    "next": "v3-sa-35"
    },
    {
     "set": "review",
@@ -13021,7 +13111,7 @@
    },
    {
     "set": "blocked",
-    "when": "You cannot reach the NFS port from Kali, or the daemon is installed but not running - record it and move on"
+    "when": "You cannot reach the NFS port from Kali, or the daemon is installed but not running - record it and move on."
    }
   ],
   "alternatives": [
@@ -13115,7 +13205,7 @@
    },
    {
     "set": "done_none",
-    "when": "The sweeps and greps completed and nothing holds a usable secret - COMPLETE as a credential hunt, go back to the configuration vectors"
+    "when": "The sweeps and greps completed and nothing holds a usable secret - COMPLETE as a credential hunt, go back to the configuration vectors."
    },
    {
     "set": "review",
@@ -13246,15 +13336,16 @@
    },
    {
     "set": "done_none",
-    "when": "The command ran and every listener is already in your external scan - COMPLETE, there is no hidden internal service here. Next: Wildcard injection."
+    "when": "The command ran and every listener is already in your external scan - COMPLETE, there is no hidden internal service here.",
+    "next": "v3-sa-36a"
    },
    {
     "set": "review",
-    "when": "Neither ss nor netstat is available, or the output has no process column and you cannot tell what owns a port - read /proc/net/tcp or ps and confirm before concluding"
+    "when": "Neither ss nor netstat is available, or the output has no process column and you cannot tell what owns a port - read /proc/net/tcp or ps and confirm before concluding."
    },
    {
     "set": "blocked",
-    "when": "A service is confirmed on loopback but you can neither reach it from the shell nor build a tunnel - record it as a known unexploited path and move on"
+    "when": "A service is confirmed on loopback but you can neither reach it from the shell nor build a tunnel - record it as a known unexploited path and move on."
    }
   ],
   "alternatives": [
@@ -13347,7 +13438,8 @@
    },
    {
     "set": "done_none",
-    "when": "Preconditions checked and the scheduled command has no wildcard, or the directory is not writable - this vector does not exist here. COMPLETE - next: pspy — monitor processes without root."
+    "when": "Preconditions checked and the scheduled command has no wildcard, or the directory is not writable - this vector does not exist here. COMPLETE.",
+    "next": "v3-sa-36b"
    },
    {
     "set": "review",
@@ -13427,15 +13519,16 @@
    },
    {
     "set": "done_none",
-    "when": "Watched across a period that covers the plausible schedules and nothing privileged ran that you can touch - COMPLETE, nothing scheduled is exploitable. Next: Shared library hijacking."
+    "when": "Watched across a period that covers the plausible schedules and nothing privileged ran that you can touch - COMPLETE, nothing scheduled is exploitable.",
+    "next": "v3-sa-36c"
    },
    {
     "set": "review",
-    "when": "You only watched for a short window, or the output scrolled away unread - run it again long enough, with the output saved"
+    "when": "You only watched for a short window, or the output scrolled away unread - run it again long enough, with the output saved."
    },
    {
     "set": "blocked",
-    "when": "The binary cannot be transferred or will not execute, so only the ps sampler is available - this check is untested, not cleared"
+    "when": "The binary cannot be transferred or will not execute, so only the ps sampler is available - this check is untested, not cleared."
    }
   ],
   "alternatives": [
@@ -13530,7 +13623,8 @@
    },
    {
     "set": "done_none",
-    "when": "Every dependency resolves to a root-owned system directory and there is no RUNPATH or missing library - COMPLETE for this binary. Next: Systemd timer & service abuse."
+    "when": "Every dependency resolves to a root-owned system directory and there is no RUNPATH or missing library - COMPLETE for this binary.",
+    "next": "v3-sa-36d"
    },
    {
     "set": "review",
@@ -13538,7 +13632,7 @@
    },
    {
     "set": "blocked",
-    "when": "No compiler on the target and you cannot cross-compile a matching .so - record the finding and look for another route to use it"
+    "when": "No compiler on the target and you cannot cross-compile a matching .so - record the finding and look for another route to use it."
    }
   ],
   "alternatives": [
@@ -13614,15 +13708,15 @@
    },
    {
     "set": "done_none",
-    "when": "Timers are distribution defaults only, no unit file is writable, and nothing they execute is under your control - COMPLETE, check cron and pspy"
+    "when": "Timers are distribution defaults only, no unit file is writable, and nothing they execute is under your control - COMPLETE, check cron and pspy."
    },
    {
     "set": "review",
-    "when": "A promising unit exists but you cannot read it, or you can write a unit but have no way to trigger a reload - unresolved, not cleared"
+    "when": "A promising unit exists but you cannot read it, or you can write a unit but have no way to trigger a reload - unresolved, not cleared."
    },
    {
     "set": "blocked",
-    "when": "systemd is absent or systemctl will not talk to the manager from this shell - use the cron card and pspy instead"
+    "when": "systemd is absent or systemctl will not talk to the manager from this shell - use the cron card and pspy instead."
    }
   ],
   "alternatives": [
@@ -13693,15 +13787,16 @@
    },
    {
     "set": "done_none",
-    "when": "MySQL runs as the mysql user, or plugin_dir is not writable and no UDF exists - COMPLETE, this is not the route. Next: Linux situational awareness — run FIRST."
+    "when": "MySQL runs as the mysql user, or plugin_dir is not writable and no UDF exists - COMPLETE, this is not the route.",
+    "next": "v3-lpe-0"
    },
    {
     "set": "review",
-    "when": "Credentials work but you cannot establish the daemon's user, or CREATE FUNCTION errors in a way you have not pinned down - check ps and the error text before deciding"
+    "when": "Credentials work but you cannot establish the daemon's user, or CREATE FUNCTION errors in a way you have not pinned down - check ps and the error text before deciding."
    },
    {
     "set": "blocked",
-    "when": "No working credentials, or the client needs a PTY you do not have - come back after the credential hunt or after upgrading your shell"
+    "when": "No working credentials, or the client needs a PTY you do not have - come back after the credential hunt or after upgrading your shell."
    }
   ],
   "alternatives": [
@@ -13800,7 +13895,8 @@
    },
    {
     "set": "done_none",
-    "when": "Everything ran and the picture is an ordinary single-user box with no interesting groups and nothing custom running - COMPLETE, continue with the enumeration cards in order. Next: Capabilities deep exploitation."
+    "when": "Everything ran and the picture is an ordinary single-user box with no interesting groups and nothing custom running - COMPLETE, continue with the enumeration cards in order.",
+    "next": "v3-lpe-3"
    },
    {
     "set": "review",
@@ -13808,7 +13904,7 @@
    },
    {
     "set": "blocked",
-    "when": "The shell is too restricted to run even these - upgrade to a PTY first, because nothing else on this phase will work either"
+    "when": "The shell is too restricted to run even these - upgrade to a PTY first, because nothing else on this phase will work either."
    }
   ],
   "alternatives": [
@@ -14012,15 +14108,16 @@
    },
    {
     "set": "done_none",
-    "when": "The sweep ran and returned nothing, or only the standard network capabilities - COMPLETE, capabilities are not the route here. Next: Kernel exploits by version."
+    "when": "The sweep ran and returned nothing, or only the standard network capabilities - COMPLETE, capabilities are not the route here.",
+    "next": "v3-lpe-4"
    },
    {
     "set": "review",
-    "when": "getcap was not found on PATH, or the shell is restricted enough that the sweep may have been incomplete - retry with the full path"
+    "when": "getcap was not found on PATH, or the shell is restricted enough that the sweep may have been incomplete - retry with the full path."
    },
    {
     "set": "blocked",
-    "when": "getcap is genuinely not installed - note that this vector is untested and lean on LinPEAS, which reads the attributes itself"
+    "when": "getcap is genuinely not installed - note that this vector is untested and lean on LinPEAS, which reads the attributes itself."
    }
   ],
   "alternatives": [
@@ -14113,11 +14210,11 @@
    },
    {
     "set": "done_none",
-    "when": "Kernel and distribution recorded, searches run, and nothing credible matches this patch level - COMPLETE, go back and re-read your enumeration output"
+    "when": "Kernel and distribution recorded, searches run, and nothing credible matches this patch level - COMPLETE, go back and re-read your enumeration output."
    },
    {
     "set": "review",
-    "when": "Candidates exist but you cannot tell whether the distribution has backported the fix - treat them as unverified and keep working the configuration vectors"
+    "when": "Candidates exist but you cannot tell whether the distribution has backported the fix - treat them as unverified and keep working the configuration vectors."
    },
    {
     "set": "blocked",
@@ -14220,7 +14317,8 @@
    },
    {
     "set": "done_none",
-    "when": "Rechecked and the scheduled command has no wildcard, or the globbed directory is not writable - this vector does not apply here. COMPLETE - next: Python/Ruby library hijacking."
+    "when": "Rechecked and the scheduled command has no wildcard, or the globbed directory is not writable - this vector does not apply here. COMPLETE.",
+    "next": "v3-lpe-6"
    },
    {
     "set": "review",
@@ -14228,7 +14326,7 @@
    },
    {
     "set": "blocked",
-    "when": "The next run is further away than your remaining time, or you cannot write into the globbed directory - move to another vector"
+    "when": "The next run is further away than your remaining time, or you cannot write into the globbed directory - move to another vector."
    }
   ],
   "alternatives": [
@@ -14322,7 +14420,8 @@
    },
    {
     "set": "done_none",
-    "when": "No writable entry in the applicable search path and no imported module is writable - COMPLETE, the hijack is not available. Next: /etc/passwd & /etc/shadow direct attacks."
+    "when": "No writable entry in the applicable search path and no imported module is writable - COMPLETE, the hijack is not available.",
+    "next": "v3-lpe-7"
    },
    {
     "set": "review",
@@ -14330,7 +14429,7 @@
    },
    {
     "set": "blocked",
-    "when": "You can plant the module but have no trigger within your time - record it as a known path and move on"
+    "when": "You can plant the module but have no trigger within your time - record it as a known path and move on."
    }
   ],
   "alternatives": [
@@ -14411,15 +14510,15 @@
    },
    {
     "set": "done_none",
-    "when": "Permissions are the standard 644 and 640, so neither route exists - COMPLETE, move to another vector"
+    "when": "Permissions are the standard 644 and 640, so neither route exists - COMPLETE, move to another vector."
    },
    {
     "set": "review",
-    "when": "su failed with a password you believe is correct, or the injected account will not authenticate - check for a PTY and for the hash format before giving up on the credential"
+    "when": "su failed with a password you believe is correct, or the injected account will not authenticate - check for a PTY and for the hash format before giving up on the credential."
    },
    {
     "set": "blocked",
-    "when": "You can read neither file and have no credentials to crack - nothing to do here yet, revisit after the credential hunt"
+    "when": "You can read neither file and have no credentials to crack - nothing to do here yet, revisit after the credential hunt."
    }
   ],
   "alternatives": [
@@ -14511,15 +14610,16 @@
    },
    {
     "set": "done_none",
-    "when": "No socket, the daemon is not running, or the socket denies you and you are in no relevant group - COMPLETE, this route is closed. Next: Disk group & adm group exploitation."
+    "when": "No socket, the daemon is not running, or the socket denies you and you are in no relevant group - COMPLETE, this route is closed.",
+    "next": "v3-lpe-9"
    },
    {
     "set": "review",
-    "when": "You appear to have access but every run hangs or no image is available - that is a registry and image problem, so check docker images and try the API directly"
+    "when": "You appear to have access but every run hangs or no image is available - that is a registry and image problem, so check docker images and try the API directly."
    },
    {
     "set": "blocked",
-    "when": "Socket present and reachable but no client, no PTY and no usable image - record it as a known unexploited path and move on"
+    "when": "Socket present and reachable but no client, no PTY and no usable image - record it as a known unexploited path and move on."
    }
   ],
   "alternatives": [
@@ -14595,15 +14695,15 @@
    },
    {
     "set": "done_none",
-    "when": "The group check ran and you are in neither disk nor adm - COMPLETE, neither route exists for this account"
+    "when": "The group check ran and you are in neither disk nor adm - COMPLETE, neither route exists for this account."
    },
    {
     "set": "review",
-    "when": "You are in the group but debugfs failed - confirm the device name and the filesystem type before concluding the technique does not work"
+    "when": "You are in the group but debugfs failed - confirm the device name and the filesystem type before concluding the technique does not work."
    },
    {
     "set": "blocked",
-    "when": "In disk but debugfs is absent and the filesystem is not ext - note the membership as an unexploited finding and look for another tool"
+    "when": "In disk but debugfs is absent and the filesystem is not ext - note the membership as an unexploited finding and look for another tool."
    }
   ],
   "alternatives": [
@@ -14690,15 +14790,16 @@
    },
    {
     "set": "done_none",
-    "when": "Fail2ban is absent, or nothing under /etc/fail2ban is writable - COMPLETE, this route does not exist here. Next: Logrotate exploitation."
+    "when": "Fail2ban is absent, or nothing under /etc/fail2ban is writable - COMPLETE, this route does not exist here.",
+    "next": "v3-lpe-11"
    },
    {
     "set": "review",
-    "when": "The file is writable and edited but no ban has triggered the action - check that the jail is enabled, that it uses this action, and whether the service has reloaded since"
+    "when": "The file is writable and edited but no ban has triggered the action - check that the jail is enabled, that it uses this action, and whether the service has reloaded since."
    },
    {
     "set": "blocked",
-    "when": "You cannot trigger a ban safely, or the service will not re-read its configuration without root - record it as an unexploited finding and move on"
+    "when": "You cannot trigger a ban safely, or the service will not re-read its configuration without root - record it as an unexploited finding and move on."
    }
   ],
   "alternatives": [
@@ -14794,15 +14895,16 @@
    },
    {
     "set": "done_none",
-    "when": "The config covers no log you can write, or uses copytruncate or su - COMPLETE, the technique does not apply here. Next: Snap package exploitation."
+    "when": "The config covers no log you can write, or uses copytruncate or su - COMPLETE, the technique does not apply here.",
+    "next": "v3-lpe-12"
    },
    {
     "set": "review",
-    "when": "Preconditions look right but the race has not been won yet - it is genuinely unreliable, so retry across rotations if the schedule allows"
+    "when": "Preconditions look right but the race has not been won yet - it is genuinely unreliable, so retry across rotations if the schedule allows."
    },
    {
     "set": "blocked",
-    "when": "No compiler and no transferable binary, or the next rotation is outside your time - record it and pick another vector"
+    "when": "No compiler and no transferable binary, or the next rotation is outside your time - record it and pick another vector."
    }
   ],
   "alternatives": [],
@@ -14875,11 +14977,11 @@
    },
    {
     "set": "review",
-    "when": "The version looks vulnerable but the exploit reports no success, or su fails - check for a PTY and confirm the socket is reachable before writing it off"
+    "when": "The version looks vulnerable but the exploit reports no success, or su fails - check for a PTY and confirm the socket is reachable before writing it off."
    },
    {
     "set": "blocked",
-    "when": "No python3 on the target, or the script cannot be transferred - note the vulnerable version as an unexploited finding"
+    "when": "No python3 on the target, or the script cannot be transferred - note the vulnerable version as an unexploited finding."
    }
   ],
   "alternatives": [
@@ -14985,11 +15087,11 @@
    },
    {
     "set": "done_none",
-    "when": "A tool ran to completion and surfaced nothing exploitable - a real result, move to targeted manual checks"
+    "when": "A tool ran to completion and surfaced nothing exploitable - a real result, move to targeted manual checks."
    },
    {
     "set": "review",
-    "when": "Output looks truncated, or a run ended early - rerun or switch tool before trusting the silence"
+    "when": "Output looks truncated, or a run ended early - rerun or switch tool before trusting the silence."
    },
    {
     "set": "blocked",
@@ -15095,7 +15197,8 @@
    },
    {
     "set": "done_none",
-    "when": "Every service checked is either non-writable, runs as your own/low privilege, or cannot be restarted - no service vector here. COMPLETE - next: Token & privilege abuse."
+    "when": "Every service checked is either non-writable, runs as your own/low privilege, or cannot be restarted - no service vector here. COMPLETE.",
+    "next": "v3-sa-39"
    },
    {
     "set": "review",
@@ -15210,11 +15313,12 @@
    },
    {
     "set": "review",
-    "when": "SeImpersonate is present but every variant tried failed - try the remaining variants and confirm payload/listener before giving up"
+    "when": "SeImpersonate is present but every variant tried failed - try the remaining variants and confirm payload/listener before giving up."
    },
    {
     "set": "done_none",
-    "when": "No impersonation-class privilege is present - this vector does not apply, pivot to services/credentials/kernel. COMPLETE - next: Scheduled tasks & startup programs."
+    "when": "No impersonation-class privilege is present - this vector does not apply, pivot to services/credentials/kernel. COMPLETE.",
+    "next": "v3-sa-40"
    },
    {
     "set": "blocked",
@@ -15299,7 +15403,7 @@
    },
    {
     "set": "done_none",
-    "when": "Tasks listed cleanly and none that run as a higher privilege point at a path you can write - no task vector here"
+    "when": "Tasks listed cleanly and none that run as a higher privilege point at a path you can write - no task vector here."
    },
    {
     "set": "review",
@@ -15392,7 +15496,7 @@
    },
    {
     "set": "done_none",
-    "when": "Searches completed and nothing usable turned up - a real result, move to another privesc vector"
+    "when": "Searches completed and nothing usable turned up - a real result, move to another privesc vector."
    },
    {
     "set": "review",
@@ -15400,7 +15504,7 @@
    },
    {
     "set": "blocked",
-    "when": "Searches are denied or error out across the board - narrow the scope or use an automated looter"
+    "when": "Searches are denied or error out across the board - narrow the scope or use an automated looter."
    }
   ],
   "alternatives": [
@@ -15508,7 +15612,7 @@
    },
    {
     "set": "done_none",
-    "when": "Either key is 0x0 or missing - AlwaysInstallElevated is not exploitable here, move on"
+    "when": "Either key is 0x0 or missing - AlwaysInstallElevated is not exploitable here, move on."
    },
    {
     "set": "review",
@@ -15516,7 +15620,7 @@
    },
    {
     "set": "blocked",
-    "when": "reg query is denied - use PowerUp/WinPEAS, which report this policy"
+    "when": "reg query is denied - use PowerUp/WinPEAS, which report this policy."
    }
   ],
   "alternatives": [
@@ -15601,7 +15705,8 @@
    },
    {
     "set": "done_none",
-    "when": "No writable directory lies on the search path of any higher-priv process, or no hijackable load exists - no DLL vector here. COMPLETE - next: Privileged group abuse."
+    "when": "No writable directory lies on the search path of any higher-priv process, or no hijackable load exists - no DLL vector here. COMPLETE.",
+    "next": "v3-sa-42b"
    },
    {
     "set": "review",
@@ -15686,7 +15791,7 @@
    },
    {
     "set": "done_none",
-    "when": "whoami /groups shows only ordinary groups - no privileged-group vector, move on"
+    "when": "whoami /groups shows only ordinary groups - no privileged-group vector, move on."
    },
    {
     "set": "review",
@@ -15694,7 +15799,7 @@
    },
    {
     "set": "blocked",
-    "when": "The group route needs a service restart you cannot trigger - look for another vector"
+    "when": "The group route needs a service restart you cannot trigger - look for another vector."
    }
   ],
   "alternatives": [
@@ -15779,7 +15884,7 @@
    },
    {
     "set": "done_none",
-    "when": "Build is current/patched and no plausible kernel candidate exists - rule kernel out, return to config/token/credential vectors"
+    "when": "Build is current/patched and no plausible kernel candidate exists - rule kernel out, return to config/token/credential vectors."
    },
    {
     "set": "review",
@@ -15889,15 +15994,16 @@
    },
    {
     "set": "done_none",
-    "when": "netstat shows nothing bound only to localhost worth attacking - no hidden surface here. COMPLETE - next: Windows situational awareness."
+    "when": "netstat shows nothing bound only to localhost worth attacking - no hidden surface here. COMPLETE.",
+    "next": "v3-wpe-0"
    },
    {
     "set": "review",
-    "when": "A localhost service exists but the tunnel will not establish - check the Kali server, outbound rules and AV"
+    "when": "A localhost service exists but the tunnel will not establish - check the Kali server, outbound rules and AV."
    },
    {
     "set": "blocked",
-    "when": "chisel is killed by AV and portproxy is restricted - try an SSH forward or another tunneling tool"
+    "when": "chisel is killed by AV and portproxy is restricted - try an SSH forward or another tunneling tool."
    }
   ],
   "alternatives": [
@@ -15990,7 +16096,8 @@
    },
    {
     "set": "done_none",
-    "when": "Baseline captured and nothing jumps out - normal, proceed to the systematic vector cards and the automated tools. COMPLETE - next: SeBackupPrivilege exploitation."
+    "when": "Baseline captured and nothing jumps out - normal, proceed to the systematic vector cards and the automated tools. COMPLETE.",
+    "next": "v3-wpe-1"
    },
    {
     "set": "review",
@@ -15998,7 +16105,7 @@
    },
    {
     "set": "blocked",
-    "when": "Most commands are denied in this shell - you likely have a very restricted context, work on a better shell first"
+    "when": "Most commands are denied in this shell - you likely have a very restricted context, work on a better shell first."
    }
   ],
   "alternatives": [
@@ -16078,11 +16185,11 @@
    },
    {
     "set": "review",
-    "when": "SeBackupPrivilege is present but reg save or the copy failed - check the output path and that the privilege is enabled"
+    "when": "SeBackupPrivilege is present but reg save or the copy failed - check the output path and that the privilege is enabled."
    },
    {
     "set": "done_none",
-    "when": "The privilege is not actually held - this card does not apply, check other privileges"
+    "when": "The privilege is not actually held - this card does not apply, check other privileges."
    },
    {
     "set": "blocked",
@@ -16169,15 +16276,16 @@
    },
    {
     "set": "review",
-    "when": "SeDebugPrivilege is present but the dump was empty or truncated - try the comsvcs route or check for LSASS protection"
+    "when": "SeDebugPrivilege is present but the dump was empty or truncated - try the comsvcs route or check for LSASS protection."
    },
    {
     "set": "done_none",
-    "when": "The privilege is not held - this card does not apply. COMPLETE - next: SeLoadDriverPrivilege — load vulnerable driver."
+    "when": "The privilege is not held - this card does not apply. COMPLETE.",
+    "next": "v3-wpe-3"
    },
    {
     "set": "blocked",
-    "when": "AV kills the dump tool, or LSASS is PPL/Credential Guard protected - use an evasive method or another vector"
+    "when": "AV kills the dump tool, or LSASS is PPL/Credential Guard protected - use an evasive method or another vector."
    }
   ],
   "alternatives": [
@@ -16263,15 +16371,16 @@
    },
    {
     "set": "review",
-    "when": "The privilege is present but the driver would not load - check DSE/blocklist and OS/arch match"
+    "when": "The privilege is present but the driver would not load - check DSE/blocklist and OS/arch match."
    },
    {
     "set": "done_none",
-    "when": "SeLoadDriverPrivilege is not held - this card does not apply. COMPLETE - next: HiveNightmare / SeriousSAM."
+    "when": "SeLoadDriverPrivilege is not held - this card does not apply. COMPLETE.",
+    "next": "v3-wpe-4"
    },
    {
     "set": "blocked",
-    "when": "Driver signing or the vulnerable-driver blocklist prevents loading on this build - use another vector"
+    "when": "Driver signing or the vulnerable-driver blocklist prevents loading on this build - use another vector."
    }
   ],
   "alternatives": [
@@ -16354,7 +16463,7 @@
    },
    {
     "set": "done_none",
-    "when": "The SAM ACL does not grant Users read - the host is not vulnerable, move on"
+    "when": "The SAM ACL does not grant Users read - the host is not vulnerable, move on."
    },
    {
     "set": "review",
@@ -16436,15 +16545,15 @@
    },
    {
     "set": "done_none",
-    "when": "Spooler is stopped, or the exploit fails cleanly against a running spooler - build is patched, move on"
+    "when": "Spooler is stopped, or the exploit fails cleanly against a running spooler - build is patched, move on."
    },
    {
     "set": "review",
-    "when": "The exploit ran but you cannot confirm the admin account - re-check net localgroup administrators"
+    "when": "The exploit ran but you cannot confirm the admin account - re-check net localgroup administrators."
    },
    {
     "set": "blocked",
-    "when": "The exploit script is killed by AV - use an evasive build or another vector"
+    "when": "The exploit script is killed by AV - use an evasive build or another vector."
    }
   ],
   "alternatives": [
@@ -16614,7 +16723,8 @@
    },
    {
     "set": "done_none",
-    "when": "No DPAPI blobs stored for the users checked, or none decrypted to anything useful - a real negative. COMPLETE - next: WiFi and browser credential extraction."
+    "when": "No DPAPI blobs stored for the users checked, or none decrypted to anything useful - a real negative. COMPLETE.",
+    "next": "v3-wpe-8"
    },
    {
     "set": "review",
@@ -16622,7 +16732,7 @@
    },
    {
     "set": "blocked",
-    "when": "mimikatz/SharpDPAPI killed by AV and no offline key path available - try another credential source"
+    "when": "mimikatz/SharpDPAPI killed by AV and no offline key path available - try another credential source."
    }
   ],
   "alternatives": [
@@ -16694,11 +16804,12 @@
    },
    {
     "set": "done_none",
-    "when": "No saved WiFi profiles and no stored browser creds - a real negative. COMPLETE - next: SAM/SYSTEM dump methods."
+    "when": "No saved WiFi profiles and no stored browser creds - a real negative. COMPLETE.",
+    "next": "v3-wpe-9"
    },
    {
     "set": "review",
-    "when": "Profiles exist but key=clear returned nothing, or LaZagne was partial - try the per-profile form and verify"
+    "when": "Profiles exist but key=clear returned nothing, or LaZagne was partial - try the per-profile form and verify."
    },
    {
     "set": "blocked",
@@ -16780,7 +16891,7 @@
    },
    {
     "set": "review",
-    "when": "reg save was blocked - fall back to the shadow-copy route and retry"
+    "when": "reg save was blocked - fall back to the shadow-copy route and retry."
    },
    {
     "set": "blocked",
@@ -16788,7 +16899,7 @@
    },
    {
     "set": "done_none",
-    "when": "Hives dumped but they hold only your own or disabled accounts of no further use - recorded, nothing to reuse"
+    "when": "Hives dumped but they hold only your own or disabled accounts of no further use - recorded, nothing to reuse."
    }
   ],
   "alternatives": [
@@ -16877,7 +16988,8 @@
    },
    {
     "set": "done_none",
-    "when": "Unquoted paths exist but none has a writable intermediate directory, or the service runs as your own privilege - not exploitable. COMPLETE - next: Registry autorun exploitation."
+    "when": "Unquoted paths exist but none has a writable intermediate directory, or the service runs as your own privilege - not exploitable. COMPLETE.",
+    "next": "v3-wpe-11"
    },
    {
     "set": "review",
@@ -16969,15 +17081,16 @@
    },
    {
     "set": "done_none",
-    "when": "Autorun entries exist but none point at a binary you can write - no autorun vector here. COMPLETE - next: Internal services on localhost."
+    "when": "Autorun entries exist but none point at a binary you can write - no autorun vector here. COMPLETE.",
+    "next": "v3-wpe-12"
    },
    {
     "set": "review",
-    "when": "You replaced a writable autorun but no privileged login has happened yet - keep the listener up and work another vector meanwhile"
+    "when": "You replaced a writable autorun but no privileged login has happened yet - keep the listener up and work another vector meanwhile."
    },
    {
     "set": "blocked",
-    "when": "reg query or the file write is denied - use an enumerator or another vector"
+    "when": "reg query or the file write is denied - use an enumerator or another vector."
    }
   ],
   "alternatives": [
@@ -17058,11 +17171,12 @@
    },
    {
     "set": "done_none",
-    "when": "netstat shows nothing bound only to localhost worth attacking - no hidden surface. COMPLETE - next: Windows Exploit Suggester & kernel exploits."
+    "when": "netstat shows nothing bound only to localhost worth attacking - no hidden surface. COMPLETE.",
+    "next": "v3-wpe-13"
    },
    {
     "set": "review",
-    "when": "A localhost service exists but the tunnel will not come up - check the Kali server, egress and AV"
+    "when": "A localhost service exists but the tunnel will not come up - check the Kali server, egress and AV."
    },
    {
     "set": "blocked",
@@ -17158,7 +17272,7 @@
    },
    {
     "set": "done_none",
-    "when": "Build is patched/current and no plausible candidate - rule kernel out, go back to config/token/credential vectors"
+    "when": "Build is patched/current and no plausible candidate - rule kernel out, go back to config/token/credential vectors."
    },
    {
     "set": "review",
@@ -17254,11 +17368,11 @@
    },
    {
     "set": "done_none",
-    "when": "Dump clean, Credential Manager empty, nothing reusable off this host - a real result"
+    "when": "Dump clean, Credential Manager empty, nothing reusable off this host - a real result."
    },
    {
     "set": "blocked",
-    "when": "Access denied on the SAM dump or the flag path - you are not elevated yet; finish privilege escalation first"
+    "when": "Access denied on the SAM dump or the flag path - you are not elevated yet; finish privilege escalation first."
    }
   ],
   "alternatives": [
@@ -17365,11 +17479,11 @@
    },
    {
     "set": "review",
-    "when": "Hashes recovered but not cracked, or the slow greps unfinished - leave them running and come back rather than calling this complete"
+    "when": "Hashes recovered but not cracked, or the slow greps unfinished - leave them running and come back rather than calling this complete."
    },
    {
     "set": "blocked",
-    "when": "Not root - /etc/shadow and most of these paths return nothing. Finish privilege escalation first"
+    "when": "Not root - /etc/shadow and most of these paths return nothing. Finish privilege escalation first."
    }
   ],
   "alternatives": [
@@ -17464,15 +17578,16 @@
    },
    {
     "set": "review",
-    "when": "Flag read but the evidence is incomplete - missing an element, or not an interactive shell - recapture now, before anything reverts"
+    "when": "Flag read but the evidence is incomplete - missing an element, or not an interactive shell - recapture now, before anything reverts."
    },
    {
     "set": "blocked",
-    "when": "Flag file not found or not readable at this privilege level - this is an access problem, go back to escalation"
+    "when": "Flag file not found or not readable at this privilege level - this is an access problem, go back to escalation."
    },
    {
     "set": "done_none",
-    "when": "Everything on this card was tried and the host gives nothing back. COMPLETE - next: Proof & Screenshot Requirements."
+    "when": "Everything on this card was tried and the host gives nothing back. COMPLETE.",
+    "next": "v3-exam-3"
    }
   ],
   "alternatives": [
@@ -17571,7 +17686,7 @@
    },
    {
     "set": "done_none",
-    "when": "The hash stores and config locations were readable and held nothing new - a complete result, move on"
+    "when": "The hash stores and config locations were readable and held nothing new - a complete result, move on."
    },
    {
     "set": "review",
@@ -17579,7 +17694,7 @@
    },
    {
     "set": "blocked",
-    "when": "No elevated access yet, so the hash stores are out of reach - escalate first and come back"
+    "when": "No elevated access yet, so the hash stores are out of reach - escalate first and come back."
    }
   ],
   "alternatives": [
@@ -17672,7 +17787,7 @@
    },
    {
     "set": "blocked",
-    "when": "No shell on the host, or the shell is too limited to run these - come back with a better one"
+    "when": "No shell on the host, or the shell is too limited to run these - come back with a better one."
    }
   ],
   "alternatives": [
@@ -17730,7 +17845,8 @@
    },
    {
     "set": "done_none",
-    "when": "Everything on this card was tried and the host gives nothing back. COMPLETE - next: Identify the domain and the domain controller."
+    "when": "Everything on this card was tried and the host gives nothing back. COMPLETE.",
+    "next": "v4-ad-02-dc"
    }
   ],
   "alternatives": [
@@ -17807,7 +17923,8 @@
    },
    {
     "set": "done_none",
-    "when": "Everything on this card was tried and the host gives nothing back. COMPLETE - next: Resolve names and sync time."
+    "when": "Everything on this card was tried and the host gives nothing back. COMPLETE.",
+    "next": "v3-ade-0"
    }
   ],
   "alternatives": [
@@ -17871,7 +17988,8 @@
    },
    {
     "set": "done_none",
-    "when": "Everything on this card was tried and the host gives nothing back. COMPLETE - next: Validate the starting credential."
+    "when": "Everything on this card was tried and the host gives nothing back. COMPLETE.",
+    "next": "v3-ad-0"
    }
   ],
   "alternatives": [
@@ -17952,7 +18070,7 @@
    },
    {
     "set": "blocked",
-    "when": "Account locked out, or must-change-password blocks use"
+    "when": "Account locked out, or must-change-password blocks use."
    },
    {
     "set": "review",
@@ -17960,7 +18078,8 @@
    },
    {
     "set": "done_none",
-    "when": "Everything on this card was tried and the host gives nothing back. COMPLETE - next: Authenticated host and service enumeration."
+    "when": "Everything on this card was tried and the host gives nothing back. COMPLETE.",
+    "next": "v4-ad-05-hosts"
    }
   ],
   "alternatives": [
@@ -18053,7 +18172,8 @@
    },
    {
     "set": "done_none",
-    "when": "Credential authenticates but is admin nowhere — a complete, useful result. COMPLETE - next: SMB shares and accessible resources."
+    "when": "Credential authenticates but is admin nowhere — a complete, useful result. COMPLETE.",
+    "next": "v3-ade-5"
    },
    {
     "set": "review",
@@ -18119,7 +18239,7 @@
    },
    {
     "set": "done_none",
-    "when": "Only default shares, nothing readable beyond them — check complete"
+    "when": "Only default shares, nothing readable beyond them — check complete."
    },
    {
     "set": "review",
@@ -18218,11 +18338,12 @@
    },
    {
     "set": "done_none",
-    "when": "Inventory captured and no accounts carry risky properties — complete, nothing to chase. COMPLETE - next: Kerberos account and service configuration."
+    "when": "Inventory captured and no accounts carry risky properties — complete, nothing to chase. COMPLETE.",
+    "next": "v3-ade-6"
    },
    {
     "set": "review",
-    "when": "LDAP binds but returns far fewer objects than expected — you may be reading a filtered OU, so re-check the base DN"
+    "when": "LDAP binds but returns far fewer objects than expected — you may be reading a filtered OU, so re-check the base DN."
    }
   ],
   "alternatives": [
@@ -18341,7 +18462,7 @@
    },
    {
     "set": "done_none",
-    "when": "Command ran cleanly and no user accounts carry SPNs / no accounts lack pre-auth — the check is COMPLETE"
+    "when": "Command ran cleanly and no user accounts carry SPNs / no accounts lack pre-auth — the check is COMPLETE."
    },
    {
     "set": "blocked",
@@ -18428,11 +18549,11 @@
    },
    {
     "set": "done_none",
-    "when": "Graph collected and analysed, and no path exists from your current account — re-collect after the next credential"
+    "when": "Graph collected and analysed, and no path exists from your current account — re-collect after the next credential."
    },
    {
     "set": "blocked",
-    "when": "Collection fails against the DC — check name resolution, clock skew and that LDAP is reachable"
+    "when": "Collection fails against the DC — check name resolution, clock skew and that LDAP is reachable."
    }
   ],
   "install": "BloodHound CE and legacy BloodHound are different products with different ingestors and are not interchangeable. CE (current) runs as a web app and ingests the zip through its own UI; legacy BloodHound 4.x is a desktop app backed by neo4j. Check which one you have before collecting.",
@@ -18534,11 +18655,12 @@
    },
    {
     "set": "review",
-    "when": "No path forward yet — work step 11, then re-read this page"
+    "when": "No path forward yet — work step 11, then re-read this page."
    },
    {
     "set": "done_none",
-    "when": "Everything on this card was tried and the host gives nothing back. COMPLETE - next: Conditional: domain trusts."
+    "when": "Everything on this card was tried and the host gives nothing back. COMPLETE.",
+    "next": "v3-ade-4"
    }
   ],
   "tools": [],
@@ -18574,7 +18696,7 @@
   "decision": [
    {
     "set": "done_none",
-    "when": "No trusts, or none inside the assigned scope — check complete"
+    "when": "No trusts, or none inside the assigned scope — check complete."
    },
    {
     "set": "done_find",
@@ -18582,7 +18704,7 @@
    },
    {
     "set": "na",
-    "when": "Single-domain target set — this check does not apply"
+    "when": "Single-domain target set — this check does not apply."
    },
    {
     "set": "review",
@@ -18682,7 +18804,7 @@
    },
    {
     "set": "done_none",
-    "when": "SYSVOL searched, no GPP secrets present — check complete"
+    "when": "SYSVOL searched, no GPP secrets present — check complete."
    },
    {
     "set": "na",
@@ -18758,7 +18880,7 @@
    },
    {
     "set": "done_none",
-    "when": "Quota is 0 — note it and look for an existing principal you control instead"
+    "when": "Quota is 0 — note it and look for an existing principal you control instead."
    },
    {
     "set": "na",
@@ -18840,7 +18962,7 @@
    },
    {
     "set": "done_none",
-    "when": "Every service on every assigned host refused the credential — a complete check that sends you back to the domain path"
+    "when": "Every service on every assigned host refused the credential — a complete check that sends you back to the domain path."
    },
    {
     "set": "review",
@@ -18900,7 +19022,8 @@
    },
    {
     "set": "done_none",
-    "when": "Everything on this card was tried and the host gives nothing back. COMPLETE - next: Escalate to local admin on the foothold host."
+    "when": "Everything on this card was tried and the host gives nothing back. COMPLETE.",
+    "next": "v4-ad-14-localpriv"
    },
    {
     "set": "review",
@@ -19011,7 +19134,7 @@
    },
    {
     "set": "done_none",
-    "when": "Every escalation route checked and none works on this host — record it and try another host rather than grinding"
+    "when": "Every escalation route checked and none works on this host — record it and try another host rather than grinding."
    },
    {
     "set": "na",
@@ -19075,7 +19198,7 @@
    },
    {
     "set": "done_none",
-    "when": "Every dumped credential sprayed and nothing new opened — go back to the domain escalation path"
+    "when": "Every dumped credential sprayed and nothing new opened — go back to the domain escalation path."
    },
    {
     "set": "review",
@@ -19129,7 +19252,7 @@
    },
    {
     "set": "done_none",
-    "when": "Re-enumerated and the new identity grants nothing further — a complete check"
+    "when": "Re-enumerated and the new identity grants nothing further — a complete check."
    },
    {
     "set": "na",
@@ -19181,7 +19304,7 @@
    },
    {
     "set": "na",
-    "when": "You hold a valid credential — use the main workflow instead"
+    "when": "You hold a valid credential — use the main workflow instead."
    },
    {
     "set": "review",
@@ -19272,11 +19395,11 @@
   "decision": [
    {
     "set": "done_find",
-    "when": "Privileged accounts enumerated and recorded"
+    "when": "Privileged accounts enumerated and recorded."
    },
    {
     "set": "na",
-    "when": "Step 7 already answered this — no need to run a third tool"
+    "when": "Step 7 already answered this — no need to run a third tool."
    }
   ],
   "alternatives": [
@@ -19354,11 +19477,11 @@
   "decision": [
    {
     "set": "done_find",
-    "when": "An attack path identified and recorded"
+    "when": "An attack path identified and recorded."
    },
    {
     "set": "done_none",
-    "when": "Queries run against a current graph and no path exists yet"
+    "when": "Queries run against a current graph and no path exists yet."
    }
   ],
   "alternatives": [
@@ -19459,7 +19582,8 @@
    },
    {
     "set": "done_none",
-    "when": "Credential valid, sprayed across every host, admin nowhere, and no path from it in the graph - COMPLETE for this credential; it is still good for LDAP reads and roasting. Next: Kerberoasting."
+    "when": "Credential valid, sprayed across every host, admin nowhere, and no path from it in the graph - COMPLETE for this credential; it is still good for LDAP reads and roasting.",
+    "next": "v3-ad-3"
    },
    {
     "set": "review",
@@ -19467,7 +19591,7 @@
    },
    {
     "set": "blocked",
-    "when": "Credential rejected everywhere including the DC - check the username format and the domain before assuming it is dead"
+    "when": "Credential rejected everywhere including the DC - check the username format and the domain before assuming it is dead."
    }
   ],
   "alternatives": [
@@ -19572,11 +19696,12 @@
    },
    {
     "set": "done_none",
-    "when": "Command ran cleanly and no user account carries an SPN - this domain has nothing to roast, COMPLETE. Next: AS-REP Roasting."
+    "when": "Command ran cleanly and no user account carries an SPN - this domain has nothing to roast, COMPLETE.",
+    "next": "v3-ad-4"
    },
    {
     "set": "review",
-    "when": "Hashes obtained but the wordlist exhausted - keep them, run a rules pass in the background, and work another path meanwhile"
+    "when": "Hashes obtained but the wordlist exhausted - keep them, run a rules pass in the background, and work another path meanwhile."
    },
    {
     "set": "blocked",
@@ -19685,11 +19810,12 @@
    },
    {
     "set": "done_none",
-    "when": "Every name answered and all of them have pre-authentication enabled - COMPLETE, nothing to roast this way. Next: Password spraying."
+    "when": "Every name answered and all of them have pre-authentication enabled - COMPLETE, nothing to roast this way.",
+    "next": "v3-ad-5"
    },
    {
     "set": "review",
-    "when": "Hash obtained but not cracked - keep it, and re-run the credentialed version once you hold any domain credential"
+    "when": "Hash obtained but not cracked - keep it, and re-run the credentialed version once you hold any domain credential."
    },
    {
     "set": "blocked",
@@ -19776,15 +19902,15 @@
    },
    {
     "set": "done_none",
-    "when": "Policy read, one or two passwords tried against the full list, every attempt refused cleanly - COMPLETE for those passwords; do not escalate to a wordlist"
+    "when": "Policy read, one or two passwords tried against the full list, every attempt refused cleanly - COMPLETE for those passwords; do not escalate to a wordlist."
    },
    {
     "set": "review",
-    "when": "Lockout policy could not be read - do not spray at all until you know the threshold"
+    "when": "Lockout policy could not be read - do not spray at all until you know the threshold."
    },
    {
     "set": "blocked",
-    "when": "STATUS_ACCOUNT_LOCKED_OUT seen - stop immediately, note which accounts, and wait out the reset before touching authentication again"
+    "when": "STATUS_ACCOUNT_LOCKED_OUT seen - stop immediately, note which accounts, and wait out the reset before touching authentication again."
    }
   ],
   "alternatives": [
@@ -19884,15 +20010,15 @@
    },
    {
     "set": "done_none",
-    "when": "Hash tested against every host in scope and refused everywhere - that account is not useful here; keep the hash in case you reach a host where it is"
+    "when": "Hash tested against every host in scope and refused everywhere - that account is not useful here; keep the hash in case you reach a host where it is."
    },
    {
     "set": "review",
-    "when": "Hash validates but every execution method fails - likely AV or no admin rights on this host; try another method or a host where it shows (Pwn3d!)"
+    "when": "Hash validates but every execution method fails - likely AV or no admin rights on this host; try another method or a host where it shows (Pwn3d!)."
    },
    {
     "set": "blocked",
-    "when": "NTLM refused outright, or what you hold is an NTLMv2 response rather than an NT hash - crack or relay it instead"
+    "when": "NTLM refused outright, or what you hold is an NTLMv2 response rather than an NT hash - crack or relay it instead."
    }
   ],
   "alternatives": [
@@ -19985,11 +20111,12 @@
    },
    {
     "set": "done_none",
-    "when": "Relay list built, Responder ran, and nothing on the network authenticated to you - no relay opportunity here, COMPLETE. Next: Credential dumping from compromised hosts."
+    "when": "Relay list built, Responder ran, and nothing on the network authenticated to you - no relay opportunity here, COMPLETE.",
+    "next": "v3-ad-6b"
    },
    {
     "set": "review",
-    "when": "Authentication captured but the relay produced nothing - check the Responder port conflict, signing on the target, and whether that account has rights there"
+    "when": "Authentication captured but the relay produced nothing - check the Responder port conflict, signing on the target, and whether that account has rights there."
    },
    {
     "set": "blocked",
@@ -20082,11 +20209,11 @@
    },
    {
     "set": "done_none",
-    "when": "Dump completed and the host holds only built-in accounts with nothing reusable - a real result, record it and move on"
+    "when": "Dump completed and the host holds only built-in accounts with nothing reusable - a real result, record it and move on."
    },
    {
     "set": "review",
-    "when": "Dump partial, or sections missing because the run died - re-run, or use the hive route, before treating the host as empty"
+    "when": "Dump partial, or sections missing because the run died - re-run, or use the hive route, before treating the host as empty."
    },
    {
     "set": "blocked",
@@ -20196,11 +20323,11 @@
    },
    {
     "set": "done_none",
-    "when": "Dump ran, Credential Manager empty, nothing reusable - a real result; this host's value is its network position, not its secrets"
+    "when": "Dump ran, Credential Manager empty, nothing reusable - a real result; this host's value is its network position, not its secrets."
    },
    {
     "set": "review",
-    "when": "Dump partial, or mimikatz was blocked and you have not yet tried the remote dump or the saved-hive route"
+    "when": "Dump partial, or mimikatz was blocked and you have not yet tried the remote dump or the saved-hive route."
    },
    {
     "set": "blocked",
@@ -20323,11 +20450,12 @@
    },
    {
     "set": "done_none",
-    "when": "Credential sprayed across the scope: admin nowhere and WinRM nowhere - COMPLETE for execution; it is still useful for domain reads and roasting. Next: Pivoting with Ligolo-ng."
+    "when": "Credential sprayed across the scope: admin nowhere and WinRM nowhere - COMPLETE for execution; it is still useful for domain reads and roasting.",
+    "next": "v3-ad-8"
    },
    {
     "set": "review",
-    "when": "Authenticates but every execution method fails - AV or rights. Try a host that reported (Pwn3d!), or another method"
+    "when": "Authenticates but every execution method fails - AV or rights. Try a host that reported (Pwn3d!), or another method."
    },
    {
     "set": "blocked",
@@ -20443,7 +20571,7 @@
    },
    {
     "set": "done_none",
-    "when": "Checked and this host has a single NIC on your own subnet - it cannot pivot, COMPLETE; look for another candidate"
+    "when": "Checked and this host has a single NIC on your own subnet - it cannot pivot, COMPLETE; look for another candidate."
    },
    {
     "set": "review",
@@ -20451,7 +20579,7 @@
    },
    {
     "set": "blocked",
-    "when": "Agent will not call back, or will not run - outbound to 11601 is filtered or the binary is wrong for the architecture. Try the SOCKS alternatives"
+    "when": "Agent will not call back, or will not run - outbound to 11601 is filtered or the binary is wrong for the architecture. Try the SOCKS alternatives."
    }
   ],
   "alternatives": [],
@@ -20550,15 +20678,15 @@
    },
    {
     "set": "done_none",
-    "when": "Tunnel up and a scan through it shows nothing additional - the second network is empty or heavily filtered, record it"
+    "when": "Tunnel up and a scan through it shows nothing additional - the second network is empty or heavily filtered, record it."
    },
    {
     "set": "review",
-    "when": "Tunnel up but proxychains reports denied on everything - check the SOCKS port against the config before changing anything else"
+    "when": "Tunnel up but proxychains reports denied on everything - check the SOCKS port against the config before changing anything else."
    },
    {
     "set": "blocked",
-    "when": "Cannot transfer or run chisel and have no SSH credential on the pivot - find another pivot or another route"
+    "when": "Cannot transfer or run chisel and have no SSH credential on the pivot - find another pivot or another route."
    }
   ],
   "alternatives": [
@@ -20650,7 +20778,7 @@
    },
    {
     "set": "review",
-    "when": "Credential valid but the logon is refused - the account is not permitted RDP; use a shell method instead of re-cracking anything"
+    "when": "Credential valid but the logon is refused - the account is not permitted RDP; use a shell method instead of re-cracking anything."
    },
    {
     "set": "blocked",
@@ -20658,7 +20786,8 @@
    },
    {
     "set": "done_none",
-    "when": "Everything on this card was tried and the host gives nothing back. COMPLETE - next: SMB share pillaging."
+    "when": "Everything on this card was tried and the host gives nothing back. COMPLETE.",
+    "next": "v3-ad-9b"
    }
   ],
   "alternatives": [
@@ -20764,7 +20893,7 @@
    },
    {
     "set": "blocked",
-    "when": "BAD_NETWORK_NAME everywhere, or the credential is rejected - check you are pointing at the DC and that the credential still works"
+    "when": "BAD_NETWORK_NAME everywhere, or the credential is rejected - check you are pointing at the DC and that the credential still works."
    }
   ],
   "alternatives": [
@@ -20869,15 +20998,15 @@
    },
    {
     "set": "done_none",
-    "when": "Commands ran, authentication worked, and the server refused the modification — the edge is not exploitable from this principal. That is a complete answer, record it and take another BloodHound path"
+    "when": "Commands ran, authentication worked, and the server refused the modification — the edge is not exploitable from this principal. That is a complete answer, record it and take another BloodHound path."
    },
    {
     "set": "review",
-    "when": "The write appeared to succeed but the new access does not work — request a fresh Kerberos ticket and re-test before deciding it failed"
+    "when": "The write appeared to succeed but the new access does not work — request a fresh Kerberos ticket and re-test before deciding it failed."
    },
    {
     "set": "blocked",
-    "when": "No BloodHound data to pick an edge from, or LDAP/SAMR will not bind at all — go back to domain enumeration first"
+    "when": "No BloodHound data to pick an edge from, or LDAP/SAMR will not bind at all — go back to domain enumeration first."
    }
   ],
   "alternatives": [
@@ -20988,7 +21117,8 @@
    },
    {
     "set": "done_none",
-    "when": "findDelegation ran cleanly and reported no delegation anywhere in the domain — complete, there is no delegation path here. COMPLETE - next: AD CS (Certificate Services) abuse."
+    "when": "findDelegation ran cleanly and reported no delegation anywhere in the domain — complete, there is no delegation path here. COMPLETE.",
+    "next": "v3-ad-12"
    },
    {
     "set": "review",
@@ -21083,11 +21213,11 @@
    },
    {
     "set": "done_none",
-    "when": "certipy find ran, enumerated the CA and reported nothing vulnerable — AD CS offers no path, this check is COMPLETE"
+    "when": "certipy find ran, enumerated the CA and reported nothing vulnerable — AD CS offers no path, this check is COMPLETE."
    },
    {
     "set": "review",
-    "when": "A template is flagged vulnerable but the request or the PKINIT auth fails — check template and CA names, enrollment rights and the strong-mapping behaviour before writing it off"
+    "when": "A template is flagged vulnerable but the request or the PKINIT auth fails — check template and CA names, enrollment rights and the strong-mapping behaviour before writing it off."
    },
    {
     "set": "na",
@@ -21176,7 +21306,8 @@
    },
    {
     "set": "done_none",
-    "when": "You hold the write right and the attack ran, but the account's access gets you nothing new — complete, nothing of value here. COMPLETE - next: DCSync — dump all domain hashes."
+    "when": "You hold the write right and the attack ran, but the account's access gets you nothing new — complete, nothing of value here. COMPLETE.",
+    "next": "v3-ad-14"
    },
    {
     "set": "review",
@@ -21271,7 +21402,7 @@
    },
    {
     "set": "done_none",
-    "when": "The command ran against the DC and the account was refused replication rights — a definite answer about this account, go find one that has them"
+    "when": "The command ran against the DC and the account was refused replication rights — a definite answer about this account, go find one that has them."
    },
    {
     "set": "review",
@@ -21389,7 +21520,8 @@
    },
    {
     "set": "done_none",
-    "when": "Not needed: you already have working administrative access by hash or password, so no ticket forging is required — a complete, correct outcome. COMPLETE - next: GPP / cPassword."
+    "when": "Not needed: you already have working administrative access by hash or password, so no ticket forging is required — a complete, correct outcome. COMPLETE.",
+    "next": "v3-ad-15a"
    },
    {
     "set": "review",
@@ -21397,7 +21529,7 @@
    },
    {
     "set": "blocked",
-    "when": "No krbtgt or service hash, or no domain SID — go back to DCSync or an LSA dump first"
+    "when": "No krbtgt or service hash, or no domain SID — go back to DCSync or an LSA dump first."
    }
   ],
   "alternatives": [
@@ -21469,15 +21601,15 @@
    },
    {
     "set": "done_none",
-    "when": "SYSVOL was read successfully and no cPassword exists anywhere — COMPLETE, this domain is past the GPP era"
+    "when": "SYSVOL was read successfully and no cPassword exists anywhere — COMPLETE, this domain is past the GPP era."
    },
    {
     "set": "review",
-    "when": "A password decrypted but it authenticates nowhere — the policy is stale, note the username and move on rather than retrying"
+    "when": "A password decrypted but it authenticates nowhere — the policy is stale, note the username and move on rather than retrying."
    },
    {
     "set": "blocked",
-    "when": "SYSVOL will not mount or the credential is refused over SMB — fix authentication to the DC first"
+    "when": "SYSVOL will not mount or the credential is refused over SMB — fix authentication to the DC first."
    }
   ],
   "alternatives": [
@@ -21558,11 +21690,11 @@
    },
    {
     "set": "done_none",
-    "when": "LAPS is not deployed, or it is and your account can read nothing — a complete answer either way, record which one it is"
+    "when": "LAPS is not deployed, or it is and your account can read nothing — a complete answer either way, record which one it is."
    },
    {
     "set": "review",
-    "when": "Computer objects exist but the attribute is absent or encrypted — confirm which LAPS variant is in use before deciding you have no read right"
+    "when": "Computer objects exist but the attribute is absent or encrypted — confirm which LAPS variant is in use before deciding you have no read right."
    },
    {
     "set": "blocked",
@@ -21669,11 +21801,12 @@
    },
    {
     "set": "done_none",
-    "when": "You hold the write right, the chain ran, and the target holds nothing useful — complete, take another path. COMPLETE - next: AD set proof capture — ALL machines."
+    "when": "You hold the write right, the chain ran, and the target holds nothing useful — complete, take another path. COMPLETE.",
+    "next": "v3-ad-16"
    },
    {
     "set": "review",
-    "when": "The delegation write succeeded but getST or psexec fails — check for a protected impersonation target, the SPN's FQDN, and clock skew"
+    "when": "The delegation write succeeded but getST or psexec fails — check for a protected impersonation target, the SPN's FQDN, and clock skew."
    },
    {
     "set": "blocked",
@@ -21762,7 +21895,8 @@
    },
    {
     "set": "done_none",
-    "when": "Everything on this card was tried and the host gives nothing back. COMPLETE - next: Overpass-the-hash / pass-the-key."
+    "when": "Everything on this card was tried and the host gives nothing back. COMPLETE.",
+    "next": "v3-adx-0"
    }
   ],
   "alternatives": [
@@ -21844,11 +21978,12 @@
    },
    {
     "set": "done_none",
-    "when": "The ticket works and gives exactly the access the hash already gave — no gain, which is itself a complete answer. COMPLETE - next: GPO abuse for domain escalation."
+    "when": "The ticket works and gives exactly the access the hash already gave — no gain, which is itself a complete answer. COMPLETE.",
+    "next": "v3-adx-1"
    },
    {
     "set": "review",
-    "when": "getTGT succeeded but the tools will not authenticate — check KRB5CCNAME against the file on disk, then the FQDN, then clock skew"
+    "when": "getTGT succeeded but the tools will not authenticate — check KRB5CCNAME against the file on disk, then the FQDN, then clock skew."
    },
    {
     "set": "blocked",
@@ -21926,7 +22061,8 @@
    },
    {
     "set": "done_none",
-    "when": "You can write the GPO but it is linked to nothing useful — a complete finding, the path leads nowhere, take another edge. COMPLETE - next: noPac."
+    "when": "You can write the GPO but it is linked to nothing useful — a complete finding, the path leads nowhere, take another edge. COMPLETE.",
+    "next": "v3-adx-2"
    },
    {
     "set": "review",
@@ -22034,11 +22170,11 @@
    },
    {
     "set": "done_none",
-    "when": "The check ran and reports the DC patched — COMPLETE, do not run the exploit, find another path"
+    "when": "The check ran and reports the DC patched — COMPLETE, do not run the exploit, find another path."
    },
    {
     "set": "review",
-    "when": "The check says vulnerable and the exploit fails — look for a leftover machine account, confirm MachineAccountQuota, then check clock and DC hostname"
+    "when": "The check says vulnerable and the exploit fails — look for a leftover machine account, confirm MachineAccountQuota, then check clock and DC hostname."
    },
    {
     "set": "blocked",
@@ -22129,7 +22265,7 @@
   "decision": [
    {
     "set": "done_none",
-    "when": "The tester reports the DC is not vulnerable — COMPLETE, and the right outcome on any patched domain. Do not run the exploit"
+    "when": "The tester reports the DC is not vulnerable — COMPLETE, and the right outcome on any patched domain. Do not run the exploit."
    },
    {
     "set": "done_find",
@@ -22137,7 +22273,7 @@
    },
    {
     "set": "review",
-    "when": "Exploited and the restore has not yet succeeded — the DC is in a broken state. Stop everything else and fix this before it is rebooted"
+    "when": "Exploited and the restore has not yet succeeded — the DC is in a broken state. Stop everything else and fix this before it is rebooted."
    },
    {
     "set": "blocked",
@@ -22219,11 +22355,12 @@
    },
    {
     "set": "done_none",
-    "when": "No print interface exposed, or exposed and the driver load refused — the host is patched or hardened. COMPLETE. Next: Coercion attacks — PetitPotam & DFSCoerce."
+    "when": "No print interface exposed, or exposed and the driver load refused — the host is patched or hardened. COMPLETE.",
+    "next": "v3-adx-5"
    },
    {
     "set": "review",
-    "when": "The anonymous check was refused, or the exploit ran silently with nothing back — try the authenticated check and read the smbserver log before judging"
+    "when": "The anonymous check was refused, or the exploit ran silently with nothing back — try the authenticated check and read the smbserver log before judging."
    },
    {
     "set": "blocked",
@@ -22322,11 +22459,12 @@
    },
    {
     "set": "done_none",
-    "when": "Every coercion interface tried, the DC does not answer any of them, or there is no relay target in the domain — COMPLETE, coercion is not a path here. Next: LSASS credential dump methods."
+    "when": "Every coercion interface tried, the DC does not answer any of them, or there is no relay target in the domain — COMPLETE, coercion is not a path here.",
+    "next": "v3-adx-6"
    },
    {
     "set": "review",
-    "when": "The coercion script ran and nothing reached the listener — check that the DC can route to ATTACKER_IP and that the listener was up first, before trying another interface"
+    "when": "The coercion script ran and nothing reached the listener — check that the DC can route to ATTACKER_IP and that the listener was up first, before trying another interface."
    },
    {
     "set": "blocked",
@@ -22415,11 +22553,12 @@
    },
    {
     "set": "done_none",
-    "when": "The dumps ran and produced only the local accounts you already had, with no domain credentials cached — complete, this host is a dead end for credentials. COMPLETE - next: AD persistence — Skeleton Key & DSRM."
+    "when": "The dumps ran and produced only the local accounts you already had, with no domain credentials cached — complete, this host is a dead end for credentials. COMPLETE.",
+    "next": "v3-adx-8"
    },
    {
     "set": "review",
-    "when": "A dump was taken but parsing gives little or nothing — the dump may be truncated or the process protected; retry the remote method instead"
+    "when": "A dump was taken but parsing gives little or nothing — the dump may be truncated or the process protected; retry the remote method instead."
    },
    {
     "set": "blocked",
@@ -22581,11 +22720,12 @@
    },
    {
     "set": "blocked",
-    "when": "Not administrator on the DC, or mimikatz will not run — this card needs the DC first"
+    "when": "Not administrator on the DC, or mimikatz will not run — this card needs the DC first."
    },
    {
     "set": "done_none",
-    "when": "Everything on this card was tried and the host gives nothing back. COMPLETE - next: KrbRelayUp — local privesc via Kerberos relay."
+    "when": "Everything on this card was tried and the host gives nothing back. COMPLETE.",
+    "next": "v3-adx-9"
    }
   ],
   "alternatives": [
@@ -22664,7 +22804,8 @@
    },
    {
     "set": "done_none",
-    "when": "LDAP signing is enforced, or the host is patched, or MachineAccountQuota is 0 — a complete answer, this path is closed here. COMPLETE - next: ADCS ESC1-ESC8 deep dive."
+    "when": "LDAP signing is enforced, or the host is patched, or MachineAccountQuota is 0 — a complete answer, this path is closed here. COMPLETE.",
+    "next": "v3-adx-10"
    },
    {
     "set": "review",
@@ -22770,7 +22911,7 @@
    },
    {
     "set": "done_none",
-    "when": "find enumerated the CA and flagged nothing — AD CS is not a path here, this check is COMPLETE"
+    "when": "find enumerated the CA and flagged nothing — AD CS is not a path here, this check is COMPLETE."
    },
    {
     "set": "review",
@@ -22876,15 +23017,15 @@
    },
    {
     "set": "done_none",
-    "when": "The reset worked and the account grants nothing beyond what you already held — complete, go back to the graph for a better edge"
+    "when": "The reset worked and the account grants nothing beyond what you already held — complete, go back to the graph for a better edge."
    },
    {
     "set": "review",
-    "when": "The reset is refused or the new password does not authenticate — test a policy-compliant password, then check whether the account is disabled or locked"
+    "when": "The reset is refused or the new password does not authenticate — test a policy-compliant password, then check whether the account is disabled or locked."
    },
    {
     "set": "blocked",
-    "when": "ACCESS_DENIED with a compliant password — the right is not there, re-read the BloodHound path including intermediate groups"
+    "when": "ACCESS_DENIED with a compliant password — the right is not there, re-read the BloodHound path including intermediate groups."
    }
   ],
   "alternatives": [
@@ -23537,7 +23678,7 @@
    },
    {
     "set": "done_none",
-    "when": "Credential verified valid but no shell route exists (not admin, not in Remote Management or Remote Desktop Users) — the check is COMPLETE, use the credential elsewhere"
+    "when": "Credential verified valid but no shell route exists (not admin, not in Remote Management or Remote Desktop Users) — the check is COMPLETE, use the credential elsewhere."
    },
    {
     "set": "review",
@@ -23903,7 +24044,7 @@
    },
    {
     "set": "done_none",
-    "when": "Tunnel verified up and the internal subnet really has no other live hosts on the scanned ports — the check is COMPLETE"
+    "when": "Tunnel verified up and the internal subnet really has no other live hosts on the scanned ports — the check is COMPLETE."
    },
    {
     "set": "review",
@@ -24548,11 +24689,11 @@
    },
    {
     "set": "done_none",
-    "when": "Identified, and cracking is not worthwhile (machine account, DCC2 at scale, bcrypt with no GPU) — the check is COMPLETE, pass the hash or move on"
+    "when": "Identified, and cracking is not worthwhile (machine account, DCC2 at scale, bcrypt with no GPU) — the check is COMPLETE, pass the hash or move on."
    },
    {
     "set": "review",
-    "when": "Several modes match the same string and the source does not settle it — try the most likely mode briefly rather than guessing for long"
+    "when": "Several modes match the same string and the source does not settle it — try the most likely mode briefly rather than guessing for long."
    },
    {
     "set": "blocked",

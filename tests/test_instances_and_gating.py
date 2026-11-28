@@ -137,6 +137,43 @@ with atlas(960, 1200) as (page, js, qsa, texts, attrs, errors):
         not [c for c in nik if '-Tuning' in c and '6' in c.split('-Tuning')[1][:8]],
         str([c for c in nik if '-Tuning' in c]))
 
+    # ── once the OS is known, the other OS's tabs go ────────────────────────
+    def os_tabs(osname):
+        js("""state={version:2,active:0,workspaces:[{...fresh('BOX'),target:'10.0.0.5',
+              os:arguments[0],ports:[{port:'445',open:true,note:'microsoft-ds'}]}],
+              loot:{creds:[],flags:[]},domainChecks:{},credVal:{}};
+              indexTaskScope();save();fields();phase='Standalone: Recon & Scanning';renderAll();""",
+           osname)
+        page.wait_for_timeout(800)
+        return [e.inner_text().split('\n')[0] for e in qsa('#tab-group-standalone .tab-btn')]
+
+    win = os_tabs('windows')
+    chk('a Windows box hides the Linux privesc and post-ex tabs',
+        not [t for t in win if t.startswith('Linux')], str(win))
+    chk('and keeps the Windows ones', len([t for t in win if t.startswith('Windows')]) == 2, str(win))
+    lin = os_tabs('linux')
+    chk('a Linux box hides the Windows ones',
+        not [t for t in lin if t.startswith('Windows')], str(lin))
+    chk('and keeps the Linux ones', len([t for t in lin if t.startswith('Linux')]) == 2, str(lin))
+    unk = os_tabs('unknown')
+    chk('an unknown OS hides neither',
+        len([t for t in unk if t.startswith(('Linux', 'Windows'))]) == 4, str(unk))
+    chk('OS-hidden tabs are still reachable through the same override',
+        any('hidden' in t for t in win))
+
+    # ── a Next: pointer never aims at a card this box folded away ───────────
+    js("""state={version:2,active:0,workspaces:[{...fresh('BOX'),target:'10.0.0.5',os:'windows',
+          ports:[{port:'445',open:true,note:'microsoft-ds'},{port:'3306',open:true,note:'mysql'}]}],
+          loot:{creds:[],flags:[]},domainChecks:{},credVal:{}};
+          indexTaskScope();save();fields();phase='Standalone: Service Enumeration';renderAll();""")
+    page.wait_for_timeout(1200)
+    aimed = js("""const na=new Set([...document.querySelectorAll('#checks .task-card.port-na')]
+          .map(c=>(c.querySelector('.task-title')||{}).textContent.replace(/ . port.*$/,'').trim()));
+        return [...document.querySelectorAll('#checks .decision-when')].map(e=>e.textContent)
+          .filter(t=>{const m=t.match(/Next: (.+?)[.]$/);
+                      return m && [...na].some(n=>n.indexOf(m[1])===0)})""")
+    chk('no Next: pointer aims at a card folded away on this box', not aimed, str(aimed[:3]))
+
     chk('no JS errors', not errors, str(errors))
 
 chk.finish()

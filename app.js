@@ -113,6 +113,24 @@ function firstPort(item){
 }
 
 function isServicePhase(ph){return /Service (Enumeration|Exploitation)$/.test(ph||'')}
+/* Once you know which OS the box runs, half the privilege-escalation and
+   post-exploitation material is about the other one. It is not optional work
+   you have not done yet, it is work that cannot apply, and on a half-width
+   window those four tabs are a row you scroll past every time. Driven by the
+   OS field on the workspace - set it yourself or let the nmap import guess
+   it - so it is a statement you made, not something inferred behind your
+   back. 'unknown' keeps everything visible. */
+const OS_PHASES={
+  linux:['Standalone: Linux Privilege Escalation','Standalone: Linux Post-Exploitation'],
+  windows:['Standalone: Windows Privilege Escalation','Standalone: Windows Post-Exploitation'],
+};
+function osExcludes(w,phase){
+  const os=(w&&w.os)||'unknown';
+  if(os!=='linux'&&os!=='windows')return false;
+  const other=os==='linux'?'windows':'linux';
+  return OS_PHASES[other].includes(phase);
+}
+
 /* ── Is there actually a web application here? ─────────────────────────────
    A port being 80, 443, 8080 or 8443 is not the same as a web application
    being there. nmap labels WinRM on 5985 and 47001 "http"; a proprietary
@@ -1076,6 +1094,7 @@ function renderTabsAndProgress(){
   const scanned=openPorts.size>0;
   const webOK=webConfirmed(w);
   const applies=i=>{
+    if(osExcludes(w,i.phase))return false;
     if(!scanned)return true;
     // Same gate as the checklist, so the tab percentage describes the list.
     if(i.phase==='Standalone: Web Attacks')return webOK;
@@ -1110,7 +1129,8 @@ function renderTabsAndProgress(){
        to scroll past on a half-width window. The phase you are currently
        looking at is never hidden out from under you, and the count below
        puts them all back in one click, so nothing becomes unreachable. */
-    const hidden=scanned?phases.filter(p=>
+    const osKnown=(w.os==='linux'||w.os==='windows');
+    const hidden=(scanned||osKnown)?phases.filter(p=>
       p!==phase&&!showAllTabs&&!data.some(i=>i.phase===p&&applies(i))):[];
     const visible=phases.filter(p=>!hidden.includes(p));
 
@@ -1129,7 +1149,7 @@ function renderTabsAndProgress(){
       return b;
     });
     if(hidden.length){
-      const more=el('button',hidden.length+' hidden — no matching ports','tab-btn tab-ghost');
+      const more=el('button',hidden.length+' hidden — not applicable to this box','tab-btn tab-ghost');
       more.title='Show '+hidden.map(shortLabel).join(', ');
       more.onclick=()=>{showAllTabs=true;renderAll()};
       tabBtns.push(more);
@@ -1223,6 +1243,7 @@ function renderChecklist(){
   const scanned=openPorts.size>0;
   const webOK=webConfirmed(w);
   const portApplies=i=>{
+    if(osExcludes(w,i.phase))return false;
     if(!scanned)return true;
     // Web guides need a web application, not a port in the web range.
     if(i.phase==='Standalone: Web Attacks')return webOK;
@@ -1796,7 +1817,19 @@ function renderChecklist(){
           +(c.status===d.set?' active':''));
         btn.title='Set status: '+(STATUS_LABELS[d.set]||d.set);
         btn.onclick=()=>setStatus(i.id,d.set);
-        row.append(btn,el('span',d.when,'decision-when'));
+        /* "Next:" is resolved against this box, not baked into the text.
+           If the card it named does not apply here - wrong port, wrong OS -
+           the pointer walks forward to the first one in that tab that does,
+           and says nothing at all rather than sending you to a tab the
+           checklist has already folded away. */
+        let whenTxt=d.when;
+        if(d.next){
+          const seq=data.filter(x=>x.phase===(data.find(y=>y.id===d.next)||{}).phase);
+          const from=seq.findIndex(x=>x.id===d.next);
+          const tgt=from<0?null:seq.slice(from).find(x=>portApplies(x)&&x.kind==='check');
+          if(tgt)whenTxt+=' Next: '+tgt.title.replace(/\s*\([^)]*\)\s*$/,'')+'.';
+        }
+        row.append(btn,el('span',whenTxt,'decision-when'));
         dl.append(row);
       }
       section('Decision',dl);
