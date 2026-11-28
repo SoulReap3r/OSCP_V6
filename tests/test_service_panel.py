@@ -1,17 +1,13 @@
-import os,time,sys
-from selenium import webdriver
-from selenium.webdriver.chrome.options import Options
-from selenium.webdriver.chrome.service import Service
-o=Options()
-for a in ('--headless=new','--no-sandbox','--window-size=1500,1400'): o.add_argument(a)
-d=webdriver.Chrome(service=Service('/usr/bin/chromedriver'),options=o); js=d.execute_script
-ok=fail=0
-def chk(n,c,e=''):
-    global ok,fail
-    if c: ok+=1; print(f'  PASS  {n}'+(f' :: {e}' if e else ''))
-    else: fail+=1; print(f'  FAIL  {n}'+(f' :: {e}' if e else ''))
-try:
-    d.get('http://127.0.0.1:8897/'); time.sleep(2.5)
+#!/usr/bin/env python3
+"""The Services panel: non-standard ports render as chips, the import button
+sits in the footer below them, and <PORTS> expands to everything found."""
+import os, sys
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from pw import atlas, Checks
+
+chk = Checks()
+
+with atlas(1500, 1400) as (page, js, qsa, texts, attrs, errors):
     js("""state={version:2,active:0,workspaces:[{...fresh('ERA'),target:'192.168.119.96',
           ports:[{port:'445',open:true,note:'microsoft-ds'},{port:'135',open:true,note:'msrpc'},
                  {port:'5040',open:true,note:'unknown'},{port:'7680',open:true,note:'pando-pub'},
@@ -20,46 +16,49 @@ try:
           loot:{creds:[],flags:[]},domainChecks:{},credVal:{}};
           indexTaskScope();save();fields();renderAll();
           const sn=document.querySelector('details.svc-nav'); if(sn) sn.open=true;""")
-    time.sleep(1.3)
-    extras=js("return [...document.querySelectorAll('.svc-chip-extra')].map(b=>b.textContent)")
-    chk('non-standard ports now render as chips', len(extras)==4, str(extras))
+    page.wait_for_timeout(1300)
+
+    extras = texts('.svc-chip-extra')
+    chk('non-standard ports now render as chips', len(extras) == 4, str(extras))
     chk('47001 labelled from the scan service name',
         any('47001' in e and 'winrm' in e for e in extras), str(extras))
     chk('a port with no service note falls back to "other"',
         any('49664' in e and 'other' in e for e in extras), str(extras))
     chk('extras are all marked open (green)',
-        all('on' in b.get_attribute('class') for b in d.find_elements('css selector','.svc-chip-extra')))
-    # Derived, not hardcoded: COMMON_PORTS grows as service cards are added, and
-    # a pinned count made this assert fail for the wrong reason every time it did.
-    common=js('return COMMON_PORTS.length')
-    extra_n=len(d.find_elements('css selector','.svc-chip-extra'))
-    total=len(d.find_elements('css selector','.svc-chip'))
+        all('on' in (c or '') for c in attrs('.svc-chip-extra', 'class')))
+
+    # Derived, not hardcoded: COMMON_PORTS grows as service cards are added,
+    # and a pinned count made this assert fail for the wrong reason every time.
+    common = js('return COMMON_PORTS.length')
+    extra_n = len(qsa('.svc-chip-extra'))
+    total = len(qsa('.svc-chip'))
     chk('3306 stays in the common list, not duplicated as extra',
-        not any('3306' in e for e in extras) and total==common+extra_n,
+        not any('3306' in e for e in extras) and total == common + extra_n,
         f'{total} chips = {common} common + {extra_n} extra')
-    # import button position
-    foot=d.find_elements('css selector','.svc-foot .svc-import-btn')
-    chk('import button is in the footer', len(foot)==1)
+
+    foot = qsa('.svc-foot .svc-import-btn')
+    chk('import button is in the footer', len(foot) == 1)
     chk('import button is not in the hint row at the top',
-        not d.find_elements('css selector','.svc-hint-row .svc-import-btn'))
+        not qsa('.svc-hint-row .svc-import-btn'))
     if foot:
-        chips=d.find_element('css selector','.svc-chips')
-        b=foot[0]
-        chk('button sits BELOW the chips', b.location['y']>chips.location['y']+chips.size['height']-5,
-            f"btn y={b.location['y']} chips bottom={chips.location['y']+chips.size['height']}")
-        panel=d.find_element('css selector','.svc-nav-body')
+        chips = page.query_selector('.svc-chips').bounding_box()
+        b = foot[0].bounding_box()
+        chk('button sits BELOW the chips', b['y'] > chips['y'] + chips['height'] - 5,
+            f"btn y={b['y']:.0f} chips bottom={chips['y']+chips['height']:.0f}")
+        panel = page.query_selector('.svc-nav-body').bounding_box()
         chk('button is right-aligned',
-            (b.location['x']+b.size['width']) > panel.location['x']+panel.size['width']*0.75,
-            f"btn right={b.location['x']+b.size['width']} panel right={panel.location['x']+panel.size['width']}")
-    chk('footer notes how many extras', '4 ports outside the common list' in
-        (d.find_element('css selector','.svc-foot-note').text if d.find_elements('css selector','.svc-foot-note') else ''))
-    # the card no longer has the prose step
-    cmds=js("return data.find(i=>i.id==='v3-ad-identify').commands.map(c=>sub(c.cmd))")
-    chk('card has 2 commands, no prose step', len(cmds)==2 and all(c.startswith(('mkdir','nmap')) for c in cmds), str(cmds))
+            b['x'] + b['width'] > panel['x'] + panel['width'] * 0.75,
+            f"btn right={b['x']+b['width']:.0f} panel right={panel['x']+panel['width']:.0f}")
+
+    note = texts('.svc-foot-note')
+    chk('footer notes how many extras',
+        any('4 ports outside the common list' in n for n in note), str(note))
+
+    cmds = js("return data.find(i=>i.id==='v3-ad-identify').commands.map(c=>sub(c.cmd))")
+    chk('card has 2 commands, no prose step',
+        len(cmds) == 2 and all(c.startswith(('mkdir', 'nmap')) for c in cmds), str(cmds))
     chk('<PORTS> expands incl. non-standard ports',
         '-p 135,445,3306,5040,7680,47001,49664' in cmds[1], cmds[1])
-    sev=[l['message'][:200] for l in d.get_log('browser')
-         if l['level']=='SEVERE' and '/api/state' not in l['message']]
-    chk('no JS errors', not sev, str(sev))
-finally: d.quit()
-print(f'\n{ok} passed, {fail} failed'); sys.exit(1 if fail else 0)
+    chk('no JS errors', not errors, str(errors))
+
+chk.finish()
