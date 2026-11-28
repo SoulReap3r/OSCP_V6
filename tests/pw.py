@@ -57,6 +57,10 @@ def atlas(width=1400, height=1500, settle=2500):
         page.wait_for_timeout(settle)
 
         def js(script, arg=None):
+            # NOTE: the script is interpolated into an f-string below, so a
+            # backslash escape that Python recognises (\b, \n, \t) is consumed
+            # before the browser ever sees it. Write browser-side regexes
+            # without them, or double the backslash twice over.
             # Suites are written against `arguments[0]`, the way the selenium
             # ones were, so wrap rather than rewrite every call site.
             return page.evaluate(f'(arguments_0)=>{{const arguments=[arguments_0];'

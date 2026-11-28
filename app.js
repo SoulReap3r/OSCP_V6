@@ -1053,6 +1053,10 @@ function renderAll(){
 }
 
 /* ---------- Tabs + progress (shared) ---------- */
+/* Whether tabs with nothing applicable are on screen. Session-only on
+   purpose: it is a "let me look at everything for a moment" switch, not a
+   preference, and it should not survive into the next box. */
+let showAllTabs=false;
 function renderTabsAndProgress(){
   const w=current();
   const phaseOrder=[...new Set(data.map(x=>x.phase))];
@@ -1100,7 +1104,17 @@ function renderTabsAndProgress(){
     if(tgState[key]!==undefined){container.open=tgState[key]}
     container.ontoggle=()=>{tgState[key]=container.open;try{localStorage.setItem(TG_KEY,JSON.stringify(tgState))}catch(e){}};
     const body=container.querySelector('.tab-group-body')||container;
-    const tabBtns=phases.map(p=>{
+    /* A tab with nothing applicable on this box is hidden, not shown at 0%.
+       Once a scan is recorded, a phase whose every card is gated on a port
+       this host does not run is not outstanding work - it is a row of tabs
+       to scroll past on a half-width window. The phase you are currently
+       looking at is never hidden out from under you, and the count below
+       puts them all back in one click, so nothing becomes unreachable. */
+    const hidden=scanned?phases.filter(p=>
+      p!==phase&&!showAllTabs&&!data.some(i=>i.phase===p&&applies(i))):[];
+    const visible=phases.filter(p=>!hidden.includes(p));
+
+    const tabBtns=visible.map(p=>{
       const done=data.filter(i=>i.phase===p&&applies(i)&&isDone(chk(w,i.id).status)).length;
       const total=data.filter(i=>i.phase===p&&applies(i)).length;
       const pct=total?Math.round(done/total*100):0;
@@ -1114,6 +1128,16 @@ function renderTabsAndProgress(){
       b.onclick=()=>{setPhase(p);if(page!=='checklist')setPage('checklist');else renderAll()};
       return b;
     });
+    if(hidden.length){
+      const more=el('button',hidden.length+' hidden — no matching ports','tab-btn tab-ghost');
+      more.title='Show '+hidden.map(shortLabel).join(', ');
+      more.onclick=()=>{showAllTabs=true;renderAll()};
+      tabBtns.push(more);
+    }else if(showAllTabs&&scanned&&key==='standalone'){
+      const less=el('button','Hide what does not apply','tab-btn tab-ghost');
+      less.onclick=()=>{showAllTabs=false;renderAll()};
+      tabBtns.push(less);
+    }
     body.replaceChildren(...tabBtns);
   }
 

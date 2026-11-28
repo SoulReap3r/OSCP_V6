@@ -93,6 +93,50 @@ with atlas(960, 1200) as (page, js, qsa, texts, attrs, errors):
         and 'guides outstanding' not in page.inner_text('#service-nav'))
     chk('port chips are still there', len(qsa('.svc-chip')) > 30)
     chk('nmap import is still there', len(qsa('.svc-import-btn')) == 1)
+    # ── a tab with nothing applicable is hidden, not shown at 0% ────────────
+    def tabnames(sel='#tab-group-standalone'):
+        return [e.inner_text().split('\n')[0] for e in qsa(sel + ' .tab-btn')]
+
+    setup([{'port': '445', 'open': True, 'note': 'microsoft-ds'},
+           {'port': '5985', 'open': True, 'note': 'winrm'}],
+          'Standalone: Recon & Scanning')
+    names = tabnames()
+    chk('a phase with no applicable card is hidden once a scan is recorded',
+        'Web Attacks' not in names, str(names))
+    chk('the hidden ones are counted, not lost',
+        any('hidden' in n for n in names), str(names))
+    ghost = qsa('#tab-group-standalone .tab-ghost')
+    if ghost:
+        ghost[0].click()
+        page.wait_for_timeout(700)
+        chk('one click puts them all back', 'Web Attacks' in tabnames())
+        chk('and offers to hide them again', any('Hide' in n for n in tabnames()))
+        back = qsa('#tab-group-standalone .tab-ghost')
+        back[0].click() if back else None
+        page.wait_for_timeout(500)
+
+    setup([{'port': '445', 'open': True}], 'Standalone: Web Attacks')
+    chk('the tab you are looking at is never hidden out from under you',
+        'Web Attacks' in tabnames(), str(tabnames()))
+
+    js("""state={version:2,active:0,workspaces:[{...fresh('FRESH')}],
+          loot:{creds:[],flags:[]},domainChecks:{},credVal:{}};
+          indexTaskScope();save();fields();renderAll();""")
+    page.wait_for_timeout(800)
+    chk('nothing is hidden before a scan',
+        'Web Attacks' in tabnames() and not any('hidden' in n for n in tabnames()))
+
+    # ── nikto is used properly, and never with the DoS tuning ───────────────
+    nik = js("""return data.flatMap(i=>(i.commands||[]).concat(i.alternatives||[]))
+                  .map(c=>c.cmd).filter(c=>c.indexOf('nikto')>=0)""")
+    chk('nikto appears with real options, not bare', len(nik) >= 7, f'{len(nik)} nikto commands')
+    chk('every nikto scan is time-boxed or non-interactive',
+        all('-maxtime' in c or '-nointeractive' in c for c in nik),
+        str([c for c in nik if '-maxtime' not in c and '-nointeractive' not in c]))
+    chk('no nikto command enables the denial-of-service tuning',
+        not [c for c in nik if '-Tuning' in c and '6' in c.split('-Tuning')[1][:8]],
+        str([c for c in nik if '-Tuning' in c]))
+
     chk('no JS errors', not errors, str(errors))
 
 chk.finish()

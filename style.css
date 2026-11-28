@@ -2224,3 +2224,10 @@ html,body{overflow-x:hidden}
 /* A service card split across two ports: the port is part of the identity,
    so it reads with the title rather than as a badge under it. */
 .inst-port{opacity:.62;font-weight:500;font-size:.86em;white-space:nowrap}
+
+/* The "n hidden" chip in a tab group: a way back to the tabs this box does
+   not need, without looking like one of them. */
+.tab-btn.tab-ghost{
+  opacity:.55;font-style:italic;border-style:dashed;
+}
+.tab-btn.tab-ghost:hover{opacity:.9}

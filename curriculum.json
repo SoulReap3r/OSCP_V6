@@ -1879,7 +1879,7 @@
    }
   ],
   "expected": "whatweb prints one line per URL with the status code, page title and detected technologies such as Apache, PHP or WordPress. gobuster prints hits as they come, like /admin (Status: 301) [Size: 312], and ends with a progress summary. The info-leak sweep either returns nothing or dumps file contents straight to the terminal.",
-  "interpretation": "First decide what you are looking at. A default Apache, nginx or IIS welcome page means the interesting content is elsewhere - another port, another virtual host, or a path you have not found - whereas a login form, an upload page or a named product is the actual target and deserves your attention before any brute-force finishes. Status codes carry most of the information: 301 and 302 are real paths, usually a directory, and are worth following; 403 means the path exists but is denied, which is still a finding; 401 means authentication, so look for default credentials. The dangerous failure mode is a server that answers 200 to everything, which fills gobuster with hundreds of fake hits - if every result has the same size, the wordlist is telling you nothing and you need to filter or change approach. A redirect to a hostname that does not resolve means stop and fix /etc/hosts. Remember that an empty gobuster run is a genuine result for that wordlist only, and that the quick info-leak checks cost two seconds and occasionally hand you the whole box, so run them before the long scans rather than after.",
+  "interpretation": "First decide what you are looking at. A default Apache, nginx or IIS welcome page means the interesting content is elsewhere - another port, another virtual host, or a path you have not found - whereas a login form, an upload page or a named product is the actual target and deserves your attention before any brute-force finishes. Status codes carry most of the information: 301 and 302 are real paths, usually a directory, and are worth following; 403 means the path exists but is denied, which is still a finding; 401 means authentication, so look for default credentials. The dangerous failure mode is a server that answers 200 to everything, which fills gobuster with hundreds of fake hits - if every result has the same size, the wordlist is telling you nothing and you need to filter or change approach. A redirect to a hostname that does not resolve means stop and fix /etc/hosts. Remember that an empty gobuster run is a genuine result for that wordlist only, and that the quick info-leak checks cost two seconds and occasionally hand you the whole box, so run them before the long scans rather than after.\n\nRun nikto with -maxtime and -nointeractive or it will sit on a prompt and spend an hour. Never run -Tuning 6: that bucket is denial of service, and crashing a scored machine costs you a revert at best. Read the output as leads rather than findings - it reports every header and every interesting path, and what matters is the two or three lines naming a version, an admin console or a backup file. It is explicitly on the allowed tool list, so the only cost is time.",
   "decision": [
    {
     "set": "done_find",
@@ -1899,6 +1899,22 @@
    }
   ],
   "alternatives": [
+   {
+    "cmd": "nikto -h https://$IP:<PORT> -ssl -nointeractive",
+    "explanation": "Force TLS. Nikto guesses from the port and gets 8443 wrong often enough to matter"
+   },
+   {
+    "cmd": "nikto -h http://$IP:<PORT> -vhost '<HOSTNAME>' -nointeractive",
+    "explanation": "Scan a virtual host by Host header - a vhost with no DNS record is only reachable this way"
+   },
+   {
+    "cmd": "nikto -h http://$IP:<PORT> -Tuning 123bde -nointeractive",
+    "explanation": "Interesting files, misconfigurations, disclosure, software ID, RFI and admin consoles. Excludes 6, which is denial of service"
+   },
+   {
+    "cmd": "nikto -h http://$IP:<PORT> -id '<USER>:<PASS>' -nointeractive",
+    "explanation": "Re-run behind basic auth once you hold a credential - the authenticated surface is a different scan"
+   },
    {
     "cmd": "mkdir -p scans && whatweb http://$IP | tee scans/whatweb.txt; gobuster dir -u http://$IP -w /usr/share/seclists/Discovery/Web-Content/raft-medium-directories.txt -x php,txt,html,bak,conf -o scans/dirs.txt -t 50 --no-error",
     "explanation": "Fingerprint plus a directory and file brute force with backup extensions, saved to scans/"
@@ -1929,8 +1945,8 @@
     "explanation": "sitemap.xml on its own, for the application's structure"
    },
    {
-    "cmd": "mkdir -p scans && nikto -h http://$IP -o scans/nikto.txt",
-    "explanation": "Nikto's misconfiguration and known-issue checks",
+    "cmd": "mkdir -p scans && nikto -h <PROTO>://$IP:<PORT> -maxtime 300 -nointeractive -o scans/nikto-<PORT>.txt",
+    "explanation": "Time-boxed and non-interactive, written to a file you can paste into the report",
     "note": "Noisy and slow, and much of its output is informational rather than actionable. Run it in another terminal, do not read it first."
    }
   ],
@@ -5883,7 +5899,7 @@
    }
   ],
   "expected": "whatweb prints one line naming the server, framework, CMS and page title, then curl -sI prints the status line and headers. feroxbuster streams hits as status, size and URL (200, 301, 403 lines) and recurses into the directories it finds. ffuf prints a line per candidate Host with status, size and word count, and the real vhost shows up as the one size that differs from all the others.",
-  "interpretation": "Decide what you are looking at before you decide what to do. A stock Apache, nginx or IIS welcome page means the content is somewhere else - another port, another vhost, or a path you have not found - while a named product, a login form or an upload page is the actual target and deserves attention before any wordlist finishes. Status codes carry most of the signal: 301 and 302 are real paths worth following, 403 means the path exists but is denied, 401 means authentication so go looking for default credentials. The classic false positive is a server that answers 200 to everything: if every feroxbuster hit has the same size, the wordlist is telling you nothing and you need to filter that size out or change approach. The same trap is the whole problem with Host-header fuzzing, where every wrong guess returns the default page at an identical byte count, which is why -fs 0 in the command above filters nothing useful and has to be replaced with the size you measured. Two specific time sinks: grinding a 403 directory with more wordlists instead of moving on, and brute-forcing the bare IP when the site redirects to a hostname that does not resolve - fix /etc/hosts first. Treat every vhost hit as a brand-new target and run this whole card against it again.",
+  "interpretation": "Decide what you are looking at before you decide what to do. A stock Apache, nginx or IIS welcome page means the content is somewhere else - another port, another vhost, or a path you have not found - while a named product, a login form or an upload page is the actual target and deserves attention before any wordlist finishes. Status codes carry most of the signal: 301 and 302 are real paths worth following, 403 means the path exists but is denied, 401 means authentication so go looking for default credentials. The classic false positive is a server that answers 200 to everything: if every feroxbuster hit has the same size, the wordlist is telling you nothing and you need to filter that size out or change approach. The same trap is the whole problem with Host-header fuzzing, where every wrong guess returns the default page at an identical byte count, which is why -fs 0 in the command above filters nothing useful and has to be replaced with the size you measured. Two specific time sinks: grinding a 403 directory with more wordlists instead of moving on, and brute-forcing the bare IP when the site redirects to a hostname that does not resolve - fix /etc/hosts first. Treat every vhost hit as a brand-new target and run this whole card against it again.\n\nStart nikto and leave it running while you do the directory brute by hand; it is slow and it is not the thing that finds the foothold. Its value is the one line naming a version or an admin path, which is why -maxtime is enough rather than a complete scan.",
   "decision": [
    {
     "set": "done_find",
@@ -5904,6 +5920,14 @@
   ],
   "alternatives": [
    {
+    "cmd": "nikto -h http://$IP:<PORT> -useproxy http://127.0.0.1:8080 -nointeractive",
+    "explanation": "Through Burp, so every request nikto makes is in your history to replay by hand"
+   },
+   {
+    "cmd": "nikto -h http://$IP:<PORT> -Cgidirs all -nointeractive",
+    "explanation": "Walks every CGI directory rather than the default short list - worth it on an old-looking server"
+   },
+   {
     "cmd": "gobuster dir -u http://$IP -w /usr/share/seclists/Discovery/Web-Content/raft-medium-directories.txt -x php,html,txt,bak -t 50",
     "explanation": "Alt dirbust (gobuster) — match extensions to the stack: .asp,.aspx on IIS, .jsp on Tomcat, .php on PHP",
     "note": "The raft wordlists come from the seclists package, which is not on every Kali install - confirm /usr/share/seclists exists before trusting an instant \"0 results\"."
@@ -5918,8 +5942,8 @@
     "explanation": "On HTTPS: pull hostnames from the TLS cert (CN + SANs) — free vhost/domain names. Add them to /etc/hosts"
    },
    {
-    "cmd": "nikto -h http://$IP",
-    "explanation": "Quick misconfig / known-vuln scan — noisy but catches easy wins: default files, outdated server, dangerous HTTP methods",
+    "cmd": "nikto -h <PROTO>://$IP:<PORT> -maxtime 300 -nointeractive",
+    "explanation": "Server, headers and known paths. Start it and work the directory brute while it runs",
     "note": "Noisy, slow, and most of its output is informational. Start it in another terminal and read it later; do not make it your first move."
    }
   ]
