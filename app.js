@@ -673,6 +673,13 @@ const GROUP_LABELS={exam:'Exam',standalone:'Standalone Machines',ad:'AD Set',
 const GROUP_META={exam:'Exam Rules',standalone:'Standalone Machine',ad:'AD Set',
                   reference:'Reference',custom:'My Methodology'};
 
+/* Phases that belong to more than one group. Service enumeration is not a
+   standalone-only concern: the AD set is still a set of machines, and step 12
+   of the assume-breach workflow routes straight into these cards. The phase is
+   shown under both groups rather than duplicated into an AD-flavoured copy, so
+   there is still one card per service and one status per machine. */
+const AD_SHARED_PHASES=['Standalone: Service Enumeration'];
+
 /* Merge anything the user defined in custom-methodology.js into the curriculum.
    Their items are then searched, filtered, counted and tracked exactly like the
    built-ins. A phase whose title matches a built-in one is appended into it;
@@ -872,6 +879,21 @@ function renderTabsAndProgress(){
   const phaseOrder=[...new Set(data.map(x=>x.phase))];
   const groups={exam:[],standalone:[],ad:[],reference:[],custom:[]};
   for(const p of phaseOrder)groups[classifyPhase(p)].push(p);
+  for(const p of AD_SHARED_PHASES){
+    if(groups.standalone.includes(p)&&!groups.ad.includes(p))groups.ad.push(p);
+  }
+
+  /* Progress is scoped to the ports ticked on the CURRENT workspace. A card
+     gated on a port this box does not run is not outstanding work, and the
+     checklist already folds it away — counting it would contradict the list
+     being looked at. Before any scan is recorded, nothing is gated. */
+  const openPorts=new Set((w.ports||[]).filter(p=>p.open).map(p=>String(p.port)));
+  const scanned=openPorts.size>0;
+  const applies=i=>{
+    if(!scanned)return true;
+    const req=requiredPorts(i);
+    return !req||req.some(p=>openPorts.has(p));
+  };
 
   const TG_KEY='oscp-atlas-tg-open';
   let tgState={};
@@ -885,7 +907,7 @@ function renderTabsAndProgress(){
     container.style.display='';
     // Is every phase in this group fully complete?
     const groupDone=phases.length>0&&phases.every(p=>{
-      const t=data.filter(i=>i.phase===p);
+      const t=data.filter(i=>i.phase===p&&applies(i));
       return t.length>0&&t.every(i=>isClosed(chk(w,i.id).status));
     });
     container.classList.toggle('group-complete',groupDone);
@@ -895,8 +917,8 @@ function renderTabsAndProgress(){
     container.ontoggle=()=>{tgState[key]=container.open;try{localStorage.setItem(TG_KEY,JSON.stringify(tgState))}catch(e){}};
     const body=container.querySelector('.tab-group-body')||container;
     const tabBtns=phases.map(p=>{
-      const done=data.filter(i=>i.phase===p&&isDone(chk(w,i.id).status)).length;
-      const total=data.filter(i=>i.phase===p).length;
+      const done=data.filter(i=>i.phase===p&&applies(i)&&isDone(chk(w,i.id).status)).length;
+      const total=data.filter(i=>i.phase===p&&applies(i)).length;
       const pct=total?Math.round(done/total*100):0;
       const full=done===total&&total>0;
       const b=el('button',null,'tab-btn'+(p===phase?' active':'')+(full?' complete':''));
@@ -911,11 +933,15 @@ function renderTabsAndProgress(){
     body.replaceChildren(...tabBtns);
   }
 
-  const totalDone=data.filter(i=>isDone(chk(w,i.id).status)).length;
-  const totalWorking=data.filter(i=>chk(w,i.id).status==='working').length;
+  const scope=data.filter(applies);
+  const totalDone=scope.filter(i=>isDone(chk(w,i.id).status)).length;
+  const totalWorking=scope.filter(i=>chk(w,i.id).status==='working').length;
+  const folded=data.length-scope.length;
   const prog=$('progress');
-  if(prog)prog.textContent=`${totalDone} done · ${totalWorking} in progress · ${data.length-totalDone-totalWorking} remaining`;
-  const bar=$('bar');if(bar)bar.value=data.length?totalDone/data.length*100:0;
+  if(prog)prog.textContent=`${totalDone} done · ${totalWorking} in progress · `
+    +`${scope.length-totalDone-totalWorking} remaining`
+    +(folded?` · ${folded} not applicable to this box`:'');
+  const bar=$('bar');if(bar)bar.value=scope.length?totalDone/scope.length*100:0;
 }
 
 function hlNodes(root,q){

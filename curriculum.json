@@ -1365,9 +1365,6 @@
     "note": "Needs nxc_plus installed; see its own card."
    }
   ],
-  "conditional": {
-   "when": "port 445 or 139 is open"
-  },
   "ports": [
    "445",
    "139"
@@ -1461,9 +1458,6 @@
     "note": "Needs nxc_plus installed; see its own card."
    }
   ],
-  "conditional": {
-   "when": "port 22 (or SSH on another port) is open"
-  },
   "ports": [
    "22"
   ]
@@ -1562,9 +1556,6 @@
     "note": "Needs nxc_plus installed; see its own card."
    }
   ],
-  "conditional": {
-   "when": "port 21 is open, or an FTP banner appears on another port"
-  },
   "ports": [
    "21"
   ]
@@ -1660,7 +1651,7 @@
    }
   ],
   "conditional": {
-   "when": "UDP 161 is open or open|filtered in your UDP scan - and because UDP gives no clean negative, it is worth one attempt even if the scan is ambiguous"
+   "when": "UDP gives no clean negative, so this is worth one attempt even when the scan reports 161 as open|filtered rather than open"
   },
   "ports": [
    "161"
@@ -1747,7 +1738,7 @@
    }
   ],
   "conditional": {
-   "when": "port 2049 is open, or 111 shows an NFS program registered"
+   "when": "111 shows an NFS program registered, even if 2049 itself never appeared in the scan"
   },
   "ports": [
    "2049"
@@ -1839,9 +1830,6 @@
     "note": "This sends mail. Keep it inside your scope."
    }
   ],
-  "conditional": {
-   "when": "port 25 is open"
-  },
   "ports": [
    "25"
   ]
@@ -1924,9 +1912,6 @@
     "explanation": "Subdomain brute force, which is only worth running once you know a real domain name"
    }
   ],
-  "conditional": {
-   "when": "port 53 is open on TCP or UDP"
-  },
   "ports": [
    "53"
   ]
@@ -2020,9 +2005,6 @@
     "explanation": "List the RPC services registered on a Linux host. An NFS entry here sends you to the NFS card"
    }
   ],
-  "conditional": {
-   "when": "port 445 or 135 is open (Windows user enumeration), or port 111 is open (Linux RPC services)"
-  },
   "ports": [
    "135",
    "111"
@@ -2135,9 +2117,6 @@
     "note": "Needs nxc_plus installed; see its own card."
    }
   ],
-  "conditional": {
-   "when": "port 3306, 1433 or another database port is open"
-  },
   "ports": [
    "1433",
    "3306"
@@ -2240,7 +2219,7 @@
    }
   ],
   "conditional": {
-   "when": "port 88 is open, which means the host is a KDC and the box is domain-joined rather than truly standalone"
+   "when": "the host is a KDC — which means the box is domain-joined rather than truly standalone"
   },
   "install": "kerbrute is a standalone Go binary from https://github.com/ropnop/kerbrute and is not part of a stock Kali install.",
   "ports": [
@@ -2432,9 +2411,6 @@
     "note": "Needs nxc_plus installed; see its own card."
    }
   ],
-  "conditional": {
-   "when": "port 389 or 636 is open"
-  },
   "ports": [
    "389",
    "636",
@@ -2530,9 +2506,6 @@
     "note": "Fastest way to lock out the account you need. Keep the thread count at one, and prefer finding the password elsewhere."
    }
   ],
-  "conditional": {
-   "when": "port 3389 is open"
-  },
   "ports": [
    "3389"
   ]
@@ -2616,9 +2589,6 @@
     "note": "Needs nxc_plus installed; see its own card."
    }
   ],
-  "conditional": {
-   "when": "port 5985 or 5986 is open"
-  },
   "ports": [
    "5985",
    "5986"
@@ -2700,9 +2670,6 @@
     "note": "Slow and loud against a desktop service. Use a short list, and remember the legacy scheme only uses the first eight characters."
    }
   ],
-  "conditional": {
-   "when": "port 5900 or another port in the 590x range is open"
-  },
   "ports": [
    "5900"
   ]
@@ -2783,7 +2750,7 @@
    }
   ],
   "conditional": {
-   "when": "port 23 is open, or your scan reports a port as unknown, tcpwrapped or with no version"
+   "when": "your scan reports a port as unknown, tcpwrapped, filtered or with no version"
   }
  },
  {
@@ -2866,9 +2833,6 @@
     "note": "Slow, and it risks locking the account whose mail you want. Prefer the credential you found elsewhere."
    }
   ],
-  "conditional": {
-   "when": "port 110, 143, 993 or 995 is open"
-  },
   "ports": [
    "110",
    "143"
