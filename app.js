@@ -678,7 +678,26 @@ const GROUP_META={exam:'Exam Rules',standalone:'Standalone Machine',ad:'AD Set',
    of the assume-breach workflow routes straight into these cards. The phase is
    shown under both groups rather than duplicated into an AD-flavoured copy, so
    there is still one card per service and one status per machine. */
-const AD_SHARED_PHASES=['Standalone: Service Enumeration','Standalone: Service Exploitation'];
+/* Phases that belong to more than one group. Service enumeration and service
+   exploitation are not standalone-only concerns: the AD set is still a set of
+   machines, and the usual way onto a member server is an ordinary service, not
+   a domain attack. Each is shown under both groups rather than duplicated into
+   an AD-flavoured copy, so there is still one card per service and one status
+   per machine.
+
+   `after` places them in the AD workflow instead of appending them to the end.
+   Appending put Domain Escalation ahead of Service Exploitation, which reads as
+   though you escalate the domain and then come back to attack a host - the
+   reverse of how the set is actually worked. One pass through the AD group now
+   reads: breach, fall back if the credential is dead, take the free domain-wide
+   wins, then work the host in front of you, loot it, move sideways, and only
+   then escalate the domain. It is a loop, not a line - every new host you land
+   on restarts at Service Enumeration - but the tab order should at least match
+   one turn of it. */
+const AD_SHARED_PHASES=[
+  {phase:'Standalone: Service Enumeration',after:'AD Set: Credential Attacks'},
+  {phase:'Standalone: Service Exploitation',after:'Standalone: Service Enumeration'},
+];
 
 /* Merge anything the user defined in custom-methodology.js into the curriculum.
    Their items are then searched, filtered, counted and tracked exactly like the
@@ -879,8 +898,10 @@ function renderTabsAndProgress(){
   const phaseOrder=[...new Set(data.map(x=>x.phase))];
   const groups={exam:[],standalone:[],ad:[],reference:[],custom:[]};
   for(const p of phaseOrder)groups[classifyPhase(p)].push(p);
-  for(const p of AD_SHARED_PHASES){
-    if(groups.standalone.includes(p)&&!groups.ad.includes(p))groups.ad.push(p);
+  for(const {phase:p,after} of AD_SHARED_PHASES){
+    if(!groups.standalone.includes(p)||groups.ad.includes(p))continue;
+    const at=groups.ad.indexOf(after);
+    if(at===-1)groups.ad.push(p); else groups.ad.splice(at+1,0,p);
   }
 
   /* Progress is scoped to the ports ticked on the CURRENT workspace. A card
