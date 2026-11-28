@@ -204,7 +204,12 @@ try:
     check('exam cards mark Required or Conditional',
           'REQUIRED' in _all.upper() or 'CONDITIONAL' in _all.upper())
     check('exam cards say what to look for', 'What to look for' in _all)
-    check('no Next line', 'Next:' not in _all)
+    # Scoped to the exam summary lines. "Next:" now appears inside decision
+    # rows - every branch names where to go - and a substring search over the
+    # whole card caught that instead of the removed exam-mode Next line.
+    _exam_lines = js("return [...document.querySelectorAll('.task-card .exam-line')]"
+                     ".map(e=>e.innerText).join('\\n')")
+    check('no Next line in the exam summary', 'Next:' not in _exam_lines, _exam_lines[:80])
     check('supporting sections collapsed, not removed',
           cnt('.task-card .alt-section') > 0 and cnt('.task-card .alt-section[open]') == 0)
     check('status control still reachable', cnt('.task-card .exec-row select') > 0)
