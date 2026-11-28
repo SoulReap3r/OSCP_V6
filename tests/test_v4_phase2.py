@@ -118,14 +118,19 @@ try:
           'open' in _hdr or 'no scan recorded' in _hdr, _hdr.replace('\n', ' | '))
     js(f"{nav}.querySelector('summary').click()"); wait(900)
     check('clicking the header expands the panel', js(f'return {nav}.open'))
-    before = cnt('.svc-rel-link')
+    # The guide index this used to count has been removed: it listed the same
+    # cards that render directly underneath it, which on a web box was sixty
+    # links of duplication above the thing they linked to. Ticking a port now
+    # changes the checklist itself, so that is what gets measured.
+    before = cnt('#checks .task-card:not(.port-na)')
     js("""[...document.querySelectorAll('.svc-chip')]
           .filter(c=>['445','80'].includes(c.querySelector('.svc-chip-p').textContent))
           .forEach(c=>c.click())""")
     wait(1600)
-    after = cnt('.svc-rel-link')
-    check('recording services surfaces matching guides', after > before,
-          f'{before} -> {after} guide links')
+    after = cnt('#checks .task-card:not(.port-na)')
+    check('recording services changes which cards apply', after != before,
+          f'{before} -> {after} applicable cards')
+    check('the removed guide index has not come back', cnt('.svc-rel-link') == 0)
     check('recorded ports persist in workspace state',
           js("return (current().ports||[]).filter(p=>p.open).length") >= 2)
     check('all other material still reachable (nothing removed)',

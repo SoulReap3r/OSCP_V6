@@ -47,7 +47,7 @@
   "kind": "reference",
   "objective": "Know exactly where the points are, so you can tell at any hour of the exam which remaining work is worth the most and whether you are already over the line.",
   "env": "either",
-  "interpretation": "Work backwards from seventy. The useful consequence of the split is that two half-machines are worth the same as one whole machine, so when you hold a foothold on two standalones and root on neither, escalating either is worth as much as owning a third box from scratch. The AD set is scored per machine, which means an incomplete chain is still worth points and is worth documenting properly rather than abandoning. Nothing is credited without evidence, so count a machine as scored only when the proof screenshot exists and shows the flag together with whoami, hostname and the host's IP. Two things to verify rather than trust here: whether bonus points apply to your enrolment at all and what currently earns them, and the exact point split for your exam version. Both are published in the official exam guide and in your exam control panel, and both have changed before - check them before exam day rather than planning around this card."
+  "interpretation": "Work backwards from seventy. The useful consequence of the split is that two half-machines are worth the same as one whole machine, so when you hold a foothold on two standalones and root on neither, escalating either is worth as much as owning a third box from scratch. The AD set is scored per machine, which means an incomplete chain is still worth points and is worth documenting properly rather than abandoning. Nothing is credited without evidence, so count a machine as scored only when the proof screenshot exists and shows the flag together with whoami, hostname and the host's IP. Two things to verify rather than trust here: whether bonus points apply to your enrolment at all and what currently earns them, and the exact point split for your exam version. Both are published in the official exam guide and in your exam control panel, and both have changed before - check them before exam day rather than planning around this card.\n\nThe structure here - three standalone machines, one three-machine AD set, 24 hours, proctored - is verified against offsec.com. The point split and the passing mark are not confirmed at source, because the Exam Guide refuses automated requests; they are consistent across community write-ups and should be checked against the Exam Guide yourself."
  },
  {
   "id": "v3-exam-1",
@@ -76,6 +76,10 @@
    {
     "label": "Allowed & Banned Tools Discussion",
     "url": "https://www.reddit.com/r/oscp/comments/13uyp67/oscp_allowed_tools_2023/"
+   },
+   {
+    "label": "OffSec - PEN-200 course page",
+    "url": "https://www.offsec.com/courses/pen-200/"
    }
   ],
   "tools": [
@@ -97,7 +101,7 @@
   "kind": "reference",
   "objective": "Know which tools you may run against exam targets, so a tool choice never costs you points on a machine you have already solved.",
   "env": "either",
-  "interpretation": "The core of the official policy is narrow and stable: commercial exploitation tools and automated exploitation frameworks are not permitted against exam targets, and Metasploit together with the Meterpreter payload may be used against only ONE target machine of your choosing. Everything else on this card is an interpretation of that, and interpretations drift. Read the restricted-tools section of the current official OSCP exam guide before exam day and treat it, not this card, as the authority - if the guide and this card disagree, the guide wins. Two specifics to handle carefully. The allowed list here says nmap with all features; that is broader than I can confirm, and the exploit-oriented NSE categories sit close to the automated-exploitation line, so check the guide before running NSE scripts that exploit rather than enumerate. And this card's position that exploit/multi/handler counts as your one Metasploit use is the conservative reading: assuming it counts can only cost you convenience, while assuming it does not can cost you the exam, so default to conservative and change only on the guide's own wording. Automated SQL injection tooling is the one people reach for by reflex under time pressure - exploit injection by hand, with Burp and your own requests. If you are ever unsure about a specific tool, the question is answerable before the exam, not during it."
+  "interpretation": "The core of the official policy is narrow and stable: commercial exploitation tools and automated exploitation frameworks are not permitted against exam targets, and Metasploit together with the Meterpreter payload may be used against only ONE target machine of your choosing. Everything else on this card is an interpretation of that, and interpretations drift. Read the restricted-tools section of the current official OSCP exam guide before exam day and treat it, not this card, as the authority - if the guide and this card disagree, the guide wins. Two specifics to handle carefully. The allowed list here says nmap with all features; that is broader than I can confirm, and the exploit-oriented NSE categories sit close to the automated-exploitation line, so check the guide before running NSE scripts that exploit rather than enumerate. And this card's position that exploit/multi/handler counts as your one Metasploit use is the conservative reading: assuming it counts can only cost you convenience, while assuming it does not can cost you the exam, so default to conservative and change only on the guide's own wording. Automated SQL injection tooling is the one people reach for by reflex under time pressure - exploit injection by hand, with Burp and your own requests. If you are ever unsure about a specific tool, the question is answerable before the exam, not during it.\n\nWhere this comes from. Verified against offsec.com directly: the exam is 24 hours and proctored, it is three standalone machines graded on initial access and privilege escalation plus one Active Directory set of three machines in a simulated-breach scenario, and PEN-200 is organised into 20+ modules with nine challenge labs, three of which are built to replicate the exam.\n\nNot verified here, and treated as guidance rather than fact: the point values, the passing mark, the tool restrictions, the Metasploit allowance and the proof rules. OffSec publishes all of those in the OSCP Exam Guide, but that page refuses automated requests, so everything this tool says about them comes from community write-ups and is consistent across them rather than confirmed at source. Open the Exam Guide yourself before the exam and let it overrule anything here that disagrees - it is the only authority, and it changes."
  },
  {
   "id": "v3-exam-2",
@@ -434,7 +438,7 @@
    }
   ],
   "expected": "A PORT/STATE/SERVICE/REASON table listing only the ports that responded, and files scans/alltcp.{nmap,gnmap,xml}. The extraction command prints \"OPEN PORTS: 22,80,445\" or an explicit message when nothing was open.",
-  "interpretation": "Only \"open\" counts. \"closed\" means something answered with a reset, \"filtered\" means nothing came back at all, and the two have very different causes — a wholly filtered result usually means the host is down or the VPN dropped, not that the box is hardened. If the scan reports all 65535 ports filtered, go back to the connectivity check in step 1 before scanning again. --min-rate is a floor, not a target: 1000 is a reliable default over a lab VPN, and the faster variant in Alternatives trades reliability for time, which on a scored exam is rarely worth it. nmap takes several targets at once, so scan every assigned IP into ONE file — \"nmap ... -oA scans/alltcp IP1 IP2 IP3\". One file means one import on the Services panel, which fills in all your hosts in a single step instead of three. Measured on a three-host AD set: the full -p- sweep took 107 seconds and found 67 open ports.",
+  "interpretation": "Only \"open\" counts. \"closed\" means something answered with a reset, \"filtered\" means nothing came back at all, and the two have very different causes — a wholly filtered result usually means the host is down or the VPN dropped, not that the box is hardened. If the scan reports all 65535 ports filtered, go back to the connectivity check in step 1 before scanning again. --min-rate is a floor, not a target: 1000 is a reliable default over a lab VPN, and the faster variant in Alternatives trades reliability for time, which on a scored exam is rarely worth it. nmap takes several targets at once, so scan every assigned IP into ONE file — \"nmap ... -oA scans/alltcp IP1 IP2 IP3\". One file means one import on the Services panel, which fills in all your hosts in a single step instead of three. Measured on a three-host AD set: the full -p- sweep took 107 seconds and found 67 open ports.\n\nfiltered is not closed. One challenge-lab box reported ten open ports and sixty-five thousand filtered - including a port belonging to the daemon that owned it - and another returned a fully filtered TCP scan while still being fully exploitable. A filtered result describes the firewall, not the host, and it is a strong argument for scanning UDP on that target next.",
   "decision": [
    {
     "set": "done_find",
@@ -544,7 +548,7 @@
    }
   ],
   "expected": "Each open port annotated with a product and version, and default-script output underneath — HTTP titles, SMB signing and OS guess, certificate names, anonymous FTP. <PORTS> fills in from the ports you ticked for this host. The -oA run also writes scans/targeted.xml, which the Services panel imports to fill in open ports, service versions, hostname and OS for every host in the file.",
-  "interpretation": "A precise version is a finding; \"tcpwrapped\" or a bare service name is not, and means you should probe that port by hand. Read the script output, not just the version column — an HTTP title naming an application, or SMB signing being disabled, is often more useful than the banner. Where nmap reports a version it is inferring from behaviour, so treat it as strong evidence rather than proof, and confirm before committing to a version-specific exploit. This is the scan whose XML is worth keeping: -sCV is what writes product and version into the file, so a plain -p- sweep imports ports with every service blank. Run it against all your assigned hosts at once and feed scans/targeted.xml to the Import nmap XML button. Measured on a three-host set: 279 seconds for -sCV across the 42 distinct open ports, against 200 seconds for a single --top-ports 1000 -sCV pass that MISSED 24 ports including 9389 (AD Web Services), 47001 (WinRM over HTTP) and a non-standard 44444 — exactly the kind of port that turns out to be the intended way in. Six and a half minutes once, for every host, is cheap against a 24-hour clock.",
+  "interpretation": "A precise version is a finding; \"tcpwrapped\" or a bare service name is not, and means you should probe that port by hand. Read the script output, not just the version column — an HTTP title naming an application, or SMB signing being disabled, is often more useful than the banner. Where nmap reports a version it is inferring from behaviour, so treat it as strong evidence rather than proof, and confirm before committing to a version-specific exploit. This is the scan whose XML is worth keeping: -sCV is what writes product and version into the file, so a plain -p- sweep imports ports with every service blank. Run it against all your assigned hosts at once and feed scans/targeted.xml to the Import nmap XML button. Measured on a three-host set: 279 seconds for -sCV across the 42 distinct open ports, against 200 seconds for a single --top-ports 1000 -sCV pass that MISSED 24 ports including 9389 (AD Web Services), 47001 (WinRM over HTTP) and a non-standard 44444 — exactly the kind of port that turns out to be the intended way in. Six and a half minutes once, for every host, is cheap against a 24-hour clock.\n\nA version number beats a port number. Where nmap cannot name a service it prints the raw reply underneath as fingerprint-strings, and that block usually contains the product name in plain text. Three of the nine challenge-lab standalones were resolved by reading it or searching the literal string, on ports nmap had labelled unisql, ftp-proxy and unknown.",
   "decision": [
    {
     "set": "done_find",
@@ -612,6 +616,13 @@
     "label": "Nmap Firewall Scan Guide",
     "url": "https://www.hackingarticles.in/a-detailed-guide-on-nmap-firewall-scan/"
    }
+  ],
+  "seeAlso": [
+   {
+    "id": "v3-sa-14e",
+    "title": "Unknown and non-standard ports - the fingerprint-strings card (23, unknown)",
+    "why": "where an unnamed port actually gets identified"
+   }
   ]
  },
  {
@@ -642,7 +653,7 @@
    }
   ],
   "expected": "Most ports reported open|filtered, with any genuinely open service named. This scan takes minutes, not seconds — that is normal and not a hang.",
-  "interpretation": "open|filtered is the default UDP answer and means nothing came back: it is inconclusive, not a finding, and it is why UDP scanning is slow to trust. Only a port nmap marks plainly \"open\", or one that returns a real response to a protocol probe, is worth acting on. SNMP on 161 with a guessable community string is the one UDP finding that regularly changes an OSCP box, so follow it up properly if it appears. Do not raise the rate to make this faster: UDP has no handshake, so dropped probes turn directly into missed services.",
+  "interpretation": "open|filtered is the default UDP answer and means nothing came back: it is inconclusive, not a finding, and it is why UDP scanning is slow to trust. Only a port nmap marks plainly \"open\", or one that returns a real response to a protocol probe, is worth acting on. SNMP on 161 with a guessable community string is the one UDP finding that regularly changes an OSCP box, so follow it up properly if it appears. Do not raise the rate to make this faster: UDP has no handshake, so dropped probes turn directly into missed services.\n\nPut this in the first batch, not in the fallback pile. Across the nine standalone machines in the OSCP A, B and C challenge labs, UDP 161 unlocked three - and on two of those the entire TCP surface was patched or filtered, so the box looked dead until the UDP scan ran.",
   "decision": [
    {
     "set": "done_find",
@@ -1021,7 +1032,7 @@
   "env": "kali",
   "title": "How to work the services - the order, and the two tabs",
   "objective": "Know the order to work the services in, and the rule that keeps you from burning exam time on the wrong one.",
-  "description": "Service Enumeration tells you what each service is. Service Exploitation is what you do about it, one card per service, in the same port order - so a service sits in the same place in both tabs. Work a service across the two rather than finishing one tab before starting the other.",
+  "description": "Service Enumeration says what each service is; Service Exploitation says what to do about it. Same cards, same port order, so a service sits in the same place in both. Work one service across both tabs rather than finishing one tab first.",
   "commands": [],
   "interpretation": "Work this tab top to bottom. The order is not reputation, it is what actually produced footholds across the nine standalone machines in the OSCP A, B and C challenge labs, cross-checked against several independent public write-ups of each.\n\nWeb gave four of the nine - but almost never as a scanned CVE. It was an exposed .git directory, a CHANGELOG naming a vulnerable dependency, a SQLite file served as a static asset, or a login panel you could only reach after another service handed you the password. Content discovery beats vulnerability scanning on these boxes.\n\nA service on a non-standard high port gave three of the nine, and it is the easiest band to walk past, because nmap labels them unknown, unisql, ftp-proxy or cgms. On all three the answer was in the fingerprint-strings block underneath the port, or in a search for the literal product name. A version number beats a port number - never discard a port because the service database has no entry for it.\n\nSNMP on UDP 161 unlocked three of the nine, and on two of those the entire TCP surface was a dead end - one of them scanned as entirely filtered. UDP is not a fallback you run when stuck; it goes in the first scan batch on every target.\n\nFTP featured in three, usually as the information source rather than the exploit: SSH keys, document metadata that gave a username list, weak credentials. Anonymous access is worth testing on every port the scan calls FTP, not only 21.\n\nSMB gave zero footholds on zero of the nine. That is not a reason to skip it - it is still where the hostname, the domain, the OS and the user list come from, and on the AD set it matters a great deal - but it is a reason not to spend an hour on it before you have looked at the bands above.\n\nDatabases gave one, and it was Aerospike rather than anything in the usual list, on a box that had 3306 and 5432 open as decoys. On the AD set the position reverses completely: MSSQL on the second member server is load-bearing in those labs.\n\nTwo rules save more time than any technique here. Never attack a service you have not enumerated: the version, the share list or the user list usually names the attack for you. And try every credential you hold against every service that accepts one before you reach for an exploit - these labs reuse passwords across services far more often than they ship an unpatched daemon.\n\nNothing is hidden. A card whose port is not open on this box sinks to the bottom of the tab rather than disappearing, so you can still open it.",
   "links": [
@@ -1048,7 +1059,7 @@
   "id": "v3-enum-nxcplus",
   "phase": "Standalone: Service Enumeration",
   "title": "nxc_plus — run FIRST: multi-protocol auto-enum",
-  "description": "Run nxc_plus BEFORE individual service commands. One command covers SMB, SSH, LDAP, FTP, MSSQL, RDP, WinRM, VNC, NFS — null/guest sessions, shares, signing, OS detection. With creds: auto SAM/LSA dump, GPP, delegation, BloodHound, Kerberoast, and credential reuse across all hosts. It replaces a dozen individual commands.",
+  "description": "One command across SMB, SSH, LDAP, FTP, MSSQL, RDP, WinRM, VNC and NFS: null and guest sessions, shares, signing and OS. With a credential it also dumps SAM and LSA, GPP, delegation, BloodHound and Kerberoast, and tests reuse across every host.",
   "commands": [
    {
     "cmd": "nxc_plus -t $IP",
@@ -1718,8 +1729,8 @@
     "explanation": "Queries one account — a reply confirms the account exists and often prints its home directory and shell"
    },
    {
-    "cmd": "rlogin -l root $IP",
-    "explanation": "The authentication bypass — if the target trusts your host for root you get a shell with no password"
+    "cmd": "rexec -l <USER> $IP id",
+    "explanation": "Confirm rexec answers at all before planning anything around the trust"
    }
   ],
   "expected": "finger prints a Login/Name/Tty/Idle table, or \"no one logged on\" for an empty host; a query for a non-existent user prints \"no such user\". rlogin either drops straight to a shell prompt, asks for a password, or prints \"Permission denied\".",
@@ -2207,10 +2218,6 @@
    {
     "cmd": "nmap -Pn --script rpcinfo,nfs-showmount -p 111 $IP",
     "explanation": "The same list plus the NFS export list in one pass, when rpcinfo is refused"
-   },
-   {
-    "cmd": "showmount -e $IP",
-    "explanation": "Exports and the hosts allowed to mount them. Run it whenever 100003 or mountd appears above"
    }
   ],
   "prereqs": [
@@ -2248,7 +2255,7 @@
   "id": "v3-sa-11",
   "phase": "Standalone: Service Enumeration",
   "title": "MSRPC enumeration and RID cycling (135)",
-  "description": "Linux RPC (111) is the portmapper and points at NFS and other RPC services. On Windows, user enumeration and RID cycling run over the SMB named pipes on 445 (the SAMR and LSARPC interfaces), with 135 as the endpoint mapper - so expect these commands to depend on 445 being open.",
+  "description": "User enumeration and RID cycling run over the SMB named pipes - the SAMR and LSARPC interfaces - with 135 as the endpoint mapper, so expect these to depend on 445 being open too.",
   "commands": [
    {
     "cmd": "rpcclient -U '' -N $IP -c 'enumdomusers'",
@@ -3434,8 +3441,8 @@
     "explanation": "Which security types the server offers. None means an unauthenticated desktop"
    },
    {
-    "cmd": "vncviewer $IP::5900",
-    "explanation": "Connect. Try it with no password first"
+    "cmd": "nmap -Pn --script realvnc-auth-bypass -p 5900 $IP",
+    "explanation": "The RealVNC 4.1.0/4.1.1 authentication bypass - a version check, not an attack"
    }
   ],
   "links": [
@@ -4344,10 +4351,6 @@
    {
     "cmd": "finger <USER>@$IP",
     "explanation": "Confirm which accounts exist and which are logged in, before spending attempts on names that do not"
-   },
-   {
-    "cmd": "nmap -Pn --script rlogin-brute,rexec-brute -p 512,513 $IP",
-    "explanation": "Only when trust is refused and enumeration gave you real usernames"
    }
   ],
   "expected": "A trusted rlogin drops straight to a shell prompt with no password. An untrusted one prints Password: or permission denied. rsh prints the command output or poll: protocol failure in circuit setup. finger prints a Login Name TTY Idle table, or nothing for an unknown user.",
@@ -5172,10 +5175,6 @@
    {
     "cmd": "vncviewer $IP::5900",
     "explanation": "The direct attempt. A server with no authentication connects straight to the desktop"
-   },
-   {
-    "cmd": "nmap -Pn --script vnc-info,realvnc-auth-bypass -p 5900 $IP",
-    "explanation": "Reports the authentication types and checks the RealVNC 4.1.0 and 4.1.1 bypass"
    },
    {
     "cmd": "vncpwd ./recovered.passwd",
@@ -11836,7 +11835,7 @@
    }
   ],
   "expected": "nc prints \"listening on [any] 443\" and then \"connect to [your IP] from (UNKNOWN) [target] <port>\" when the shell lands. You may get no prompt at all - press Enter and run id or whoami to confirm it is live before doing anything else.",
-  "interpretation": "Two things decide whether this works, and neither is the payload. The first is the port: 443 and 80 are chosen because outbound filtering on a target usually permits them, so a payload that never calls back on a high port is worth retrying on 443 before you change payload. Binding 443 locally needs root, and the command as written has no sudo, so \"Permission denied\" here is your own machine refusing, not the target. The second is the delivery channel. /dev/tcp is a bash feature, so the bash payload fails outright under dash or sh and must be wrapped in bash -c; through a web parameter the redirections and the ampersand need URL-encoding, and an unencoded one is the usual reason a known-good payload does nothing. The PowerShell one-liner is flagged by AMSI and Defender on most current Windows targets, and the symptom is silence rather than an error - base64-encoding it with -enc, or switching to a dropped binary, are the two ways out. A connection that arrives and dies instantly is a payload or architecture problem, not a filtering problem, and tells you to change payload rather than port. Once a shell lands, stabilise it before you explore: a raw shell dies to a stray Ctrl+C and you will not get a second one for free.",
+  "interpretation": "Two things decide whether this works, and neither is the payload. The first is the port: 443 and 80 are chosen because outbound filtering on a target usually permits them, so a payload that never calls back on a high port is worth retrying on 443 before you change payload. Binding 443 locally needs root, and the command as written has no sudo, so \"Permission denied\" here is your own machine refusing, not the target. The second is the delivery channel. /dev/tcp is a bash feature, so the bash payload fails outright under dash or sh and must be wrapped in bash -c; through a web parameter the redirections and the ampersand need URL-encoding, and an unencoded one is the usual reason a known-good payload does nothing. The PowerShell one-liner is flagged by AMSI and Defender on most current Windows targets, and the symptom is silence rather than an error - base64-encoding it with -enc, or switching to a dropped binary, are the two ways out. A connection that arrives and dies instantly is a payload or architecture problem, not a filtering problem, and tells you to change payload rather than port. Once a shell lands, stabilise it before you explore: a raw shell dies to a stray Ctrl+C and you will not get a second one for free.\n\nIf the shell never comes back, change the port before you change the payload. Lab egress is an allowlist, not a blackhole: on one box 22, 53, 80, 443 and 3000 were permitted while 4444 and 8080 were dropped, which made a perfectly good payload look like a dead route. Catch on a port the target already talks on.",
   "decision": [
    {
     "set": "done_find",
@@ -15196,7 +15195,7 @@
    }
   ],
   "expected": "The file sweep returns paths like .config, .bak and .xml under user and inetpub directories. The unattend check dumps file contents if present (look for a <Password> block). The registry search prints key paths and values containing \"password\". Autologon DefaultPassword, if set, is cleartext.",
-  "interpretation": "These are broad dragnets and most of the hits are noise; the time sink is reading every result instead of grepping for the few that carry a secret. A found password is only a finding once you confirm what it unlocks - runas /savecred uses a stored credential without ever revealing it, so cmdkey /list showing a saved cred for an admin account is itself the lead even with no plaintext. Unattend.xml passwords are usually base64, not cleartext, so decode before dismissing them. A clean sweep that turns up nothing is a genuine result for this host - record it and move to another vector rather than re-running with more wildcards. Treat any credential you find as a reuse candidate against other accounts and other hosts in scope.",
+  "interpretation": "These are broad dragnets and most of the hits are noise; the time sink is reading every result instead of grepping for the few that carry a secret. A found password is only a finding once you confirm what it unlocks - runas /savecred uses a stored credential without ever revealing it, so cmdkey /list showing a saved cred for an admin account is itself the lead even with no plaintext. Unattend.xml passwords are usually base64, not cleartext, so decode before dismissing them. A clean sweep that turns up nothing is a genuine result for this host - record it and move to another vector rather than re-running with more wildcards. Treat any credential you find as a reuse candidate against other accounts and other hosts in scope.\n\nThe three that pay most often, in order: PowerShell history at the path (Get-PSReadlineOption).HistorySavePath, which carried the entire bridge to the second machine in one lab; PuTTY sessions in the registry, which store -pw passwords in cleartext; and RDCMan .rdg files under %APPDATA%, worth checking after every RDP session you find evidence of.",
   "decision": [
    {
     "set": "done_find",
@@ -15794,7 +15793,7 @@
    }
   ],
   "expected": "whoami /all shows your SID, group memberships and the privilege table. systeminfo shows the build and hotfix list. net user / net localgroup administrators list the local accounts and admins. tasklist /svc and netstat map processes and connections. Nothing here should error on a normal shell.",
-  "interpretation": "This is orientation, not exploitation: its job is to point you at the right follow-up card, so read it for direction rather than expecting a win. The highest-value line is the privilege table - SeImpersonate, SeBackup, SeDebug or SeLoadDriver each select a specific exploitation card. Membership in Administrators but running at medium integrity is a UAC situation, not a dead end. Antivirus and third-party services in tasklist tell you what may eat your payloads later. The one trap is reading absence as safety: a quiet enumeration only means the easy signals are not here, not that the host is unescalatable - work the specific vectors next.",
+  "interpretation": "This is orientation, not exploitation: its job is to point you at the right follow-up card, so read it for direction rather than expecting a win. The highest-value line is the privilege table - SeImpersonate, SeBackup, SeDebug or SeLoadDriver each select a specific exploitation card. Membership in Administrators but running at medium integrity is a UAC situation, not a dead end. Antivirus and third-party services in tasklist tell you what may eat your payloads later. The one trap is reading absence as safety: a quiet enumeration only means the easy signals are not here, not that the host is unescalatable - work the specific vectors next.\n\nRead your own token before trying anything: whoami /priv decides the route, and two of the nine challenge-lab standalones had no SeImpersonatePrivilege at all, which rules out the whole potato family before you start. Note also that a privilege listed as Disabled is still yours - the exploit enables it - so only a privilege that is absent from the list is genuinely unavailable.",
   "decision": [
    {
     "set": "done_find",
@@ -16338,7 +16337,7 @@
   "objective": "Pick the right potato variant for this Windows build when abusing SeImpersonatePrivilege for SYSTEM.",
   "env": "windows",
   "expected": "Each variant either returns a SYSTEM shell or fails in a way that points to the next one: PrintSpoofer and GodPotato print an impersonation message; JuicyPotato needs a valid CLSID for the exact OS; RoguePotato needs your attacker IP for the OXID redirect.",
-  "interpretation": "This is a selection guide, not a sequence to run end to end: the variant that works is decided by the Windows build, so match it rather than running all of them blindly. PrintSpoofer is the simplest and covers Windows 10 / Server 2016-2019; GodPotato reaches Windows 8 through Server 2022; JuicyPotato works on the older 7/8/2008/2012/2016 family but needs a CLSID valid for that exact OS, and fails silently with the wrong one; RoguePotato targets Server 2019 and needs ATTACKER_IP to redirect the OXID resolver, so it will not work without that reachable. Every one of them requires SeImpersonatePrivilege to be present first - without it, none apply. All substitute a reverse-shell payload path (rev.exe) that you must stage, with a listener up.",
+  "interpretation": "This is a selection guide, not a sequence to run end to end: the variant that works is decided by the Windows build, so match it rather than running all of them blindly. PrintSpoofer is the simplest and covers Windows 10 / Server 2016-2019; GodPotato reaches Windows 8 through Server 2022; JuicyPotato works on the older 7/8/2008/2012/2016 family but needs a CLSID valid for that exact OS, and fails silently with the wrong one; RoguePotato targets Server 2019 and needs ATTACKER_IP to redirect the OXID resolver, so it will not work without that reachable. Every one of them requires SeImpersonatePrivilege to be present first - without it, none apply. All substitute a reverse-shell payload path (rev.exe) that you must stage, with a listener up.\n\nPrintSpoofer working is not a given. On one lab box it failed where GodPotato and SigmaPotato both succeeded, so carry more than one. Check .NET first - 4.x means GodPotato-NET4, 2.0 or 3.5 only means JuicyPotato or PrintSpoofer - and remember PrintSpoofer needs the Spooler service running. A potato that prints Find System Token: True and still gives you nothing has obtained the token and failed on the child process: use the simplest possible child, nc64.exe -e cmd.exe rather than a PowerShell one-liner or a nested cmd /c.",
   "alternatives": [
    {
     "cmd": "GodPotato.exe -cmd 'C:\\Windows\\Temp\\rev.exe'",
@@ -16584,7 +16583,7 @@
    }
   ],
   "expected": "reg save writes sam.bak and sys.bak. secretsdump prints the local accounts with their NTLM hashes, including Administrator, in the usual LM:NT format. The shadow-copy route gives the same hive files when reg save is blocked.",
-  "interpretation": "Pick the simplest method that works: reg save needs local admin and is the usual route; the Volume Shadow Copy path is the fallback when reg save is blocked or the live hive is locked; mimikatz lsadump::sam auto-elevates from admin but is the loudest and most AV-prone of the three. The product is the local Administrator NTLM hash, and on the exam its value is pass-the-hash - to this host's admin, and as a reuse test against other standalones and the AD set. Parse the hives on Kali rather than running an extractor on the target. Needing admin is the gate: if reg save returns access denied you do not yet have the rights, so escalate first - this is a post-escalation loot step, not an escalation itself.",
+  "interpretation": "Pick the simplest method that works: reg save needs local admin and is the usual route; the Volume Shadow Copy path is the fallback when reg save is blocked or the live hive is locked; mimikatz lsadump::sam auto-elevates from admin but is the loudest and most AV-prone of the three. The product is the local Administrator NTLM hash, and on the exam its value is pass-the-hash - to this host's admin, and as a reuse test against other standalones and the AD set. Parse the hives on Kali rather than running an extractor on the target. Needing admin is the gate: if reg save returns access denied you do not yet have the rights, so escalate first - this is a post-escalation loot step, not an escalation itself.\n\nDump all four sources, not the first one that works - it is three minutes and the lab sets put the decisive credential in a different one each time. The live SAM, LSASS, the SECURITY hive (whose DCC2 cache held the only domain credential on one pass, and whose _SC_ entries are service-account passwords in cleartext), and C:\\windows.old\\Windows\\System32 - the old hives there held the account that reached the DC in two of the three labs, while the live SAM showed only the empty-password hash.",
   "decision": [
    {
     "set": "done_find",
@@ -19211,7 +19210,7 @@
    }
   ],
   "expected": "The spray prints one line per host: a plus marker for a valid logon, (Pwn3d!) where the account is local admin, STATUS_LOGON_FAILURE where the credential is wrong. bloodhound-python prints counts of users, computers, groups, trusts and ACLs collected and writes a timestamped zip ready for upload. The shortest-path query returns a path, or no results.",
-  "interpretation": "The trap that wastes the most time here: a credential you pulled from a host's SAM or LSA is a LOCAL account, not a domain one. Sprayed as a domain credential it returns STATUS_LOGON_FAILURE on every host and looks worthless, when the same credential with --local-auth may be admin on a sibling box that shares the local Administrator password. Always try a dumped credential both ways. A domain credential (one you were issued, or one from GPP, LDAP descriptions or a cracked hash) sprays domain-wide as normal. Keep the two shapes of credential testing apart. This is one account against many hosts, which costs that account one failed logon per host it is not valid on - low risk, but still authentication, so if the account is already carrying failures, read the lockout policy before you continue. One password against many accounts is the spraying card, and it is the dangerous one. Read the spray output precisely: (Pwn3d!) is local admin over SMB and is immediately actionable; a plain success is a valid credential with no admin rights, which is still a finding worth recording. --continue-on-success is not optional, because nxc stops at the first hit without it. $SUBNET already carries its /24, so never append another. On the collection side, an empty or tiny graph almost always means the domain name is wrong, the clock is skewed, or -ns points at something that is not the DC - not that the domain is small. A graph collected by a plain domain user is a partial map: objects, memberships, trusts and ordinary ACLs are there, while session and local-admin edges, and some protected attributes, are not, which is why the re-collection after each privilege gain genuinely finds new paths. \"No path to Domain Admins\" is a real answer and should send you to roasting, ACL hunting or another host, not into re-collecting the same data.",
+  "interpretation": "The trap that wastes the most time here: a credential you pulled from a host's SAM or LSA is a LOCAL account, not a domain one. Sprayed as a domain credential it returns STATUS_LOGON_FAILURE on every host and looks worthless, when the same credential with --local-auth may be admin on a sibling box that shares the local Administrator password. Always try a dumped credential both ways. A domain credential (one you were issued, or one from GPP, LDAP descriptions or a cracked hash) sprays domain-wide as normal. Keep the two shapes of credential testing apart. This is one account against many hosts, which costs that account one failed logon per host it is not valid on - low risk, but still authentication, so if the account is already carrying failures, read the lockout policy before you continue. One password against many accounts is the spraying card, and it is the dangerous one. Read the spray output precisely: (Pwn3d!) is local admin over SMB and is immediately actionable; a plain success is a valid credential with no admin rights, which is still a finding worth recording. --continue-on-success is not optional, because nxc stops at the first hit without it. $SUBNET already carries its /24, so never append another. On the collection side, an empty or tiny graph almost always means the domain name is wrong, the clock is skewed, or -ns points at something that is not the DC - not that the domain is small. A graph collected by a plain domain user is a partial map: objects, memberships, trusts and ordinary ACLs are there, while session and local-admin edges, and some protected attributes, are not, which is why the re-collection after each privilege gain genuinely finds new paths. \"No path to Domain Admins\" is a real answer and should send you to roasting, ACL hunting or another host, not into re-collecting the same data.\n\nSpray local as well as domain. One lab set hinged on MS02\\administrator - a LOCAL account - so a domain-only spray missed it completely; nxc needs --local-auth for that. And when a spray of every hash you hold returns nothing, that is the signal to go and make a new credential, by roasting, rather than to spray harder.",
   "decision": [
    {
     "set": "done_find",
@@ -19238,6 +19237,13 @@
    {
     "cmd": "bloodhound-python -u user -p 'password' -d domain.local -ns $DC_IP -c All --zip",
     "explanation": "Step 2. Collect the graph with this credential. -ns $DC_IP because collection queries the domain, not any single host"
+   }
+  ],
+  "seeAlso": [
+   {
+    "id": "v3-ad-3",
+    "title": "Kerberoasting",
+    "why": "the roast to run when the spray returns nothing"
    }
   ]
  },
@@ -20114,7 +20120,14 @@
     "note": "Needs nxc_plus installed. The aad3b435 field is the LM half; only the NT half matters."
    }
   ],
-  "install": "nxc_plus (two alternatives) is not a stock Kali package - see its own card. Impacket, NetExec and evil-winrm are all stock."
+  "install": "nxc_plus (two alternatives) is not a stock Kali package - see its own card. Impacket, NetExec and evil-winrm are all stock.",
+  "seeAlso": [
+   {
+    "id": "v3-enum-nxcplus",
+    "title": "nxc_plus — run FIRST: multi-protocol auto-enum",
+    "why": "a new host restarts the loop at service enumeration"
+   }
+  ]
  },
  {
   "id": "v3-ad-8",
@@ -20177,7 +20190,7 @@
    }
   ],
   "expected": "ipconfig /all showing two adapters with addresses on different subnets is the green light. The proxy prints a banner and then an agent-joined line naming the host and user. ifconfig inside the proxy lists the agent's own interfaces. After the tunnel is up and the route added, ip route on Kali shows the internal range pointed at dev ligolo, and a scan through it returns real results.",
-  "interpretation": "The full order is: create the tun interface once, start the proxy, get the agent running on the target, then inside the proxy select the session, read ifconfig, bring the tunnel up, and only then add the route on Kali. Skipping the session and tunnel-up steps is the usual reason the route exists and nothing on the far side answers. Read the subnet off the agent's own ifconfig - the 172.16.0.0/24 in the route command is an example, and routing a range you guessed will blackhole your own traffic instead. The clip-prefixed commands do not run on Kali: they put a Windows command on your clipboard for right-click paste into an RDP window. Check for the second NIC before deploying anything, because an agent on a single-homed host connects perfectly and gives you nothing. One version note: older builds bring the tunnel up with start, and newer builds renamed that command, so if start is not recognised list the available commands in the proxy rather than concluding the tunnel failed. The payoff, once routed, is that every tool works normally against real internal IPs with no proxychains - which is the reason to prefer this over a SOCKS proxy whenever you can get it. The remaining Ligolo-ng commands — teardown, the alternative transports and the troubleshooting steps — are not repeated here; they are on the pivoting reference card, which is the complete treatment.",
+  "interpretation": "The full order is: create the tun interface once, start the proxy, get the agent running on the target, then inside the proxy select the session, read ifconfig, bring the tunnel up, and only then add the route on Kali. Skipping the session and tunnel-up steps is the usual reason the route exists and nothing on the far side answers. Read the subnet off the agent's own ifconfig - the 172.16.0.0/24 in the route command is an example, and routing a range you guessed will blackhole your own traffic instead. The clip-prefixed commands do not run on Kali: they put a Windows command on your clipboard for right-click paste into an RDP window. Check for the second NIC before deploying anything, because an agent on a single-homed host connects perfectly and gives you nothing. One version note: older builds bring the tunnel up with start, and newer builds renamed that command, so if start is not recognised list the available commands in the proxy rather than concluding the tunnel failed. The payoff, once routed, is that every tool works normally against real internal IPs with no proxychains - which is the reason to prefer this over a SOCKS proxy whenever you can get it. The remaining Ligolo-ng commands — teardown, the alternative transports and the troubleshooting steps — are not repeated here; they are on the pivoting reference card, which is the complete treatment.\n\nRe-scan through the tunnel once it is up, and do not trust the sweep you ran before it. On one pass a follow-up scan found 1433 and 5986 open on the second member server that the all-port sweep had missed entirely - which is exactly the MSSQL path the set is built around. Start the tunnel as soon as you have local admin rather than when you need it.",
   "decision": [
    {
     "set": "done_find",
@@ -20515,6 +20528,13 @@
     "explanation": "Comprehensive spidering with download through the spider_plus module",
     "note": "Downloads as it walks and can pull a lot of data. Point it at a host's shares rather than at SYSVOL."
    }
+  ],
+  "seeAlso": [
+   {
+    "id": "v3-enum-nxcplus",
+    "title": "nxc_plus — run FIRST: multi-protocol auto-enum",
+    "why": "a new host restarts the loop at service enumeration"
+   }
   ]
  },
  {
@@ -20627,7 +20647,14 @@
    "when": "BloodHound (or a DACL read) shows an outbound GenericAll, GenericWrite, WriteDACL or WriteOwner edge from a principal you control to a user, group or computer"
   },
   "install": "targetedKerberoast.py is not in Kali — clone it from https://github.com/ShutdownRepo/targetedKerberoast. net, rpcclient and impacket-dacledit are already installed.",
-  "scope": "domain"
+  "scope": "domain",
+  "seeAlso": [
+   {
+    "id": "v3-ad-newcred-loop",
+    "title": "New cred? Do this first — spray + BloodHound consult",
+    "why": "every new credential reopens the earlier stages - come back here first"
+   }
+  ]
  },
  {
   "id": "v3-ad-11",
@@ -21021,7 +21048,14 @@
   "conditional": {
    "when": "you hold an account with the DS-Replication-Get-Changes and Get-Changes-All rights — Domain Admins, Enterprise Admins, the DC's own machine account, or a user handed the right by an ACL"
   },
-  "scope": "domain"
+  "scope": "domain",
+  "seeAlso": [
+   {
+    "id": "v3-ad-newcred-loop",
+    "title": "New cred? Do this first — spray + BloodHound consult",
+    "why": "every new credential reopens the earlier stages - come back here first"
+   }
+  ]
  },
  {
   "id": "v3-ad-15",
@@ -21401,7 +21435,14 @@
    "when": "you can write msDS-AllowedToActOnBehalfOfOtherIdentity on the target computer (GenericAll, GenericWrite, WriteProperty or AddAllowedToAct over it) AND either MachineAccountQuota is above zero or you already control a computer account"
   },
   "install": "rbcd.py is not installed; impacket ships the same functionality as impacket-rbcd, which is present. Clone https://github.com/tothi/rbcd-attack if you want the script form the command names.",
-  "scope": "domain"
+  "scope": "domain",
+  "seeAlso": [
+   {
+    "id": "v3-ad-newcred-loop",
+    "title": "New cred? Do this first — spray + BloodHound consult",
+    "why": "every new credential reopens the earlier stages - come back here first"
+   }
+  ]
  },
  {
   "id": "v3-ad-16",
@@ -21664,7 +21705,14 @@
    "when": "BloodHound shows a GenericAll, GenericWrite, WriteProperty or WriteDacl edge from a principal you control to a GPO, and that GPO is linked to an OU that actually contains a host you want. A writable GPO linked to nothing is worthless"
   },
   "install": "Neither tool is installed. pyGPOAbuse: clone https://github.com/Hackndo/pyGPOAbuse. SharpGPOAbuse: get or build the binary from https://github.com/FSecureLABS/SharpGPOAbuse and transfer it to a Windows host.",
-  "scope": "domain"
+  "scope": "domain",
+  "seeAlso": [
+   {
+    "id": "v3-ad-newcred-loop",
+    "title": "New cred? Do this first — spray + BloodHound consult",
+    "why": "every new credential reopens the earlier stages - come back here first"
+   }
+  ]
  },
  {
   "id": "v3-adx-2",

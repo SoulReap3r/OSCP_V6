@@ -105,11 +105,87 @@ function requiredPorts(item){
   return null;
 }
 
-function isServicePhase(ph){return /Service (Enumeration|Exploitation)$/.test(ph||'')}
 /* Lowest port a card is about, for port-number ordering. No port sorts first. */
 function firstPort(item){
+  if(item&&item.instPort)return parseInt(item.instPort,10);
   const ps=(requiredPorts(item)||[]).map(p=>parseInt(p,10)).filter(n=>!isNaN(n));
   return ps.length?Math.min(...ps):-1;
+}
+
+function isServicePhase(ph){return /Service (Enumeration|Exploitation)$/.test(ph||'')}
+/* ── Is there actually a web application here? ─────────────────────────────
+   A port being 80, 443, 8080 or 8443 is not the same as a web application
+   being there. nmap labels WinRM on 5985 and 47001 "http"; a proprietary
+   service squats on 8080 as often as Tomcat does; 8443 is frequently not TLS
+   at all. Treating any of those as a web app pulled the whole 57-card Web
+   Attacks tab onto the box, which is most of a screen of guides for something
+   that may not exist.
+
+   The gate is a finding, not a port number: either the scan note on a web
+   port names http/https/a web server, or you have recorded a finding on the
+   HTTP/HTTPS enumeration card. Until one of those is true the tab is still
+   there and still one click away - it just does not claim to apply. */
+const WEB_PORTS=['80','443','8080','8443','8000','8888'];
+function webConfirmed(w){
+  for(const p of (w.ports||[])){
+    if(!p.open)continue;
+    const note=((p.note||'')).toLowerCase();
+    if(/http|www|nginx|apache|iis|tomcat|jetty|lighttpd|caddy/.test(note)
+       &&!/winrm|wsman|httpapi/.test(note))return true;
+  }
+  // A finding recorded against the web enumeration card counts, whatever the
+  // scan said - you looked, and there was something there.
+  for(const k of Object.keys(w.checks||{}))
+    if(baseId(k)==='v3-sa-3'&&String((w.checks[k]||{}).status||'').startsWith('done_find'))
+      return true;
+  return false;
+}
+
+/* ── Service instances ─────────────────────────────────────────────────────
+   One service can run on more than one port on the same host: a web server on
+   80 and 8080, WinRM on 5985 and 5986, HTTP and HTTPS side by side. Those are
+   separate pieces of work with separate findings, so each open port a card
+   covers becomes its own instance, tracked under `<id>#<port>`.
+
+   The lowest open port keeps the bare id. That is what makes this safe to
+   ship: every workspace saved before instances existed keeps its progress on
+   the port it was almost certainly about, and nothing is migrated. */
+function baseId(id){return String(id).split('#')[0]}
+/* Two ports that are two transports of one service, not two instances of it.
+   SMB on 139 and 445 is one SMB stack and nobody tracks them apart; LDAP on
+   389, 636 and 3268 is one directory. Splitting those produced two identical
+   cards with two statuses for one piece of work. */
+const SAME_SERVICE=[['139','445'],['389','636','3268']];
+function instancePorts(i,w){
+  const req=requiredPorts(i);
+  if(!req||!req.length)return [null];
+  const open=(w.ports||[]).filter(p=>p.open).map(p=>String(p.port));
+  let mine=req.map(String).filter(p=>open.includes(p))
+              .sort((a,b)=>(parseInt(a,10)||0)-(parseInt(b,10)||0));
+  for(const grp of SAME_SERVICE){
+    const hit=mine.filter(p=>grp.includes(p));
+    if(hit.length>1)mine=mine.filter(p=>!grp.includes(p)||p===hit[0]);
+  }
+  return mine.length?mine:[null];
+}
+/* The protocol the scan actually saw on that port, not the one the number
+   implies - 8443 is routinely plain http on a lab box, and 5985 is http that
+   is not a web application at all. */
+function portProto(w,port){
+  const p=(w.ports||[]).find(x=>String(x.port)===String(port));
+  const note=((p&&p.note)||'').toLowerCase();
+  if(/ssl|https|tls/.test(note))return 'https';
+  if(/http/.test(note))return 'http';
+  return '';
+}
+function instancesOf(i,w){
+  if(!isServicePhase(i.phase))return [i];
+  const ports=instancePorts(i,w);
+  if(ports.length<2)return [i];
+  return ports.map((p,n)=>({...i,
+    id:n===0?i.id:i.id+'#'+p,
+    instPort:String(p),
+    instProto:portProto(w,p)}));
 }
 
 /* Send the user to the checklist task that covers a service */
@@ -523,6 +599,7 @@ function download(value,name){const url=URL.createObjectURL(new Blob([JSON.strin
    tied to a port, so <PORT> stays visible instead of being guessed. */
 function cardPort(item,w){
   if(!item)return null;
+  if(item.instPort)return item.instPort;
   const need=requiredPorts(item);
   if(!need||!need.length)return null;
   const open=new Set((w.ports||[]).filter(p=>p.open).map(p=>String(p.port)));
@@ -585,6 +662,8 @@ function sub(text,cred,item){
   ang('DC_HOST|DC',dcHost);
   ang('HOSTNAME|HOST',hostname);
   if(port)out=out.replace(/<PORT>|\$PORT\b/g,()=>port);
+  const proto=(item&&item.instProto)||(port?portProto(w,port):'');
+  if(proto)out=out.replace(/<PROTO>|<SCHEME>/g,()=>proto);
   if(cred){
     const u=(cred.user||'').trim()||'user';
     const sec=(cred.secret||'').trim();
@@ -694,8 +773,14 @@ function copyText(resolved,btn){
   };
   UNSET_RE.lastIndex=0;
   const unset=[...new Set(String(resolved).match(UNSET_RE)||[])];
+  /* Validation before the clipboard, not after. A command with an unfilled
+     placeholder is not runnable, and the failure mode we are avoiding is
+     pasting it into a root shell and reading the error instead of the
+     command. Naming the variables is the whole point - "Copied - 1 unset"
+     did not tell you WHICH, so you went looking. */
   const ok=()=>unset.length
-    ?flash('Copied - '+unset.length+' unset','copy-warn')
+    ?flash('Copied - set '+unset.slice(0,3).join(' ')+(unset.length>3?' +'+(unset.length-3):''),
+           'copy-warn')
     :flash('Copied!','copied');
   const bad=()=>flash('Press Ctrl+C','copy-fail');
 
@@ -985,8 +1070,11 @@ function renderTabsAndProgress(){
      being looked at. Before any scan is recorded, nothing is gated. */
   const openPorts=new Set((w.ports||[]).filter(p=>p.open).map(p=>String(p.port)));
   const scanned=openPorts.size>0;
+  const webOK=webConfirmed(w);
   const applies=i=>{
     if(!scanned)return true;
+    // Same gate as the checklist, so the tab percentage describes the list.
+    if(i.phase==='Standalone: Web Attacks')return webOK;
     const req=requiredPorts(i);
     return !req||req.some(p=>openPorts.has(p));
   };
@@ -1093,8 +1181,12 @@ function indexTaskNumbers(){
   }
 }
 function taskNo(it){
-  if(TASK_NO[it.id]===undefined)indexTaskNumbers();
-  return TASK_NO[it.id]||0;
+  // Instances share their card's number; the port beside the title tells them
+  // apart, and renumbering per port would make the same guide a different
+  // task on every box.
+  const id=baseId(it.id);
+  if(TASK_NO[id]===undefined)indexTaskNumbers();
+  return TASK_NO[id]||0;
 }
 
 function renderChecklist(){
@@ -1105,14 +1197,18 @@ function renderChecklist(){
   // Once a scan is recorded, tasks for services that are not open fold away.
   const openPorts=new Set((w.ports||[]).filter(p=>p.open).map(p=>String(p.port)));
   const scanned=openPorts.size>0;
+  const webOK=webConfirmed(w);
   const portApplies=i=>{
     if(!scanned)return true;
+    // Web guides need a web application, not a port in the web range.
+    if(i.phase==='Standalone: Web Attacks')return webOK;
     const req=requiredPorts(i);
     return !req||req.some(p=>openPorts.has(p));
   };
 
-  const shown=data.filter(i=>{
-    if(phase!=='All'&&i.phase!==phase)return false;
+  const shown=data.filter(i=>phase==='All'||i.phase===phase)
+                  .flatMap(i=>instancesOf(i,w))
+                  .filter(i=>{
     const c=chk(w,i.id);
     if(filter==='flagged'){if(!c.flagged)return false}
     else if(filter!=='all'&&c.status!==filter)return false;
@@ -1229,7 +1325,11 @@ function renderChecklist(){
       tag.title='No open port recorded for this service on this machine';
       head.append(tag);
     }
-    const ttl=el('h3',null,'task-title');ttl.append(hlText(i.title,q));head.append(ttl);
+    const ttl=el('h3',null,'task-title');ttl.append(hlText(i.title,q));
+    /* Which instance this is. Only shown when the card actually split, so a
+       service running on one port reads exactly as it did before. */
+    if(i.instPort)ttl.append(el('span',' · port '+i.instPort,'inst-port'));
+    head.append(ttl);
 
     const meta=el('div',null,'task-meta');
     meta.append(el('span',null,'tm-dot'));
@@ -1906,15 +2006,6 @@ function togglePort(portStr){
   else arr.push({port:String(portStr),open:true,note:''});
   save();renderAll();
 }
-/* Tasks whose required ports intersect what this host is running. */
-function tasksForOpenPorts(open){
-  const out=[];
-  for(const i of data){
-    const req=requiredPorts(i);
-    if(req&&req.some(p=>open.has(p)))out.push(i);
-  }
-  return out;
-}
 function renderServiceNav(){
   const host=$('service-nav');if(!host)return;
   const w=current(),open=openPortSet(w);
@@ -1927,8 +2018,6 @@ function renderServiceNav(){
   wrap.ontoggle=()=>{try{localStorage.setItem(SK,JSON.stringify(wrap.open))}catch(e){}};
 
   // Counted up front so the collapsed header is still worth reading.
-  const relAll=open.size?tasksForOpenPorts(open):[];
-  const relOpen=relAll.filter(t=>!isClosed(chk(w,t.id).status)).length;
 
   const sum=document.createElement('summary');
   sum.className='svc-nav-head';
@@ -1937,8 +2026,6 @@ function renderServiceNav(){
     +((w.target||'').trim()?' · '+w.target.trim():''),'svc-nav-title'));
   const counts=el('div',null,'svc-nav-counts');
   counts.append(el('span',open.size?open.size+' open':'no scan recorded','svc-nav-count'));
-  if(relAll.length)
-    counts.append(el('span',relOpen+' guides outstanding','svc-nav-count svc-nav-guides'));
   head.append(counts);
   sum.append(head);
   wrap.append(sum);
@@ -1989,56 +2076,10 @@ function renderServiceNav(){
   foot.append(imp);
   body.append(foot);
 
-  if(open.size){
-    const rel=relAll;
-    const byPhase=new Map();
-    for(const t of rel){
-      if(!byPhase.has(t.phase))byPhase.set(t.phase,[]);
-      byPhase.get(t.phase).push(t);
-    }
-    /* Grouped and collapsed. A single open web port matches every web task, so
-       listing them flat produced a sixty-link wall that was worse than no
-       navigation at all. Outstanding work is what you want to see first. */
-    const relWrap=el('div',null,'svc-rel');
-    const openCount=rel.filter(t=>!isClosed(chk(w,t.id).status)).length;
-    relWrap.append(el('h4','Guides matching these services — '+openCount
-      +' outstanding of '+rel.length,'svc-rel-h'));
-    const SVCK='oscp-atlas-svcgrp-open';
-    let grpState={};
-    try{grpState=JSON.parse(localStorage.getItem(SVCK)||'{}')}catch(e){}
-    // smallest groups first: a 3-task match is a far stronger signal than the
-    // whole web phase lighting up because port 80 is open
-    const groups=[...byPhase.entries()].sort((a,b)=>a[1].length-b[1].length);
-    for(const [ph,list] of groups){
-      const todo=list.filter(t=>!isClosed(chk(w,t.id).status));
-      const g=document.createElement('details');
-      g.className='svc-rel-group';
-      g.open=grpState[ph]!==undefined?grpState[ph]:(list.length<=8);
-      g.ontoggle=()=>{grpState[ph]=g.open;
-        try{localStorage.setItem(SVCK,JSON.stringify(grpState))}catch(e){}};
-      const sm=document.createElement('summary');
-      sm.className='svc-rel-sum';
-      sm.append(el('span',shortLabel(ph),'svc-rel-phase'),
-                el('span',todo.length+' / '+list.length,'svc-rel-count'
-                  +(todo.length?'':' all-done')));
-      g.append(sm);
-      const links=el('div',null,'svc-rel-links');
-      // outstanding first, finished last and struck through
-      for(const t of [...todo,...list.filter(t=>isClosed(chk(w,t.id).status))]){
-        const done=isClosed(chk(w,t.id).status);
-        const a=el('button',t.title,'svc-rel-link'+(done?' done':''));
-        a.onclick=()=>gotoTaskById(t.id);
-        links.append(a);
-      }
-      g.append(links);
-      relWrap.append(g);
-    }
-    body.append(relWrap);
-  }else{
-    body.append(el('p','No open ports recorded for this host yet. Record them '
-      +'above, or from the Workbook, and the relevant enumeration guides will be '
-      +'listed here.','muted svc-nav-empty'));
-  }
+  /* No guide index here. It listed the same cards that are already on the
+     page directly underneath, which on a web box was sixty links of pure
+     duplication above the thing they linked to. The port chips are the
+     navigation: ticking a port decides which cards render below. */
   wrap.append(body);
   host.replaceChildren(wrap);
 }

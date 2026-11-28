@@ -61,7 +61,7 @@ PW_URL  := http://127.0.0.1:8897/
 PW_TESTS:= tests/test_service_split.py tests/test_service_in_adset.py \
            tests/test_service_panel.py tests/test_nmap_import.py \
            tests/test_nmap_duplicate_target.py tests/test_substitution_tokens.py \
-           tests/test_service_port_order.py
+           tests/test_service_port_order.py tests/test_instances_and_gating.py
 
 test-browser:
 	@for t in $(PW_TESTS); do echo "== $$t"; ATLAS_URL=$(PW_URL) $(PW) $$t || exit 1; done

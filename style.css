@@ -1940,19 +1940,6 @@ body.mode-exam #mode-toggle{
 .svc-chip.on{background:var(--ok-bg);border-color:var(--ok);color:var(--ok);font-weight:700}
 .svc-chip-p{font-family:var(--font-mono);font-size:var(--fs-xs);font-weight:700}
 .svc-chip-s{font-size:var(--fs-2xs);text-transform:uppercase;letter-spacing:var(--track-label)}
-.svc-rel{border-top:1px solid var(--line);padding-top:var(--s3)}
-.svc-rel-h{font-size:var(--fs-xs);text-transform:uppercase;letter-spacing:var(--track-label);
-  color:var(--tx-2);margin:0 0 var(--s3)}
-.svc-rel-row{display:flex;gap:var(--s4);align-items:baseline;margin-bottom:var(--s2)}
-.svc-rel-phase{flex:0 0 180px;font-size:var(--fs-xs);font-weight:700;color:var(--tx-2)}
-.svc-rel-links{display:flex;flex-wrap:wrap;gap:var(--s2) var(--s4)}
-.svc-rel-link{
-  background:none;border:none;padding:0;cursor:pointer;font-family:inherit;
-  font-size:var(--fs-sm);color:var(--brand);text-align:left;
-  text-decoration:underline;text-decoration-color:var(--line-strong);text-underline-offset:3px;
-}
-.svc-rel-link:hover{text-decoration-color:var(--brand)}
-.svc-rel-link.done{color:var(--tx-3);text-decoration-line:line-through}
 body.mode-exam .svc-nav-hint{display:none}
 
 /* ── Ledger scope switch + scope badges (V4 phase 2) ──────────────────────── */
@@ -1988,20 +1975,6 @@ body.mode-exam .svc-nav-hint{display:none}
 .svc-chip-extra .svc-chip-s{opacity:.75;text-transform:none}
 
 /* ── grouped service guides (V4 phase 2) ──────────────────────────────────── */
-.svc-rel-group{border-top:1px solid var(--line);padding:var(--s2) 0}
-.svc-rel-group:first-of-type{border-top:none}
-.svc-rel-sum{
-  cursor:pointer;display:flex;align-items:baseline;gap:var(--s3);
-  padding:var(--s1) 0;list-style:revert;
-}
-.svc-rel-sum .svc-rel-phase{flex:0 0 auto;font-size:var(--fs-xs);font-weight:700;color:var(--tx-1)}
-.svc-rel-count{
-  font-size:var(--fs-2xs);font-weight:800;font-variant-numeric:tabular-nums;
-  background:var(--warn-bg);border:1px solid var(--warn-line);color:var(--warn);
-  border-radius:var(--r-pill);padding:0 var(--s2);
-}
-.svc-rel-count.all-done{background:var(--ok-bg);border-color:var(--ok-line);color:var(--ok)}
-.svc-rel-group .svc-rel-links{padding:var(--s2) 0 var(--s3) var(--s5)}
 
 /* ── report draft button (V4 phase 2) ─────────────────────────────────────── */
 .hero-btn{
@@ -2057,11 +2030,6 @@ body.mode-exam .svc-nav-hint{display:none}
   gap:var(--s4);min-width:0;
 }
 .svc-nav-counts{display:flex;gap:var(--s3);align-items:center;flex:0 0 auto}
-.svc-nav-guides{
-  background:var(--warn-bg);border:1px solid var(--warn-line);color:var(--warn);
-  border-radius:var(--r-pill);padding:0 var(--s3);font-weight:700;
-  font-size:var(--fs-2xs);
-}
 
 /* ── spray list: add enumerated usernames ─────────────────────────────────── */
 .spray-add{display:flex;flex-direction:column;gap:var(--s2);margin:var(--s3) 0 var(--s5)}
@@ -2252,3 +2220,7 @@ html,body{overflow-x:hidden}
    wrapped command is exactly the one you need to read carefully before you run
    it. Below the width where wrapping starts, go left-aligned. */
 @media (max-width:1100px){.cmd-code{text-align:left}}
+
+/* A service card split across two ports: the port is part of the identity,
+   so it reads with the title rather than as a badge under it. */
+.inst-port{opacity:.62;font-weight:500;font-size:.86em;white-space:nowrap}
