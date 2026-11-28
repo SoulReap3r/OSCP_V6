@@ -78,8 +78,8 @@ const COMMON_PORTS=[
  ['161','snmp','SNMP enumeration'],['389','ldap','LDAP enumeration'],['443','https','HTTP/HTTPS enumeration'],
  ['445','smb','SMB enumeration'],['512','exec','Legacy UNIX services'],['513','login','Legacy UNIX services'],
  ['514','shell','Legacy UNIX services'],['636','ldaps','LDAP enumeration'],['873','rsync','rsync enumeration'],
- ['1433','mssql','database enumeration'],['1521','oracle','Oracle TNS'],['2049','nfs','NFS enumeration'],
- ['3128','squid','Open proxy'],['3268','gc','LDAP enumeration'],['3306','mysql','database enumeration'],
+ ['1433','mssql','MSSQL enumeration'],['1521','oracle','Oracle TNS'],['2049','nfs','NFS enumeration'],
+ ['3128','squid','Open proxy'],['3268','gc','LDAP enumeration'],['3306','mysql','MySQL / MariaDB'],
  ['3389','rdp','RDP enumeration'],['5432','postgres','PostgreSQL enumeration'],['5900','vnc','VNC enumeration'],
  ['5984','couchdb','Elasticsearch / MongoDB'],['5985','winrm','WinRM enumeration'],
  ['5986','winrm-ssl','WinRM enumeration'],['6000','x11','X11 enumeration'],['6379','redis','Redis'],
@@ -679,24 +679,23 @@ const GROUP_META={exam:'Exam Rules',standalone:'Standalone Machine',ad:'AD Set',
    shown under both groups rather than duplicated into an AD-flavoured copy, so
    there is still one card per service and one status per machine. */
 /* Phases that belong to more than one group. Service enumeration and service
-   exploitation are not standalone-only concerns: the AD set is still a set of
+   attack are not a standalone-only concern: the AD set is still a set of
    machines, and the usual way onto a member server is an ordinary service, not
-   a domain attack. Each is shown under both groups rather than duplicated into
-   an AD-flavoured copy, so there is still one card per service and one status
-   per machine.
+   a domain attack. The phase is shown under both groups rather than duplicated
+   into an AD-flavoured copy, so there is still one card per service and one
+   status per machine.
 
    `after` places them in the AD workflow instead of appending them to the end.
-   Appending put Domain Escalation ahead of Service Exploitation, which reads as
+   Appending put Domain Escalation ahead of the service work, which reads as
    though you escalate the domain and then come back to attack a host - the
    reverse of how the set is actually worked. One pass through the AD group now
    reads: breach, fall back if the credential is dead, take the free domain-wide
    wins, then work the host in front of you, loot it, move sideways, and only
    then escalate the domain. It is a loop, not a line - every new host you land
-   on restarts at Service Enumeration - but the tab order should at least match
-   one turn of it. */
+   on restarts at Services - but the tab order should at least match one turn
+   of it. */
 const AD_SHARED_PHASES=[
-  {phase:'Standalone: Service Enumeration',after:'AD Set: Credential Attacks'},
-  {phase:'Standalone: Service Exploitation',after:'Standalone: Service Enumeration'},
+  {phase:'Standalone: Services',after:'AD Set: Credential Attacks'},
 ];
 
 /* Merge anything the user defined in custom-methodology.js into the curriculum.
@@ -1041,7 +1040,10 @@ function renderChecklist(){
     const c=chk(w,i.id);
     if(filter==='flagged'){if(!c.flagged)return false}
     else if(filter!=='all'&&c.status!==filter)return false;
-    const searchable=(i.title+' '+i.phase+' '+(i.description||'')+' '+(i.commands||[]).map(c=>c.cmd+' '+c.explanation).join(' ')).toLowerCase();
+    const atkText=(i.attack||[]).map(st=>st.title+' '+(st.objective||'')+' '
+      +(st.commands||[]).map(c=>c.cmd+' '+c.explanation).join(' ')).join(' ');
+    const searchable=(i.title+' '+i.phase+' '+(i.description||'')+' '+atkText+' '
+      +(i.commands||[]).map(c=>c.cmd+' '+c.explanation).join(' ')).toLowerCase();
     return searchable.includes(q);
   });
 
@@ -1266,6 +1268,218 @@ function renderChecklist(){
     const cur0=chk(w,i.id);
     const customCmds=Array.isArray(cur0.custom)?cur0.custom:[];
     const hiddenMap=cur0.hidden||{};
+    /* Hoisted out of the commands section so the attack stage below can render
+       its commands the same way - same edit, copy, output and verdict controls,
+       same per-command state. The stage passes a string index prefix so its
+       commands do not collide with the enumeration ones in that state. */
+    const renderCmd=(cmd,ci,isCustom,cred,suppressExplain)=>{
+      const cmdBlock=el('div',null,'cmd-block'
+        +(((chk(w,i.id).res||{})[ci]==='good')?' res-good':(((chk(w,i.id).res||{})[ci]==='bad')?' res-bad':''))
+        +(((chk(w,i.id).struck||{})[ci])?' cmd-struck':''));
+      const cmdRow=el('div',null,'cmd-row');
+      const code=el('code',null,'cmd-code');
+      code.append(highlightCmd(sub(cmd.cmd,cred)));
+      // a heredoc or multi-line command must stay left-aligned to stay readable
+      if(/\n/.test(sub(cmd.cmd,cred)))cmdBlock.classList.add('cmd-multiline');
+      hlNodes(code,q);
+
+      const btns=el('div',null,'cmd-btns');
+
+      // Did this command turn anything up? Marked per machine, per command.
+      const verdict=(chk(w,i.id).res||{})[ci]||'';
+      const marks=el('div',null,'cmd-marks');
+      const setVerdict=v=>{
+        const cur=chk(w,i.id);
+        const store={...(cur.res||{})};
+        if(v)store[ci]=v; else delete store[ci];
+        putChk(w,i.id,{...cur,res:store});
+        save();
+        cmdBlock.classList.toggle('res-good',v==='good');
+        cmdBlock.classList.toggle('res-bad',v==='bad');
+        paintMark(v);
+        [...marks.children].forEach(b=>b.classList.toggle('on',b.dataset.v===v));
+      };
+      for(const [v,glyph,tip] of [['good','✓','Found something useful'],
+                                  ['bad','✗','Nothing here']]){
+        const b=el('button',glyph,'mark-btn mark-'+v+(verdict===v?' on':''));
+        b.dataset.v=v;
+        b.title=tip+' — click again to clear';
+        b.onclick=e=>{e.stopPropagation();
+          // read the CURRENT value, not the one captured when this rendered
+          const nowV=(chk(w,i.id).res||{})[ci]||'';
+          setVerdict(nowV===v?'':v);
+          // keep the closure honest after a change
+          const now=(chk(w,i.id).res||{})[ci]||'';
+          [...marks.children].forEach(x=>x.classList.toggle('on',x.dataset.v===now));
+        };
+        marks.append(b);
+      }
+
+      /* Strike-through: this one is dealt with. Distinct from ✗ (ran, found
+         nothing) and from 👁 hide (gone entirely) — the command stays
+         readable so you can see what you already worked. */
+      const isStruck=()=>!!(chk(w,i.id).struck||{})[ci];
+      const strikeBtn=el('button','⊘','mark-btn mark-struck'+(isStruck()?' on':''));
+      strikeBtn.title='Strike through — done with this one, or not needed here. '
+        +'Click again to restore.';
+      strikeBtn.onclick=e=>{
+        e.stopPropagation();
+        const cur=chk(w,i.id);
+        const store={...(cur.struck||{})};
+        if(store[ci])delete store[ci]; else store[ci]=true;
+        putChk(w,i.id,{...cur,struck:store});
+        save();
+        const on=!!store[ci];
+        cmdBlock.classList.toggle('cmd-struck',on);
+        strikeBtn.classList.toggle('on',on);
+      };
+      marks.append(strikeBtn);
+
+      const copyBtn=el('button','Copy','copy-btn');
+      copyBtn.onclick=(e)=>{
+        e.stopPropagation();
+        const ev=(chk(w,i.id).edit||{})[ci];
+        // An edited command is verbatim (no substitution); only originals substitute.
+        if(ev)copyText(ev,copyBtn); else copyCmd(cmd.cmd,copyBtn);
+      };
+
+      const editBtn=el('button','✎','edit-btn');
+      editBtn.title='Edit command for this machine';
+      const savedEdit=(chk(w,i.id).edit||{})[ci]||'';
+      if(savedEdit)editBtn.classList.add('edited');
+
+      // Revert an edited command back to the original curriculum command.
+      // Always present; shown only while an edit exists (toggled live on edit/reset).
+      const resetBtn=el('button','↺','reset-btn');
+      resetBtn.title='Reset to the original command';
+      resetBtn.style.display=savedEdit?'':'none';
+      resetBtn.onclick=(e)=>{
+        e.stopPropagation();
+        const cur=chk(w,i.id);
+        const store={...(cur.edit||{})};
+        delete store[ci];
+        putChk(w,i.id,{...cur,edit:store});
+        save();
+        // Update this command in place — no full re-render, so the page
+        // doesn't jump and the command stays where you're looking.
+        const inEdit=cmdRow.querySelector('.cmd-edit-input');
+        if(inEdit)inEdit.remove();
+        code.style.display='';
+        code.textContent='';
+        code.append(highlightCmd(sub(cmd.cmd,cred)));
+      // a heredoc or multi-line command must stay left-aligned to stay readable
+      if(/\n/.test(sub(cmd.cmd,cred)))cmdBlock.classList.add('cmd-multiline');
+        editBtn.classList.remove('edited','on');
+        resetBtn.style.display='none';
+      };
+      editBtn.onclick=(e)=>{
+        e.stopPropagation();
+        const isEditing=cmdRow.querySelector('.cmd-edit-input');
+        if(isEditing){
+          const val=isEditing.value.trim();
+          const cur=chk(w,i.id);
+          const store={...(cur.edit||{})};
+          // Only store if it differs from both the raw template and the substituted form.
+          if(val&&val!==cmd.cmd&&val!==sub(cmd.cmd,cred))store[ci]=val; else delete store[ci];
+          putChk(w,i.id,{...cur,edit:store});
+          save();
+          code.textContent='';
+          // Edited = verbatim; original = substituted.
+          code.append(highlightCmd(store[ci]?store[ci]:sub(cmd.cmd,cred)));
+          code.style.display='';
+          isEditing.remove();
+          editBtn.classList.remove('on');
+          editBtn.classList.toggle('edited',!!store[ci]);
+          resetBtn.style.display=store[ci]?'':'none';
+        }else{
+          const inp=document.createElement('input');
+          inp.type='text';
+          inp.className='cmd-edit-input';
+          // Fresh edit starts from the substituted command (real IPs/creds), since
+          // an edited command is frozen verbatim. Re-editing shows your saved text.
+          inp.value=(chk(w,i.id).edit||{})[ci]||sub(cmd.cmd,cred);
+          code.style.display='none';
+          cmdRow.insertBefore(inp,code);
+          inp.focus();inp.select();
+          editBtn.classList.add('on');
+          inp.onkeydown=(ev)=>{if(ev.key==='Enter'){editBtn.click();ev.preventDefault()}};
+        }
+      };
+
+      // Show edited command if one was saved — verbatim, no substitution.
+      if(savedEdit){code.textContent='';code.append(highlightCmd(savedEdit));hlNodes(code,q)}
+
+      const savedOut=(chk(w,i.id).out||{})[ci]||'';
+      const outBtn=el('button','▾ Output','out-btn'+(savedOut?' has':''));
+      outBtn.title=savedOut?'Saved output for this command':'Save the output of this command';
+      outBtn.setAttribute('aria-expanded',savedOut?'true':'false');
+
+      // Hide a redundant built-in command, or delete a custom one.
+      const hideBtn=el('button',isCustom?'✕':'👁','hide-btn');
+      hideBtn.title=isCustom?'Delete this custom command':'Hide this command (duplicate / not needed)';
+      hideBtn.onclick=(e)=>{
+        e.stopPropagation();
+        const cur=chk(w,i.id);
+        if(isCustom){
+          const k=parseInt(String(ci).slice(1),10);
+          const arr=[...(cur.custom||[])];arr.splice(k,1);
+          putChk(w,i.id,{...cur,custom:arr});
+        }else{
+          const h={...(cur.hidden||{})};h[ci]=true;
+          putChk(w,i.id,{...cur,hidden:h});
+        }
+        save();renderChecklist();
+      };
+      btns.append(editBtn,resetBtn,copyBtn,outBtn,hideBtn);
+
+      // Code gets the full width; the controls sit on their own row beneath,
+      // which stops four buttons squeezing into a narrow column.
+      if(cmd.explanation&&!suppressExplain){const ex=el('span',null,'cmd-explain');ex.append(hlText(cmd.explanation,q));cmdBlock.append(ex)}
+      // Pressing the tick or cross should mark the COMMAND, not just light up
+      // the button — this is the glyph that sits beside it.
+      const vMark=el('span',null,'cmd-verdict');
+      const paintMark=v=>{
+        vMark.textContent=v==='good'?'✓':v==='bad'?'✗':'';
+        vMark.className='cmd-verdict'+(v?' v-'+v:'');
+        vMark.title=v==='good'?'Found something useful'
+                   :v==='bad'?'Ran, nothing here':'';
+      };
+      paintMark(verdict);
+      cmdRow.append(code,vMark);
+      cmdBlock.append(cmdRow);
+      const actions=el('div',null,'cmd-actions');
+      actions.append(marks,btns);
+      cmdBlock.append(actions);
+
+      const out=el('textarea',null,'cmd-out');
+      out.placeholder='Paste the output of this command — saved with this machine';
+      out.setAttribute('aria-label','Output for: '+cmd.cmd);
+      out.value=savedOut;
+      const saveOut=v=>{
+        const cur=chk(w,i.id);
+        const store={...(cur.out||{})};
+        if(v.trim())store[ci]=v; else delete store[ci];
+        putChk(w,i.id,{...cur,out:store});
+        save();
+        const has=!!v.trim();
+        outBtn.classList.toggle('has',has);
+        outBtn.title=has?'Saved output for this command':'Save the output of this command';
+      };
+      out.oninput=()=>saveOut(out.value);
+      const outWrap=el('div',null,'field-expand');
+      outWrap.append(out,expandBtn('Output — '+cmd.cmd.slice(0,60),out,saveOut));
+      if(savedOut)cmdBlock.classList.add('out-open');
+      outBtn.onclick=(e)=>{
+        e.stopPropagation();
+        const open=!cmdBlock.classList.contains('out-open');
+        cmdBlock.classList.toggle('out-open',open);
+        outBtn.setAttribute('aria-expanded',open?'true':'false');
+        if(open)out.focus();
+      };
+      cmdBlock.append(outWrap);
+      return cmdBlock;
+    };
+
     if((i.commands&&i.commands.length>0)||customCmds.length){
       const details=document.createElement('details');
       details.className='commands-section';
@@ -1289,213 +1503,6 @@ function renderChecklist(){
       summary.textContent=`Commands (${visCount})`;
       details.append(summary);
       const list=el('div',null,'cmd-list');
-      const renderCmd=(cmd,ci,isCustom,cred,suppressExplain)=>{
-        const cmdBlock=el('div',null,'cmd-block'
-          +(((chk(w,i.id).res||{})[ci]==='good')?' res-good':(((chk(w,i.id).res||{})[ci]==='bad')?' res-bad':''))
-          +(((chk(w,i.id).struck||{})[ci])?' cmd-struck':''));
-        const cmdRow=el('div',null,'cmd-row');
-        const code=el('code',null,'cmd-code');
-        code.append(highlightCmd(sub(cmd.cmd,cred)));
-        // a heredoc or multi-line command must stay left-aligned to stay readable
-        if(/\n/.test(sub(cmd.cmd,cred)))cmdBlock.classList.add('cmd-multiline');
-        hlNodes(code,q);
-
-        const btns=el('div',null,'cmd-btns');
-
-        // Did this command turn anything up? Marked per machine, per command.
-        const verdict=(chk(w,i.id).res||{})[ci]||'';
-        const marks=el('div',null,'cmd-marks');
-        const setVerdict=v=>{
-          const cur=chk(w,i.id);
-          const store={...(cur.res||{})};
-          if(v)store[ci]=v; else delete store[ci];
-          putChk(w,i.id,{...cur,res:store});
-          save();
-          cmdBlock.classList.toggle('res-good',v==='good');
-          cmdBlock.classList.toggle('res-bad',v==='bad');
-          paintMark(v);
-          [...marks.children].forEach(b=>b.classList.toggle('on',b.dataset.v===v));
-        };
-        for(const [v,glyph,tip] of [['good','✓','Found something useful'],
-                                    ['bad','✗','Nothing here']]){
-          const b=el('button',glyph,'mark-btn mark-'+v+(verdict===v?' on':''));
-          b.dataset.v=v;
-          b.title=tip+' — click again to clear';
-          b.onclick=e=>{e.stopPropagation();
-            // read the CURRENT value, not the one captured when this rendered
-            const nowV=(chk(w,i.id).res||{})[ci]||'';
-            setVerdict(nowV===v?'':v);
-            // keep the closure honest after a change
-            const now=(chk(w,i.id).res||{})[ci]||'';
-            [...marks.children].forEach(x=>x.classList.toggle('on',x.dataset.v===now));
-          };
-          marks.append(b);
-        }
-
-        /* Strike-through: this one is dealt with. Distinct from ✗ (ran, found
-           nothing) and from 👁 hide (gone entirely) — the command stays
-           readable so you can see what you already worked. */
-        const isStruck=()=>!!(chk(w,i.id).struck||{})[ci];
-        const strikeBtn=el('button','⊘','mark-btn mark-struck'+(isStruck()?' on':''));
-        strikeBtn.title='Strike through — done with this one, or not needed here. '
-          +'Click again to restore.';
-        strikeBtn.onclick=e=>{
-          e.stopPropagation();
-          const cur=chk(w,i.id);
-          const store={...(cur.struck||{})};
-          if(store[ci])delete store[ci]; else store[ci]=true;
-          putChk(w,i.id,{...cur,struck:store});
-          save();
-          const on=!!store[ci];
-          cmdBlock.classList.toggle('cmd-struck',on);
-          strikeBtn.classList.toggle('on',on);
-        };
-        marks.append(strikeBtn);
-
-        const copyBtn=el('button','Copy','copy-btn');
-        copyBtn.onclick=(e)=>{
-          e.stopPropagation();
-          const ev=(chk(w,i.id).edit||{})[ci];
-          // An edited command is verbatim (no substitution); only originals substitute.
-          if(ev)copyText(ev,copyBtn); else copyCmd(cmd.cmd,copyBtn);
-        };
-
-        const editBtn=el('button','✎','edit-btn');
-        editBtn.title='Edit command for this machine';
-        const savedEdit=(chk(w,i.id).edit||{})[ci]||'';
-        if(savedEdit)editBtn.classList.add('edited');
-
-        // Revert an edited command back to the original curriculum command.
-        // Always present; shown only while an edit exists (toggled live on edit/reset).
-        const resetBtn=el('button','↺','reset-btn');
-        resetBtn.title='Reset to the original command';
-        resetBtn.style.display=savedEdit?'':'none';
-        resetBtn.onclick=(e)=>{
-          e.stopPropagation();
-          const cur=chk(w,i.id);
-          const store={...(cur.edit||{})};
-          delete store[ci];
-          putChk(w,i.id,{...cur,edit:store});
-          save();
-          // Update this command in place — no full re-render, so the page
-          // doesn't jump and the command stays where you're looking.
-          const inEdit=cmdRow.querySelector('.cmd-edit-input');
-          if(inEdit)inEdit.remove();
-          code.style.display='';
-          code.textContent='';
-          code.append(highlightCmd(sub(cmd.cmd,cred)));
-        // a heredoc or multi-line command must stay left-aligned to stay readable
-        if(/\n/.test(sub(cmd.cmd,cred)))cmdBlock.classList.add('cmd-multiline');
-          editBtn.classList.remove('edited','on');
-          resetBtn.style.display='none';
-        };
-        editBtn.onclick=(e)=>{
-          e.stopPropagation();
-          const isEditing=cmdRow.querySelector('.cmd-edit-input');
-          if(isEditing){
-            const val=isEditing.value.trim();
-            const cur=chk(w,i.id);
-            const store={...(cur.edit||{})};
-            // Only store if it differs from both the raw template and the substituted form.
-            if(val&&val!==cmd.cmd&&val!==sub(cmd.cmd,cred))store[ci]=val; else delete store[ci];
-            putChk(w,i.id,{...cur,edit:store});
-            save();
-            code.textContent='';
-            // Edited = verbatim; original = substituted.
-            code.append(highlightCmd(store[ci]?store[ci]:sub(cmd.cmd,cred)));
-            code.style.display='';
-            isEditing.remove();
-            editBtn.classList.remove('on');
-            editBtn.classList.toggle('edited',!!store[ci]);
-            resetBtn.style.display=store[ci]?'':'none';
-          }else{
-            const inp=document.createElement('input');
-            inp.type='text';
-            inp.className='cmd-edit-input';
-            // Fresh edit starts from the substituted command (real IPs/creds), since
-            // an edited command is frozen verbatim. Re-editing shows your saved text.
-            inp.value=(chk(w,i.id).edit||{})[ci]||sub(cmd.cmd,cred);
-            code.style.display='none';
-            cmdRow.insertBefore(inp,code);
-            inp.focus();inp.select();
-            editBtn.classList.add('on');
-            inp.onkeydown=(ev)=>{if(ev.key==='Enter'){editBtn.click();ev.preventDefault()}};
-          }
-        };
-
-        // Show edited command if one was saved — verbatim, no substitution.
-        if(savedEdit){code.textContent='';code.append(highlightCmd(savedEdit));hlNodes(code,q)}
-
-        const savedOut=(chk(w,i.id).out||{})[ci]||'';
-        const outBtn=el('button','▾ Output','out-btn'+(savedOut?' has':''));
-        outBtn.title=savedOut?'Saved output for this command':'Save the output of this command';
-        outBtn.setAttribute('aria-expanded',savedOut?'true':'false');
-
-        // Hide a redundant built-in command, or delete a custom one.
-        const hideBtn=el('button',isCustom?'✕':'👁','hide-btn');
-        hideBtn.title=isCustom?'Delete this custom command':'Hide this command (duplicate / not needed)';
-        hideBtn.onclick=(e)=>{
-          e.stopPropagation();
-          const cur=chk(w,i.id);
-          if(isCustom){
-            const k=parseInt(String(ci).slice(1),10);
-            const arr=[...(cur.custom||[])];arr.splice(k,1);
-            putChk(w,i.id,{...cur,custom:arr});
-          }else{
-            const h={...(cur.hidden||{})};h[ci]=true;
-            putChk(w,i.id,{...cur,hidden:h});
-          }
-          save();renderChecklist();
-        };
-        btns.append(editBtn,resetBtn,copyBtn,outBtn,hideBtn);
-
-        // Code gets the full width; the controls sit on their own row beneath,
-        // which stops four buttons squeezing into a narrow column.
-        if(cmd.explanation&&!suppressExplain){const ex=el('span',null,'cmd-explain');ex.append(hlText(cmd.explanation,q));cmdBlock.append(ex)}
-        // Pressing the tick or cross should mark the COMMAND, not just light up
-        // the button — this is the glyph that sits beside it.
-        const vMark=el('span',null,'cmd-verdict');
-        const paintMark=v=>{
-          vMark.textContent=v==='good'?'✓':v==='bad'?'✗':'';
-          vMark.className='cmd-verdict'+(v?' v-'+v:'');
-          vMark.title=v==='good'?'Found something useful'
-                     :v==='bad'?'Ran, nothing here':'';
-        };
-        paintMark(verdict);
-        cmdRow.append(code,vMark);
-        cmdBlock.append(cmdRow);
-        const actions=el('div',null,'cmd-actions');
-        actions.append(marks,btns);
-        cmdBlock.append(actions);
-
-        const out=el('textarea',null,'cmd-out');
-        out.placeholder='Paste the output of this command — saved with this machine';
-        out.setAttribute('aria-label','Output for: '+cmd.cmd);
-        out.value=savedOut;
-        const saveOut=v=>{
-          const cur=chk(w,i.id);
-          const store={...(cur.out||{})};
-          if(v.trim())store[ci]=v; else delete store[ci];
-          putChk(w,i.id,{...cur,out:store});
-          save();
-          const has=!!v.trim();
-          outBtn.classList.toggle('has',has);
-          outBtn.title=has?'Saved output for this command':'Save the output of this command';
-        };
-        out.oninput=()=>saveOut(out.value);
-        const outWrap=el('div',null,'field-expand');
-        outWrap.append(out,expandBtn('Output — '+cmd.cmd.slice(0,60),out,saveOut));
-        if(savedOut)cmdBlock.classList.add('out-open');
-        outBtn.onclick=(e)=>{
-          e.stopPropagation();
-          const open=!cmdBlock.classList.contains('out-open');
-          cmdBlock.classList.toggle('out-open',open);
-          outBtn.setAttribute('aria-expanded',open?'true':'false');
-          if(open)out.focus();
-        };
-        cmdBlock.append(outWrap);
-        return cmdBlock;
-      };
 
       const mCreds=machineCreds(w);
       const active=activeCred();
@@ -1557,6 +1564,67 @@ function renderChecklist(){
     if(i.interpretation){
       const ip=el('p',null,'sec-text sec-interp');ip.append(hlText(i.interpretation,q));
       section('Interpretation',ip);
+    }
+
+    /* Stage two: the other half of the same card. Enumeration tells you what
+       the service is; this tells you what to do about it. It lives here rather
+       than in a parallel tab because that is how a service is actually worked
+       - enumerate it, attack it, move on - and because two tabs made you hold
+       your position in both at once. A card can carry more than one stage
+       where one service has two distinct routes. */
+    for(const [si,st] of (Array.isArray(i.attack)?i.attack:[]).entries()){
+      const box=document.createElement('details');
+      box.className='task-sec attack-stage';
+      const ask=(examMode?'x|':'')+i.id+'-attack'+si;
+      if(secState[ask]!==undefined?secState[ask]:true)box.open=true;
+      box.ontoggle=()=>{secState[ask]=box.open;
+        try{localStorage.setItem(SEC_KEY,JSON.stringify(secState))}catch(e){}};
+      const asum=document.createElement('summary');
+      asum.className='sec-label attack-label';
+      asum.append(el('span','Attack','attack-tag'),document.createTextNode(' '+st.title));
+      box.append(asum);
+      if(st.objective){const ao=el('p',null,'sec-text sec-objective');
+        ao.append(hlText(st.objective,q));box.append(ao)}
+      if(st.description){const ad2=el('p',null,'sec-text');
+        ad2.append(hlText(st.description,q));box.append(ad2)}
+      const alist=el('div',null,'cmd-list');
+      // 'a<stage>-<n>' keeps this stage's per-command state - edits, saved
+      // output, verdicts - from colliding with the enumeration commands.
+      (st.commands||[]).forEach((cmd,ci)=>
+        alist.append(renderCmd(cmd,'a'+si+'-'+ci,false,activeCred())));
+      box.append(alist);
+      if(st.install){const ains=el('p',null,'sec-text install-note');
+        ains.append(el('strong','Not in stock Kali: '),document.createTextNode(st.install));
+        box.append(ains)}
+      if(st.expected){const ae=el('p',null,'sec-text sec-expected');
+        ae.append(el('strong','Expected: '));ae.append(hlText(st.expected,q));box.append(ae)}
+      if(st.interpretation){const ai=el('p',null,'sec-text sec-interp');
+        ai.append(hlText(st.interpretation,q));box.append(ai)}
+      /* Fallbacks for this stage, folded. Four commands is the cap on what a
+         stage leads with, and it should stay that way - but a service often
+         has a second route that only matters when the first is blocked, and
+         that belongs beside it rather than nowhere. */
+      if(Array.isArray(st.alternatives)&&st.alternatives.length){
+        const af=document.createElement('details');
+        af.className='alt-section stage-alt';
+        const afs=document.createElement('summary');
+        afs.className='sec-label';
+        afs.textContent='If that is blocked \u2014 fallbacks ('+st.alternatives.length+')';
+        af.append(afs);
+        for(const a of st.alternatives){
+          const row=el('div',null,'alt-row');
+          const pre=el('pre',null,'alt-cmd');
+          pre.append(highlightCmd(sub(a.cmd)));
+          const cp=el('button','Copy','copy-btn');
+          cp.onclick=()=>copyCmd(a.cmd,cp);
+          const hd=el('div',null,'alt-head');
+          hd.append(el('span',a.explanation||'','alt-expl'),cp);
+          row.append(hd,pre);
+          af.append(row);
+        }
+        box.append(af);
+      }
+      body.append(box);
     }
     /* Decision rows double as status buttons: read the condition that matches
        what you actually saw, click it, and the task is recorded correctly. */

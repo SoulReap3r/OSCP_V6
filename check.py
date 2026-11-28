@@ -40,7 +40,9 @@ def bad(msg, detail=()):
 
 def all_cmds(data):
     for i in data:
-        for c in i.get('commands', []) + (i.get('alternatives') or []):
+        stage_cmds = [c for st in (i.get('attack') or [])
+                      for c in st.get('commands', []) + (st.get('alternatives') or [])]
+        for c in i.get('commands', []) + stage_cmds + (i.get('alternatives') or []):
             yield i, c
 
 
@@ -81,6 +83,16 @@ def check_schema(data):
             issues.append(f"{i['id']}: env={i.get('env')!r}")
         if len(i.get('commands', [])) > 4:
             issues.append(f"{i['id']}: {len(i['commands'])} primary commands (max 4)")
+        # An attack stage is a second half of the same card, held to the same
+        # bar: it is a thing you do, so it needs a goal, commands, what you
+        # should see and what it means.
+        for n, st in enumerate(i.get('attack') or []):
+            where = f"{i['id']} attack[{n}]"
+            if len(st.get('commands', [])) > 4:
+                issues.append(f"{where}: {len(st['commands'])} commands (max 4)")
+            for f in ('title', 'objective', 'commands', 'expected', 'interpretation'):
+                if not st.get(f):
+                    issues.append(f"{where}: missing {f}")
         for dd in i.get('decision') or []:
             if dd.get('set') not in STATUSES:
                 issues.append(f"{i['id']}: decision status {dd.get('set')!r}")
