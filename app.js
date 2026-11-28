@@ -511,7 +511,17 @@ function migrateDomainChecks(){
 function el(tag,text,cls){const n=document.createElement(tag);if(text!==undefined&&text!==null)n.textContent=text;if(cls)n.className=cls;return n}
 function download(value,name){const url=URL.createObjectURL(new Blob([JSON.stringify(value,null,2)],{type:'application/json'}));const a=el('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}
 
-function sub(text,cred){
+/* The port a card is about: the first port the card needs that you have ticked
+   open on this machine, else its first default port. Null when the card is not
+   tied to a port, so <PORT> stays visible instead of being guessed. */
+function cardPort(item,w){
+  if(!item)return null;
+  const need=requiredPorts(item);
+  if(!need||!need.length)return null;
+  const open=new Set((w.ports||[]).filter(p=>p.open).map(p=>String(p.port)));
+  return need.find(p=>open.has(String(p)))||need[0];
+}
+function sub(text,cred,item){
   const w=current();
   const target=(w.target||'').trim()||'$IP';
   const attacker=(w.attacker||'').trim()||'ATTACKER_IP';
@@ -555,6 +565,19 @@ function sub(text,cred){
     .replace(/DOMAIN\.LOCAL/g,domain.toUpperCase())
     .replace(/DC=domain,DC=local/g,'DC='+domain.split('.').join(',DC='))
     .replace(/<PORTS>/g,portList);
+  // Newer cards write placeholders as <TOKEN>. Fill each one only when there is
+  // a real value behind it; an unset one is left as <TOKEN> and highlighted, so
+  // it can never be mistaken for something runnable.
+  const port=cardPort(item,w);
+  const has=v=>v&&!/^\$|^ATTACKER_IP$|^domain\.local$/.test(v);
+  const ang=(names,val)=>{if(has(val))out=out.replace(new RegExp('<(?:'+names+')>','g'),()=>val)};
+  ang('IP|TARGET|TARGET_IP|RHOST',target);
+  ang('LHOST|ATTACKER_IP|KALI_IP|MY_IP',attacker);
+  ang('DOMAIN|DOMAIN_NAME',domain);
+  ang('DC_IP',dcIp);
+  ang('DC_HOST|DC',dcHost);
+  ang('HOSTNAME|HOST',hostname);
+  if(port)out=out.replace(/<PORT>|\$PORT\b/g,()=>port);
   if(cred){
     const u=(cred.user||'').trim()||'user';
     const sec=(cred.secret||'').trim();
@@ -562,6 +585,19 @@ function sub(text,cred){
     // Only NTLM hashes can be passed (PtH). DCC2/Kerberoast/etc must be cracked.
     const k=cred.kind||cred.type||'';
     const isHash=k==='ntlm'||k==='hash'||/^[a-f0-9]{32}(:[a-f0-9]{32})?$/i.test(sec);
+    const U='<(?:USER|USERNAME)>', PW='<(?:PASS|PASSWORD)>', H='<(?:HASH|NTLM_HASH|NT_HASH|NTLM|NT)>';
+    if(sec&&isHash){
+      const nt=sec.includes(':')?sec.split(':').pop():sec;
+      out=out
+        // impacket: DOM/<USER>:<PASS>@HOST  ->  DOM/<USER>@HOST -hashes :NT
+        .replace(new RegExp(":'?"+PW+"'?@(\\S+)",'g'),(m,host)=>'@'+host+' -hashes :'+nt)
+        // nxc / evil-winrm: -p <PASS>  ->  -H NT
+        .replace(new RegExp("-p '?"+PW+"'?",'g'),()=>"-H '"+nt+"'")
+        .replace(new RegExp(PW+'|'+H,'g'),()=>nt);
+    }else if(sec){
+      out=out.replace(new RegExp(PW,'g'),()=>p);
+    }
+    if((cred.user||'').trim())out=out.replace(new RegExp(U,'g'),()=>u);
     // Always substitute the username first
     out=out.replace(/'user'/g,()=>"'"+u+"'")
            .replace(/-u user\b/g,()=>'-u '+u)
@@ -628,7 +664,7 @@ function credNum(c){const a=(state.loot&&state.loot.creds)||[];const i=a.indexOf
 /* navigator.clipboard only exists in a secure context, so over plain http on a
    LAN address it is undefined and calling it throws before any promise exists.
    Check first, and keep the execCommand path as a real fallback. */
-function copyCmd(text,btn){copyText(sub(text),btn)}
+function copyCmd(text,btn,cred,item){copyText(sub(text,cred,item),btn)}
 function copyText(resolved,btn){
   const label=btn.textContent;
   const flash=(msg,cls)=>{
@@ -636,7 +672,11 @@ function copyText(resolved,btn){
     btn.classList.add(cls);
     setTimeout(()=>{btn.textContent=label;btn.classList.remove(cls)},1600);
   };
-  const ok=()=>flash('Copied!','copied');
+  UNSET_RE.lastIndex=0;
+  const unset=[...new Set(String(resolved).match(UNSET_RE)||[])];
+  const ok=()=>unset.length
+    ?flash('Copied - '+unset.length+' unset','copy-warn')
+    :flash('Copied!','copied');
   const bad=()=>flash('Press Ctrl+C','copy-fail');
 
   const legacy=()=>{
@@ -779,20 +819,35 @@ function isCollapsed(id,status){
 }
 
 /* Minimal dependency-free shell tokeniser. Builds DOM nodes, never innerHTML. */
+/* Unfilled placeholders inside a quoted string or a word ('<PASS>', //$IP/<SHARE>)
+   still need to stand out, so they are split out of the surrounding token. */
+const UNSET_RE=/<[A-Z][A-Z0-9_]*>|\$(?:IP|DC_IP|DC_HOST|HOSTNAME|SUBNET|ALL_IPS|PORT)\b|\bATTACKER_IP\b/g;
+function unsetTok(t){const n=el('span',t,'tok-unset');n.title='Not set yet - fill it in on the machine or in Loot';return n}
+function highlightUnsetIn(text,cls){
+  const wrap=el('span',null,cls||undefined);
+  let last=0,m;UNSET_RE.lastIndex=0;
+  while((m=UNSET_RE.exec(text))!==null){
+    if(m.index>last)wrap.append(document.createTextNode(text.slice(last,m.index)));
+    wrap.append(unsetTok(m[0]));last=m.index+m[0].length;
+  }
+  if(last<text.length)wrap.append(document.createTextNode(text.slice(last)));
+  return wrap;
+}
 function highlightCmd(text){
   const frag=document.createDocumentFragment();
   text.split('\n').forEach((line,li)=>{
     if(li)frag.append(document.createTextNode('\n'));
     if(line.trim().startsWith('#')){frag.append(el('span',line,'tok-note'));return}
-    const re=/(\s+)|("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*')|(\$\{?[A-Za-z_][A-Za-z0-9_]*\}?)|(\|\||&&|[|;><]+)|(--?[A-Za-z][A-Za-z0-9_-]*)|([^\s|;><]+)/g;
+    const re=/(\s+)|(<[A-Z][A-Z0-9_]*>|\$(?:IP|DC_IP|DC_HOST|HOSTNAME|SUBNET|ALL_IPS|PORT)\b|\bATTACKER_IP\b)|("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*')|(\$\{?[A-Za-z_][A-Za-z0-9_]*\}?)|(\|\||&&|[|;><]+)|(--?[A-Za-z][A-Za-z0-9_-]*)|([^\s|;><]+)/g;
     let m,expectCmd=true;
     while((m=re.exec(line))!==null){
       if(m[1]){frag.append(document.createTextNode(m[1]));continue}
-      if(m[2]){frag.append(el('span',m[2],'tok-str'));expectCmd=false;continue}
-      if(m[3]){frag.append(el('span',m[3],'tok-var'));expectCmd=false;continue}
-      if(m[4]){frag.append(el('span',m[4],'tok-op'));expectCmd=true;continue}
-      if(m[5]){frag.append(el('span',m[5],'tok-flag'));expectCmd=false;continue}
-      if(m[6]){frag.append(el('span',m[6],expectCmd?'tok-cmd':null));expectCmd=false}
+      if(m[2]){frag.append(unsetTok(m[2]));expectCmd=false;continue}
+      if(m[3]){frag.append(highlightUnsetIn(m[3],'tok-str'));expectCmd=false;continue}
+      if(m[4]){frag.append(el('span',m[4],'tok-var'));expectCmd=false;continue}
+      if(m[5]){frag.append(el('span',m[5],'tok-op'));expectCmd=true;continue}
+      if(m[6]){frag.append(el('span',m[6],'tok-flag'));expectCmd=false;continue}
+      if(m[7]){frag.append(highlightUnsetIn(m[7],expectCmd?'tok-cmd':null));expectCmd=false}
     }
   });
   return frag;
@@ -1287,9 +1342,9 @@ function renderChecklist(){
         +(((chk(w,i.id).struck||{})[ci])?' cmd-struck':''));
       const cmdRow=el('div',null,'cmd-row');
       const code=el('code',null,'cmd-code');
-      code.append(highlightCmd(sub(cmd.cmd,cred)));
+      code.append(highlightCmd(sub(cmd.cmd,cred,i)));
       // a heredoc or multi-line command must stay left-aligned to stay readable
-      if(/\n/.test(sub(cmd.cmd,cred)))cmdBlock.classList.add('cmd-multiline');
+      if(/\n/.test(sub(cmd.cmd,cred,i)))cmdBlock.classList.add('cmd-multiline');
       hlNodes(code,q);
 
       const btns=el('div',null,'cmd-btns');
@@ -1349,7 +1404,7 @@ function renderChecklist(){
         e.stopPropagation();
         const ev=(chk(w,i.id).edit||{})[ci];
         // An edited command is verbatim (no substitution); only originals substitute.
-        if(ev)copyText(ev,copyBtn); else copyCmd(cmd.cmd,copyBtn);
+        if(ev)copyText(ev,copyBtn); else copyCmd(cmd.cmd,copyBtn,cred,i);
       };
 
       const editBtn=el('button','✎','edit-btn');
@@ -1375,9 +1430,9 @@ function renderChecklist(){
         if(inEdit)inEdit.remove();
         code.style.display='';
         code.textContent='';
-        code.append(highlightCmd(sub(cmd.cmd,cred)));
+        code.append(highlightCmd(sub(cmd.cmd,cred,i)));
       // a heredoc or multi-line command must stay left-aligned to stay readable
-      if(/\n/.test(sub(cmd.cmd,cred)))cmdBlock.classList.add('cmd-multiline');
+      if(/\n/.test(sub(cmd.cmd,cred,i)))cmdBlock.classList.add('cmd-multiline');
         editBtn.classList.remove('edited','on');
         resetBtn.style.display='none';
       };
@@ -1389,12 +1444,12 @@ function renderChecklist(){
           const cur=chk(w,i.id);
           const store={...(cur.edit||{})};
           // Only store if it differs from both the raw template and the substituted form.
-          if(val&&val!==cmd.cmd&&val!==sub(cmd.cmd,cred))store[ci]=val; else delete store[ci];
+          if(val&&val!==cmd.cmd&&val!==sub(cmd.cmd,cred,i))store[ci]=val; else delete store[ci];
           putChk(w,i.id,{...cur,edit:store});
           save();
           code.textContent='';
           // Edited = verbatim; original = substituted.
-          code.append(highlightCmd(store[ci]?store[ci]:sub(cmd.cmd,cred)));
+          code.append(highlightCmd(store[ci]?store[ci]:sub(cmd.cmd,cred,i)));
           code.style.display='';
           isEditing.remove();
           editBtn.classList.remove('on');
@@ -1406,7 +1461,7 @@ function renderChecklist(){
           inp.className='cmd-edit-input';
           // Fresh edit starts from the substituted command (real IPs/creds), since
           // an edited command is frozen verbatim. Re-editing shows your saved text.
-          inp.value=(chk(w,i.id).edit||{})[ci]||sub(cmd.cmd,cred);
+          inp.value=(chk(w,i.id).edit||{})[ci]||sub(cmd.cmd,cred,i);
           code.style.display='none';
           cmdRow.insertBefore(inp,code);
           inp.focus();inp.select();
@@ -1609,9 +1664,9 @@ function renderChecklist(){
       for(const a of i.alternatives){
         const row=el('div',null,'alt-row');
         const pre=el('pre',null,'alt-cmd');
-        pre.append(highlightCmd(sub(a.cmd)));
+        pre.append(highlightCmd(sub(a.cmd,undefined,i)));
         const cp=el('button','Copy','copy-btn');
-        cp.onclick=()=>copyCmd(a.cmd,cp);
+        cp.onclick=()=>copyCmd(a.cmd,cp,undefined,i);
         const hd=el('div',null,'alt-head');
         hd.append(el('span',a.explanation||'','alt-expl'),cp);
         row.append(hd,pre);
@@ -1739,7 +1794,7 @@ function renderChecklist(){
     for(const ci of Object.keys(outs).sort((a,b)=>a-b)){
       const t=(outs[ci]||'').trim();
       if(!t)continue;
-      const cmd=(i.commands&&i.commands[ci])?sub(i.commands[ci].cmd):('command '+ci);
+      const cmd=(i.commands&&i.commands[ci])?sub(i.commands[ci].cmd,undefined,i):('command '+ci);
       outBlocks.push('$ '+cmd+'\n'+t);
     }
     if(!note&&!outBlocks.length)continue;

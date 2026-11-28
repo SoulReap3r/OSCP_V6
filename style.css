@@ -2231,3 +2231,10 @@ details.evidence-section>summary{font-size:var(--fs-sm)}
 .card-badges{margin:.2rem 0;gap:.3rem}
 .decision-row{padding:.14rem 0}
 .attack-stage{padding:.3rem .55rem .4rem;margin:.4rem 0}
+
+/* ── Unfilled placeholders ───────────────────────────────────────────────
+   <USER>, <PASS>, $IP and friends that had no value to substitute. They must
+   read as "not runnable yet", never as part of a finished command. */
+.tok-unset{color:#ff8a7a;font-weight:700;background:rgba(255,90,70,.12);
+  border-bottom:1px dashed currentColor;border-radius:2px;padding:0 1px;cursor:help}
+.copy-btn.copy-warn{color:#ffb36b;border-color:#ffb36b}
