@@ -619,6 +619,10 @@ function cardPort(item,w){
   if(!item)return null;
   if(item.instPort)return item.instPort;
   const need=requiredPorts(item);
+  /* A card with no declared port leaves <PORT> as a placeholder, flagged, for
+     you to fill in. That is right even on the unknown-port card: the whole
+     point of that card is the port YOU found and chose to probe, so guessing
+     one for you would be picking your target. */
   if(!need||!need.length)return null;
   const open=new Set((w.ports||[]).filter(p=>p.open).map(p=>String(p.port)));
   return need.find(p=>open.has(String(p)))||need[0];
@@ -1251,7 +1255,7 @@ function renderChecklist(){
     return !req||req.some(p=>openPorts.has(p));
   };
 
-  const shown=data.filter(i=>phase==='All'||i.phase===phase)
+  let shown=data.filter(i=>phase==='All'||i.phase===phase)
                   .flatMap(i=>instancesOf(i,w))
                   .filter(i=>{
     const c=chk(w,i.id);
@@ -1286,6 +1290,14 @@ function renderChecklist(){
     shown.sort((a,b)=>(portApplies(a)?0:1)-(portApplies(b)?0:1)
       ||rank.get(a.id)-rank.get(b.id));
   }
+
+  /* A card for a port this box does not run is hidden, not folded. Folding
+     still left a row per service - on a six-port box that was twenty-odd
+     "port 21 not open" headers in among the three cards being worked, which
+     is the scrolling the port filter exists to remove. The count at the foot
+     puts them back, the same switch as the tabs, so nothing is unreachable. */
+  const naCards=showAllTabs?[]:shown.filter(i=>!portApplies(i));
+  if(naCards.length)shown=shown.filter(i=>portApplies(i));
 
   checks.replaceChildren(...shown.map(i=>{
     const c=chk(w,i.id);
@@ -1904,6 +1916,18 @@ function renderChecklist(){
     card.append(body);
     return card;
   }));
+
+  if(naCards.length){
+    const more=el('button',naCards.length+' not applicable to this box — show',
+                  'cmd-ghost-btn na-show');
+    more.title=naCards.map(i=>i.title).join('\n');
+    more.onclick=()=>{showAllTabs=true;renderAll()};
+    checks.append(more);
+  }else if(showAllTabs&&scanned){
+    const less=el('button','Hide what does not apply','cmd-ghost-btn na-show');
+    less.onclick=()=>{showAllTabs=false;renderAll()};
+    checks.append(less);
+  }
 
   /* ── V4 workflow map ──────────────────────────────────────────────────────
      A numbered strip of the phase's steps, coloured by status, with the next

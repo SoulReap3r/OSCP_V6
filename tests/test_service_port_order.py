@@ -19,6 +19,11 @@ with atlas(1500, 1400) as (page, js, qsa, texts, attrs, errors):
           indexTaskScope();save();fields();renderAll();""")
     page.wait_for_timeout(600)
 
+    # Ordering is what is under test, not visibility: cards for ports this box
+    # does not run are hidden now, so show them to see the full sequence.
+    js("showAllTabs=true;renderAll()")
+    page.wait_for_timeout(500)
+
     for ph in ('Standalone: Service Enumeration', 'Standalone: Service Exploitation'):
         js("setPhase(arguments[0]);setPage('checklist')", ph)
         page.wait_for_timeout(900)
@@ -30,7 +35,7 @@ with atlas(1500, 1400) as (page, js, qsa, texts, attrs, errors):
         chk(f'{ph.split(": ")[1]}: open ports are not lifted above lower ports',
             139 in nums and nums.index(139) > nums.index(21), str(nums[:8]))
 
-    js("setPhase('Standalone: Linux Privilege Escalation');setPage('checklist')")
+    js("showAllTabs=false;setPhase('Standalone: Linux Privilege Escalation');setPage('checklist')")
     page.wait_for_timeout(500)
     js("const sn=document.querySelector('details.svc-nav'); if(sn) sn.open=true;")
     ports = [int(t.split()[0]) for t in texts('.svc-chip .svc-chip-p')]

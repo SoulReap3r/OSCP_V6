@@ -286,9 +286,17 @@ try:
     for nm in ['checklist', 'findings', 'summary', 'workbook', 'loot']:
         js(f"""document.querySelector('.page-btn[data-page="{nm}"]').click()"""); wait(600)
         check(f'page "{nm}" opens', js(f"return !document.getElementById('page-{nm}').hidden"))
-    js("setPhase('All');setPage('checklist')"); wait(3000)
-    check('all tasks render in All view', cnt('.task-card') == js("return data.length"),
+    # Cards gated on a port this box does not run are hidden now, not folded,
+    # so "every task renders" is only true with that override on. The point of
+    # the check is that nothing has been dropped from the curriculum, and the
+    # override is what proves it is all still reachable.
+    js("setPhase('All');setPage('checklist');showAllTabs=true;renderAll()"); wait(3000)
+    check('all tasks reachable in All view', cnt('.task-card') == js("return data.length"),
           f"{cnt('.task-card')} of {js('return data.length')}")
+    js("showAllTabs=false;renderAll()"); wait(1200)
+    check('and the ones that do not apply are hidden behind one count',
+          cnt('.task-card') < js("return data.length") and cnt('.na-show') == 1,
+          f"{cnt('.task-card')} shown, {cnt('.na-show')} way back")
     # derived from the data, so adding a workflow step does not fail the suite
     want_steps = js("""return new Set(window.__CURRICULUM__
         .filter(i=>i.phase==='AD Set: Assume-Breach Workflow'&&i.step)

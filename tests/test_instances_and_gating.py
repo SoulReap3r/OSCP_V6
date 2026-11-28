@@ -57,22 +57,34 @@ with atlas(960, 1200) as (page, js, qsa, texts, attrs, errors):
         js("""return [...document.querySelectorAll('#checks .task-card')]
              .filter(c=>c.dataset.id.indexOf('v3-sa-4')===0).map(c=>c.dataset.id)""") == ['v3-sa-4'])
     setup(WEB)
+    # The unknown-port card keeps <PORT> as a placeholder on purpose: that
+    # card is about the port YOU found and chose to probe, so filling one in
+    # would be picking the target for you.
+    chk('a card with no declared port leaves <PORT> for you to fill in',
+        '<PORT>' in js("""const i=data.find(x=>x.id==='v3-sa-14e');
+               return sub('nc -nv <IP> <PORT>',undefined,i)"""),
+        js("""const i=data.find(x=>x.id==='v3-sa-14e');
+               return sub('nc -nv <IP> <PORT>',undefined,i)"""))
     chk('a service on one port is not split',
         js("""return [...document.querySelectorAll('#checks .task-card')]
              .filter(c=>c.dataset.id.indexOf('v3-sa-14g')===0).length""") == 1)
 
     # ── web gate ────────────────────────────────────────────────────────────
     def web_applicable():
-        tot = js("return document.querySelectorAll('#checks .task-card').length")
-        na = js("""return [...document.querySelectorAll('#checks .task-card')]
-                    .filter(c=>c.classList.contains('port-na')).length""")
-        return tot - na, tot
+        # Cards that do not apply are hidden now rather than folded, so what
+        # is on screen IS the applicable set; the foot chip carries the rest.
+        on = js("return document.querySelectorAll('#checks .task-card').length")
+        hidden = js("""const b=document.querySelector('#checks .na-show');
+            return b?parseInt(b.textContent,10)||0:0""")
+        return on, on + hidden
 
     setup([{'port': '5985', 'open': True, 'note': 'http Microsoft HTTPAPI 2.0'},
            {'port': '47001', 'open': True, 'note': 'winrm Microsoft HTTPAPI 2.0'}],
           'Standalone: Web Attacks')
     chk('WinRM reported as http does not pull in the web tab', web_applicable()[0] == 0,
         str(web_applicable()))
+    chk('and the hidden ones are offered back at the foot of the list',
+        bool(qsa('#checks .na-show')))
     setup([{'port': '8080', 'open': True, 'note': 'unknown'}], 'Standalone: Web Attacks')
     chk('an unidentified service on 8080 does not either', web_applicable()[0] == 0)
     setup(WEB, 'Standalone: Web Attacks')
@@ -167,8 +179,12 @@ with atlas(960, 1200) as (page, js, qsa, texts, attrs, errors):
           loot:{creds:[],flags:[]},domainChecks:{},credVal:{}};
           indexTaskScope();save();fields();phase='Standalone: Service Enumeration';renderAll();""")
     page.wait_for_timeout(1200)
-    aimed = js("""const na=new Set([...document.querySelectorAll('#checks .task-card.port-na')]
-          .map(c=>(c.querySelector('.task-title')||{}).textContent.replace(/ . port.*$/,'').trim()));
+    # Compare against what the gate says, not against what rendered - the
+    # cards that do not apply are no longer on the page to compare with.
+    aimed = js("""const w=current();
+        const open=new Set((w.ports||[]).filter(p=>p.open).map(p=>String(p.port)));
+        const na=new Set(data.filter(i=>{const r=requiredPorts(i);
+            return r&&!r.some(p=>open.has(String(p)))}).map(i=>i.title));
         return [...document.querySelectorAll('#checks .decision-when')].map(e=>e.textContent)
           .filter(t=>{const m=t.match(/Next: (.+?)[.]$/);
                       return m && [...na].some(n=>n.indexOf(m[1])===0)})""")

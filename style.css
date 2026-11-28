@@ -2231,3 +2231,8 @@ html,body{overflow-x:hidden}
   opacity:.55;font-style:italic;border-style:dashed;
 }
 .tab-btn.tab-ghost:hover{opacity:.9}
+
+/* The way back to the cards this box does not need. Sits at the foot of the
+   list, deliberately quiet - it is an escape hatch, not a call to action. */
+.cmd-ghost-btn.na-show{display:block;width:100%;margin:.5rem 0 0;opacity:.6;font-style:italic}
+.cmd-ghost-btn.na-show:hover{opacity:.95}
