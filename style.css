@@ -2217,37 +2217,6 @@ details.evidence-section>summary{font-size:var(--fs-sm)}
 .badge-req{background:var(--s-2);border-color:var(--line-strong);color:var(--tx-2)}
 .badge-req.cond{background:var(--warn-bg);border-color:var(--warn-line);color:var(--warn)}
 
-/* ── Attack stage ───────────────────────────────────────────────────────────
-   The second half of a service card. Visually separated from the enumeration
-   above it so you can see at a glance which stage you are reading, but not so
-   heavily that it reads as a different card. */
-.attack-stage{
-  border-left:3px solid var(--accent-warn,#e0a33e);
-  background:rgba(224,163,62,.05);
-  padding:.35rem .6rem .5rem;
-  margin:.5rem 0;
-  border-radius:0 4px 4px 0;
-}
-.attack-label{display:flex;align-items:center;gap:.45rem}
-.attack-tag{
-  font-size:.62rem;letter-spacing:.09em;text-transform:uppercase;
-  background:var(--accent-warn,#e0a33e);color:#1a1a1a;
-  padding:.1rem .4rem;border-radius:3px;font-weight:700;
-}
-.attack-stage .cmd-list{margin-top:.4rem}
-.attack-stage .sec-text{margin:.35rem 0}
-
-/* ── Stage view switch ──────────────────────────────────────────────────── */
-.stage-view{display:inline-flex;gap:0;border:1px solid var(--line,#333);border-radius:5px;overflow:hidden}
-.sv-btn{
-  background:transparent;border:0;border-right:1px solid var(--line,#333);
-  color:var(--fg-dim,#9aa);padding:.28rem .62rem;font-size:.76rem;cursor:pointer;
-}
-.sv-btn:last-child{border-right:0}
-.sv-btn.on{background:var(--accent,#3aa0c0);color:#10171a;font-weight:600}
-.status-pill.attack-pill{opacity:.95}
-.badge-prio{opacity:.7}
-
 /* ── Density: Atlas sits on half a monitor beside a terminal, so vertical
    space is the scarce resource. Tighten the repeated chrome, never the
    command text itself. */

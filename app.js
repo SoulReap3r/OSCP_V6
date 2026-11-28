@@ -486,54 +486,6 @@ function checkStore(w,id){
 function chk(w,id){return checkStore(w,id)[id]||{status:'todo',note:'',flagged:false}}
 function putChk(w,id,obj){checkStore(w,id)[id]=obj}
 
-/* ── Two statuses per service ──────────────────────────────────────────────
-   A service card carries enumeration and attack on one card, but they are not
-   one piece of work: you can finish enumerating a service and leave the attack
-   untouched for an hour, and the checklist has to be able to say so. The
-   card's own `status` stays the enumeration status - which is what every
-   existing saved workspace already means by it - and attack stages record
-   theirs in `atk`, keyed by stage index. An absent entry is 'todo', so no
-   migration is needed and nothing saved is reinterpreted. */
-function atkStatus(w,id,si){return ((chk(w,id).atk)||{})[si]||'todo'}
-function setAtkStatus(id,si,status){
-  const w=current(),cur=chk(w,id);
-  putChk(w,id,{...cur,atk:{...(cur.atk||{}),[si]:status}});
-  save();renderAll();
-}
-/* Every unit of work on a card: the enumeration, plus one per attack stage.
-   Progress counts these, so a service with an attack route is not reported
-   complete because half of it is. */
-/* The units the CURRENT view is responsible for. In Enumerate you are not
-   accountable for an attack you have not started, and in Attack the reverse -
-   so the percentage on the tab always describes the list underneath it. */
-function viewUnits(w,i){
-  const atk=(i.attack||[]).map((_,si)=>atkStatus(w,i.id,si));
-  if(stageView==='enum')return [chk(w,i.id).status];
-  if(stageView==='attack')return atk;
-  return [chk(w,i.id).status,...atk];
-}
-function cardUnits(w,i){
-  const out=[chk(w,i.id).status];
-  for(let si=0;si<((i.attack||[]).length);si++)out.push(atkStatus(w,i.id,si));
-  return out;
-}
-/* Which half of the cards is on screen. View state only - it never changes
-   what is stored, and it never hides a card's existence from progress. */
-let stageView='all';
-try{stageView=localStorage.getItem('oscp-atlas-stage-view')||'all'}catch(e){}
-function setStageView(v){
-  stageView=v;
-  try{localStorage.setItem('oscp-atlas-stage-view',v)}catch(e){}
-  renderAll();
-}
-function wireStageView(){
-  const host=$('stage-view');if(!host)return;
-  for(const b of host.querySelectorAll('.sv-btn')){
-    b.classList.toggle('on',b.dataset.view===stageView);
-    b.onclick=()=>setStageView(b.dataset.view);
-  }
-}
-
 /* One-time promotion of existing per-workspace progress on tasks that are now
    domain-scoped. The per-workspace copies are deliberately left in place, so
    nothing is lost if a task's scope changes back. */
@@ -743,7 +695,8 @@ const GROUP_META={exam:'Exam Rules',standalone:'Standalone Machine',ad:'AD Set',
    on restarts at Services - but the tab order should at least match one turn
    of it. */
 const AD_SHARED_PHASES=[
-  {phase:'Standalone: Services',after:'AD Set: Credential Attacks'},
+  {phase:'Standalone: Service Enumeration',after:'AD Set: Credential Attacks'},
+  {phase:'Standalone: Service Exploitation',after:'Standalone: Service Enumeration'},
 ];
 
 /* Merge anything the user defined in custom-methodology.js into the curriculum.
@@ -936,7 +889,6 @@ function renderAll(){
   else if(page==='loot')renderLoot();
   else if(page==='findings')renderFindings();
   renderTabsAndProgress();
-  wireStageView();
   updateExamBadge();
 }
 
@@ -977,7 +929,7 @@ function renderTabsAndProgress(){
     // Is every phase in this group fully complete?
     const groupDone=phases.length>0&&phases.every(p=>{
       const t=data.filter(i=>i.phase===p&&applies(i));
-      return t.length>0&&t.every(i=>viewUnits(w,i).every(isClosed));
+      return t.length>0&&t.every(i=>isClosed(chk(w,i.id).status));
     });
     container.classList.toggle('group-complete',groupDone);
     const head=container.querySelector('.tab-group-head');
@@ -986,9 +938,8 @@ function renderTabsAndProgress(){
     container.ontoggle=()=>{tgState[key]=container.open;try{localStorage.setItem(TG_KEY,JSON.stringify(tgState))}catch(e){}};
     const body=container.querySelector('.tab-group-body')||container;
     const tabBtns=phases.map(p=>{
-      const units=data.filter(i=>i.phase===p&&applies(i)).flatMap(i=>viewUnits(w,i));
-      const done=units.filter(isDone).length;
-      const total=units.length;
+      const done=data.filter(i=>i.phase===p&&applies(i)&&isDone(chk(w,i.id).status)).length;
+      const total=data.filter(i=>i.phase===p&&applies(i)).length;
       const pct=total?Math.round(done/total*100):0;
       const full=done===total&&total>0;
       const b=el('button',null,'tab-btn'+(p===phase?' active':'')+(full?' complete':''));
@@ -1004,15 +955,14 @@ function renderTabsAndProgress(){
   }
 
   const scope=data.filter(applies);
-  const allUnits=scope.flatMap(i=>viewUnits(w,i));
-  const totalDone=allUnits.filter(isDone).length;
-  const totalWorking=allUnits.filter(st=>st==='working').length;
+  const totalDone=scope.filter(i=>isDone(chk(w,i.id).status)).length;
+  const totalWorking=scope.filter(i=>chk(w,i.id).status==='working').length;
   const folded=data.length-scope.length;
   const prog=$('progress');
   if(prog)prog.textContent=`${totalDone} done · ${totalWorking} in progress · `
-    +`${allUnits.length-totalDone-totalWorking} remaining`
+    +`${scope.length-totalDone-totalWorking} remaining`
     +(folded?` · ${folded} not applicable to this box`:'');
-  const bar=$('bar');if(bar)bar.value=allUnits.length?totalDone/allUnits.length*100:0;
+  const bar=$('bar');if(bar)bar.value=scope.length?totalDone/scope.length*100:0;
 }
 
 function hlNodes(root,q){
@@ -1088,9 +1038,6 @@ function renderChecklist(){
 
   const shown=data.filter(i=>{
     if(phase!=='All'&&i.phase!==phase)return false;
-    // Attack view lists only services that have one. A card with no attack
-    // stage is not hidden work, it is enumeration-only by nature.
-    if(stageView==='attack'&&!(i.attack||[]).length)return false;
     const c=chk(w,i.id);
     if(filter==='flagged'){if(!c.flagged)return false}
     else if(filter!=='all'&&c.status!==filter)return false;
@@ -1116,12 +1063,9 @@ function renderChecklist(){
     const c=chk(w,i.id);
     const group=classifyPhase(i.phase);
     const portMiss=!portApplies(i)&&c.status==='todo';
-    /* A card folds away when every unit on it in the current view is closed.
-       Enumerating a service and leaving the attack untouched is not finished
-       work, and folding the card there would hide the half still to do. */
     const collapsed=collapseOverride.has(i.id)
       ? collapseOverride.get(i.id)
-      : (viewUnits(w,i).every(isClosed)||portMiss);
+      : (isCollapsed(i.id,c.status)||portMiss);
     const card=el('article',null,'task-card '+c.status+(c.flagged?' flagged':'')
       +(collapsed?' collapsed':'')+(portMiss?' port-na':''));
     card.dataset.group=group;
@@ -1131,16 +1075,7 @@ function renderChecklist(){
     const head=el('header',null,'task-head');
 
     const lead=el('div',null,'task-head-lead');
-    const nAtk=(i.attack||[]).length;
-    if(stageView!=='attack')
-      lead.append(el('span',(nAtk?'Enum: ':'')+STATUS_LABELS[c.status],'status-pill '+c.status));
-    if(nAtk&&stageView!=='enum'){
-      // One pill per attack stage; almost every card has exactly one.
-      for(let si=0;si<nAtk;si++){
-        const as=atkStatus(w,i.id,si);
-        lead.append(el('span','Attack: '+STATUS_LABELS[as],'status-pill attack-pill '+as));
-      }
-    }
+    lead.append(el('span',STATUS_LABELS[c.status],'status-pill '+c.status));
 
     // Jump straight to any other task in the current view. Options are filled
     // on first interaction — building them for every card up front is wasteful.
@@ -1554,7 +1489,7 @@ function renderChecklist(){
       return cmdBlock;
     };
 
-    if(stageView!=='attack'&&((i.commands&&i.commands.length>0)||customCmds.length)){
+    if((i.commands&&i.commands.length>0)||customCmds.length){
       const details=document.createElement('details');
       details.className='commands-section';
       // Remember open/closed per task so switching pages/machines keeps it as left
@@ -1631,92 +1566,18 @@ function renderChecklist(){
       // no "Next" line: the workflow map and the step numbering already say
       // where you go, and you move on yourself
     }
-    if(i.expected&&stageView!=='attack'){
+    if(i.expected){
       const ep=el('p',null,'sec-text sec-expected');ep.append(hlText(i.expected,q));
       section('Expected output',ep);
     }
-    if(i.interpretation&&stageView!=='attack'){
+    if(i.interpretation){
       const ip=el('p',null,'sec-text sec-interp');ip.append(hlText(i.interpretation,q));
       section('Interpretation',ip);
     }
 
-    /* Stage two: the other half of the same card. Enumeration tells you what
-       the service is; this tells you what to do about it. It lives here rather
-       than in a parallel tab because that is how a service is actually worked
-       - enumerate it, attack it, move on - and because two tabs made you hold
-       your position in both at once. A card can carry more than one stage
-       where one service has two distinct routes. */
-    for(const [si,st] of (stageView==='enum'?[]:(Array.isArray(i.attack)?i.attack:[])).entries()){
-      const box=document.createElement('details');
-      box.className='task-sec attack-stage';
-      const ask=(examMode?'x|':'')+i.id+'-attack'+si;
-      if(secState[ask]!==undefined?secState[ask]:true)box.open=true;
-      box.ontoggle=()=>{secState[ask]=box.open;
-        try{localStorage.setItem(SEC_KEY,JSON.stringify(secState))}catch(e){}};
-      const asum=document.createElement('summary');
-      asum.className='sec-label attack-label';
-      asum.append(el('span','Attack','attack-tag'),document.createTextNode(' '+st.title));
-      box.append(asum);
-      if(st.objective){const ao=el('p',null,'sec-text sec-objective');
-        ao.append(hlText(st.objective,q));box.append(ao)}
-      if(st.description){const ad2=el('p',null,'sec-text');
-        ad2.append(hlText(st.description,q));box.append(ad2)}
-      const alist=el('div',null,'cmd-list');
-      // 'a<stage>-<n>' keeps this stage's per-command state - edits, saved
-      // output, verdicts - from colliding with the enumeration commands.
-      (st.commands||[]).forEach((cmd,ci)=>
-        alist.append(renderCmd(cmd,'a'+si+'-'+ci,false,activeCred())));
-      box.append(alist);
-      if(st.install){const ains=el('p',null,'sec-text install-note');
-        ains.append(el('strong','Not in stock Kali: '),document.createTextNode(st.install));
-        box.append(ains)}
-      if(st.expected){const ae=el('p',null,'sec-text sec-expected');
-        ae.append(el('strong','Expected: '));ae.append(hlText(st.expected,q));box.append(ae)}
-      if(st.interpretation){const ai=el('p',null,'sec-text sec-interp');
-        ai.append(hlText(st.interpretation,q));box.append(ai)}
-      /* Fallbacks for this stage, folded. Four commands is the cap on what a
-         stage leads with, and it should stay that way - but a service often
-         has a second route that only matters when the first is blocked, and
-         that belongs beside it rather than nowhere. */
-      if(Array.isArray(st.decision)&&st.decision.length){
-        const adl=el('div',null,'decision-list');
-        const asNow=atkStatus(w,i.id,si);
-        for(const dd of st.decision){
-          const row=el('div',null,'decision-row');
-          const btn=el('button',STATUS_LABELS[dd.set]||dd.set,'decision-btn st-'+dd.set
-            +(asNow===dd.set?' active':''));
-          btn.title='Set attack status: '+(STATUS_LABELS[dd.set]||dd.set);
-          btn.onclick=()=>setAtkStatus(i.id,si,dd.set);
-          row.append(btn,el('span',dd.when,'decision-when'));
-          adl.append(row);
-        }
-        box.append(adl);
-      }
-      if(Array.isArray(st.alternatives)&&st.alternatives.length){
-        const af=document.createElement('details');
-        af.className='alt-section stage-alt';
-        const afs=document.createElement('summary');
-        afs.className='sec-label';
-        afs.textContent='If that is blocked \u2014 fallbacks ('+st.alternatives.length+')';
-        af.append(afs);
-        for(const a of st.alternatives){
-          const row=el('div',null,'alt-row');
-          const pre=el('pre',null,'alt-cmd');
-          pre.append(highlightCmd(sub(a.cmd)));
-          const cp=el('button','Copy','copy-btn');
-          cp.onclick=()=>copyCmd(a.cmd,cp);
-          const hd=el('div',null,'alt-head');
-          hd.append(el('span',a.explanation||'','alt-expl'),cp);
-          row.append(hd,pre);
-          af.append(row);
-        }
-        box.append(af);
-      }
-      body.append(box);
-    }
     /* Decision rows double as status buttons: read the condition that matches
        what you actually saw, click it, and the task is recorded correctly. */
-    if(Array.isArray(i.decision)&&i.decision.length&&stageView!=='attack'){
+    if(Array.isArray(i.decision)&&i.decision.length){
       const dl=el('div',null,'decision-list');
       for(const d of i.decision){
         const row=el('div',null,'decision-row');

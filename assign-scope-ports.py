@@ -44,7 +44,7 @@ HOST_HINT = re.compile(
     r'\bmimikatz\b|runas|\btsclient\b|@\$IP', re.I)
 
 # Service gating. Only phases listed in PORT_PHASES are gated at all.
-PORT_PHASES = {'Standalone: Services', 'Standalone: Web Attacks'}
+PORT_PHASES = {'Standalone: Service Enumeration', 'Standalone: Service Exploitation', 'Standalone: Web Attacks'}
 SERVICE_PORTS = [
     (r'\bsmb\b|\bsamba\b|smbclient|smbmap|445',        ['445', '139']),
     (r'\bldap\b',                                       ['389', '636', '3268']),
