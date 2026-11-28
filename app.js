@@ -105,6 +105,13 @@ function requiredPorts(item){
   return null;
 }
 
+function isServicePhase(ph){return /Service (Enumeration|Exploitation)$/.test(ph||'')}
+/* Lowest port a card is about, for port-number ordering. No port sorts first. */
+function firstPort(item){
+  const ps=(requiredPorts(item)||[]).map(p=>parseInt(p,10)).filter(n=>!isNaN(n));
+  return ps.length?Math.min(...ps):-1;
+}
+
 /* Send the user to the checklist task that covers a service */
 function gotoTaskByTitle(term){
   if(!term)return;
@@ -1108,8 +1115,14 @@ function renderChecklist(){
      them, and a run of folded-away guides in the middle of it hides that: you
      end up scrolling past SMB and RPC looking for the service you actually saw
      in the scan. Stable, so the workflow order survives inside each half. */
-  if(scanned){
-    const rank=new Map(shown.map((i,n)=>[i.id,n]));
+  /* The two service tabs are the exception: they go strictly by port number,
+     so a service is found by the number you saw in the scan. Cards that do not
+     apply already fold away, so they cost a line, not a scroll. Cards with no
+     port (the intro, nxc_plus, unknown ports) stay at the top in their order. */
+  const rank=new Map(shown.map((i,n)=>[i.id,n]));
+  if(isServicePhase(phase)){
+    shown.sort((a,b)=>firstPort(a)-firstPort(b)||rank.get(a.id)-rank.get(b.id));
+  }else if(scanned){
     shown.sort((a,b)=>(portApplies(a)?0:1)-(portApplies(b)?0:1)
       ||rank.get(a.id)-rank.get(b.id));
   }
@@ -1928,7 +1941,7 @@ function renderServiceNav(){
     b.onclick=()=>togglePort(port);
     return b;
   };
-  for(const [port,svc] of COMMON_PORTS)chips.append(mkChip(port,svc,false));
+  const allChips=COMMON_PORTS.map(([port,svc])=>({port,svc,extra:false}));
   /* Anything a scan recorded that COMMON_PORTS does not list. Without this an
      import of 47001/winrm or the 49664+ RPC range was written to state and
      never shown, so the panel looked like it had missed them. */
@@ -1937,8 +1950,11 @@ function renderServiceNav(){
     .sort((a,b)=>(parseInt(a.port,10)||0)-(parseInt(b.port,10)||0));
   for(const p of extraPorts){
     const label=((p.note||'').trim().split(/\s+/)[0]||'other').slice(0,14);
-    chips.append(mkChip(String(p.port),label,true));
+    allChips.push({port:String(p.port),svc:label,extra:true});
   }
+  // One list in port-number order, scan-found ports slotted in where they fall
+  allChips.sort((a,b)=>(parseInt(a.port,10)||0)-(parseInt(b.port,10)||0));
+  for(const c of allChips)chips.append(mkChip(c.port,c.svc,c.extra));
   body.append(chips);
 
   /* Import sits at the foot, right-aligned: you scan, then import, then read
