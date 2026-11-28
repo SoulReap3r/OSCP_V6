@@ -74,6 +74,37 @@ with atlas(1500, 1400) as (page, js, qsa, texts, attrs, errors):
     chk('copy uses the cred the row was rendered with, not the starred one',
         js('return window.__copied') == "nxc smb 192.0.2.10 -u bob -p 'Other1'", js('return window.__copied'))
 
+    # ── a hash only goes where the tool can authenticate with one ───────────
+    # Added on review. The patch rewrote every <PASS> to the NT hash once the
+    # active credential was a hash, so `mysql -p<HASH>` and `curl -u u:<HASH>`
+    # rendered as finished commands that cannot work. A command that is
+    # visibly not ready beats one that fails for an invisible reason.
+    H = '59b280ba707d22e3ef0aa587fc29ffe5'
+    setup([{'user': 'eric', 'secret': H, 'kind': 'ntlm', 'machine': 'BOX', 'active': True}])
+    js("window.__h=(state.loot.creds||[])[0]")
+    subh = lambda t: js('return sub(arguments[0],window.__h,undefined)', t)
+
+    chk('evil-winrm takes the NT half with -H',
+        subh("evil-winrm -i <IP> -u '<USER>' -p '<PASS>'")
+        == f"evil-winrm -i 192.0.2.10 -u 'eric' -H '{H}'", subh("evil-winrm -i <IP> -u '<USER>' -p '<PASS>'"))
+    chk('nxc on a PtH protocol takes -H',
+        f"-H '{H}'" in subh('nxc smb <IP> -u <USER> -p <PASS>'))
+    chk('impacket takes -hashes with the empty LM half',
+        subh('impacket-psexec <DOMAIN>/<USER>:<PASS>@<IP>')
+        == f'impacket-psexec corp.local/eric@192.0.2.10 -hashes :{H}',
+        subh('impacket-psexec <DOMAIN>/<USER>:<PASS>@<IP>'))
+    chk('xfreerdp takes /pth:, not /p:',
+        subh('xfreerdp3 /v:<IP> /u:<USER> /p:<PASS>') == f'xfreerdp3 /v:192.0.2.10 /u:eric /pth:{H}',
+        subh('xfreerdp3 /v:<IP> /u:<USER> /p:<PASS>'))
+    chk('mysql keeps <PASS> unfilled - it cannot use a hash',
+        '<PASS>' in subh('mysql -h <IP> -u <USER> -p<PASS>'), subh('mysql -h <IP> -u <USER> -p<PASS>'))
+    chk('curl keeps <PASS> unfilled too',
+        '<PASS>' in subh('curl -u <USER>:<PASS> http://<IP>/'), subh('curl -u <USER>:<PASS> http://<IP>/'))
+    chk('a placeholder that asks for a hash always gets one',
+        subh("evil-winrm -i <IP> -u '<USER>' -H '<NTHASH>'")
+        == f"evil-winrm -i 192.0.2.10 -u 'eric' -H '{H}'",
+        subh("evil-winrm -i <IP> -u '<USER>' -H '<NTHASH>'"))
+
     real = [e for e in errors if 'fonts.g' not in e]
     chk('no JS errors', not real, str(real[:3]))
 

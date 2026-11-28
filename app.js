@@ -592,15 +592,28 @@ function sub(text,cred,item){
     // Only NTLM hashes can be passed (PtH). DCC2/Kerberoast/etc must be cracked.
     const k=cred.kind||cred.type||'';
     const isHash=k==='ntlm'||k==='hash'||/^[a-f0-9]{32}(:[a-f0-9]{32})?$/i.test(sec);
-    const U='<(?:USER|USERNAME)>', PW='<(?:PASS|PASSWORD)>', H='<(?:HASH|NTLM_HASH|NT_HASH|NTLM|NT)>';
+    const U='<(?:USER|USERNAME)>', PW='<(?:PASS|PASSWORD)>',
+          H='<(?:HASH|NTHASH|NT_HASH|NTLM_HASH|NTLM|NT)>';
     if(sec&&isHash){
       const nt=sec.includes(':')?sec.split(':').pop():sec;
-      out=out
-        // impacket: DOM/<USER>:<PASS>@HOST  ->  DOM/<USER>@HOST -hashes :NT
-        .replace(new RegExp(":'?"+PW+"'?@(\\S+)",'g'),(m,host)=>'@'+host+' -hashes :'+nt)
-        // nxc / evil-winrm: -p <PASS>  ->  -H NT
-        .replace(new RegExp("-p '?"+PW+"'?",'g'),()=>"-H '"+nt+"'")
-        .replace(new RegExp(PW+'|'+H,'g'),()=>nt);
+      // A placeholder that asks for a hash always takes one.
+      out=out.replace(new RegExp(H,'g'),()=>nt);
+      /* A placeholder that asks for a PASSWORD becomes a hash only where the
+         tool in this command can actually authenticate with one. Everywhere
+         else it is left unfilled and rendered as unset, because an NT hash
+         pasted into `mysql -p`, `curl -u` or `psql` is a command that fails
+         for a reason you cannot see on screen - which is worse than a command
+         that is visibly not ready. */
+      const tool=(out.trim().split(/\s+/)[0]||'').split('/').pop();
+      if(/^impacket-/.test(tool))
+        // DOM/<USER>:<PASS>@HOST  ->  DOM/<USER>@HOST -hashes :NT
+        out=out.replace(new RegExp(":'?"+PW+"'?@(\\S+)",'g'),(m,host)=>'@'+host+' -hashes :'+nt);
+      if(tool==='evil-winrm'
+         ||((tool==='nxc'||tool==='netexec')&&/^\S+\s+(smb|winrm|wmi|mssql|ldap|rdp)\b/.test(out)))
+        out=out.replace(new RegExp("-p '?"+PW+"'?",'g'),()=>"-H '"+nt+"'");
+      if(/^xfreerdp/.test(tool))
+        // Restricted Admin mode; /p: with a hash is simply a wrong password.
+        out=out.replace(new RegExp("/p:'?"+PW+"'?",'g'),()=>'/pth:'+nt);
     }else if(sec){
       out=out.replace(new RegExp(PW,'g'),()=>p);
     }
@@ -1121,6 +1134,12 @@ function renderChecklist(){
      port (the intro, nxc_plus, unknown ports) stay at the top in their order. */
   const rank=new Map(shown.map((i,n)=>[i.id,n]));
   if(isServicePhase(phase)){
+    /* Strictly by port, with nothing lifted: a service is found at the number
+       you read off the scan, every time, whether or not this box runs it. The
+       cards that do not apply are already folded to a single line, so they
+       cost a line each rather than a scroll - and test_service_port_order
+       asserts the no-lifting rule, because lifting is the tempting change
+       that quietly breaks finding a port by its number. */
     shown.sort((a,b)=>firstPort(a)-firstPort(b)||rank.get(a.id)-rank.get(b.id));
   }else if(scanned){
     shown.sort((a,b)=>(portApplies(a)?0:1)-(portApplies(b)?0:1)
