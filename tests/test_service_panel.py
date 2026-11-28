@@ -29,9 +29,14 @@ try:
         any('49664' in e and 'other' in e for e in extras), str(extras))
     chk('extras are all marked open (green)',
         all('on' in b.get_attribute('class') for b in d.find_elements('css selector','.svc-chip-extra')))
+    # Derived, not hardcoded: COMMON_PORTS grows as service cards are added, and
+    # a pinned count made this assert fail for the wrong reason every time it did.
+    common=js('return COMMON_PORTS.length')
+    extra_n=len(d.find_elements('css selector','.svc-chip-extra'))
+    total=len(d.find_elements('css selector','.svc-chip'))
     chk('3306 stays in the common list, not duplicated as extra',
-        not any('3306' in e for e in extras)
-        and len(d.find_elements('css selector','.svc-chip'))==32+4, str(len(d.find_elements('css selector','.svc-chip'))))
+        not any('3306' in e for e in extras) and total==common+extra_n,
+        f'{total} chips = {common} common + {extra_n} extra')
     # import button position
     foot=d.find_elements('css selector','.svc-foot .svc-import-btn')
     chk('import button is in the footer', len(foot)==1)

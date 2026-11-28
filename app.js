@@ -71,16 +71,21 @@ const OSES={unknown:'OS unknown',linux:'Linux',windows:'Windows'};
 /* Common OSCP ports. `task` is matched against checklist titles for the jump button. */
 const COMMON_PORTS=[
  ['21','ftp','FTP enumeration'],['22','ssh','SSH enumeration'],['23','telnet','Telnet'],
- ['25','smtp','SMTP enumeration'],['53','dns','DNS enumeration'],['80','http','HTTP/HTTPS enumeration'],
+ ['25','smtp','SMTP enumeration'],['53','dns','DNS enumeration'],['69','tftp','TFTP enumeration'],
+ ['79','finger','Legacy UNIX services'],['80','http','HTTP/HTTPS enumeration'],
  ['88','kerberos','Kerberos enumeration'],['110','pop3','POP3 / IMAP'],['111','rpcbind','RPC / RID cycling'],
  ['135','msrpc','RPC / RID cycling'],['139','netbios','SMB enumeration'],['143','imap','POP3 / IMAP'],
  ['161','snmp','SNMP enumeration'],['389','ldap','LDAP enumeration'],['443','https','HTTP/HTTPS enumeration'],
- ['445','smb','SMB enumeration'],['636','ldaps','LDAP enumeration'],['873','rsync','unusual services'],
- ['1433','mssql','database enumeration'],['2049','nfs','NFS enumeration'],['3128','squid','HTTP/HTTPS enumeration'],
- ['3268','gc','LDAP enumeration'],['3306','mysql','database enumeration'],['3389','rdp','RDP enumeration'],
- ['5432','postgres','database enumeration'],['5900','vnc','VNC enumeration'],['5985','winrm','WinRM enumeration'],
- ['5986','winrm-ssl','WinRM enumeration'],['6379','redis','Redis'],['8006','proxmox','HTTP/HTTPS enumeration'],
- ['8080','http-alt','HTTP/HTTPS enumeration'],['8443','https-alt','HTTP/HTTPS enumeration']
+ ['445','smb','SMB enumeration'],['512','exec','Legacy UNIX services'],['513','login','Legacy UNIX services'],
+ ['514','shell','Legacy UNIX services'],['636','ldaps','LDAP enumeration'],['873','rsync','rsync enumeration'],
+ ['1433','mssql','database enumeration'],['1521','oracle','Oracle TNS'],['2049','nfs','NFS enumeration'],
+ ['3128','squid','Open proxy'],['3268','gc','LDAP enumeration'],['3306','mysql','database enumeration'],
+ ['3389','rdp','RDP enumeration'],['5432','postgres','PostgreSQL enumeration'],['5900','vnc','VNC enumeration'],
+ ['5984','couchdb','Elasticsearch / MongoDB'],['5985','winrm','WinRM enumeration'],
+ ['5986','winrm-ssl','WinRM enumeration'],['6000','x11','X11 enumeration'],['6379','redis','Redis'],
+ ['8006','proxmox','HTTP/HTTPS enumeration'],['8009','ajp','AJP / Ghostcat'],
+ ['8080','http-alt','HTTP/HTTPS enumeration'],['8443','https-alt','HTTP/HTTPS enumeration'],
+ ['9200','elastic','Elasticsearch / MongoDB'],['27017','mongodb','Elasticsearch / MongoDB']
 ];
 const PORT_TASK=Object.fromEntries(COMMON_PORTS.map(([p,,t])=>[p,t]));
 const PORT_SERVICE=Object.fromEntries(COMMON_PORTS.map(([p,s])=>[p,s]));
