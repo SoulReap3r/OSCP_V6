@@ -2231,3 +2231,24 @@ details.evidence-section>summary{font-size:var(--fs-sm)}
 .card-badges{margin:.2rem 0;gap:.3rem}
 .decision-row{padding:.14rem 0}
 .attack-stage{padding:.3rem .55rem .4rem;margin:.4rem 0}
+
+/* ── Unfilled placeholders ───────────────────────────────────────────────
+   <USER>, <PASS>, $IP and friends that had no value to substitute. They must
+   read as "not runnable yet", never as part of a finished command. */
+.tok-unset{color:#ff8a7a;font-weight:700;background:rgba(255,90,70,.12);
+  border-bottom:1px dashed currentColor;border-radius:2px;padding:0 1px;cursor:help}
+.copy-btn.copy-warn{color:#ffb36b;border-color:#ffb36b}
+
+/* A collapsed notes panel is parked off the right edge with translateX(100%),
+   which still counts towards the document's scroll width - so every narrow
+   window got a horizontal scrollbar and 164px of empty space to scroll into.
+   Atlas runs on half a monitor beside a terminal, where that is the whole
+   gutter. Clip at the root instead of moving the panel: it is fixed-position,
+   so nothing else is affected. */
+html,body{overflow-x:hidden}
+
+/* Centred commands read fine on one line, but a command that wraps - which is
+   most of them on half a monitor - comes out ragged and centre-aligned, and a
+   wrapped command is exactly the one you need to read carefully before you run
+   it. Below the width where wrapping starts, go left-aligned. */
+@media (max-width:1100px){.cmd-code{text-align:left}}
