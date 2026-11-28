@@ -64,8 +64,12 @@ try:
         ecmds=d.find_elements('css selector',card+'.commands-section .cmd-block')
         chk('the stage renders its own commands, not the enumeration ones',
             len(acmds)>0 and len(ecmds)>0, f'{len(ecmds)} enumerate + {len(acmds)} attack')
-        chk('both stages are on one card, under one status',
-            len(d.find_elements('css selector',card+'.status-pill'))==1)
+        # Two pills, one card: enumeration and attack are tracked apart but
+        # they are still halves of the same service, not two tasks.
+        pills=[e.text for e in d.find_elements('css selector',card+'.status-pill')]
+        chk('both stages are on one card, each with its own status',
+            len(pills)==2 and pills[0].upper().startswith('ENUM:') and pills[1].upper().startswith('ATTACK:'),
+            str(pills))
 
     # Per-command state must not collide between the two stages.
     js("""const w=current();putChk(w,'v3-sa-4',{...chk(w,'v3-sa-4'),

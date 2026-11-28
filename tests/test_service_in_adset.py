@@ -63,7 +63,14 @@ try:
           const open=new Set(w.ports.filter(p=>p.open).map(p=>String(p.port)));
           data.filter(i=>i.phase==='Standalone: Services')
               .filter(i=>{const r=requiredPorts(i);return !r||r.some(p=>open.has(p))})
-              .forEach(i=>putChk(w,i.id,{status:'done'}));
+              .forEach(i=>{
+                 // Both halves: a service card now carries an enumeration
+                 // status and one per attack stage, and the tab counts all of
+                 // them, so closing only the enumeration leaves it part-done.
+                 const atk={};
+                 (i.attack||[]).forEach((_,si)=>atk[si]='done');
+                 putChk(w,i.id,{status:'done',atk});
+               });
           save();renderAll();""")
     time.sleep(1.0)
     badge = [b.text for b in d.find_elements('css selector', '#tab-group-standalone .tab-btn')

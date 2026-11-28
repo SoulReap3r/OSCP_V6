@@ -2236,3 +2236,29 @@ details.evidence-section>summary{font-size:var(--fs-sm)}
 }
 .attack-stage .cmd-list{margin-top:.4rem}
 .attack-stage .sec-text{margin:.35rem 0}
+
+/* ── Stage view switch ──────────────────────────────────────────────────── */
+.stage-view{display:inline-flex;gap:0;border:1px solid var(--line,#333);border-radius:5px;overflow:hidden}
+.sv-btn{
+  background:transparent;border:0;border-right:1px solid var(--line,#333);
+  color:var(--fg-dim,#9aa);padding:.28rem .62rem;font-size:.76rem;cursor:pointer;
+}
+.sv-btn:last-child{border-right:0}
+.sv-btn.on{background:var(--accent,#3aa0c0);color:#10171a;font-weight:600}
+.status-pill.attack-pill{opacity:.95}
+.badge-prio{opacity:.7}
+
+/* ── Density: Atlas sits on half a monitor beside a terminal, so vertical
+   space is the scarce resource. Tighten the repeated chrome, never the
+   command text itself. */
+.task-head{padding-top:.3rem;padding-bottom:.3rem}
+.task-card{margin-bottom:.45rem}
+.task-sec{margin:.25rem 0}
+.sec-label{padding:.16rem 0}
+.sec-text{margin:.3rem 0;line-height:1.42}
+.cmd-block{margin:.3rem 0}
+.cmd-actions{margin-top:.15rem}
+.cmd-actions button{padding:.12rem .4rem;font-size:.72rem}
+.card-badges{margin:.2rem 0;gap:.3rem}
+.decision-row{padding:.14rem 0}
+.attack-stage{padding:.3rem .55rem .4rem;margin:.4rem 0}

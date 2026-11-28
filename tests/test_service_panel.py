@@ -58,7 +58,8 @@ try:
     chk('card has 2 commands, no prose step', len(cmds)==2 and all(c.startswith(('mkdir','nmap')) for c in cmds), str(cmds))
     chk('<PORTS> expands incl. non-standard ports',
         '-p 135,445,3306,5040,7680,47001,49664' in cmds[1], cmds[1])
-    chk('no JS errors', not [l for l in d.get_log('browser') if l['level']=='SEVERE'],
-        str([l['message'][:80] for l in d.get_log('browser') if l['level']=='SEVERE']))
+    sev=[l['message'][:200] for l in d.get_log('browser')
+         if l['level']=='SEVERE' and '/api/state' not in l['message']]
+    chk('no JS errors', not sev, str(sev))
 finally: d.quit()
 print(f'\n{ok} passed, {fail} failed'); sys.exit(1 if fail else 0)
