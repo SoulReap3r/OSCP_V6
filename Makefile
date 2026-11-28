@@ -15,13 +15,14 @@ FILES   := index.html app.js style.css curriculum.js curriculum.json favicon.svg
 V4_URL  := https://10.10.10.187:8444/
 LIVE_URL:= https://10.10.10.187:8443/
 
-.PHONY: help build check check-quick audit test test-fast deploy screenshots \
+.PHONY: help build check check-quick audit test test-fast test-browser deploy screenshots \
         pipeline coverage clean promote
 
 help:
 	@echo "make build       regenerate curriculum.js from curriculum.json"
 	@echo "make check       lint, schema, resources, tokens, links, shell parsing"
 	@echo "make test        check + both browser suites against the V4 instance"
+	@echo "make test-browser  playwright suites against a local server on :8897"
 	@echo "make deploy      check, then deploy to the V4 dev instance (:8444)"
 	@echo "make pipeline    full curriculum regeneration in the CORRECT order"
 	@echo "make screenshots regenerate docs screenshots from a throwaway instance"
@@ -50,6 +51,17 @@ test: check
 
 test-fast: check
 	@$(PY) tests/test_v4_acceptance.py
+
+# Playwright suites. Kali's python3-playwright pairs a 1.55 Python package
+# with a 1.38 Node driver and dies before launching a browser, so these run
+# from a venv holding a matched pair, against the chromium already on the box.
+# They need a server on $(PW_URL) - they do not start one.
+PW      := /home/mark/.venvs/atlas-pw/bin/python
+PW_URL  := http://127.0.0.1:8897/
+PW_TESTS:= tests/test_service_split.py
+
+test-browser:
+	@for t in $(PW_TESTS); do echo "== $$t"; ATLAS_URL=$(PW_URL) $(PW) $$t || exit 1; done
 
 # The order matters: the recon phase is rebuilt AFTER the slice merge, because
 # the recon slice was converted from the pre-restructure tasks and merging it
