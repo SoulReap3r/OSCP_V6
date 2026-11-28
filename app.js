@@ -678,7 +678,7 @@ const GROUP_META={exam:'Exam Rules',standalone:'Standalone Machine',ad:'AD Set',
    of the assume-breach workflow routes straight into these cards. The phase is
    shown under both groups rather than duplicated into an AD-flavoured copy, so
    there is still one card per service and one status per machine. */
-const AD_SHARED_PHASES=['Standalone: Service Enumeration'];
+const AD_SHARED_PHASES=['Standalone: Service Enumeration','Standalone: Service Exploitation'];
 
 /* Merge anything the user defined in custom-methodology.js into the curriculum.
    Their items are then searched, filtered, counted and tracked exactly like the
@@ -1006,6 +1006,15 @@ function renderChecklist(){
   renderServiceNav();
   const w=current(),q=($('search')?.value||'').toLowerCase(),filter=$('filter')?.value||'all';
 
+  // Once a scan is recorded, tasks for services that are not open fold away.
+  const openPorts=new Set((w.ports||[]).filter(p=>p.open).map(p=>String(p.port)));
+  const scanned=openPorts.size>0;
+  const portApplies=i=>{
+    if(!scanned)return true;
+    const req=requiredPorts(i);
+    return !req||req.some(p=>openPorts.has(p));
+  };
+
   const shown=data.filter(i=>{
     if(phase!=='All'&&i.phase!==phase)return false;
     const c=chk(w,i.id);
@@ -1015,15 +1024,21 @@ function renderChecklist(){
     return searchable.includes(q);
   });
 
-  // Once a scan is recorded, tasks for services that are not open fold away.
-  const openPorts=new Set((w.ports||[]).filter(p=>p.open).map(p=>String(p.port)));
-  const scanned=openPorts.size>0;
+  /* Cards for ports this box does not run sink to the bottom instead of sitting
+     between the ones you are working. The curriculum order IS the order to work
+     them, and a run of folded-away guides in the middle of it hides that: you
+     end up scrolling past SMB and RPC looking for the service you actually saw
+     in the scan. Stable, so the workflow order survives inside each half. */
+  if(scanned){
+    const rank=new Map(shown.map((i,n)=>[i.id,n]));
+    shown.sort((a,b)=>(portApplies(a)?0:1)-(portApplies(b)?0:1)
+      ||rank.get(a.id)-rank.get(b.id));
+  }
 
   checks.replaceChildren(...shown.map(i=>{
     const c=chk(w,i.id);
     const group=classifyPhase(i.phase);
-    const req=scanned?requiredPorts(i):null;
-    const portMiss=!!req&&!req.some(p=>openPorts.has(p))&&c.status==='todo';
+    const portMiss=!portApplies(i)&&c.status==='todo';
     const collapsed=collapseOverride.has(i.id)
       ? collapseOverride.get(i.id)
       : (isCollapsed(i.id,c.status)||portMiss);
@@ -1099,7 +1114,7 @@ function renderChecklist(){
     head.append(num);
 
     if(portMiss){
-      const tag=el('span','port '+req.join('/')+' not open','port-na-tag');
+      const tag=el('span','port '+(requiredPorts(i)||[]).join('/')+' not open','port-na-tag');
       tag.title='No open port recorded for this service on this machine';
       head.append(tag);
     }
