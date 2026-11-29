@@ -8,6 +8,10 @@ function fresh(name){return {name,target:'',attacker:'',domain:'',scope:'',check
 function ensureMachineFields(w){
   if(typeof w.role!=='string')w.role='standalone';
   if(typeof w.os!=='string')w.os='unknown';
+  // One spelling of the domain across every box. Kerberos does not care about
+  // case but substitution does: SECURA.YZX on one machine and secura.yzx on
+  // the next produced two different command lines for the same domain.
+  if(typeof w.domain==='string'&&w.domain!==w.domain.toLowerCase())w.domain=w.domain.toLowerCase();
   if(!w.owned||typeof w.owned!=='object'||Array.isArray(w.owned))w.owned={user:false,root:false};
   if(!Array.isArray(w.ports))w.ports=[];
   if(!Array.isArray(w.subnets))w.subnets=[];
@@ -1071,6 +1075,7 @@ function renderAll(){
   else if(page==='loot')renderLoot();
   else if(page==='findings')renderFindings();
   renderTabsAndProgress();
+  renderLooseEnds();
   updateExamBadge();
 }
 
@@ -1079,6 +1084,101 @@ function renderAll(){
    purpose: it is a "let me look at everything for a moment" switch, not a
    preference, and it should not survive into the next box. */
 let showAllTabs=false;
+
+/* ── Loose ends ────────────────────────────────────────────────────────────
+   The mistakes a review of a real workbook turned up were not missing
+   knowledge - every one had a card. They were things the STATE already knew
+   and nobody looked at: a credential dumped and never tried anywhere, a
+   machine with a working credential and nothing started on it, an edited
+   command frozen with another host's address in it, open ports no card
+   claims, a second subnet recorded and no tunnel begun. So the tool says them.
+   Each is computed from the workspaces and the loot on every render, names
+   the thing by what it is on THIS box, and offers one click to the place you
+   deal with it. Nothing here is specific to any lab. */
+const IPV4=/\b(?:\d{1,3}\.){3}\d{1,3}\b/g;
+function looseEnds(){
+  const out=[];
+  const ws=state.workspaces||[];
+  const names=new Set(ws.map(w=>w.name));
+  const creds=(state.loot&&state.loot.creds)||[];
+  const w=current();
+  const go=id=>()=>gotoTaskById(id);
+  const sw=idx=>()=>{state.active=idx;save();fields();setPage('checklist')};
+
+  // 1. Credentials never tested anywhere. The single most common unplayed
+  //    move: you dumped it, filed it, and moved on.
+  const untested=creds.filter(c=>(c.secret||'').trim()&&!((c.works||'').trim())||c.works==='unknown');
+  if(untested.length)out.push({
+    text:untested.length+' credential'+(untested.length>1?'s':'')+' never tested anywhere — '
+      +untested.map(c=>c.user).slice(0,3).join(', ')+(untested.length>3?' …':'')
+      +'. Spray before you do anything else.',
+    act:go(ws.some(x=>x.role&&x.role!=='standalone')?'v3-ad-newcred-loop':'v3-ad-5')});
+
+  // 2. A machine you hold a working credential for, with nothing started.
+  for(const [idx,m] of ws.entries()){
+    const has=creds.some(c=>(c.works||'')===m.name);
+    const started=Object.values(m.checks||{}).some(c=>c.status&&c.status!=='todo');
+    if(has&&!started)out.push({text:m.name+' has a working credential and nothing started on it.',act:sw(idx)});
+  }
+
+  // 3. An edited command carrying an address that is not this machine's.
+  //    Edits are verbatim, so substitution cannot rescue a typo in one.
+  const known=new Set(ws.flatMap(m=>[m.target,m.attacker]).filter(Boolean).map(s=>s.trim()));
+  for(const [cid,c] of Object.entries(w.checks||{})){
+    for(const txt of Object.values(c.edit||{})){
+      const ips=[...new Set((String(txt).match(IPV4)||[]))].filter(ip=>!known.has(ip)&&!/^127\./.test(ip));
+      if(ips.length){
+        const card=data.find(i=>i.id===baseId(cid));
+        out.push({text:'Edited command on "'+(card?card.title.replace(/\s*\([^)]*\)\s*$/,''):cid)
+          +'" targets '+ips[0]+' — this machine is '+(w.target||'unset')+'.',act:go(baseId(cid))});
+        break;
+      }
+    }
+  }
+
+  // 4. Open ports no card claims: the high-port service nmap could not name.
+  const claimed=new Set();
+  for(const t of data)for(const p of (t.ports||[]))claimed.add(String(p));
+  const orphan=(w.ports||[]).filter(p=>p.open&&!claimed.has(String(p.port))
+    &&!(parseInt(p.port,10)>=49152)).map(p=>String(p.port));
+  if(orphan.length)out.push({
+    text:orphan.length+' open port'+(orphan.length>1?'s':'')+' no card covers — '
+      +orphan.slice(0,5).join(', ')+(orphan.length>5?' …':'')+'. Identify them before moving on.',
+    act:go('v3-sa-14e')});
+
+  // 5. A second subnet recorded and no tunnel started anywhere.
+  const PIVOT=['v3-ad-8','v3-ad-9','v3-pivot-0'];
+  const tunnelled=ws.some(m=>PIVOT.some(id=>((m.checks||{})[id]||{}).status&&(m.checks||{})[id].status!=='todo'));
+  for(const m of ws){
+    const sub=(m.subnets||[]).map(x=>x.cidr).filter(Boolean);
+    if(sub.length&&!tunnelled){
+      out.push({text:m.name+' sees '+sub[0]+' and no tunnel is started.',act:go('v3-ad-8')});break;
+    }
+  }
+
+  // 6. Credentials tagged to a machine that no longer exists - usually a
+  //    rename that happened after the credential was filed.
+  const ghost=creds.filter(c=>c.machine&&!names.has(c.machine));
+  if(ghost.length)out.push({
+    text:ghost.length+' credential'+(ghost.length>1?'s':'')+' tagged to a machine that no longer exists ('
+      +[...new Set(ghost.map(c=>c.machine))].join(', ')+'). Retag them in Loot.',
+    act:()=>setPage('loot')});
+
+  return out.slice(0,6);
+}
+function renderLooseEnds(){
+  const host=$('loose-ends');if(!host)return;
+  const items=looseEnds();
+  host.replaceChildren(...items.map(it=>{
+    const li=el('li',null,'loose-end');
+    const b=el('button',it.text,'loose-end-btn');
+    b.onclick=it.act;
+    li.append(b);
+    return li;
+  }));
+  host.hidden=!items.length;
+}
+
 function renderTabsAndProgress(){
   const w=current();
   const phaseOrder=[...new Set(data.map(x=>x.phase))];
@@ -3273,7 +3373,15 @@ function renderWorkbook(){
     ren.onclick=e=>{
       e.stopPropagation();
       const n=prompt('Machine name',w.name);
-      if(n&&n.trim()){w.name=n.trim();save();fields()}
+      if(n&&n.trim()){
+        const was=w.name,now=n.trim();
+        // The loot refers to machines by name. Renaming the box without
+        // renaming its credentials strands them under a name nothing matches.
+        for(const c of ((state.loot&&state.loot.creds)||[])){
+          for(const k of ['machine','source','works'])if(c[k]===was)c[k]=now;
+        }
+        w.name=now;save();fields();
+      }
     };
     const del=el('button','Delete','wb-m-btn danger');
     del.onclick=e=>{

@@ -2236,3 +2236,14 @@ html,body{overflow-x:hidden}
    list, deliberately quiet - it is an escape hatch, not a call to action. */
 .cmd-ghost-btn.na-show{display:block;width:100%;margin:.5rem 0 0;opacity:.6;font-style:italic}
 .cmd-ghost-btn.na-show:hover{opacity:.95}
+
+/* ── Loose ends ──────────────────────────────────────────────────────────
+   One line each, under the progress bar, only when there is something to
+   say. Quiet on purpose: these are reminders, not alarms. */
+.loose-ends{list-style:none;margin:.25rem 0 .4rem;padding:0;display:flex;flex-direction:column;gap:.2rem}
+.loose-end-btn{
+  background:transparent;border:0;border-left:3px solid var(--accent-warn,#e0a33e);
+  color:var(--fg,#ddd);text-align:left;padding:.15rem .5rem;font-size:.8rem;cursor:pointer;
+  width:100%;line-height:1.35;
+}
+.loose-end-btn:hover{background:rgba(224,163,62,.08)}
