@@ -1959,7 +1959,7 @@ function renderChecklist(){
       const visCount=(i.commands||[]).reduce((n,cmd,ci)=>{
         if(hiddenMap[ci])return n;
         return n+(cmdHasCreds(cmd.cmd)&&mCredsForCount.length>1?mCredsForCount.length:1);
-      },0)+customCmds.length;
+      },0)+customCmds.length+(i.workflow&&Array.isArray(i.alternatives)?i.alternatives.length:0);
       summary.textContent=`Commands (${visCount})`;
       details.append(summary);
       const list=el('div',null,'cmd-list');
@@ -1973,6 +1973,28 @@ function renderChecklist(){
         if(hiddenMap[ci])return;
         list.append(renderCmd(cmd,ci,false,active));
       });
+      /* workflow:true - the card's remaining steps are commands like the
+         four above, so they are drawn in this same list with the same edit,
+         copy, output and verdict controls, numbered on from the primaries.
+         They used to sit in a separate "Then, in this order" box under
+         Expected Output, which read as a different kind of thing. */
+      if(i.workflow&&Array.isArray(i.alternatives)&&i.alternatives.length){
+        const base=(i.commands||[]).length;
+        const lab=el('div',null,'wf-divider');
+        lab.append(el('span','Then, in this order','sec-label'));
+        if(i.install){
+          const ins=el('span',null,'install-note wf-install');
+          ins.append(el('strong','Not in stock Kali: '),document.createTextNode(i.install));
+          lab.append(ins);
+        }
+        list.append(lab);
+        i.alternatives.forEach((a,n)=>{
+          const step={...a,explanation:'Step '+(base+n+1)+': '+(a.explanation||'')};
+          const b=renderCmd(step,'w'+n,false,active);
+          b.classList.add('wf-step');
+          list.append(b);
+        });
+      }
       customCmds.forEach((cmd,k)=>list.append(renderCmd(cmd,'c'+k,true)));
 
       // Reveal any hidden built-ins
@@ -2071,7 +2093,7 @@ function renderChecklist(){
        alternatives. The post-exploitation cards use it - there the list is
        not five ways to do one thing but the five things to do, in order. */
     const wf=!!i.workflow;
-    if(Array.isArray(i.alternatives)&&i.alternatives.length&&(!examMode||lootPhase||wf)){
+    if(Array.isArray(i.alternatives)&&i.alternatives.length&&!wf&&(!examMode||lootPhase)){
       const alt=document.createElement('details');
       // Collapsed, never hidden: exam mode previously removed alternatives
       // outright, which is the opposite of useful when the primary fails.

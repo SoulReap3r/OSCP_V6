@@ -46,27 +46,28 @@ with atlas(960, 1200) as (page, js, qsa, texts, attrs, errors):
 
     # ── the workflow steps ─────────────────────────────────────────────────
     setup('', '[]')
-    head = js("return " + card('v3-sa-postwin') + ".querySelector('.alt-section.wf-steps>summary').textContent")
-    chk('post-ex fallbacks are headed as an ordered workflow', head.startswith('Then, in this order'), head)
-    chk('the workflow is open by default', js("return " + card('v3-sa-postwin') + ".querySelector('.alt-section.wf-steps').open"))
-    steps = js("return [...document.querySelectorAll('" + '.task-card[data-id^="v3-sa-postwin"] .wf-steps .alt-step' + "')].map(s=>s.textContent.trim())")
-    chk('steps are numbered in order', steps[:3] == ['1.', '2.', '3.'] and len(steps) >= 5, str(steps))
-    cmds = js("return [...document.querySelectorAll('" + '.task-card[data-id^="v3-sa-postwin"] .wf-steps .wf-cmd' + "')].map(s=>s.textContent)")
+    head = js("return " + card('v3-sa-postwin') + ".querySelector('.commands-section .wf-divider').textContent")
+    chk('the steps follow the primaries inside the Commands section', head.startswith('Then, in this order'), head)
+    chk('no separate fallback box is drawn on a workflow card', js("return !" + card('v3-sa-postwin') + ".querySelector('.alt-section')"))
+    steps = js("return [...document.querySelectorAll('" + '.task-card[data-id^="v3-sa-postwin"] .cmd-list .wf-step .cmd-explain' + "')].map(s=>s.textContent.slice(0,8))")
+    chk('steps are numbered on from the four primaries', steps[:3] == ['Step 5: ', 'Step 6: ', 'Step 7: '] and len(steps) >= 5, str(steps))
+    chk('each step has the same controls as a primary command',
+        js("return [...document.querySelectorAll('" + '.task-card[data-id^="v3-sa-postwin"] .wf-step' + "')].every(b=>b.querySelector('.cmd-marks')&&b.querySelector('.cmd-btns')&&b.querySelector('code.cmd-code'))"))
+    chk('the Commands count includes them',
+        js("return " + card('v3-sa-postwin') + ".querySelector('.commands-section>summary').textContent") == 'Commands (11)')
+    cmds = js("return [...document.querySelectorAll('" + '.task-card[data-id^="v3-sa-postwin"] .wf-step code.cmd-code' + "')].map(s=>s.textContent)")
     order = ['wmiexec', 'sekurlsa', 'reg save', 'cmdkey', '--local-auth', "-d 'corp.local'", 'bloodhound-python']
     chk('shell > dump > loot > spray local > spray domain > re-collect, in that order',
         all(k in c for k, c in zip(order, cmds)), str([c[:40] for c in cmds]))
     chk('spray steps sweep the subnet, not the box you own', any('10.0.0.0/24' in c for c in cmds), str([c for c in cmds if 'nxc' in c]))
     js("document.getElementById('mode-toggle').click()"); page.wait_for_timeout(1200)
-    chk('exam mode keeps the workflow and keeps it open',
-        js("const a=" + card('v3-sa-postwin') + ".querySelector('.wf-steps');return !!a&&a.open"))
+    chk('exam mode keeps the workflow steps',
+        js("return " + card('v3-sa-postwin') + ".querySelectorAll('.wf-step').length") == 7)
     js("document.getElementById('mode-toggle').click()"); page.wait_for_timeout(1200)
-    sa_steps = js("phase=arguments[0];renderAll();return [...document.querySelectorAll('" + '.task-card[data-id^="v3-sa-postwin-standalone"] .wf-steps .alt-step' + "')].length", 'Standalone: Windows Post-Exploitation')
+    sa_steps = js("phase=arguments[0];renderAll();return [...document.querySelectorAll('" + '.task-card[data-id^="v3-sa-postwin-standalone"] .wf-step' + "')].length", 'Standalone: Windows Post-Exploitation')
     chk('the standalone post-ex card is a workflow as well', sa_steps >= 5, str(sa_steps))
-    chk('workflow commands are drawn as command blocks, like the primaries',
-        js("return document.querySelectorAll('.wf-steps code.cmd-code.wf-cmd').length") == sa_steps
-        and js("return document.querySelectorAll('.wf-steps pre.alt-cmd').length") == 0)
     lx = js("phase=arguments[0];renderAll();const c=document.querySelector('.task-card[data-id^=\"v3-sa-postlinux\"]');"
-            "return {first:c.querySelector('.cmd-code').textContent,steps:[...c.querySelectorAll('.wf-steps .wf-cmd')].map(s=>s.textContent)}",
+            "return {first:c.querySelector('.cmd-code').textContent,steps:[...c.querySelectorAll('.wf-step code.cmd-code')].map(s=>s.textContent)}",
             'Standalone: Linux Post-Exploitation')
     chk('linux post-ex leads with the flag', lx['first'].startswith('cat /root/proof.txt'), lx['first'])
     lorder = ['unshadow', 'authorized_keys', "grep -ri 'password", 'krb5', 'ss -tlnp', 'nxc ssh 10.0.0.0/24', 'ssh -i']
