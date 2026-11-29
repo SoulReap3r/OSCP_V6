@@ -20,7 +20,8 @@ with atlas(960, 1200) as (page, js, qsa, texts, attrs, errors):
     # ── one state with every class of loose end in it ───────────────────────
     js("""state={version:2,active:0,workspaces:[
           {...fresh('MS01'),target:'10.0.0.5',attacker:'10.0.0.1',domain:'CORP.LOCAL',role:'member',
-             ports:[{port:'445',open:true},{port:'12000',open:true,note:'unknown'},{port:'49670',open:true}],
+             ports:[{port:'445',open:true},{port:'12000',open:true,note:'unknown'},{port:'49670',open:true},
+                    {port:'47001',open:true,note:'winrm'},{port:'5040',open:true},{port:'7680',open:true}],
              checks:{'v3-sa-4':{status:'done_find',edit:{0:'smbclient -L //10.0.0.55/'}}}},
           {...fresh('MS02'),target:'10.0.0.6',role:'member',ports:[{port:'5985',open:true}],
              subnets:[{cidr:'172.16.0.0/24',via:'',note:''}]}],
@@ -39,6 +40,9 @@ with atlas(960, 1200) as (page, js, qsa, texts, attrs, errors):
         has('targets 10.0.0.55') and has('this machine is 10.0.0.5'))
     chk('open ports no card covers are listed - ephemeral ones excluded',
         has('12000') and not has('49670'))
+    chk('a port the chip table routes (47001 -> WinRM) counts as covered', not has('47001'))
+    chk('Windows background ports 5040 and 7680 are not reported',
+        not has('5040') and not has('7680'))
     chk('a recorded subnet with no tunnel is named', has('172.16.0.0/24') and has('no tunnel'))
     chk('a credential tagged to a vanished machine is named', has('no longer exists') and has('OLDNAME'))
     chk('the domain is normalised to one spelling',

@@ -19,9 +19,10 @@ with atlas(1500, 1400) as (page, js, qsa, texts, attrs, errors):
     page.wait_for_timeout(1300)
 
     extras = texts('.svc-chip-extra')
-    chk('non-standard ports now render as chips', len(extras) == 4, str(extras))
-    chk('47001 labelled from the scan service name',
-        any('47001' in e and 'winrm' in e for e in extras), str(extras))
+    chk('non-standard ports now render as chips', len(extras) == 3, str(extras))
+    chk('7680 labelled from the scan service name',
+        any('7680' in e and 'pando' in e for e in extras), str(extras))
+    chk('47001 is a tabled port (WinRM), not an extra', not any('47001' in e for e in extras))
     chk('a port with no service note falls back to "other"',
         any('49664' in e and 'other' in e for e in extras), str(extras))
     chk('extras are all marked open (green)',
@@ -52,7 +53,7 @@ with atlas(1500, 1400) as (page, js, qsa, texts, attrs, errors):
 
     note = texts('.svc-foot-note')
     chk('footer notes how many extras',
-        any('4 ports outside the common list' in n for n in note), str(note))
+        any('3 ports outside the common list' in n for n in note), str(note))
 
     cmds = js("return data.find(i=>i.id==='v3-ad-identify').commands.map(c=>sub(c.cmd))")
     chk('card has 2 commands, no prose step',

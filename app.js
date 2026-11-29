@@ -89,7 +89,8 @@ const COMMON_PORTS=[
  ['5986','winrm-ssl','WinRM enumeration'],['6000','x11','X11 enumeration'],['6379','redis','Redis'],
  ['8006','proxmox','HTTP/HTTPS enumeration'],['8009','ajp','AJP / Ghostcat'],
  ['8080','http-alt','HTTP/HTTPS enumeration'],['8443','https-alt','HTTP/HTTPS enumeration'],
- ['9200','elastic','Elasticsearch / MongoDB'],['27017','mongodb','Elasticsearch / MongoDB']
+ ['9200','elastic','Elasticsearch / MongoDB'],['27017','mongodb','Elasticsearch / MongoDB'],
+ ['47001','winrm','WinRM enumeration']
 ];
 const PORT_TASK=Object.fromEntries(COMMON_PORTS.map(([p,,t])=>[p,t]));
 const PORT_SERVICE=Object.fromEntries(COMMON_PORTS.map(([p,s])=>[p,s]));
@@ -1137,10 +1138,17 @@ function looseEnds(){
   }
 
   // 4. Open ports no card claims: the high-port service nmap could not name.
-  const claimed=new Set();
+  //    "Claimed" means declared on a card OR routed by the port-chip table -
+  //    47001 is WinRM by the table even though only 5985/5986 are on the card.
+  //    Two ports are skipped as Windows background noise on every modern
+  //    build: 5040 (Connected Devices Platform) and 7680 (Update Delivery
+  //    Optimisation). Neither has anything to enumerate, and listing them
+  //    buries the three that matter.
+  const claimed=new Set(Object.keys(PORT_TASK));
   for(const t of data)for(const p of (t.ports||[]))claimed.add(String(p));
+  const NOISE=new Set(['5040','7680']);
   const orphan=(w.ports||[]).filter(p=>p.open&&!claimed.has(String(p.port))
-    &&!(parseInt(p.port,10)>=49152)).map(p=>String(p.port));
+    &&!NOISE.has(String(p.port))&&!(parseInt(p.port,10)>=49152)).map(p=>String(p.port));
   if(orphan.length)out.push({
     text:orphan.length+' open port'+(orphan.length>1?'s':'')+' no card covers — '
       +orphan.slice(0,5).join(', ')+(orphan.length>5?' …':'')+'. Identify them before moving on.',
