@@ -59,6 +59,26 @@ with atlas() as (page, js, qsa, texts, attrs, errors):
     chk('tools the course does not teach say so',
         len([p[0] for p in prose if 'Not taught in PEN-200' in p[1]]) >= 4,
         str([p[0] for p in prose if 'Not taught in PEN-200' in p[1]]))
+    # ── the course's own method must be reachable, not only the Kali-side one ──
+    COURSE = [
+        ('net user /domain from the host', r'net user /domain'),
+        ('PowerView enumeration', r'PowerView'),
+        ('SharpHound collected on the host', r'Invoke-BloodHound'),
+        ('winrs lateral movement', r'winrs'),
+        ('wmic process call create', r'process call create'),
+        ('DCOM via MMC20', r'MMC20'),
+        ('net accounts before spraying', r'net accounts'),
+        ('hostnames not IPs for Kerberos', r'IP forces NTLM'),
+        ('NSE is the allowed vulnerability scanner', r'script\.db'),
+        ('unix-privesc-check as a second opinion', r'unix-privesc-check'),
+        ('AppArmor can block a GTFOBins vector', r'aa-status'),
+        ('SeShutdownPrivilege restarts a service', r'SeShutdown'),
+        ('runas needs a GUI', r'runas needs a GUI'),
+        ('smb-os-discovery needs SMBv1', r'smb-os-discovery needs SMBv1'),
+    ]
+    for name, pat in COURSE:
+        chk(name, bool(re.search(pat, allprose + ' ' + ' '.join(c['cmd'] for c in cmds), re.I)))
+
     chk('no JS errors', not errors, str(errors))
 
 chk.finish()
