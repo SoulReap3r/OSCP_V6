@@ -732,6 +732,10 @@ function sub(text,cred,item){
     if((cred.user||'').trim())out=out.replace(new RegExp(U,'g'),()=>u);
     // Always substitute the username first
     out=out.replace(/'user'/g,()=>"'"+u+"'")
+           // xfreerdp and plink spell the user as /u:user - it was the one
+           // legacy form the substitution did not know, so the password
+           // filled in and the username did not, which is worse than neither.
+           .replace(/\/u:user\b/g,()=>'/u:'+u)
            .replace(/-u user\b/g,()=>'-u '+u)
            .replace(/\buser@/g,()=>u+'@')
            // Skip user:password (bare) so the full-cred replace below handles it —

@@ -105,6 +105,21 @@ with atlas(1500, 1400) as (page, js, qsa, texts, attrs, errors):
         == f"evil-winrm -i 192.0.2.10 -u 'eric' -H '{H}'",
         subh("evil-winrm -i <IP> -u '<USER>' -H '<NTHASH>'"))
 
+    # ── the AD post-exploit card: shell first, domain auth, /u:user fixed ───
+    setup([{'user': 'eric', 'secret': 'Pass1', 'kind': 'password', 'machine': 'BOX', 'active': True}])
+    js("window.__c=(state.loot.creds||[])[0]")
+    card = js("return data.find(i=>i.id==='v3-sa-postwin')")
+    chk('AD post-exploit leads with the SYSTEM shell, not the dump',
+        card['commands'][0]['cmd'].startswith('impacket-psexec'), card['commands'][0]['cmd'])
+    first = js("return sub(data.find(i=>i.id==='v3-sa-postwin').commands[0].cmd, window.__c)")
+    chk('and authenticates a domain user as DOMAIN/user, not ./user',
+        first.startswith("impacket-psexec 'corp.local'/'eric'") or first.startswith('impacket-psexec corp.local/eric'), first)
+    chk('the ./ local form is kept as a fallback, not the default',
+        any(a['cmd'].startswith('impacket-secretsdump ./') for a in card['alternatives']))
+    rdp = js("return sub(\"xfreerdp /v:$IP /u:user /p:'password' /cert-ignore\", window.__c)")
+    chk('/u:user substitutes like every other legacy form',
+        rdp == "xfreerdp /v:192.0.2.10 /u:eric /p:'Pass1' /cert-ignore", rdp)
+
     real = [e for e in errors if 'fonts.g' not in e]
     chk('no JS errors', not real, str(real[:3]))
 
