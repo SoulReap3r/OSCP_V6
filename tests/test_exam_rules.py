@@ -79,6 +79,23 @@ with atlas() as (page, js, qsa, texts, attrs, errors):
     for name, pat in COURSE:
         chk(name, bool(re.search(pat, allprose + ' ' + ' '.join(c['cmd'] for c in cmds), re.I)))
 
+    # ── one marker per course module, so a regression names the module ──────
+    MODULES = [
+        ('02 enumeration', r'script\.db'),
+        ('03 web', r'http-enum'),
+        ('04 exploits and AV', r'EXITFUNC'),
+        ('05 password attacks', r'pw-nt-hash'),
+        ('06 windows privesc', r'quickfixengineering'),
+        ('07 linux privesc', r'unix-privesc-check'),
+        ('08 pivoting', r'ProxyCommand'),
+        ('09 metasploit', r'msfdb init'),
+        ('10 active directory', r'MMC20'),
+        ('11 methodology', r'IP forces NTLM'),
+    ]
+    hay = allprose + ' ' + ' '.join(c['cmd'] for c in cmds)
+    for name, pat in MODULES:
+        chk(f'module {name} is represented', bool(re.search(pat, hay, re.I)))
+
     chk('no JS errors', not errors, str(errors))
 
 chk.finish()
