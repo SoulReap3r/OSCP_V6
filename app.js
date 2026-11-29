@@ -954,14 +954,25 @@ function isDone(s){return DONE_STATUSES.has(s)}
 function isClosed(s){return CLOSED_STATUSES.has(s)}
 function isDoneId(w,id){return isDone(chk(w,id).status)}
 
-/* Card collapse state — session only, never persisted (storage stays v2-compatible) */
-const collapseOverride=new Map();
+/* Card collapse state - remembered per card across refresh. Lives in
+   localStorage, never in state.json, so the server-side storage stays
+   v2-compatible and a second browser is not told what this one had open. */
+const COLLAPSE_KEY='oscp-atlas-card-open';
+const collapseOverride=new Map((()=>{
+  try{return Object.entries(JSON.parse(localStorage.getItem(COLLAPSE_KEY)||'{}'))}catch(e){return []}
+})());
+function rememberCollapse(id,collapsed){
+  collapseOverride.set(id,collapsed);
+  try{localStorage.setItem(COLLAPSE_KEY,JSON.stringify(Object.fromEntries(collapseOverride)))}catch(e){}
+}
 /* Every card starts collapsed to its header. The tab is then a checklist -
    a column of titles with their status - and you open the one you are on.
    Before, a card expanded or not according to its status, so landing on a
    tab of twenty todo cards drew twenty full bodies down the page. The toggle
    is remembered per card for the session, and navigating to a card by a
-   decision row, a see-also or a loose-end opens it. */
+   decision row, a see-also or a loose-end opens it. The toggle survives a
+   refresh: the page is reloaded constantly while a shell is being worked,
+   and re-opening the same card every time was the complaint. */
 function isCollapsed(id,status){
   return collapseOverride.has(id)?collapseOverride.get(id):true;
 }
@@ -1119,6 +1130,47 @@ let showAllPorts=false;
    the thing by what it is on THIS box, and offers one click to the place you
    deal with it. Nothing here is specific to any lab. */
 const IPV4=/\b(?:\d{1,3}\.){3}\d{1,3}\b/g;
+/* The domain-takeover tell. One line that answers the question every
+   post-exploitation card raises and none of them used to answer: does what I
+   hold reach the Domain Controller. It reads the role field on the machines,
+   the Loot "works on" column and the per-host validity grid, and says one of
+   four things: this IS the DC; this credential works on the DC, go; these
+   credentials were never tried on the DC, try them; nothing reaches it yet.
+   kind: 'dc' | 'go' | 'try' | 'none' | 'norole'. */
+function takeoverTell(w){
+  const ws=state.workspaces||[];
+  const creds=((state.loot&&state.loot.creds)||[]).filter(c=>(c.secret||'').trim());
+  const ad=ws.some(m=>m.role&&m.role!=='standalone')||!!(w.domain||'').trim();
+  if(!ad)return null;
+  const dc=ws.find(m=>m.role==='dc');
+  if(!dc)return {kind:'norole',lead:'Which box is the DC?',
+    text:'No machine is marked Domain Controller. Set its role in the workbook and this line will tell you when a credential reaches it.',
+    btn:'Open workbook',act:()=>setPage('workbook')};
+  const dcName=dc.name||dc.target||'the DC';
+  const dcIdx=ws.indexOf(dc);
+  if(w===dc)return {kind:'dc',lead:'This is the Domain Controller.',
+    text:'Admin here ends the set: proof.txt, then secretsdump the whole domain (DCSync) and write it up.',
+    btn:'DCSync',act:()=>gotoTaskById('v3-ad-14')};
+  const reach=creds.filter(c=>(c.works||'')===dc.name||getCredVal(c,dc.name||dc.target)==='valid');
+  if(reach.length){
+    const c=reach[0];
+    return {kind:'go',lead:'Domain takeover credential:',
+      text:(c.user||'?')+' works on '+dcName+'. Stop looting here - go and take proof.txt on '+dcName+'.',
+      btn:'Go to '+dcName,act:()=>{state.active=dcIdx;save();fields();rememberCollapse('v4-ad-14-proof',false);setPage('checklist');gotoTaskById('v4-ad-14-proof')}};
+  }
+  const untried=creds.filter(c=>getCredVal(c,dc.name||dc.target)==='untested'&&(c.works||'')!==dc.name);
+  if(untried.length)return {kind:'try',lead:'Not the takeover yet.',
+    text:untried.length+' credential'+(untried.length>1?'s':'')+' ('+untried.map(c=>c.user||'?').slice(0,3).join(', ')+(untried.length>3?' …':'')
+      +') never tried on '+dcName+'. The DC fell to a dumped hash in every challenge lab - spray them at it before you move on.',
+    btn:'Spray loop',act:()=>gotoTaskById('v3-ad-newcred-loop')};
+  return {kind:'none',lead:'Nothing reaches '+dcName+' yet.',
+    text:creds.length?'Every credential you hold was rejected there. Whatever this box gives up goes straight at '+dcName+' first.'
+      :'No credentials filed yet. Whatever this box gives up goes straight at '+dcName+' first.'};
+}
+function tellApplies(i,w){
+  if(/^AD Set: (Windows Post-Exploitation|Lateral Movement|Credential Attacks|Domain Escalation)$/.test(i.phase))return true;
+  return /Post-Exploitation$/.test(i.phase)&&((state.workspaces||[]).some(m=>m.role&&m.role!=='standalone')||!!(w.domain||'').trim());
+}
 function looseEnds(){
   const out=[];
   const ws=state.workspaces||[];
@@ -1136,6 +1188,12 @@ function looseEnds(){
       +untested.map(c=>c.user).slice(0,3).join(', ')+(untested.length>3?' …':'')
       +'. Spray before you do anything else.',
     act:go(ws.some(x=>x.role&&x.role!=='standalone')?'v3-ad-newcred-loop':'v3-ad-5')});
+
+  // 1b. The takeover tell, when it is actionable: a credential that works
+  //     on the DC and has not been used there, or credentials never tried
+  //     against it. The quiet states stay on the cards only.
+  const tell=takeoverTell(w);
+  if(tell&&(tell.kind==='go'||tell.kind==='try'))out.push({text:tell.lead+' '+tell.text,act:tell.act});
 
   // 2. A machine you hold a working credential for, with nothing started.
   for(const [idx,m] of ws.entries()){
@@ -1494,7 +1552,7 @@ function renderChecklist(){
     collapseBtn.setAttribute('aria-label',(collapsed?'Expand ':'Collapse ')+i.title);
     const toggleCard=()=>{
       const next=!card.classList.contains('collapsed');
-      collapseOverride.set(i.id,next);
+      rememberCollapse(i.id,next);
       card.classList.toggle('collapsed',next);
       collapseBtn.title=next?'Expand task':'Collapse task';
       collapseBtn.setAttribute('aria-expanded',next?'false':'true');
@@ -1597,6 +1655,15 @@ function renderChecklist(){
       if(i.conditional)badges.append(el('span','Conditional — only if','badge badge-cond'));
       if(i.install)badges.append(el('span','Needs install','badge badge-install'));
       if(badges.childNodes.length)body.append(badges);
+      /* Domain takeover tell - the line that says whether this box or this
+         credential is the way to the DC. Both modes: it is the decision. */
+      const tell=tellApplies(i,w)?takeoverTell(w):null;
+      if(tell){
+        const t=el('div',null,'dc-tell dc-tell-'+tell.kind);
+        t.append(el('strong',tell.lead+' '),document.createTextNode(tell.text));
+        if(tell.act){const b=el('button',tell.btn,'find-task-link dc-tell-btn');b.onclick=tell.act;t.append(' ',b)}
+        body.append(t);
+      }
     }
 
     if(i.objective){
@@ -1999,11 +2066,16 @@ function renderChecklist(){
     }
     };
     const lootPhase=/Post-Exploitation$/.test(i.phase);
-    if(Array.isArray(i.alternatives)&&i.alternatives.length&&(!examMode||lootPhase)){
+    /* workflow:true turns the fallback list into the card's ordered method:
+       numbered steps, open in both modes, headed as a workflow rather than as
+       alternatives. The post-exploitation cards use it - there the list is
+       not five ways to do one thing but the five things to do, in order. */
+    const wf=!!i.workflow;
+    if(Array.isArray(i.alternatives)&&i.alternatives.length&&(!examMode||lootPhase||wf)){
       const alt=document.createElement('details');
       // Collapsed, never hidden: exam mode previously removed alternatives
       // outright, which is the opposite of useful when the primary fails.
-      alt.className='alt-section';
+      alt.className='alt-section'+(wf?' wf-steps':'');
       /* Open by default on the looting cards. Everywhere else a folded list
          stops five equivalent commands reading as five mandatory steps - but
          post-exploitation is the one place where the alternatives ARE the
@@ -2012,27 +2084,31 @@ function renderChecklist(){
          folded in exam mode, where less on screen is the whole point, and
          still overridden by whatever you last set it to yourself. */
       const ask2=(examMode?'x|':'')+i.id+'-alts';
-      const altDflt=lootPhase;
+      const altDflt=lootPhase||wf;
       if(secState[ask2]!==undefined?secState[ask2]:altDflt)alt.open=true;
       alt.ontoggle=()=>{secState[ask2]=alt.open;
         try{localStorage.setItem(SEC_KEY,JSON.stringify(secState))}catch(e){}};
       const altSum=document.createElement('summary');
       altSum.className='sec-label';
-      altSum.textContent='Alternative tools & fallbacks ('+i.alternatives.length+')';
+      altSum.textContent=wf?'Then, in this order ('+i.alternatives.length+' steps)'
+        :'Alternative tools & fallbacks ('+i.alternatives.length+')';
       alt.append(altSum);
       if(i.install){
         const ins=el('p',null,'sec-text install-note');
         ins.append(el('strong','Not in stock Kali: '),document.createTextNode(i.install));
         alt.append(ins);
       }
-      for(const a of i.alternatives){
+      for(const [n,a] of i.alternatives.entries()){
         const row=el('div',null,'alt-row');
         const pre=el('pre',null,'alt-cmd');
         pre.append(highlightCmd(sub(a.cmd,undefined,i)));
         const cp=el('button','Copy','copy-btn');
         cp.onclick=()=>copyCmd(a.cmd,cp,undefined,i);
         const hd=el('div',null,'alt-head');
-        hd.append(el('span',a.explanation||'','alt-expl'),cp);
+        const ex=el('span',null,'alt-expl');
+        if(wf)ex.append(el('span',(n+1)+'. ','alt-step'));
+        ex.append(document.createTextNode(a.explanation||''));
+        hd.append(ex,cp);
         row.append(hd,pre);
         if(a.note)row.append(el('p',a.note,'alt-note'));
         alt.append(row);
@@ -2766,7 +2842,7 @@ function gotoTaskById(id){
   if(!hit)return;
   // Arriving at a card means wanting to read it, so it opens; set before the
   // render so the first paint is already expanded rather than flickering.
-  collapseOverride.set(id,false);
+  rememberCollapse(id,false);
   setPhase(hit.phase);
   setPage('checklist');
   setTimeout(()=>{

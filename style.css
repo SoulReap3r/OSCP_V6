@@ -1776,6 +1776,18 @@ p.sec-expected{font-family:var(--font-mono);font-size:var(--fs-sm);color:var(--t
   border:1px solid var(--line);border-radius:var(--r-xs);padding:var(--s3);
   margin:0;overflow-x:auto;white-space:pre;color:var(--tx-1);
 }
+.wf-steps{border-style:solid;border-color:var(--line-strong)}
+.alt-step{font-weight:700;color:var(--tx-1)}
+.dc-tell{
+  margin:0 0 var(--s4);padding:var(--s3) var(--s4);border-radius:var(--r-sm);
+  font-size:var(--fs-sm);line-height:var(--lh-snug);color:var(--tx-1);
+  border-left:3px solid var(--line-strong);background:var(--s-0);
+}
+.dc-tell-go{border-left-color:var(--ok);background:var(--ok-bg)}
+.dc-tell-dc{border-left-color:var(--ok)}
+.dc-tell-try{border-left-color:var(--warn);background:rgba(224,163,62,.08)}
+.dc-tell-norole{border-left-color:var(--warn)}
+.dc-tell-btn{margin-left:var(--s2)}
 .alt-note{
   font-size:var(--fs-xs);color:var(--warn);margin:var(--s2) 0 0;
   padding-left:var(--s3);border-left:2px solid var(--warn-line);

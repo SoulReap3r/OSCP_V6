@@ -114,8 +114,8 @@ with atlas(1500, 1400) as (page, js, qsa, texts, attrs, errors):
     first = js("return sub(data.find(i=>i.id==='v3-sa-postwin').commands[0].cmd, window.__c)")
     chk('and authenticates a domain user as DOMAIN/user, not ./user',
         first.startswith("impacket-psexec 'corp.local'/'eric'") or first.startswith('impacket-psexec corp.local/eric'), first)
-    chk('the ./ local form is kept as a fallback, not the default',
-        any(a['cmd'].startswith('impacket-secretsdump ./') for a in card['alternatives']))
+    chk('the ./ local form is kept as the stated fallback, not the default',
+        any("./'<USER>'" in (a.get('explanation', '') + a['cmd']) for a in card['alternatives']))
     rdp = js("return sub(\"xfreerdp /v:$IP /u:user /p:'password' /cert-ignore\", window.__c)")
     chk('/u:user substitutes like every other legacy form',
         rdp == "xfreerdp /v:192.0.2.10 /u:eric /p:'Pass1' /cert-ignore", rdp)

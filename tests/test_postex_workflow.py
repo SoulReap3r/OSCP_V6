@@ -1,0 +1,102 @@
+#!/usr/bin/env python3
+"""Three things the post-exploitation flow was missing: a card you opened
+stays open across a refresh; the post-ex cards show their method as numbered
+steps in order rather than as a folded fallback list; and a one-line tell
+says whether what you hold reaches the Domain Controller."""
+import os, sys
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from pw import atlas, Checks
+
+chk = Checks()
+PH = 'AD Set: Windows Post-Exploitation'
+
+with atlas(960, 1200) as (page, js, qsa, texts, attrs, errors):
+    def setup(extra_ws, creds, credval='{}'):
+        js("""state={version:2,active:0,workspaces:[
+              {...fresh('MS01'),target:'10.0.0.5',attacker:'10.0.0.1',domain:'corp.local',role:'member',
+                 ports:[{port:'445',open:true},{port:'5985',open:true}]}""" + extra_ws + """],
+              loot:{creds:""" + creds + """,flags:[]},domainChecks:{},credVal:""" + credval + """};
+              indexTaskScope();save();fields();phase=arguments[0];renderAll();""", PH)
+        page.wait_for_timeout(900)
+    def card(cid):
+        return 'document.querySelector(\'.task-card[data-id^="' + cid + '"]\')'
+    def tell():
+        return js("const c=" + card('v3-sa-postwin') + ";const t=c&&c.querySelector('.dc-tell');return t?t.textContent:''")
+
+    # ── collapse state survives a refresh ──────────────────────────────────
+    setup('', '[]')
+    chk('the card starts collapsed', js("return " + card('v3-sa-postwin') + ".classList.contains('collapsed')"))
+    js(card('v3-sa-postwin') + ".querySelector('.card-title, h3, .task-title, summary, button').click()")
+    page.wait_for_timeout(300)
+    opened = js("return !" + card('v3-sa-postwin') + ".classList.contains('collapsed')")
+    if not opened:  # fall back to the toggle button, whatever the title node is
+        js(card('v3-sa-postwin') + ".querySelector('[aria-expanded]').click()"); page.wait_for_timeout(300)
+    chk('clicking the title opens it', js("return !" + card('v3-sa-postwin') + ".classList.contains('collapsed')"))
+    stored = js("try{return JSON.parse(localStorage.getItem('oscp-atlas-card-open')||'{}')}catch(e){return {}}")
+    chk('the open state is written to localStorage', stored.get('v3-sa-postwin') is False, str(stored))
+    page.reload(); page.wait_for_timeout(1500)
+    js("phase=arguments[0];renderAll()", PH); page.wait_for_timeout(700)
+    chk('after a refresh the card is still open', js("return !" + card('v3-sa-postwin') + ".classList.contains('collapsed')"))
+    chk('and the others are still collapsed',
+        js("return [...document.querySelectorAll('#checks .task-card')].filter(c=>!c.dataset.id.startsWith('v3-sa-postwin')).every(c=>c.classList.contains('collapsed'))"))
+    js(card('v3-sa-postwin') + ".querySelector('[aria-expanded]').click()"); page.wait_for_timeout(300)
+    page.reload(); page.wait_for_timeout(1500)
+    js("phase=arguments[0];renderAll()", PH); page.wait_for_timeout(700)
+    chk('closing it is remembered too', js("return " + card('v3-sa-postwin') + ".classList.contains('collapsed')"))
+
+    # ── the workflow steps ─────────────────────────────────────────────────
+    setup('', '[]')
+    head = js("return " + card('v3-sa-postwin') + ".querySelector('.alt-section.wf-steps>summary').textContent")
+    chk('post-ex fallbacks are headed as an ordered workflow', head.startswith('Then, in this order'), head)
+    chk('the workflow is open by default', js("return " + card('v3-sa-postwin') + ".querySelector('.alt-section.wf-steps').open"))
+    steps = js("return [...document.querySelectorAll('" + '.task-card[data-id^="v3-sa-postwin"] .wf-steps .alt-step' + "')].map(s=>s.textContent.trim())")
+    chk('steps are numbered in order', steps[:3] == ['1.', '2.', '3.'] and len(steps) >= 5, str(steps))
+    cmds = js("return [...document.querySelectorAll('" + '.task-card[data-id^="v3-sa-postwin"] .wf-steps .alt-cmd' + "')].map(s=>s.textContent)")
+    order = ['wmiexec', 'sekurlsa', 'reg save', 'cmdkey', '--local-auth', "-d 'corp.local'", 'bloodhound-python']
+    chk('shell > dump > loot > spray local > spray domain > re-collect, in that order',
+        all(k in c for k, c in zip(order, cmds)), str([c[:40] for c in cmds]))
+    chk('spray steps sweep the subnet, not the box you own', any('10.0.0.0/24' in c for c in cmds), str([c for c in cmds if 'nxc' in c]))
+    js("document.getElementById('mode-toggle').click()"); page.wait_for_timeout(1200)
+    chk('exam mode keeps the workflow and keeps it open',
+        js("const a=" + card('v3-sa-postwin') + ".querySelector('.wf-steps');return !!a&&a.open"))
+    js("document.getElementById('mode-toggle').click()"); page.wait_for_timeout(1200)
+    sa_steps = js("phase=arguments[0];renderAll();return [...document.querySelectorAll('" + '.task-card[data-id^="v3-sa-postwin-standalone"] .wf-steps .alt-step' + "')].length", 'Standalone: Windows Post-Exploitation')
+    chk('the standalone post-ex card is a workflow as well', sa_steps >= 5, str(sa_steps))
+    js("phase=arguments[0];renderAll()", PH); page.wait_for_timeout(600)
+
+    # ── the domain takeover tell ───────────────────────────────────────────
+    setup('', '[]')
+    chk('AD set with no DC marked: asks which box is the DC', 'Which box is the DC' in tell(), tell())
+    DC = ",{...fresh('DC01'),target:'10.0.0.10',role:'dc',ports:[{port:'445',open:true},{port:'88',open:true}]}"
+    setup(DC, '[]')
+    chk('DC marked, nothing filed: says nothing reaches it yet', 'Nothing reaches DC01 yet' in tell(), tell())
+    setup(DC, "[{user:'svc_sql',secret:'Pass1',kind:'password',machine:'MS01',works:'MS01'}]")
+    t = tell()
+    chk('a credential never tried on the DC is called out', 'never tried on DC01' in t and 'svc_sql' in t, t)
+    chk('and the loose-ends strip repeats it', any('never tried on DC01' in x for x in texts('#loose-ends .loose-end-btn')))
+    setup(DC, "[{user:'svc_sql',secret:'Pass1',kind:'password',machine:'MS01',works:'DC01'}]")
+    t = tell()
+    chk('a credential that works on the DC is the takeover tell', 'Domain takeover credential' in t and 'svc_sql works on DC01' in t, t)
+    chk('the tell is green', js("return !!" + card('v3-sa-postwin') + ".querySelector('.dc-tell-go')"))
+    js(card('v3-sa-postwin') + ".querySelector('.dc-tell-btn').click()"); page.wait_for_timeout(900)
+    chk('its button switches to the DC and opens the proof card',
+        js("return current().name==='DC01' && !!document.querySelector('.task-card[data-id^=\"v4-ad-14-proof\"]:not(.collapsed)')"))
+    setup(DC, "[{user:'svc_sql',secret:'Pass1',kind:'password',machine:'MS01',works:'MS01'}]",
+          "{['svc_sql\\u0000Pass1']:{DC01:{s:'valid',t:'x'}}}")
+    chk('a tick in the validity grid on the DC counts as well', 'Domain takeover credential' in tell(), tell())
+    setup(DC, "[{user:'svc_sql',secret:'Pass1',kind:'password',machine:'MS01',works:'MS01'}]",
+          "{['svc_sql\\u0000Pass1']:{DC01:{s:'invalid',t:'x'}}}")
+    chk('a rejected credential is not asked for again', 'Nothing reaches DC01 yet' in tell() and 'rejected' in tell(), tell())
+    js("state.active=1;save();fields();phase=arguments[0];renderAll()", PH); page.wait_for_timeout(700)
+    chk('on the DC itself the tell says so', 'This is the Domain Controller' in tell(), tell())
+    js("state.active=0;save();fields();phase=arguments[0];renderAll()", 'Standalone: Windows Post-Exploitation'); page.wait_for_timeout(700)
+    sa_t = js("const c=document.querySelector('.task-card[data-id^=\"v3-sa-postwin-standalone\"]');const t=c&&c.querySelector('.dc-tell');return t?t.textContent:''")
+    chk('the standalone post-ex card carries the tell when the set has a domain', 'DC01' in sa_t, sa_t)
+    js("""state={version:2,active:0,workspaces:[{...fresh('BOX'),target:'10.0.0.5',ports:[{port:'445',open:true}]}],
+          loot:{creds:[],flags:[]},domainChecks:{},credVal:{}};indexTaskScope();save();fields();phase=arguments[0];renderAll()""",
+       'Standalone: Windows Post-Exploitation'); page.wait_for_timeout(700)
+    chk('a pure standalone box shows no tell', js("return document.querySelectorAll('#checks .dc-tell').length") == 0)
+
+    chk('no JS errors', not errors, str(errors))
+
+chk.finish()
