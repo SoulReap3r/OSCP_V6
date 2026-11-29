@@ -2100,8 +2100,19 @@ function renderChecklist(){
       }
       for(const [n,a] of i.alternatives.entries()){
         const row=el('div',null,'alt-row');
-        const pre=el('pre',null,'alt-cmd');
-        pre.append(highlightCmd(sub(a.cmd,undefined,i)));
+        /* Workflow steps are commands to run, so they get the same block the
+           primaries use - dark, rounded, highlighted - not the small fallback
+           pre. The fallback lists keep their lighter look. */
+        let pre;
+        if(wf){
+          pre=el('div',null,'cmd-row');
+          const code=el('code',null,'cmd-code wf-cmd');
+          code.append(highlightCmd(sub(a.cmd,undefined,i)));
+          pre.append(code);
+        }else{
+          pre=el('pre',null,'alt-cmd');
+          pre.append(highlightCmd(sub(a.cmd,undefined,i)));
+        }
         const cp=el('button','Copy','copy-btn');
         cp.onclick=()=>copyCmd(a.cmd,cp,undefined,i);
         const hd=el('div',null,'alt-head');

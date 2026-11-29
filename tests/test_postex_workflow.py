@@ -51,7 +51,7 @@ with atlas(960, 1200) as (page, js, qsa, texts, attrs, errors):
     chk('the workflow is open by default', js("return " + card('v3-sa-postwin') + ".querySelector('.alt-section.wf-steps').open"))
     steps = js("return [...document.querySelectorAll('" + '.task-card[data-id^="v3-sa-postwin"] .wf-steps .alt-step' + "')].map(s=>s.textContent.trim())")
     chk('steps are numbered in order', steps[:3] == ['1.', '2.', '3.'] and len(steps) >= 5, str(steps))
-    cmds = js("return [...document.querySelectorAll('" + '.task-card[data-id^="v3-sa-postwin"] .wf-steps .alt-cmd' + "')].map(s=>s.textContent)")
+    cmds = js("return [...document.querySelectorAll('" + '.task-card[data-id^="v3-sa-postwin"] .wf-steps .wf-cmd' + "')].map(s=>s.textContent)")
     order = ['wmiexec', 'sekurlsa', 'reg save', 'cmdkey', '--local-auth', "-d 'corp.local'", 'bloodhound-python']
     chk('shell > dump > loot > spray local > spray domain > re-collect, in that order',
         all(k in c for k, c in zip(order, cmds)), str([c[:40] for c in cmds]))
@@ -62,6 +62,16 @@ with atlas(960, 1200) as (page, js, qsa, texts, attrs, errors):
     js("document.getElementById('mode-toggle').click()"); page.wait_for_timeout(1200)
     sa_steps = js("phase=arguments[0];renderAll();return [...document.querySelectorAll('" + '.task-card[data-id^="v3-sa-postwin-standalone"] .wf-steps .alt-step' + "')].length", 'Standalone: Windows Post-Exploitation')
     chk('the standalone post-ex card is a workflow as well', sa_steps >= 5, str(sa_steps))
+    chk('workflow commands are drawn as command blocks, like the primaries',
+        js("return document.querySelectorAll('.wf-steps code.cmd-code.wf-cmd').length") == sa_steps
+        and js("return document.querySelectorAll('.wf-steps pre.alt-cmd').length") == 0)
+    lx = js("phase=arguments[0];renderAll();const c=document.querySelector('.task-card[data-id^=\"v3-sa-postlinux\"]');"
+            "return {first:c.querySelector('.cmd-code').textContent,steps:[...c.querySelectorAll('.wf-steps .wf-cmd')].map(s=>s.textContent)}",
+            'Standalone: Linux Post-Exploitation')
+    chk('linux post-ex leads with the flag', lx['first'].startswith('cat /root/proof.txt'), lx['first'])
+    lorder = ['unshadow', 'authorized_keys', "grep -ri 'password", 'krb5', 'ss -tlnp', 'nxc ssh 10.0.0.0/24', 'ssh -i']
+    chk('linux: crack > keys > loot > domain check > position > spray > keys out, in that order',
+        all(k in c for k, c in zip(lorder, lx['steps'])) and len(lx['steps']) == 7, str([c[:30] for c in lx['steps']]))
     js("phase=arguments[0];renderAll()", PH); page.wait_for_timeout(600)
 
     # ── the domain takeover tell ───────────────────────────────────────────
