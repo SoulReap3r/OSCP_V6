@@ -1853,6 +1853,19 @@ function renderChecklist(){
       // Collapsed, never hidden: exam mode previously removed alternatives
       // outright, which is the opposite of useful when the primary fails.
       alt.className='alt-section';
+      /* Open by default on the looting cards. Everywhere else a folded list
+         stops five equivalent commands reading as five mandatory steps - but
+         post-exploitation is the one place where the alternatives ARE the
+         work: you dump every credential store, not the first that answers,
+         so hiding four of them behind a click is hiding the method. Still
+         folded in exam mode, where less on screen is the whole point, and
+         still overridden by whatever you last set it to yourself. */
+      const lootPhase=/Post-Exploitation$/.test(i.phase);
+      const ask2=(examMode?'x|':'')+i.id+'-alts';
+      const altDflt=lootPhase&&!examMode;
+      if(secState[ask2]!==undefined?secState[ask2]:altDflt)alt.open=true;
+      alt.ontoggle=()=>{secState[ask2]=alt.open;
+        try{localStorage.setItem(SEC_KEY,JSON.stringify(secState))}catch(e){}};
       const altSum=document.createElement('summary');
       altSum.className='sec-label';
       altSum.textContent='Alternative tools & fallbacks ('+i.alternatives.length+')';

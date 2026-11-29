@@ -190,6 +190,21 @@ with atlas(960, 1200) as (page, js, qsa, texts, attrs, errors):
                       return m && [...na].some(n=>n.indexOf(m[1])===0)})""")
     chk('no Next: pointer aims at a card folded away on this box', not aimed, str(aimed[:3]))
 
+    # ── the looting cards show their fallbacks ──────────────────────────────
+    # Everywhere else a folded list stops five equivalent commands reading as
+    # five mandatory steps. On post-exploitation the alternatives ARE the
+    # work - you dump every credential store, not the first that answers.
+    def alt_state(ph):
+        js("phase=arguments[0];renderAll()", ph)
+        page.wait_for_timeout(900)
+        return (len(qsa('#checks .alt-section[open]')), len(qsa('#checks .alt-section')))
+
+    setup([{'port': '445', 'open': True}], 'Standalone: Windows Post-Exploitation')
+    op, tot = alt_state('Standalone: Windows Post-Exploitation')
+    chk('post-exploitation shows every fallback list', tot > 0 and op == tot, f'{op} of {tot}')
+    op, tot = alt_state('Standalone: Windows Privilege Escalation')
+    chk('privilege escalation keeps them folded', op == 0 and tot > 0, f'{op} of {tot}')
+
     chk('no JS errors', not errors, str(errors))
 
 chk.finish()
