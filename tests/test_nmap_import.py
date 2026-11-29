@@ -42,6 +42,24 @@ with atlas(1600, 1200) as (page, js, qsa, texts, attrs, errors):
     chk('ports carry a service note',
         js("return (state.workspaces[0].ports||[]).some(p=>(p.note||'').trim())"))
 
+    # 2b. a searchmap --format atlas export lands the research on the ports
+    js("window.__notes=[]")
+    js("window.__t(arguments[0])", open(f'{S}/searchmap.atlas.json').read())
+    page.wait_for_timeout(1500)
+    msg = js("return window.__notes.join(' | ')") or ''
+    notes = js("return Object.fromEntries((state.workspaces.find(w=>w.target==='127.0.0.1').ports||[]).map(p=>[p.port,p.note||'']))")
+    chk('searchmap JSON import reported success', 'host(s)' in msg and 'failed' not in msg, msg[:80])
+    chk('port notes carry the top CVE and the searchsploit line',
+        'CVE-2021-41773' in notes.get('80', '') and 'searchsploit -x 50383' in notes.get('80', ''), str(notes))
+    chk('a port the XML did not have is added with its note', 'root:root' in notes.get('3306', ''), str(notes))
+    js("const w=state.workspaces.find(w=>w.target==='127.0.0.1');w.ports.find(p=>p.port==='80').note='my own note';save()")
+    js("window.__t(arguments[0])", open(f'{S}/searchmap.atlas.json').read()); page.wait_for_timeout(1200)
+    chk('a note you typed yourself is never overwritten',
+        js("return state.workspaces.find(w=>w.target==='127.0.0.1').ports.find(p=>p.port==='80').note") == 'my own note')
+    js("window.__t('{\"nope\":true}')"); page.wait_for_timeout(800)
+    chk('other JSON is refused with a pointer to the right command',
+        'searchmap --xml' in (js("return window.__notes.join(' | ')") or ''))
+
     # 3. re-import is idempotent
     before = js("return JSON.stringify(state.workspaces.map(w=>w.ports.length))")
     js("window.__notes=[];window.__t(arguments[0])", open(f'{S}/nmap-oX.xml').read())

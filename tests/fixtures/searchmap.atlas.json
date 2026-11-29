@@ -1,0 +1,30 @@
+{
+ "atlas": 1,
+ "searchmap": "3.0.0",
+ "profile": "exam",
+ "hosts": [
+  {
+   "ip": "127.0.0.1",
+   "hostname": "",
+   "os": "",
+   "ports": [
+    {
+     "port": 80,
+     "proto": "tcp",
+     "service": "http",
+     "product": "Apache httpd",
+     "version": "2.4.49",
+     "note": "http Apache httpd 2.4.49 | CVE-2021-41773 confirmed CVSS 9.8 searchsploit -x 50383 KEV"
+    },
+    {
+     "port": 3306,
+     "proto": "tcp",
+     "service": "mysql",
+     "product": "MariaDB",
+     "version": "10.3",
+     "note": "mysql MariaDB 10.3 | try root:(blank), root:root"
+    }
+   ]
+  }
+ ]
+}

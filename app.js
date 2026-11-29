@@ -2444,9 +2444,10 @@ function renderServiceNav(){
   if(extraPorts.length)
     foot.append(el('span',extraPorts.length+' port'+(extraPorts.length===1?'':'s')
       +' outside the common list, recorded from a scan','muted svc-foot-note'));
-  const imp=el('button','\u21ea Import nmap XML','svc-import-btn');
-  imp.title='Read an nmap -oX / -oA XML file and fill in open ports, service '
-    +'versions, hostname and OS. Parsed in your browser; nothing is uploaded.';
+  const imp=el('button','\u21ea Import nmap XML / searchmap','svc-import-btn');
+  imp.title='Read an nmap -oX / -oA XML file, or a searchmap --format atlas JSON, and fill in '
+    +'open ports, service versions, hostname and OS - searchmap adds the top CVE and default '
+    +'creds to each port note. Parsed in your browser; nothing is uploaded.';
   imp.onclick=()=>$('nmap-file').click();
   foot.append(imp);
   body.append(foot);
@@ -2707,7 +2708,26 @@ function downloadReportDraft(){
    service versions, hostname and OS per host, which is otherwise the most
    tedious manual step and the thing service-aware navigation depends on.
    Parsed in the browser; nothing is uploaded anywhere. */
+/* searchmap --format atlas: the same hosts/ports shape, with each port's note
+   already carrying product, version, the top CVE and default creds. Parsed
+   here so one import fills the ports AND lands the research on the chips. */
+function parseSearchmapJson(text){
+  let d;
+  try{d=JSON.parse(text)}catch(e){throw Error('That file is not valid JSON')}
+  if(!d||d.atlas!==1||!Array.isArray(d.hosts))
+    throw Error('Not a searchmap Atlas export - produce one with searchmap --xml scan.xml --format atlas -o box.atlas.json');
+  return d.hosts.filter(h=>h&&h.ip).map(h=>({
+    ip:String(h.ip),
+    names:h.hostname?[String(h.hostname)]:[],
+    os:h.os||'',
+    ports:(h.ports||[]).map(p=>({
+      port:String(p.port),proto:p.proto||'tcp',service:p.service||'',
+      product:p.product||'',version:p.version||'',note:(p.note||'').trim(),
+    })),
+  }));
+}
 function parseNmapXml(text){
+  if(/^\s*\{/.test(text))return parseSearchmapJson(text);
   // The commonest mistake is -oN output saved under a .xml name. Say so
   // explicitly: "not valid XML" sends people looking for a corrupt file.
   if(/^\s*(#\s*)?Nmap\s+\d|^\s*Starting Nmap|Nmap scan report for/m.test(text)
@@ -2791,10 +2811,17 @@ function applyNmapImport(plan,createNew){
     }
     ensureMachineFields(w);
     for(const p of h.ports){
-      const label=[p.service,p.product,p.version].filter(Boolean).join(' ').trim();
+      const label=(p.note||'').trim()||[p.service,p.product,p.version].filter(Boolean).join(' ').trim();
       let e=(w.ports||[]).find(x=>String(x.port)===String(p.port));
       if(!e){e={port:String(p.port),open:true,note:label};w.ports.push(e);portsSet++}
-      else{if(!e.open)portsSet++;e.open=true;if(label&&!(e.note||'').trim())e.note=label}
+      else{
+        if(!e.open)portsSet++;e.open=true;
+        // A note you typed is never overwritten. A plain nmap label is
+        // replaced when the import's note extends it - that is searchmap
+        // adding the CVE and the creds to the same service line.
+        const cur=(e.note||'').trim();
+        if(label&&(!cur||(label!==cur&&label.startsWith(cur))))e.note=label;
+      }
     }
     if(h.names.length&&(!w.name||w.name===h.ip))w.name=h.names[0].split('.')[0];
     if(w.os==='unknown'&&row.os!=='unknown')w.os=row.os;
