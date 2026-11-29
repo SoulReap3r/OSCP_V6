@@ -201,7 +201,9 @@ try:
     # ── exam mode renders the compact card ─────────────────────────────────
     # exam mode reuses the SAME command component as reference mode - no
     # parallel renderer - and adds only a Required badge and one summary line
-    _all = js("return [...document.querySelectorAll('.task-card')].map(c=>c.innerText).join('\\n')")
+    # textContent, not innerText: cards start collapsed, and these checks ask
+    # what the card CONTAINS, not what happens to be unfolded.
+    _all = js("return [...document.querySelectorAll('.task-card')].map(c=>c.textContent).join('\\n')")
     check('exam mode reuses the standard command component',
           cnt('.task-card .cmd-block') > 0 and cnt('.task-card .edit-btn') > 0)
     check('no parallel exam card renderer', cnt('.task-card .exam-body') == 0)
@@ -213,7 +215,7 @@ try:
     # rows - every branch names where to go - and a substring search over the
     # whole card caught that instead of the removed exam-mode Next line.
     _exam_lines = js("return [...document.querySelectorAll('.task-card .exam-line')]"
-                     ".map(e=>e.innerText).join('\\n')")
+                     ".map(e=>e.textContent).join('\\n')")
     check('no Next line in the exam summary', 'Next:' not in _exam_lines, _exam_lines[:80])
     check('interpretation and references are not drawn in exam mode',
           cnt('.task-card .sec-interpretation') == 0 and cnt('.task-card .sec-references') == 0)
@@ -227,7 +229,14 @@ try:
     check('the decision is the last section on the card', _last)
 
     js("document.getElementById('mode-toggle').click()"); wait(1100)
+    # Exam mode does not draw fallbacks; reference mode does. Cards start
+    # collapsed now, so presence in the DOM is the test - and opening a card
+    # is what makes one visible.
     check('reference mode restores alternatives',
+          js("return document.querySelectorAll('.alt-section').length") > 0)
+    js("""const c=[...document.querySelectorAll('.task-card')].find(c=>c.querySelector('.alt-section'));
+          if(c)c.classList.remove('collapsed')"""); wait(300)
+    check('opening a card shows its fallbacks',
           js("""return [...document.querySelectorAll('.alt-section')]
                  .filter(n=>n.offsetParent!==null).length""") > 0)
 

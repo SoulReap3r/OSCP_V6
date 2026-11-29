@@ -111,10 +111,16 @@ function requiredPorts(item){
 }
 
 /* Lowest port a card is about, for port-number ordering. No port sorts first. */
+/* The three cards that apply whatever the scan said lead the service tabs.
+   Any OTHER card with no port is a gate that closes the tab - the triage
+   step - and sorts last, not first: a portless card is not automatically a
+   lead card, and the triage gate was rendering fourth because it was. */
+const LEAD_CARDS=new Set(['v6-exp-intro','v3-enum-nxcplus','v3-sa-14e']);
 function firstPort(item){
   if(item&&item.instPort)return parseInt(item.instPort,10);
   const ps=(requiredPorts(item)||[]).map(p=>parseInt(p,10)).filter(n=>!isNaN(n));
-  return ps.length?Math.min(...ps):-1;
+  if(ps.length)return Math.min(...ps);
+  return LEAD_CARDS.has(baseId(item.id))?-1:Number.MAX_SAFE_INTEGER;
 }
 
 function isServicePhase(ph){return /Service (Enumeration|Exploitation)$/.test(ph||'')}
@@ -946,8 +952,14 @@ function isDoneId(w,id){return isDone(chk(w,id).status)}
 
 /* Card collapse state — session only, never persisted (storage stays v2-compatible) */
 const collapseOverride=new Map();
+/* Every card starts collapsed to its header. The tab is then a checklist -
+   a column of titles with their status - and you open the one you are on.
+   Before, a card expanded or not according to its status, so landing on a
+   tab of twenty todo cards drew twenty full bodies down the page. The toggle
+   is remembered per card for the session, and navigating to a card by a
+   decision row, a see-also or a loose-end opens it. */
 function isCollapsed(id,status){
-  return collapseOverride.has(id)?collapseOverride.get(id):isClosed(status);
+  return collapseOverride.has(id)?collapseOverride.get(id):true;
 }
 
 /* Minimal dependency-free shell tokeniser. Builds DOM nodes, never innerHTML. */
@@ -1476,7 +1488,7 @@ function renderChecklist(){
     collapseBtn.title=collapsed?'Expand task':'Collapse task';
     collapseBtn.setAttribute('aria-expanded',collapsed?'false':'true');
     collapseBtn.setAttribute('aria-label',(collapsed?'Expand ':'Collapse ')+i.title);
-    collapseBtn.onclick=()=>{
+    const toggleCard=()=>{
       const next=!card.classList.contains('collapsed');
       collapseOverride.set(i.id,next);
       card.classList.toggle('collapsed',next);
@@ -1484,6 +1496,7 @@ function renderChecklist(){
       collapseBtn.setAttribute('aria-expanded',next?'false':'true');
       collapseBtn.setAttribute('aria-label',(next?'Expand ':'Collapse ')+i.title);
     };
+    collapseBtn.onclick=toggleCard;
     actions.append(flag,collapseBtn);
     head.append(actions);
 
@@ -1497,6 +1510,10 @@ function renderChecklist(){
       head.append(tag);
     }
     const ttl=el('h3',null,'task-title');ttl.append(hlText(i.title,q));
+    // With every card starting collapsed, the title is what you reach for.
+    ttl.style.cursor='pointer';
+    ttl.title='Click to '+(collapsed?'expand':'collapse');
+    ttl.onclick=toggleCard;
     /* Which instance this is. Only shown when the card actually split, so a
        service running on one port reads exactly as it did before. */
     if(i.instPort)ttl.append(el('span',' · port '+i.instPort,'inst-port'));
@@ -2738,11 +2755,15 @@ function cycleCredVal(cr,host){
 function gotoTaskById(id){
   const hit=data.find(i=>i.id===id);
   if(!hit)return;
+  // Arriving at a card means wanting to read it, so it opens; set before the
+  // render so the first paint is already expanded rather than flickering.
+  collapseOverride.set(id,false);
   setPhase(hit.phase);
   setPage('checklist');
   setTimeout(()=>{
     const card=document.querySelector('.task-card[data-id="'+CSS.escape(id)+'"]');
-    if(card){card.scrollIntoView({behavior:'smooth',block:'start'});
+    if(card){card.classList.remove('collapsed');
+      card.scrollIntoView({behavior:'smooth',block:'start'});
       card.classList.add('jump-flash');setTimeout(()=>card.classList.remove('jump-flash'),1300);}
   },60);
 }
