@@ -108,6 +108,24 @@ with atlas(960, 1200) as (page, js, qsa, texts, attrs, errors):
        'Standalone: Windows Post-Exploitation'); page.wait_for_timeout(700)
     chk('a pure standalone box shows no tell', js("return document.querySelectorAll('#checks .dc-tell').length") == 0)
 
+    # ── an open port expands its cards ─────────────────────────────────────
+    js("localStorage.removeItem('oscp-atlas-card-open');collapseOverride.clear()")
+    js("""state={version:2,active:0,workspaces:[{...fresh('BOX'),target:'10.0.0.5',
+          ports:[{port:'445',open:true},{port:'80',open:false}]}],loot:{creds:[],flags:[]},domainChecks:{},credVal:{}};
+          indexTaskScope();save();fields();phase=arguments[0];renderAll()""", 'Standalone: Service Enumeration')
+    page.wait_for_timeout(900)
+    st = js("""return [...document.querySelectorAll('#checks .task-card')].map(c=>{
+          const i=data.find(x=>x.id===c.dataset.id.split('#')[0]);
+          return {id:c.dataset.id,ports:(i&&i.ports)||[],open:!c.classList.contains('collapsed')}})""")
+    smb = [c for c in st if '445' in [str(p) for p in c['ports']]]
+    other = [c for c in st if c['ports'] and '445' not in [str(p) for p in c['ports']]]
+    chk('cards for the open port start expanded', smb and all(c['open'] for c in smb), str([(c['id'],c['open']) for c in smb]))
+    chk('cards for ports that are not open stay collapsed', all(not c['open'] for c in other), str([(c['id'],c['open']) for c in other][:5]))
+    js("rememberCollapse(arguments[0],true);renderAll()", smb[0]['id']); page.wait_for_timeout(600)
+    chk('closing one is still remembered over the port rule',
+        js("return document.querySelector('.task-card[data-id=\"'+arguments[0]+'\"]').classList.contains('collapsed')", smb[0]['id']))
+    js("localStorage.removeItem('oscp-atlas-card-open');collapseOverride.clear()")
+
     chk('no JS errors', not errors, str(errors))
 
 chk.finish()

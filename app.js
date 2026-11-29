@@ -1491,9 +1491,15 @@ function renderChecklist(){
     const c=chk(w,i.id);
     const group=classifyPhase(i.phase);
     const portMiss=!portApplies(i)&&c.status==='todo';
+    /* A card for a port that is open on this box starts expanded: you ticked
+       the port, so this is work you are about to do and its commands should
+       be on screen. Portless cards and cards whose port is not open start
+       collapsed as before. A remembered toggle wins over both. */
+    const req=requiredPorts(i);
+    const portHit=scanned&&!!req&&req.some(p=>openPorts.has(p))&&!osExcludes(w,i.phase);
     const collapsed=collapseOverride.has(i.id)
       ? collapseOverride.get(i.id)
-      : (isCollapsed(i.id,c.status)||portMiss);
+      : (portHit?false:(isCollapsed(i.id,c.status)||portMiss));
     const card=el('article',null,'task-card '+c.status+(c.flagged?' flagged':'')
       +(collapsed?' collapsed':'')+(portMiss?' port-na':''));
     card.dataset.group=group;
