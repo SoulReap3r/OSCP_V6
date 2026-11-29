@@ -1554,7 +1554,11 @@ function renderChecklist(){
       // open/closed is remembered per MODE, so folding something away for the
       // exam does not also fold it away when you are revising
       const sk=(examMode?'x|':'')+i.id+'-'+label;
-      const dflt=examMode?EXAM_OPEN.has(label):!SEC_DEFAULT_CLOSED.has(label);
+      /* Every section starts folded. An opened card is then a list of its
+         parts - objective, commands, expected, evidence, decision - and you
+         open the one you need. What you open is remembered per card and per
+         mode, so a section you use on a card stays open on that card. */
+      const dflt=false;
       if(secState[sk]!==undefined?secState[sk]:dflt)d.open=true;
       const sum=document.createElement('summary');
       sum.className='sec-label';sum.textContent=label;
@@ -1871,7 +1875,8 @@ function renderChecklist(){
       const CMD_KEY='oscp-atlas-cmd-open';
       let cmdState={};
       try{cmdState=JSON.parse(localStorage.getItem(CMD_KEY)||'{}')}catch(e){}
-      // the command is the point of the card: open in both modes
+      // The one section open by default: the command is the point of the
+      // card. Everything else on the card starts folded; this does not.
       if(cmdState[i.id]!==undefined?cmdState[i.id]:true)details.open=true;
       details.ontoggle=()=>{
         let s={};try{s=JSON.parse(localStorage.getItem(CMD_KEY)||'{}')}catch(e){}
