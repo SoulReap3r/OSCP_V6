@@ -563,7 +563,7 @@
    }
   ],
   "expected": "Each open port annotated with a product and version, and default-script output underneath — HTTP titles, SMB signing and OS guess, certificate names, anonymous FTP. <PORTS> fills in from the ports you ticked for this host. The -oA run also writes scans/targeted.xml, which the Services panel imports to fill in open ports, service versions, hostname and OS for every host in the file.",
-  "interpretation": "A precise version is a finding; \"tcpwrapped\" or a bare service name is not, and means you should probe that port by hand. Read the script output, not just the version column — an HTTP title naming an application, or SMB signing being disabled, is often more useful than the banner. Where nmap reports a version it is inferring from behaviour, so treat it as strong evidence rather than proof, and confirm before committing to a version-specific exploit. This is the scan whose XML is worth keeping: -sCV is what writes product and version into the file, so a plain -p- sweep imports ports with every service blank. Run it against all your assigned hosts at once and feed scans/targeted.xml to the Import nmap XML button. Measured on a three-host set: 279 seconds for -sCV across the 42 distinct open ports, against 200 seconds for a single --top-ports 1000 -sCV pass that MISSED 24 ports including 9389 (AD Web Services), 47001 (WinRM over HTTP) and a non-standard 44444 — exactly the kind of port that turns out to be the intended way in. Six and a half minutes once, for every host, is cheap against a 24-hour clock.\n\nA version number beats a port number. Where nmap cannot name a service it prints the raw reply underneath as fingerprint-strings, and that block usually contains the product name in plain text. Three of the nine challenge-lab standalones were resolved by reading it or searching the literal string, on ports nmap had labelled unisql, ftp-proxy and unknown.\n\nNSE is the course-sanctioned vulnerability scanner and the only one you may use: the exam prohibits Nessus, OpenVAS and NeXpose, and module 7 teaches Nessus anyway. Check a script’s category before running it - safe and intrusive are not the same risk - and read any third-party .nse before you copy it into /usr/share/nmap/scripts and run --script-updatedb.",
+  "interpretation": "A precise version is a finding; \"tcpwrapped\" or a bare service name is not, and means you should probe that port by hand. Read the script output, not just the version column — an HTTP title naming an application, or SMB signing being disabled, is often more useful than the banner. Where nmap reports a version it is inferring from behaviour, so treat it as strong evidence rather than proof, and confirm before committing to a version-specific exploit. This is the scan whose XML is worth keeping: -sCV is what writes product and version into the file, so a plain -p- sweep imports ports with every service blank. Run it against all your assigned hosts at once and feed scans/targeted.xml to the Import nmap XML button. Measured on a three-host set: 279 seconds for -sCV across the 42 distinct open ports, against 200 seconds for a single --top-ports 1000 -sCV pass that MISSED 24 ports including 9389 (AD Web Services), 47001 (WinRM over HTTP) and a non-standard 44444 — exactly the kind of port that turns out to be the intended way in. Six and a half minutes once, for every host, is cheap against a 24-hour clock.\n\nA version number beats a port number. Where nmap cannot name a service it prints the raw reply underneath as fingerprint-strings, and that block usually contains the product name in plain text. Three of the nine challenge-lab standalones were resolved by reading it or searching the literal string, on ports nmap had labelled unisql, ftp-proxy and unknown.\n\nNSE is the course-sanctioned vulnerability scanner and the only one you may use: the exam prohibits Nessus, OpenVAS and NeXpose, and module 7 teaches Nessus anyway. Check a script’s category before running it - safe and intrusive are not the same risk - and read any third-party .nse before you copy it into /usr/share/nmap/scripts and run --script-updatedb.\n\nTwo ways to turn a version into a vulnerability, and they answer different questions. searchsploit greps a local copy of Exploit-DB for your string: offline, instant, and it only knows about things someone wrote an exploit for. The vulners script takes the CPE nmap already derived and asks vulners.com what is known, which returns scored CVEs with links and finds issues that have no Exploit-DB entry - but it needs internet from Kali, which the lab VPN does not give you. Run both where you can, and treat searchsploit as the one that always works.",
   "decision": [
    {
     "set": "done_find",
@@ -584,6 +584,10 @@
    }
   ],
   "alternatives": [
+   {
+    "cmd": "nmap -sV --script vulners -p '<PORT>' $IP",
+    "explanation": "Maps the version nmap found to scored CVEs with links, in one pass. Needs internet from Kali; searchsploit is the offline equivalent"
+   },
    {
     "cmd": "nmap --script-help \"<SCRIPT>\" && grep \"\\\"vuln\\\"\" /usr/share/nmap/scripts/script.db",
     "explanation": "Read what a script does and list the whole vuln category before running it. NSE is allowed where Nessus is not"
@@ -1139,7 +1143,7 @@
    }
   ],
   "expected": "A per-protocol block for each service that is listening, with a status line per attempt: a plus marker for a successful bind, Pwn3d! where the credential has administrative access, and an explicit failure such as STATUS_LOGON_FAILURE or STATUS_ACCESS_DENIED where it does not. Unauthenticated mode additionally prints share listings, SMB signing state and the OS banner.",
-  "interpretation": "Read the three outcomes apart. A successful bind with no data usually means the session worked and the account has no rights, which is a real finding about the account. An explicit logon failure is a credential answer. Silence or a connection error for a protocol is a reachability answer and says nothing about credentials - do not record it as tested. Pwn3d! on SMB means admin-level access and a likely immediate shell path; a plain success on WinRM may still be enough for evil-winrm if the user is in the right local group, so test it rather than assuming. A null or guest session being refused is the normal case on a modern Windows host and is a complete result, not a failure. Because this wraps many protocols, the one risk worth watching is volume against authentication: repeated credential tests and the credential-reuse mode will trip lockout policies, and the reuse mode reaches other hosts, so keep it inside your scope.\n\nNot taught in PEN-200. This tool does not appear in the reviewed course text, so it is not part of the official method - but it is not on the prohibited list either, and the prohibited list is specific. Treat it as allowed and your judgement, know the course-taught equivalent in case you ever need to justify it, and do not let it be the only way you know how to do this.",
+  "interpretation": "Read the three outcomes apart. A successful bind with no data usually means the session worked and the account has no rights, which is a real finding about the account. An explicit logon failure is a credential answer. Silence or a connection error for a protocol is a reachability answer and says nothing about credentials - do not record it as tested. Pwn3d! on SMB means admin-level access and a likely immediate shell path; a plain success on WinRM may still be enough for evil-winrm if the user is in the right local group, so test it rather than assuming. A null or guest session being refused is the normal case on a modern Windows host and is a complete result, not a failure. Because this wraps many protocols, the one risk worth watching is volume against authentication: repeated credential tests and the credential-reuse mode will trip lockout policies, and the reuse mode reaches other hosts, so keep it inside your scope.\n\nNot taught in PEN-200. This tool does not appear in the reviewed course text, so it is not part of the official method - but it is not on the prohibited list either, and the prohibited list is specific. Treat it as allowed and your judgement, know the course-taught equivalent in case you ever need to justify it, and do not let it be the only way you know how to do this.\n\nRecord the product and version exactly as the scan printed them, then search that string. A version number is the one finding that works on every service, and it is the cheapest check you have - one search decides whether the rest of this card is the fast path or the slow one. Read any exploit with searchsploit -x before running it: confirm the version and platform match, and never run an unreviewed PoC against a scored machine.",
   "decision": [
    {
     "set": "done_find",
@@ -1159,6 +1163,14 @@
    }
   ],
   "alternatives": [
+   {
+    "cmd": "searchsploit '<PRODUCT>' '<VERSION>'",
+    "explanation": "The version you just read is a finding in its own right. Search it before working the service by hand, and read the result with searchsploit -x before you run anything"
+   },
+   {
+    "cmd": "searchsploit -x '<EDB_ID>'",
+    "explanation": "Read the exploit first: confirm it targets your exact version and platform, and see what you have to edit. A blind run can crash a scored machine"
+   },
    {
     "cmd": "nxc_plus -t $IP --no-nmap",
     "explanation": "Skip the built-in nmap stage when you already have a scan - goes straight to protocol testing"
@@ -1187,7 +1199,14 @@
    }
   ],
   "install": "nxc_plus is not a stock Kali package. Install it from https://github.com/SoulReap3r/nxc_plus.",
-  "priority": 2
+  "priority": 2,
+  "seeAlso": [
+   {
+    "id": "v3-sa-25",
+    "title": "Searchsploit for known CVEs",
+    "why": "the deeper pass once you have the exact product and version"
+   }
+  ]
  },
  {
   "id": "v3-sa-14e",
@@ -1242,7 +1261,7 @@
    }
   ],
   "expected": "Version detection prints a product and version, or a SERVICE line reading unknown followed by a fingerprint-strings block of raw response data. A raw connection prints a banner, an error, or nothing until you send something. curl prints response headers, or connection reset for a non-HTTP service.",
-  "interpretation": "A version number beats a port number. Never discard a port because the service database has no entry for it, and never trust the name nmap guesses from the port alone - in the challenge labs the same service was reported as ftp-proxy in one scan and freeswitch-event in another, and a WiFi Mouse server was labelled unisql. Search the literal product string from the fingerprint block; that single search is what resolved three of the nine standalone boxes.\n\nRead fingerprint-strings even when it looks like noise. It is the raw bytes the service replied with, and the product name is very often sitting in it in plain text.\n\nSilence is not an empty port. Many services expect the client to speak first, so send a newline, then an HTTP request line, then an arbitrary string, and read whatever complaint comes back as a fingerprint.\n\nfiltered is not closed. One lab box returned ten open ports and sixty-five thousand filtered, including a port belonging to the very daemon that owned the box; another returned a fully filtered TCP scan and was still fully exploitable. A filtered result is a statement about the firewall, not about the host - and it is a strong argument for scanning UDP on that target next.\n\nTreat tcpwrapped the same way: it means the handshake completed and then the connection was dropped, so something is listening and you have learned nothing about what.",
+  "interpretation": "A version number beats a port number. Never discard a port because the service database has no entry for it, and never trust the name nmap guesses from the port alone - in the challenge labs the same service was reported as ftp-proxy in one scan and freeswitch-event in another, and a WiFi Mouse server was labelled unisql. Search the literal product string from the fingerprint block; that single search is what resolved three of the nine standalone boxes.\n\nRead fingerprint-strings even when it looks like noise. It is the raw bytes the service replied with, and the product name is very often sitting in it in plain text.\n\nSilence is not an empty port. Many services expect the client to speak first, so send a newline, then an HTTP request line, then an arbitrary string, and read whatever complaint comes back as a fingerprint.\n\nfiltered is not closed. One lab box returned ten open ports and sixty-five thousand filtered, including a port belonging to the very daemon that owned the box; another returned a fully filtered TCP scan and was still fully exploitable. A filtered result is a statement about the firewall, not about the host - and it is a strong argument for scanning UDP on that target next.\n\nTreat tcpwrapped the same way: it means the handshake completed and then the connection was dropped, so something is listening and you have learned nothing about what.\n\nRecord the product and version exactly as the scan printed them, then search that string. A version number is the one finding that works on every service, and it is the cheapest check you have - one search decides whether the rest of this card is the fast path or the slow one. Read any exploit with searchsploit -x before running it: confirm the version and platform match, and never run an unreviewed PoC against a scored machine.",
   "decision": [
    {
     "set": "done_find",
@@ -1264,6 +1283,14 @@
   ],
   "alternatives": [
    {
+    "cmd": "searchsploit '<PRODUCT>' '<VERSION>'",
+    "explanation": "The version you just read is a finding in its own right. Search it before working the service by hand, and read the result with searchsploit -x before you run anything"
+   },
+   {
+    "cmd": "searchsploit -x '<EDB_ID>'",
+    "explanation": "Read the exploit first: confirm it targets your exact version and platform, and see what you have to edit. A blind run can crash a scored machine"
+   },
+   {
     "cmd": "nmap -Pn --reason -sV --version-all -p <PORT> $IP",
     "explanation": "Aggressive version detection, worth the extra time on a port nothing else has identified",
     "note": "Slower, and it tries every probe. Run it on the one stubborn port, not across the whole host."
@@ -1272,7 +1299,14 @@
   "conditional": {
    "when": "your scan reports a port as unknown, tcpwrapped, filtered or with no version"
   },
-  "priority": 4
+  "priority": 4,
+  "seeAlso": [
+   {
+    "id": "v3-sa-25",
+    "title": "Searchsploit for known CVEs",
+    "why": "the deeper pass once you have the exact product and version"
+   }
+  ]
  },
  {
   "id": "v3-sa-6",
@@ -1343,6 +1377,14 @@
    }
   ],
   "alternatives": [
+   {
+    "cmd": "searchsploit '<PRODUCT>' '<VERSION>'",
+    "explanation": "The version you just read is a finding in its own right. Search it before working the service by hand, and read the result with searchsploit -x before you run anything"
+   },
+   {
+    "cmd": "searchsploit -x '<EDB_ID>'",
+    "explanation": "Read the exploit first: confirm it targets your exact version and platform, and see what you have to edit. A blind run can crash a scored machine"
+   },
    {
     "cmd": "curl -s ftp://anonymous:@$IP/ --list-only",
     "explanation": "Non-interactive listing of the FTP root through curl"
@@ -1447,6 +1489,14 @@
   ],
   "alternatives": [
    {
+    "cmd": "searchsploit '<PRODUCT>' '<VERSION>'",
+    "explanation": "The version you just read is a finding in its own right. Search it before working the service by hand, and read the result with searchsploit -x before you run anything"
+   },
+   {
+    "cmd": "searchsploit -x '<EDB_ID>'",
+    "explanation": "Read the exploit first: confirm it targets your exact version and platform, and see what you have to edit. A blind run can crash a scored machine"
+   },
+   {
     "cmd": "nc $IP 22",
     "explanation": "Grab the banner straight off the socket - the exact version string for a searchsploit lookup"
    },
@@ -1483,6 +1533,11 @@
     "id": "v6-exp-ssh",
     "title": "SSH exploitation - key reuse, found keys and targeted spraying (22)",
     "why": "what to do with this service once you know what it is"
+   },
+   {
+    "id": "v3-sa-25",
+    "title": "Searchsploit for known CVEs",
+    "why": "the deeper pass once you have the exact product and version"
    }
   ]
  },
@@ -1537,7 +1592,7 @@
    }
   ],
   "expected": "smtp-commands lists the verbs the server advertises in its EHLO response. smtp-enum-users either names accounts it confirmed or reports that the method was refused. smtp-user-enum prints one line per candidate, with existing accounts marked as existing and the rest as not, and a count at the end.",
-  "interpretation": "Everything here depends on whether the server distinguishes real recipients from imaginary ones, and most modern ones do not. If VRFY is disabled you will see a 502 refusal - that is a complete answer for that method, so switch to the RCPT approach rather than retrying. The trap is the 252 response: it means the server will accept the address but refuses to confirm it exists, and because it answers 252 to everything, an enumeration run against it reports every single name as valid. If your output marks the whole wordlist as existing, you have found a server that cannot be enumerated, not a host with ten thousand users. Check that result against two obviously fake names before you build a password list from it. A confirmed username list is worth real time here, because usernames are what unlock SSH, SMB and web logins elsewhere on the box; an open relay, by contrast, is a reportable finding that rarely leads anywhere on an exam machine. Keep the wordlist small - a names list of thousands of entries against one mail server is minutes you will want back.",
+  "interpretation": "Everything here depends on whether the server distinguishes real recipients from imaginary ones, and most modern ones do not. If VRFY is disabled you will see a 502 refusal - that is a complete answer for that method, so switch to the RCPT approach rather than retrying. The trap is the 252 response: it means the server will accept the address but refuses to confirm it exists, and because it answers 252 to everything, an enumeration run against it reports every single name as valid. If your output marks the whole wordlist as existing, you have found a server that cannot be enumerated, not a host with ten thousand users. Check that result against two obviously fake names before you build a password list from it. A confirmed username list is worth real time here, because usernames are what unlock SSH, SMB and web logins elsewhere on the box; an open relay, by contrast, is a reportable finding that rarely leads anywhere on an exam machine. Keep the wordlist small - a names list of thousands of entries against one mail server is minutes you will want back.\n\nRecord the product and version exactly as the scan printed them, then search that string. A version number is the one finding that works on every service, and it is the cheapest check you have - one search decides whether the rest of this card is the fast path or the slow one. Read any exploit with searchsploit -x before running it: confirm the version and platform match, and never run an unreviewed PoC against a scored machine.",
   "decision": [
    {
     "set": "done_find",
@@ -1558,6 +1613,14 @@
    }
   ],
   "alternatives": [
+   {
+    "cmd": "searchsploit '<PRODUCT>' '<VERSION>'",
+    "explanation": "The version you just read is a finding in its own right. Search it before working the service by hand, and read the result with searchsploit -x before you run anything"
+   },
+   {
+    "cmd": "searchsploit -x '<EDB_ID>'",
+    "explanation": "Read the exploit first: confirm it targets your exact version and platform, and see what you have to edit. A blind run can crash a scored machine"
+   },
    {
     "cmd": "smtp-user-enum -M RCPT -U /usr/share/seclists/Usernames/Names/names.txt -t $IP",
     "explanation": "RCPT TO enumeration, which is what you switch to when VRFY is disabled",
@@ -1586,6 +1649,11 @@
     "id": "v6-exp-mail",
     "title": "Mail exploitation - relay, mailbox access and the client-side handoff (25, 110, 143)",
     "why": "what to do with this service once you know what it is"
+   },
+   {
+    "id": "v3-sa-25",
+    "title": "Searchsploit for known CVEs",
+    "why": "the deeper pass once you have the exact product and version"
    }
   ],
   "priority": 16
@@ -1638,7 +1706,7 @@
    }
   ],
   "expected": "A successful transfer prints the full zone as a long list of records, SOA first, then A, CNAME, SRV and the rest. A refusal prints Transfer failed. or a response with no answer section. The reverse lookup either returns a PTR record naming the host or reports that none exists.",
-  "interpretation": "A failed transfer is the normal outcome and it is a finished result, not an error to retry with different tools. The one thing worth checking before you accept it is the zone name, because asking for a zone the server does not host fails in exactly the same way as a server that refuses transfers - if you are guessing the domain, you have not really tested this. When a transfer does succeed it is one of the best findings in recon: SRV records point at domain controllers and services, and the A records give you every hostname to put in /etc/hosts, which is often the step that makes a virtual-hosted web application appear. Subdomain brute-forcing is a different question and only pays off when you already know a real domain. The reverse lookup is cheap and occasionally hands you the hostname you needed for the /etc/hosts card. Whatever names you get here, write them into /etc/hosts before going back to the web service.",
+  "interpretation": "A failed transfer is the normal outcome and it is a finished result, not an error to retry with different tools. The one thing worth checking before you accept it is the zone name, because asking for a zone the server does not host fails in exactly the same way as a server that refuses transfers - if you are guessing the domain, you have not really tested this. When a transfer does succeed it is one of the best findings in recon: SRV records point at domain controllers and services, and the A records give you every hostname to put in /etc/hosts, which is often the step that makes a virtual-hosted web application appear. Subdomain brute-forcing is a different question and only pays off when you already know a real domain. The reverse lookup is cheap and occasionally hands you the hostname you needed for the /etc/hosts card. Whatever names you get here, write them into /etc/hosts before going back to the web service.\n\nRecord the product and version exactly as the scan printed them, then search that string. A version number is the one finding that works on every service, and it is the cheapest check you have - one search decides whether the rest of this card is the fast path or the slow one. Read any exploit with searchsploit -x before running it: confirm the version and platform match, and never run an unreviewed PoC against a scored machine.",
   "decision": [
    {
     "set": "done_find",
@@ -1659,6 +1727,14 @@
    }
   ],
   "alternatives": [
+   {
+    "cmd": "searchsploit '<PRODUCT>' '<VERSION>'",
+    "explanation": "The version you just read is a finding in its own right. Search it before working the service by hand, and read the result with searchsploit -x before you run anything"
+   },
+   {
+    "cmd": "searchsploit -x '<EDB_ID>'",
+    "explanation": "Read the exploit first: confirm it targets your exact version and platform, and see what you have to edit. A blind run can crash a scored machine"
+   },
    {
     "cmd": "dnsrecon -d '<DOMAIN>' -n $IP -t axfr",
     "explanation": "Zone transfer through dnsrecon: it tries every nameserver it finds rather than the one you guessed"
@@ -1700,7 +1776,14 @@
   "ports": [
    "53"
   ],
-  "priority": 15
+  "priority": 15,
+  "seeAlso": [
+   {
+    "id": "v3-sa-25",
+    "title": "Searchsploit for known CVEs",
+    "why": "the deeper pass once you have the exact product and version"
+   }
+  ]
  },
  {
   "id": "v6-svc-tftp",
@@ -1738,7 +1821,7 @@
    }
   ],
   "expected": "A successful get writes the file into your current directory and prints a transfer summary with the byte count. A missing file or a refusal usually just times out, because TFTP over UDP gives no error for most failures — silence is the normal failure mode here.",
-  "interpretation": "The silent failure is the thing to plan around: you cannot distinguish \"file not found\" from \"server ignored me\", so TFTP is a guessing game and the nmap filename list is worth more than manual attempts. Because there is no authentication, the only question is what the server root contains and whether it is writable. Where TFTP appears alongside a web server, always test the write, because a shared root is the standard misconfiguration and it is an unauthenticated foothold. Remember this port only appears if you ran the UDP scan — if you have not, that is the gap, not this service.",
+  "interpretation": "The silent failure is the thing to plan around: you cannot distinguish \"file not found\" from \"server ignored me\", so TFTP is a guessing game and the nmap filename list is worth more than manual attempts. Because there is no authentication, the only question is what the server root contains and whether it is writable. Where TFTP appears alongside a web server, always test the write, because a shared root is the standard misconfiguration and it is an unauthenticated foothold. Remember this port only appears if you ran the UDP scan — if you have not, that is the gap, not this service.\n\nRecord the product and version exactly as the scan printed them, then search that string. A version number is the one finding that works on every service, and it is the cheapest check you have - one search decides whether the rest of this card is the fast path or the slow one. Read any exploit with searchsploit -x before running it: confirm the version and platform match, and never run an unreviewed PoC against a scored machine.",
   "decision": [
    {
     "set": "done_find",
@@ -1760,6 +1843,14 @@
   ],
   "alternatives": [
    {
+    "cmd": "searchsploit '<PRODUCT>' '<VERSION>'",
+    "explanation": "The version you just read is a finding in its own right. Search it before working the service by hand, and read the result with searchsploit -x before you run anything"
+   },
+   {
+    "cmd": "searchsploit -x '<EDB_ID>'",
+    "explanation": "Read the exploit first: confirm it targets your exact version and platform, and see what you have to edit. A blind run can crash a scored machine"
+   },
+   {
     "cmd": "nmap -sU -p 69 --script tftp-enum --script-args tftp-enum.filelist=/usr/share/nmap/nselib/data/tftplist.txt $IP",
     "explanation": "Guess filenames when you cannot list. Device configs are the usual prize"
    }
@@ -1776,6 +1867,11 @@
     "id": "v6-exp-tftp",
     "title": "TFTP exploitation - blind writes into a served directory (69 UDP)",
     "why": "what to do with this service once you know what it is"
+   },
+   {
+    "id": "v3-sa-25",
+    "title": "Searchsploit for known CVEs",
+    "why": "the deeper pass once you have the exact product and version"
    }
   ],
   "priority": 12
@@ -1819,7 +1915,7 @@
    }
   ],
   "expected": "finger prints a Login/Name/Tty/Idle table, or \"no one logged on\" for an empty host; a query for a non-existent user prints \"no such user\". rlogin either drops straight to a shell prompt, asks for a password, or prints \"Permission denied\".",
-  "interpretation": "Finding these services at all tells you the host is old or deliberately misconfigured, and on an exam box that is a signpost rather than an accident. Work finger first because it is free username enumeration, and feed those names into every other service on the host — a user list is worth more than a shell on one service. For the r-services the question is never the password, it is whether the target trusts you: try root and every username finger gave you, because .rhosts entries are per-account and a trust for a service account is as useful as one for root. rsh is the one to try last and the one most likely to work non-interactively. If rlogin asks for a password, stop and treat it as a normal credential attack rather than grinding it — the trust relationship is the vulnerability, not the password.",
+  "interpretation": "Finding these services at all tells you the host is old or deliberately misconfigured, and on an exam box that is a signpost rather than an accident. Work finger first because it is free username enumeration, and feed those names into every other service on the host — a user list is worth more than a shell on one service. For the r-services the question is never the password, it is whether the target trusts you: try root and every username finger gave you, because .rhosts entries are per-account and a trust for a service account is as useful as one for root. rsh is the one to try last and the one most likely to work non-interactively. If rlogin asks for a password, stop and treat it as a normal credential attack rather than grinding it — the trust relationship is the vulnerability, not the password.\n\nRecord the product and version exactly as the scan printed them, then search that string. A version number is the one finding that works on every service, and it is the cheapest check you have - one search decides whether the rest of this card is the fast path or the slow one. Read any exploit with searchsploit -x before running it: confirm the version and platform match, and never run an unreviewed PoC against a scored machine.",
   "decision": [
    {
     "set": "done_find",
@@ -1840,6 +1936,14 @@
    }
   ],
   "alternatives": [
+   {
+    "cmd": "searchsploit '<PRODUCT>' '<VERSION>'",
+    "explanation": "The version you just read is a finding in its own right. Search it before working the service by hand, and read the result with searchsploit -x before you run anything"
+   },
+   {
+    "cmd": "searchsploit -x '<EDB_ID>'",
+    "explanation": "Read the exploit first: confirm it targets your exact version and platform, and see what you have to edit. A blind run can crash a scored machine"
+   },
    {
     "cmd": "for u in $(cat /usr/share/seclists/Usernames/Names/names.txt); do finger $u@$IP 2>/dev/null | grep -v 'no such user'; done",
     "explanation": "User enumeration by loop - finger-user-enum is not packaged on this box, and the finger client that is does the same job"
@@ -1865,6 +1969,11 @@
     "id": "v6-exp-runix",
     "title": "r-services exploitation - trust relationships without a password (512-514)",
     "why": "what to do with this service once you know what it is"
+   },
+   {
+    "id": "v3-sa-25",
+    "title": "Searchsploit for known CVEs",
+    "why": "the deeper pass once you have the exact product and version"
    }
   ],
   "priority": 18,
@@ -1940,7 +2049,7 @@
    }
   ],
   "expected": "whatweb prints one line per URL with the status code, page title and detected technologies such as Apache, PHP or WordPress. gobuster prints hits as they come, like /admin (Status: 301) [Size: 312], and ends with a progress summary. The info-leak sweep either returns nothing or dumps file contents straight to the terminal.",
-  "interpretation": "First decide what you are looking at. A default Apache, nginx or IIS welcome page means the interesting content is elsewhere - another port, another virtual host, or a path you have not found - whereas a login form, an upload page or a named product is the actual target and deserves your attention before any brute-force finishes. Status codes carry most of the information: 301 and 302 are real paths, usually a directory, and are worth following; 403 means the path exists but is denied, which is still a finding; 401 means authentication, so look for default credentials. The dangerous failure mode is a server that answers 200 to everything, which fills gobuster with hundreds of fake hits - if every result has the same size, the wordlist is telling you nothing and you need to filter or change approach. A redirect to a hostname that does not resolve means stop and fix /etc/hosts. Remember that an empty gobuster run is a genuine result for that wordlist only, and that the quick info-leak checks cost two seconds and occasionally hand you the whole box, so run them before the long scans rather than after.\n\nRun nikto with -maxtime and -nointeractive or it will sit on a prompt and spend an hour. Never run -Tuning 6: that bucket is denial of service, and crashing a scored machine costs you a revert at best. Read the output as leads rather than findings - it reports every header and every interesting path, and what matters is the two or three lines naming a version, an admin console or a backup file. It is explicitly on the allowed tool list, so the only cost is time.",
+  "interpretation": "First decide what you are looking at. A default Apache, nginx or IIS welcome page means the interesting content is elsewhere - another port, another virtual host, or a path you have not found - whereas a login form, an upload page or a named product is the actual target and deserves your attention before any brute-force finishes. Status codes carry most of the information: 301 and 302 are real paths, usually a directory, and are worth following; 403 means the path exists but is denied, which is still a finding; 401 means authentication, so look for default credentials. The dangerous failure mode is a server that answers 200 to everything, which fills gobuster with hundreds of fake hits - if every result has the same size, the wordlist is telling you nothing and you need to filter or change approach. A redirect to a hostname that does not resolve means stop and fix /etc/hosts. Remember that an empty gobuster run is a genuine result for that wordlist only, and that the quick info-leak checks cost two seconds and occasionally hand you the whole box, so run them before the long scans rather than after.\n\nRun nikto with -maxtime and -nointeractive or it will sit on a prompt and spend an hour. Never run -Tuning 6: that bucket is denial of service, and crashing a scored machine costs you a revert at best. Read the output as leads rather than findings - it reports every header and every interesting path, and what matters is the two or three lines naming a version, an admin console or a backup file. It is explicitly on the allowed tool list, so the only cost is time.\n\nRecord the product and version exactly as the scan printed them, then search that string. A version number is the one finding that works on every service, and it is the cheapest check you have - one search decides whether the rest of this card is the fast path or the slow one. Read any exploit with searchsploit -x before running it: confirm the version and platform match, and never run an unreviewed PoC against a scored machine.",
   "decision": [
    {
     "set": "done_find",
@@ -1960,6 +2069,14 @@
    }
   ],
   "alternatives": [
+   {
+    "cmd": "searchsploit '<PRODUCT>' '<VERSION>'",
+    "explanation": "The version you just read is a finding in its own right. Search it before working the service by hand, and read the result with searchsploit -x before you run anything"
+   },
+   {
+    "cmd": "searchsploit -x '<EDB_ID>'",
+    "explanation": "Read the exploit first: confirm it targets your exact version and platform, and see what you have to edit. A blind run can crash a scored machine"
+   },
    {
     "cmd": "sudo nmap -p <PORT> --script=http-enum $IP",
     "explanation": "NSE walks a list of known paths and apps before you start a directory brute - cheap, and allowed where a scanner is not"
@@ -2024,7 +2141,14 @@
    "8080",
    "8443"
   ],
-  "priority": 3
+  "priority": 3,
+  "seeAlso": [
+   {
+    "id": "v3-sa-25",
+    "title": "Searchsploit for known CVEs",
+    "why": "the deeper pass once you have the exact product and version"
+   }
+  ]
  },
  {
   "id": "v3-sa-14h",
@@ -2097,6 +2221,14 @@
   ],
   "alternatives": [
    {
+    "cmd": "searchsploit '<PRODUCT>' '<VERSION>'",
+    "explanation": "The version you just read is a finding in its own right. Search it before working the service by hand, and read the result with searchsploit -x before you run anything"
+   },
+   {
+    "cmd": "searchsploit -x '<EDB_ID>'",
+    "explanation": "Read the exploit first: confirm it targets your exact version and platform, and see what you have to edit. A blind run can crash a scored machine"
+   },
+   {
     "cmd": "curl -s http://$IP/?author=1",
     "explanation": "Author enumeration through the numeric author URL - the redirect reveals the username"
    },
@@ -2120,7 +2252,14 @@
    "8080",
    "8443"
   ],
-  "priority": 32
+  "priority": 32,
+  "seeAlso": [
+   {
+    "id": "v3-sa-25",
+    "title": "Searchsploit for known CVEs",
+    "why": "the deeper pass once you have the exact product and version"
+   }
+  ]
  },
  {
   "id": "v3-sa-13",
@@ -2176,7 +2315,7 @@
    }
   ],
   "expected": "kerbrute prints a VALID USERNAME line per account it confirms and a count at the end. The AS-REP check either prints hashes beginning $krb5asrep$ or reports, per user, that pre-authentication is enabled. Clock problems surface as KRB_AP_ERR_SKEW.",
-  "interpretation": "Kerberos username enumeration is reliable in both directions, which makes it one of the few enumeration steps whose negative result you can trust - but only if the realm name is right. Get the realm wrong and every name comes back invalid, which looks exactly like an empty domain; that is the failure mode to rule out first. Two errors are worth telling apart from a real negative: a clock-skew error means fix time sync and rerun, and a principal-unknown error on the realm itself means the realm string is wrong, not that the accounts are absent. Note that on these commands the target is the domain controller, so the host address and the DC address are the same thing here - on the AD set, point domain queries at $DC_IP rather than at whichever host you are working. The AS-REP check is worth running on every user list you have because it needs no credential at all: an account with pre-authentication disabled hands over a crackable hash for nothing. Accounts with pre-authentication enabled are reported individually, and a list of those is a complete, clean result. Keep the wordlist proportionate - a ten-million-name list against one KDC is not an exam-timescale operation, so trim it to something plausible.",
+  "interpretation": "Kerberos username enumeration is reliable in both directions, which makes it one of the few enumeration steps whose negative result you can trust - but only if the realm name is right. Get the realm wrong and every name comes back invalid, which looks exactly like an empty domain; that is the failure mode to rule out first. Two errors are worth telling apart from a real negative: a clock-skew error means fix time sync and rerun, and a principal-unknown error on the realm itself means the realm string is wrong, not that the accounts are absent. Note that on these commands the target is the domain controller, so the host address and the DC address are the same thing here - on the AD set, point domain queries at $DC_IP rather than at whichever host you are working. The AS-REP check is worth running on every user list you have because it needs no credential at all: an account with pre-authentication disabled hands over a crackable hash for nothing. Accounts with pre-authentication enabled are reported individually, and a list of those is a complete, clean result. Keep the wordlist proportionate - a ten-million-name list against one KDC is not an exam-timescale operation, so trim it to something plausible.\n\nRecord the product and version exactly as the scan printed them, then search that string. A version number is the one finding that works on every service, and it is the cheapest check you have - one search decides whether the rest of this card is the fast path or the slow one. Read any exploit with searchsploit -x before running it: confirm the version and platform match, and never run an unreviewed PoC against a scored machine.",
   "decision": [
    {
     "set": "done_find",
@@ -2197,6 +2336,14 @@
    }
   ],
   "alternatives": [
+   {
+    "cmd": "searchsploit '<PRODUCT>' '<VERSION>'",
+    "explanation": "The version you just read is a finding in its own right. Search it before working the service by hand, and read the result with searchsploit -x before you run anything"
+   },
+   {
+    "cmd": "searchsploit -x '<EDB_ID>'",
+    "explanation": "Read the exploit first: confirm it targets your exact version and platform, and see what you have to edit. A blind run can crash a scored machine"
+   },
    {
     "cmd": "nmap -Pn --reason -p 88 --script krb5-enum-users --script-args krb5-enum-users.realm='domain.local' $IP",
     "explanation": "NSE equivalent of the username check, for when kerbrute is not installed"
@@ -2219,7 +2366,14 @@
   "ports": [
    "88"
   ],
-  "priority": 14
+  "priority": 14,
+  "seeAlso": [
+   {
+    "id": "v3-sa-25",
+    "title": "Searchsploit for known CVEs",
+    "why": "the deeper pass once you have the exact product and version"
+   }
+  ]
  },
  {
   "id": "v3-sa-14f",
@@ -2271,7 +2425,7 @@
    }
   ],
   "expected": "The capability scripts list the verbs and authentication mechanisms the server advertises, and the NTLM variants may additionally print the NetBIOS and DNS domain names. A manual POP3 session answers +OK on success and -ERR on failure, and LIST returns a numbered list of messages with sizes.",
-  "interpretation": "Read the capability list first, because it tells you which authentication mechanisms exist and whether the server will even accept a plain login on this port. The NTLM information is a quiet bonus: on a Windows mail service it leaks the host and domain names before you authenticate, which is worth taking even if you never log in. Without a credential there is nothing else here, so this card is one you come back to after the web service or a share hands you a password - and it is worth coming back to, because mailboxes hold password-reset messages, internal hostnames and credentials for other systems. Two mechanical traps. The encrypted ports cannot be driven with a plain telnet session at all, since the connection is TLS from the first byte, so use a TLS-capable client for 993 and 995. And a successful POP3 login that then shows an empty list is a real result - the account exists and the mailbox is empty - which is different from an authentication failure. Read every message rather than skimming the subjects.",
+  "interpretation": "Read the capability list first, because it tells you which authentication mechanisms exist and whether the server will even accept a plain login on this port. The NTLM information is a quiet bonus: on a Windows mail service it leaks the host and domain names before you authenticate, which is worth taking even if you never log in. Without a credential there is nothing else here, so this card is one you come back to after the web service or a share hands you a password - and it is worth coming back to, because mailboxes hold password-reset messages, internal hostnames and credentials for other systems. Two mechanical traps. The encrypted ports cannot be driven with a plain telnet session at all, since the connection is TLS from the first byte, so use a TLS-capable client for 993 and 995. And a successful POP3 login that then shows an empty list is a real result - the account exists and the mailbox is empty - which is different from an authentication failure. Read every message rather than skimming the subjects.\n\nRecord the product and version exactly as the scan printed them, then search that string. A version number is the one finding that works on every service, and it is the cheapest check you have - one search decides whether the rest of this card is the fast path or the slow one. Read any exploit with searchsploit -x before running it: confirm the version and platform match, and never run an unreviewed PoC against a scored machine.",
   "decision": [
    {
     "set": "done_find",
@@ -2293,6 +2447,14 @@
   ],
   "alternatives": [
    {
+    "cmd": "searchsploit '<PRODUCT>' '<VERSION>'",
+    "explanation": "The version you just read is a finding in its own right. Search it before working the service by hand, and read the result with searchsploit -x before you run anything"
+   },
+   {
+    "cmd": "searchsploit -x '<EDB_ID>'",
+    "explanation": "Read the exploit first: confirm it targets your exact version and platform, and see what you have to edit. A blind run can crash a scored machine"
+   },
+   {
     "cmd": "curl -k 'imaps://$IP' --user user:password -X 'EXAMINE INBOX'",
     "explanation": "Read an IMAP mailbox over TLS with a credential"
    },
@@ -2311,6 +2473,11 @@
     "id": "v3-sa-9",
     "title": "SMTP enumeration (25)",
     "why": "the attack stage for mail lives on the SMTP card"
+   },
+   {
+    "id": "v3-sa-25",
+    "title": "Searchsploit for known CVEs",
+    "why": "the deeper pass once you have the exact product and version"
    }
   ],
   "priority": 17
@@ -2343,7 +2510,7 @@
    }
   ],
   "expected": "rpcinfo prints a table of program, version, protocol, port and service name. A host with NFS shows nfs and mountd entries. A refusal prints rpcinfo: can’t contact portmapper. showmount prints an Export list, or clnt_create: RPC: Program not registered.",
-  "interpretation": "Read this as a map rather than a finding. The program list tells you what else to go and look at, and the entry that matters most is nfs - because an NFS export reachable through rpcbind is a file share, and sometimes a path to root, that your port scan may never have shown you. On Linux hosts rpcbind on 111 is the common case; on Windows you are far more likely to be looking at MSRPC on 135, which is a different service with different tooling. Nothing registered beyond portmapper itself is a complete answer - record it and move on rather than probing further.",
+  "interpretation": "Read this as a map rather than a finding. The program list tells you what else to go and look at, and the entry that matters most is nfs - because an NFS export reachable through rpcbind is a file share, and sometimes a path to root, that your port scan may never have shown you. On Linux hosts rpcbind on 111 is the common case; on Windows you are far more likely to be looking at MSRPC on 135, which is a different service with different tooling. Nothing registered beyond portmapper itself is a complete answer - record it and move on rather than probing further.\n\nRecord the product and version exactly as the scan printed them, then search that string. A version number is the one finding that works on every service, and it is the cheapest check you have - one search decides whether the rest of this card is the fast path or the slow one. Read any exploit with searchsploit -x before running it: confirm the version and platform match, and never run an unreviewed PoC against a scored machine.",
   "decision": [
    {
     "set": "done_find",
@@ -2364,10 +2531,23 @@
     "id": "v3-sa-8",
     "title": "NFS enumeration (2049)",
     "why": "where an exported filesystem gets worked"
+   },
+   {
+    "id": "v3-sa-25",
+    "title": "Searchsploit for known CVEs",
+    "why": "the deeper pass once you have the exact product and version"
    }
   ],
   "priority": 8,
   "alternatives": [
+   {
+    "cmd": "searchsploit '<PRODUCT>' '<VERSION>'",
+    "explanation": "The version you just read is a finding in its own right. Search it before working the service by hand, and read the result with searchsploit -x before you run anything"
+   },
+   {
+    "cmd": "searchsploit -x '<EDB_ID>'",
+    "explanation": "Read the exploit first: confirm it targets your exact version and platform, and see what you have to edit. A blind run can crash a scored machine"
+   },
    {
     "cmd": "rpcinfo -T udp $IP",
     "explanation": "Some portmappers answer on UDP when the TCP query is refused"
@@ -2434,7 +2614,7 @@
    }
   ],
   "expected": "enumdomusers prints lines in the form user:[Administrator] rid:[0x1f4], one per account. RID cycling prints a numbered list pairing each RID with an account or group name. A refusal is an explicit NT_STATUS_ACCESS_DENIED. rpcinfo prints a table of program numbers, versions, protocols and service names.",
-  "interpretation": "NT_STATUS_ACCESS_DENIED from a null session is the expected answer on a current Windows host, and it is a complete result rather than a failure - record it and retry the instant you hold any credential, because the same commands with even a low-privilege account usually dump the full user list. When you do get names, separate the built-ins from the real accounts: Administrator, Guest, DefaultAccount and krbtgt tell you nothing, while a handful of human-looking names is the user list that feeds every credential attack on the box. Watch what the names imply about the host: domain accounts coming back from a supposedly standalone machine mean it is domain-joined and the AD cards apply. RID cycling is useful precisely because it works where the bulk enumeration call is blocked, since it asks about one identifier at a time; it is also slower and noisier, so run it when the direct call is refused rather than alongside it. On the Linux side, 111 is a different question entirely - it tells you which RPC services are registered, and an NFS entry there is your cue to go to the NFS card.",
+  "interpretation": "NT_STATUS_ACCESS_DENIED from a null session is the expected answer on a current Windows host, and it is a complete result rather than a failure - record it and retry the instant you hold any credential, because the same commands with even a low-privilege account usually dump the full user list. When you do get names, separate the built-ins from the real accounts: Administrator, Guest, DefaultAccount and krbtgt tell you nothing, while a handful of human-looking names is the user list that feeds every credential attack on the box. Watch what the names imply about the host: domain accounts coming back from a supposedly standalone machine mean it is domain-joined and the AD cards apply. RID cycling is useful precisely because it works where the bulk enumeration call is blocked, since it asks about one identifier at a time; it is also slower and noisier, so run it when the direct call is refused rather than alongside it. On the Linux side, 111 is a different question entirely - it tells you which RPC services are registered, and an NFS entry there is your cue to go to the NFS card.\n\nRecord the product and version exactly as the scan printed them, then search that string. A version number is the one finding that works on every service, and it is the cheapest check you have - one search decides whether the rest of this card is the fast path or the slow one. Read any exploit with searchsploit -x before running it: confirm the version and platform match, and never run an unreviewed PoC against a scored machine.",
   "decision": [
    {
     "set": "done_find",
@@ -2456,6 +2636,14 @@
   ],
   "alternatives": [
    {
+    "cmd": "searchsploit '<PRODUCT>' '<VERSION>'",
+    "explanation": "The version you just read is a finding in its own right. Search it before working the service by hand, and read the result with searchsploit -x before you run anything"
+   },
+   {
+    "cmd": "searchsploit -x '<EDB_ID>'",
+    "explanation": "Read the exploit first: confirm it targets your exact version and platform, and see what you have to edit. A blind run can crash a scored machine"
+   },
+   {
     "cmd": "rpcclient -U '' -N $IP -c 'getdompwinfo;querydispinfo'",
     "explanation": "Password policy and every user with their description in one call - the description field is a classic place to find a password"
    },
@@ -2475,7 +2663,14 @@
   "ports": [
    "135"
   ],
-  "priority": 9
+  "priority": 9,
+  "seeAlso": [
+   {
+    "id": "v3-sa-25",
+    "title": "Searchsploit for known CVEs",
+    "why": "the deeper pass once you have the exact product and version"
+   }
+  ]
  },
  {
   "id": "v3-sa-4",
@@ -2556,7 +2751,7 @@
    }
   ],
   "expected": "A share table with Sharename, Type and Comment columns, or smbmap's version with a Permissions column reading NO ACCESS, READ ONLY or READ, WRITE. enum4linux-ng prints sectioned output for OS information, users, groups, shares and password policy. The vuln scripts print a block per script with a VULNERABLE or NOT VULNERABLE state, or nothing.",
-  "interpretation": "NT_STATUS_ACCESS_DENIED on the share listing is the ordinary modern answer and it does not mean there are no shares - it means anonymous listing is off. That is a complete result for the null session, and it is also your cue to retry the moment you have any credential, including guest. Ignore the default plumbing: IPC$, ADMIN$, C$ and print$ appear almost everywhere and are not findings; a share with a name someone chose is. Permissions matter more than existence, and READ, WRITE on anything is worth checking immediately for a path that something else executes or serves. Two specific traps. A share listed as readable can still deny you at the directory level, so always try to connect rather than trusting the table. And if the host only speaks the oldest SMB dialect, a current client may refuse the connection outright with a protocol negotiation error - that looks like a dead service but is a client-side setting, so lower the minimum protocol before writing the port off. On the vulnerability side, the SMB vuln scripts need enough anonymous access to fingerprint the stack, so they frequently report that they could not determine the state, which is not the same as not vulnerable; and on current exam machines a memory-corruption SMB exploit is rarely the intended route, so read the result, record it, and do not build your whole plan on it.\n\nsmb-os-discovery needs SMBv1, which modern Windows does not enable, so an empty result from that script is a statement about the protocol rather than about the host - use the other scripts or nxc instead.\n\nIf ms17-010 does report vulnerable, use a manual exploit rather than the Metasploit module: the module locks your one allowed machine, and AutoBlue or send_and_execute does the same job without spending it.",
+  "interpretation": "NT_STATUS_ACCESS_DENIED on the share listing is the ordinary modern answer and it does not mean there are no shares - it means anonymous listing is off. That is a complete result for the null session, and it is also your cue to retry the moment you have any credential, including guest. Ignore the default plumbing: IPC$, ADMIN$, C$ and print$ appear almost everywhere and are not findings; a share with a name someone chose is. Permissions matter more than existence, and READ, WRITE on anything is worth checking immediately for a path that something else executes or serves. Two specific traps. A share listed as readable can still deny you at the directory level, so always try to connect rather than trusting the table. And if the host only speaks the oldest SMB dialect, a current client may refuse the connection outright with a protocol negotiation error - that looks like a dead service but is a client-side setting, so lower the minimum protocol before writing the port off. On the vulnerability side, the SMB vuln scripts need enough anonymous access to fingerprint the stack, so they frequently report that they could not determine the state, which is not the same as not vulnerable; and on current exam machines a memory-corruption SMB exploit is rarely the intended route, so read the result, record it, and do not build your whole plan on it.\n\nsmb-os-discovery needs SMBv1, which modern Windows does not enable, so an empty result from that script is a statement about the protocol rather than about the host - use the other scripts or nxc instead.\n\nIf ms17-010 does report vulnerable, use a manual exploit rather than the Metasploit module: the module locks your one allowed machine, and AutoBlue or send_and_execute does the same job without spending it.\n\nRecord the product and version exactly as the scan printed them, then search that string. A version number is the one finding that works on every service, and it is the cheapest check you have - one search decides whether the rest of this card is the fast path or the slow one. Read any exploit with searchsploit -x before running it: confirm the version and platform match, and never run an unreviewed PoC against a scored machine.",
   "decision": [
    {
     "set": "done_find",
@@ -2577,6 +2772,14 @@
    }
   ],
   "alternatives": [
+   {
+    "cmd": "searchsploit '<PRODUCT>' '<VERSION>'",
+    "explanation": "The version you just read is a finding in its own right. Search it before working the service by hand, and read the result with searchsploit -x before you run anything"
+   },
+   {
+    "cmd": "searchsploit -x '<EDB_ID>'",
+    "explanation": "Read the exploit first: confirm it targets your exact version and platform, and see what you have to edit. A blind run can crash a scored machine"
+   },
    {
     "cmd": "nmap -p445 --script smb-protocols,smb-security-mode $IP",
     "explanation": "Which dialects and whether signing is required - signing off is what makes a relay possible later"
@@ -2645,6 +2848,11 @@
     "id": "v6-exp-smb",
     "title": "SMB exploitation - shares, exec and EternalBlue (139, 445)",
     "why": "what to do with this service once you know what it is"
+   },
+   {
+    "id": "v3-sa-25",
+    "title": "Searchsploit for known CVEs",
+    "why": "the deeper pass once you have the exact product and version"
    }
   ],
   "priority": 7
@@ -2704,7 +2912,7 @@
    }
   ],
   "expected": "A long stream of OID = value lines, for example iso.3.6.1.2.1.1.1.0 = STRING: \"Hardware: Intel64 ... Windows Version 6.1\". snmp-check prints the same material organised into sections - system information, network interfaces, routing, processes, installed software and sometimes local users.",
-  "interpretation": "The result you must read carefully is silence. snmpwalk simply timing out does not distinguish between the port being closed, the port being filtered, and your community string being wrong, because UDP returns no error - this is the single most common false negative in service enumeration and the reason SNMP gets missed. Before writing it off, brute the community string, and remember public is the usual read-only default but not the only one. A host running SNMPv3 will not answer a v2c query at all, which again looks identical to nothing being there. When it does answer, this is one of the richest unauthenticated sources on the box: the process list tells you what is running that you cannot see from outside, the installed software list dates the system for privilege escalation, and command lines in the process table have been known to contain passwords in plain sight. The full walk is long, so page it or save it rather than scrolling.",
+  "interpretation": "The result you must read carefully is silence. snmpwalk simply timing out does not distinguish between the port being closed, the port being filtered, and your community string being wrong, because UDP returns no error - this is the single most common false negative in service enumeration and the reason SNMP gets missed. Before writing it off, brute the community string, and remember public is the usual read-only default but not the only one. A host running SNMPv3 will not answer a v2c query at all, which again looks identical to nothing being there. When it does answer, this is one of the richest unauthenticated sources on the box: the process list tells you what is running that you cannot see from outside, the installed software list dates the system for privilege escalation, and command lines in the process table have been known to contain passwords in plain sight. The full walk is long, so page it or save it rather than scrolling.\n\nRecord the product and version exactly as the scan printed them, then search that string. A version number is the one finding that works on every service, and it is the cheapest check you have - one search decides whether the rest of this card is the fast path or the slow one. Read any exploit with searchsploit -x before running it: confirm the version and platform match, and never run an unreviewed PoC against a scored machine.",
   "decision": [
    {
     "set": "done_find",
@@ -2725,6 +2933,14 @@
    }
   ],
   "alternatives": [
+   {
+    "cmd": "searchsploit '<PRODUCT>' '<VERSION>'",
+    "explanation": "The version you just read is a finding in its own right. Search it before working the service by hand, and read the result with searchsploit -x before you run anything"
+   },
+   {
+    "cmd": "searchsploit -x '<EDB_ID>'",
+    "explanation": "Read the exploit first: confirm it targets your exact version and platform, and see what you have to edit. A blind run can crash a scored machine"
+   },
    {
     "cmd": "snmp-check $IP -c '<COMMUNITY>'",
     "explanation": "A formatted report - users, processes, software, network - instead of a raw OID walk"
@@ -2768,6 +2984,11 @@
     "id": "v6-exp-snmp",
     "title": "SNMP exploitation - write community to command execution (161 UDP)",
     "why": "what to do with this service once you know what it is"
+   },
+   {
+    "id": "v3-sa-25",
+    "title": "Searchsploit for known CVEs",
+    "why": "the deeper pass once you have the exact product and version"
    }
   ]
  },
@@ -2829,7 +3050,7 @@
    }
   ],
   "expected": "The naming-context query returns a short entry containing a line like namingContexts: DC=corp,DC=local. A successful object query returns one dn: block per object with the attributes you asked for underneath, and ends with a result: 0 Success line. A refusal typically reads result: 1 Operations error or an explicit insufficient-access message.",
-  "interpretation": "Run the naming-context query first and take the base DN from its answer, because every other query here uses a placeholder DN and a wrong DN produces an empty result that looks just like a locked-down server. Once you have the real DN, the thing that separates a finding from nothing is whether anonymous binding is permitted: modern Windows refuses it and answers with an operations error, which is a complete result and your cue to come back with a credential. Where it is allowed, read the description and comment style attributes carefully - a password left in a user's description is a recurring gift, and so is an account naming convention you can turn into a spraying list. Group membership tells you who is worth targeting. Watch for the detail that the search may silently cap at the server's size limit, so a result that stops at a round number is truncated rather than complete. Per the $IP and $DC_IP rule, these commands point at the host in front of you, which is right for a standalone target that is itself the directory server; if you are working the AD set, domain-wide LDAP queries belong against $DC_IP.",
+  "interpretation": "Run the naming-context query first and take the base DN from its answer, because every other query here uses a placeholder DN and a wrong DN produces an empty result that looks just like a locked-down server. Once you have the real DN, the thing that separates a finding from nothing is whether anonymous binding is permitted: modern Windows refuses it and answers with an operations error, which is a complete result and your cue to come back with a credential. Where it is allowed, read the description and comment style attributes carefully - a password left in a user's description is a recurring gift, and so is an account naming convention you can turn into a spraying list. Group membership tells you who is worth targeting. Watch for the detail that the search may silently cap at the server's size limit, so a result that stops at a round number is truncated rather than complete. Per the $IP and $DC_IP rule, these commands point at the host in front of you, which is right for a standalone target that is itself the directory server; if you are working the AD set, domain-wide LDAP queries belong against $DC_IP.\n\nRecord the product and version exactly as the scan printed them, then search that string. A version number is the one finding that works on every service, and it is the cheapest check you have - one search decides whether the rest of this card is the fast path or the slow one. Read any exploit with searchsploit -x before running it: confirm the version and platform match, and never run an unreviewed PoC against a scored machine.",
   "decision": [
    {
     "set": "done_find",
@@ -2849,6 +3070,14 @@
    }
   ],
   "alternatives": [
+   {
+    "cmd": "searchsploit '<PRODUCT>' '<VERSION>'",
+    "explanation": "The version you just read is a finding in its own right. Search it before working the service by hand, and read the result with searchsploit -x before you run anything"
+   },
+   {
+    "cmd": "searchsploit -x '<EDB_ID>'",
+    "explanation": "Read the exploit first: confirm it targets your exact version and platform, and see what you have to edit. A blind run can crash a scored machine"
+   },
    {
     "cmd": "ldapsearch -x -H ldap://$IP -b 'DC=domain,DC=local' '(objectClass=*)' | grep -iE 'pass|pwd|secret'",
     "explanation": "Pull everything and grep the attributes for password-shaped strings",
@@ -2874,7 +3103,14 @@
    "636",
    "3268"
   ],
-  "priority": 13
+  "priority": 13,
+  "seeAlso": [
+   {
+    "id": "v3-sa-25",
+    "title": "Searchsploit for known CVEs",
+    "why": "the deeper pass once you have the exact product and version"
+   }
+  ]
  },
  {
   "id": "v6-svc-rsync",
@@ -2912,7 +3148,7 @@
    }
   ],
   "expected": "The module list prints one name per line with an optional comment after a tab. A readable module lists files like ls -l; an unreadable one returns @ERROR: access denied or prompts for a password. Writing returns nothing on success.",
-  "interpretation": "Treat an anonymous rsync module as an arbitrary filesystem read of whatever path it exports, and check what that path is before anything else — a module rooted at / or at a home directory is a foothold, one rooted at a backup folder is credentials. Always test write as well as read: rsync modules are often exported read-write by accident, and a writable module pointing at a home directory means dropping your key into .ssh/authorized_keys, while one pointing at a web root means a webshell. If the module asks for a password, the credential is in rsyncd.secrets on the target, so note it and come back after any file read elsewhere. Do not skip this because the port looks dull — 873 is one of the highest-yield unauthenticated services in the lab set.",
+  "interpretation": "Treat an anonymous rsync module as an arbitrary filesystem read of whatever path it exports, and check what that path is before anything else — a module rooted at / or at a home directory is a foothold, one rooted at a backup folder is credentials. Always test write as well as read: rsync modules are often exported read-write by accident, and a writable module pointing at a home directory means dropping your key into .ssh/authorized_keys, while one pointing at a web root means a webshell. If the module asks for a password, the credential is in rsyncd.secrets on the target, so note it and come back after any file read elsewhere. Do not skip this because the port looks dull — 873 is one of the highest-yield unauthenticated services in the lab set.\n\nRecord the product and version exactly as the scan printed them, then search that string. A version number is the one finding that works on every service, and it is the cheapest check you have - one search decides whether the rest of this card is the fast path or the slow one. Read any exploit with searchsploit -x before running it: confirm the version and platform match, and never run an unreviewed PoC against a scored machine.",
   "decision": [
    {
     "set": "done_find",
@@ -2934,6 +3170,14 @@
   ],
   "alternatives": [
    {
+    "cmd": "searchsploit '<PRODUCT>' '<VERSION>'",
+    "explanation": "The version you just read is a finding in its own right. Search it before working the service by hand, and read the result with searchsploit -x before you run anything"
+   },
+   {
+    "cmd": "searchsploit -x '<EDB_ID>'",
+    "explanation": "Read the exploit first: confirm it targets your exact version and platform, and see what you have to edit. A blind run can crash a scored machine"
+   },
+   {
     "cmd": "rsync -av ./shell.php \"rsync://$IP/<MODULE>/shell.php\"",
     "explanation": "Write test — if the module exports a web root this is a webshell straight away"
    },
@@ -2954,6 +3198,11 @@
     "id": "v6-exp-rsync",
     "title": "rsync exploitation - reading and writing a module (873)",
     "why": "what to do with this service once you know what it is"
+   },
+   {
+    "id": "v3-sa-25",
+    "title": "Searchsploit for known CVEs",
+    "why": "the deeper pass once you have the exact product and version"
    }
   ],
   "priority": 11
@@ -3046,6 +3295,14 @@
   ],
   "alternatives": [
    {
+    "cmd": "searchsploit '<PRODUCT>' '<VERSION>'",
+    "explanation": "The version you just read is a finding in its own right. Search it before working the service by hand, and read the result with searchsploit -x before you run anything"
+   },
+   {
+    "cmd": "searchsploit -x '<EDB_ID>'",
+    "explanation": "Read the exploit first: confirm it targets your exact version and platform, and see what you have to edit. A blind run can crash a scored machine"
+   },
+   {
     "cmd": "impacket-mssqlclient sa:'<SA_PASSWORD>'@$IP",
     "explanation": "Interactive MSSQL client with the sa password. sa is a SQL login, so do not force integrated Windows authentication - that switches to NTLM and fails. A domain SQL login is the variant shown in the second half of the line"
    },
@@ -3087,6 +3344,11 @@
     "id": "v6-exp-mssql",
     "title": "MSSQL exploitation - xp_cmdshell, impersonation and hash capture (1433)",
     "why": "what to do with this service once you know what it is"
+   },
+   {
+    "id": "v3-sa-25",
+    "title": "Searchsploit for known CVEs",
+    "why": "the deeper pass once you have the exact product and version"
    }
   ],
   "priority": 20
@@ -3166,6 +3428,11 @@
     "id": "v6-exp-oracle",
     "title": "Oracle exploitation - default accounts and file access (1521)",
     "why": "what to do with this service once you know what it is"
+   },
+   {
+    "id": "v3-sa-25",
+    "title": "Searchsploit for known CVEs",
+    "why": "the deeper pass once you have the exact product and version"
    }
   ]
  },
@@ -3214,7 +3481,7 @@
    }
   ],
   "expected": "showmount prints an Export list for the host, lines like /home 10.0.0.0/8 or /srv/share *. A successful mount is silent and the files simply appear under your mount point.",
-  "interpretation": "Read the right-hand column, not just the path. An export restricted to a specific host or network will refuse your mount even though showmount cheerfully lists it, so a listing is not access. An asterisk means anyone, and that is the finding. If showmount reports that the RPC program is not registered, NFS is not actually running behind that port and you should stop there. The export path must be typed exactly as showmount gives it - mounting a parent directory fails and looks like a permissions problem. The configuration worth hunting for is an export that does not remap root, because then a file you create as root locally is owned by root on the target, which is a straightforward route to privilege escalation once you have any foothold; the mirror image is an export that does remap root, where you need to match the owning numeric UID locally instead. Note that mounting leaves state on your own machine and on the server, and that a stale mount after a box revert will hang your shell until it is cleared.\n\nWhen root squashing is on you are not always finished. Access is decided by numeric UID, so if the files you want belong to UID 1001, create a local user with that UID on your own machine and mount again - the export cannot tell the difference. And copy a binary from the TARGET for the SUID trick: your Kali bash may not run against its libc, which is why a static binary is the safer choice.",
+  "interpretation": "Read the right-hand column, not just the path. An export restricted to a specific host or network will refuse your mount even though showmount cheerfully lists it, so a listing is not access. An asterisk means anyone, and that is the finding. If showmount reports that the RPC program is not registered, NFS is not actually running behind that port and you should stop there. The export path must be typed exactly as showmount gives it - mounting a parent directory fails and looks like a permissions problem. The configuration worth hunting for is an export that does not remap root, because then a file you create as root locally is owned by root on the target, which is a straightforward route to privilege escalation once you have any foothold; the mirror image is an export that does remap root, where you need to match the owning numeric UID locally instead. Note that mounting leaves state on your own machine and on the server, and that a stale mount after a box revert will hang your shell until it is cleared.\n\nWhen root squashing is on you are not always finished. Access is decided by numeric UID, so if the files you want belong to UID 1001, create a local user with that UID on your own machine and mount again - the export cannot tell the difference. And copy a binary from the TARGET for the SUID trick: your Kali bash may not run against its libc, which is why a static binary is the safer choice.\n\nRecord the product and version exactly as the scan printed them, then search that string. A version number is the one finding that works on every service, and it is the cheapest check you have - one search decides whether the rest of this card is the fast path or the slow one. Read any exploit with searchsploit -x before running it: confirm the version and platform match, and never run an unreviewed PoC against a scored machine.",
   "decision": [
    {
     "set": "done_find",
@@ -3235,6 +3502,14 @@
    }
   ],
   "alternatives": [
+   {
+    "cmd": "searchsploit '<PRODUCT>' '<VERSION>'",
+    "explanation": "The version you just read is a finding in its own right. Search it before working the service by hand, and read the result with searchsploit -x before you run anything"
+   },
+   {
+    "cmd": "searchsploit -x '<EDB_ID>'",
+    "explanation": "Read the exploit first: confirm it targets your exact version and platform, and see what you have to edit. A blind run can crash a scored machine"
+   },
    {
     "cmd": "sudo mount -o nolock -t nfs $IP:/share /tmp/nfs",
     "explanation": "Mount without locking, which some older NFS servers need",
@@ -3262,6 +3537,11 @@
     "id": "v6-exp-nfs",
     "title": "NFS exploitation - no_root_squash to root (2049)",
     "why": "what to do with this service once you know what it is"
+   },
+   {
+    "id": "v3-sa-25",
+    "title": "Searchsploit for known CVEs",
+    "why": "the deeper pass once you have the exact product and version"
    }
   ]
  },
@@ -3301,7 +3581,7 @@
    }
   ],
   "expected": "A relayed request returns the real HTTP response headers from the fetched resource. A refusal returns a Squid error page — ERR_ACCESS_DENIED with \"Access control configuration prevents your request\" — which is HTML with a 403, not a connection failure.",
-  "interpretation": "Read the failure mode carefully, because a Squid error page means the proxy is alive and talking to you and only the ACL is refusing — different ACLs often apply to different destinations, so a denial for an external site does not predict a denial for 127.0.0.1. Fetching the target's own loopback is the highest-value use and the one people forget: an admin panel bound to localhost is invisible to your port scan and wide open through the proxy. Treat a working proxy as a pivot rather than a finding to tick off, and feed it into proxychains so your other tooling can use it. It will not carry every protocol, so expect HTTP to work and most else not to.",
+  "interpretation": "Read the failure mode carefully, because a Squid error page means the proxy is alive and talking to you and only the ACL is refusing — different ACLs often apply to different destinations, so a denial for an external site does not predict a denial for 127.0.0.1. Fetching the target's own loopback is the highest-value use and the one people forget: an admin panel bound to localhost is invisible to your port scan and wide open through the proxy. Treat a working proxy as a pivot rather than a finding to tick off, and feed it into proxychains so your other tooling can use it. It will not carry every protocol, so expect HTTP to work and most else not to.\n\nRecord the product and version exactly as the scan printed them, then search that string. A version number is the one finding that works on every service, and it is the cheapest check you have - one search decides whether the rest of this card is the fast path or the slow one. Read any exploit with searchsploit -x before running it: confirm the version and platform match, and never run an unreviewed PoC against a scored machine.",
   "decision": [
    {
     "set": "done_find",
@@ -3323,6 +3603,14 @@
   ],
   "alternatives": [
    {
+    "cmd": "searchsploit '<PRODUCT>' '<VERSION>'",
+    "explanation": "The version you just read is a finding in its own right. Search it before working the service by hand, and read the result with searchsploit -x before you run anything"
+   },
+   {
+    "cmd": "searchsploit -x '<EDB_ID>'",
+    "explanation": "Read the exploit first: confirm it targets your exact version and platform, and see what you have to edit. A blind run can crash a scored machine"
+   },
+   {
     "cmd": "for p in 22 80 443 3306 5432 8000 8080 8888 9000; do curl -s -o /dev/null -w \"%{http_code} 127.0.0.1:$p\\n\" -x \"http://$IP:3128\" \"http://127.0.0.1:$p/\"; done",
     "explanation": "Sweeps the target loopback through the proxy and prints a status code per port — an internal port scan with curl"
    }
@@ -3339,6 +3627,11 @@
     "id": "v6-exp-proxy",
     "title": "Open proxy exploitation - reaching what you could not reach (3128, 1080, 8080)",
     "why": "what to do with this service once you know what it is"
+   },
+   {
+    "id": "v3-sa-25",
+    "title": "Searchsploit for known CVEs",
+    "why": "the deeper pass once you have the exact product and version"
    }
   ],
   "priority": 33
@@ -3375,7 +3668,7 @@
    }
   ],
   "expected": "mysql-enum prints each username it tried with a valid or invalid verdict. mysql-info prints the version, protocol, salt and capability flags. A successful client connection prints the version string; a failure prints Access denied for user, or Host is not allowed to connect to this MySQL server.",
-  "interpretation": "The two failure messages mean different things and people confuse them. Access denied means the service is reachable and your credential was wrong, so keep testing credentials. Host is not allowed to connect means the account exists but is restricted by source host - the credential may be perfectly good from somewhere else, which makes this a reason to come back after a foothold or through a tunnel rather than a dead end. MariaDB reports itself as MySQL in most banners, so do not read the name as a version. Blank root is worth the one attempt it costs, but the realistic route is a credential found in a web application configuration file - which means this card is often worked twice, once now and once after the web enumeration.",
+  "interpretation": "The two failure messages mean different things and people confuse them. Access denied means the service is reachable and your credential was wrong, so keep testing credentials. Host is not allowed to connect means the account exists but is restricted by source host - the credential may be perfectly good from somewhere else, which makes this a reason to come back after a foothold or through a tunnel rather than a dead end. MariaDB reports itself as MySQL in most banners, so do not read the name as a version. Blank root is worth the one attempt it costs, but the realistic route is a credential found in a web application configuration file - which means this card is often worked twice, once now and once after the web enumeration.\n\nRecord the product and version exactly as the scan printed them, then search that string. A version number is the one finding that works on every service, and it is the cheapest check you have - one search decides whether the rest of this card is the fast path or the slow one. Read any exploit with searchsploit -x before running it: confirm the version and platform match, and never run an unreviewed PoC against a scored machine.",
   "decision": [
    {
     "set": "done_find",
@@ -3415,10 +3708,23 @@
     "id": "v6-exp-mysql",
     "title": "MySQL exploitation - file read, file write and a webshell (3306)",
     "why": "what to do with this service once you know what it is"
+   },
+   {
+    "id": "v3-sa-25",
+    "title": "Searchsploit for known CVEs",
+    "why": "the deeper pass once you have the exact product and version"
    }
   ],
   "priority": 21,
   "alternatives": [
+   {
+    "cmd": "searchsploit '<PRODUCT>' '<VERSION>'",
+    "explanation": "The version you just read is a finding in its own right. Search it before working the service by hand, and read the result with searchsploit -x before you run anything"
+   },
+   {
+    "cmd": "searchsploit -x '<EDB_ID>'",
+    "explanation": "Read the exploit first: confirm it targets your exact version and platform, and see what you have to edit. A blind run can crash a scored machine"
+   },
    {
     "cmd": "mysql -h $IP -u root --skip-ssl -e 'SELECT 1;'",
     "explanation": "Older servers reject the client default TLS. --skip-ssl is the fix for a handshake error that looks like a refused login"
@@ -3474,7 +3780,7 @@
    }
   ],
   "expected": "The NTLM info script prints a block with Target_Name, NetBIOS_Domain_Name, DNS_Computer_Name, DNS_Domain_Name and a Product_Version such as 10.0.17763. The encryption script reports the security layer and level. A successful client login opens a desktop; a failure returns an authentication error rather than a prompt loop.",
-  "interpretation": "The NTLM information is the real prize of unauthenticated RDP enumeration, and it is often the fastest way to learn the host's true name, its domain and its Windows build - put the names straight into /etc/hosts and note whether the DNS domain differs from the NetBIOS one, because a domain name here tells you the box is joined even if everything else looked standalone. Beyond that, there is no anonymous RDP enumeration: if network-level authentication is enforced you need a valid credential to get any further, so do not read a refused connection as a broken service. Be precise about the vulnerability checks. The script offered here tests MS12-020, which is old and almost never the route on a current exam machine, and it is a different issue from BlueKeep despite the two being constantly conflated - if your plan depends on either, verify the build number first. Pass-the-hash over RDP works only where the target permits restricted administrative logon, so a failure there is a target configuration answer, not a wrong hash. Finally, treat brute-forcing RDP as a last resort: it is slow, it is the easiest way to lock out the account you care about, and on these boxes the credential is nearly always lying in a share or a configuration file somewhere else.",
+  "interpretation": "The NTLM information is the real prize of unauthenticated RDP enumeration, and it is often the fastest way to learn the host's true name, its domain and its Windows build - put the names straight into /etc/hosts and note whether the DNS domain differs from the NetBIOS one, because a domain name here tells you the box is joined even if everything else looked standalone. Beyond that, there is no anonymous RDP enumeration: if network-level authentication is enforced you need a valid credential to get any further, so do not read a refused connection as a broken service. Be precise about the vulnerability checks. The script offered here tests MS12-020, which is old and almost never the route on a current exam machine, and it is a different issue from BlueKeep despite the two being constantly conflated - if your plan depends on either, verify the build number first. Pass-the-hash over RDP works only where the target permits restricted administrative logon, so a failure there is a target configuration answer, not a wrong hash. Finally, treat brute-forcing RDP as a last resort: it is slow, it is the easiest way to lock out the account you care about, and on these boxes the credential is nearly always lying in a share or a configuration file somewhere else.\n\nRecord the product and version exactly as the scan printed them, then search that string. A version number is the one finding that works on every service, and it is the cheapest check you have - one search decides whether the rest of this card is the fast path or the slow one. Read any exploit with searchsploit -x before running it: confirm the version and platform match, and never run an unreviewed PoC against a scored machine.",
   "decision": [
    {
     "set": "done_find",
@@ -3495,6 +3801,14 @@
    }
   ],
   "alternatives": [
+   {
+    "cmd": "searchsploit '<PRODUCT>' '<VERSION>'",
+    "explanation": "The version you just read is a finding in its own right. Search it before working the service by hand, and read the result with searchsploit -x before you run anything"
+   },
+   {
+    "cmd": "searchsploit -x '<EDB_ID>'",
+    "explanation": "Read the exploit first: confirm it targets your exact version and platform, and see what you have to edit. A blind run can crash a scored machine"
+   },
    {
     "cmd": "clip whoami /all",
     "explanation": "Copies a command to your clipboard so you can paste it into the RDP session, which is handy when only outbound clipboard works"
@@ -3528,6 +3842,11 @@
     "id": "v6-exp-rdp",
     "title": "RDP exploitation - interactive logon and pass the hash (3389)",
     "why": "what to do with this service once you know what it is"
+   },
+   {
+    "id": "v3-sa-25",
+    "title": "Searchsploit for known CVEs",
+    "why": "the deeper pass once you have the exact product and version"
    }
   ]
  },
@@ -3567,7 +3886,7 @@
    }
   ],
   "expected": "pgsql-brute prints each credential pair it tried with Valid credentials or an error. A successful psql prints the database or role table and drops you at a psql prompt; a failure prints FATAL: password authentication failed for user, or Connection refused if the service is bound to localhost only.",
-  "interpretation": "A PostgreSQL that answers from the network at all is already a finding — it is usually meant to be loopback-only. Default credentials matter more than the version here: postgres/postgres and postgres with an empty password are both common on lab builds. If you get in as a superuser, go straight for COPY ... FROM PROGRAM rather than reading tables, because that is command execution as the postgres system user and usually the shortest path to a foothold. A non-superuser login is still worth working: read every database for application credentials, which are frequently reused for SSH or the web app. Remember PostgreSQL hashes in pg_shadow are md5 of password+username, so give hashcat mode 11100 and the username, not the bare hash.",
+  "interpretation": "A PostgreSQL that answers from the network at all is already a finding — it is usually meant to be loopback-only. Default credentials matter more than the version here: postgres/postgres and postgres with an empty password are both common on lab builds. If you get in as a superuser, go straight for COPY ... FROM PROGRAM rather than reading tables, because that is command execution as the postgres system user and usually the shortest path to a foothold. A non-superuser login is still worth working: read every database for application credentials, which are frequently reused for SSH or the web app. Remember PostgreSQL hashes in pg_shadow are md5 of password+username, so give hashcat mode 11100 and the username, not the bare hash.\n\nRecord the product and version exactly as the scan printed them, then search that string. A version number is the one finding that works on every service, and it is the cheapest check you have - one search decides whether the rest of this card is the fast path or the slow one. Read any exploit with searchsploit -x before running it: confirm the version and platform match, and never run an unreviewed PoC against a scored machine.",
   "decision": [
    {
     "set": "done_find",
@@ -3588,6 +3907,14 @@
    }
   ],
   "alternatives": [
+   {
+    "cmd": "searchsploit '<PRODUCT>' '<VERSION>'",
+    "explanation": "The version you just read is a finding in its own right. Search it before working the service by hand, and read the result with searchsploit -x before you run anything"
+   },
+   {
+    "cmd": "searchsploit -x '<EDB_ID>'",
+    "explanation": "Read the exploit first: confirm it targets your exact version and platform, and see what you have to edit. A blind run can crash a scored machine"
+   },
    {
     "cmd": "psql -h $IP -U postgres -c \"CREATE TABLE cmd_exec AS SELECT 'x' AS output\" -c \"COPY cmd_exec FROM PROGRAM 'id'\" -c \"SELECT * FROM cmd_exec\"",
     "explanation": "Superuser command execution — creates a one-column table, runs the command into it and reads the result back. Swap id for a reverse shell one-liner once it works"
@@ -3613,6 +3940,11 @@
     "id": "v6-exp-postgres",
     "title": "PostgreSQL exploitation - COPY FROM PROGRAM to a shell (5432)",
     "why": "what to do with this service once you know what it is"
+   },
+   {
+    "id": "v3-sa-25",
+    "title": "Searchsploit for known CVEs",
+    "why": "the deeper pass once you have the exact product and version"
    }
   ],
   "priority": 22
@@ -3662,7 +3994,7 @@
    }
   ],
   "expected": "The info script reports the protocol version and the security types the server offers, for example None or VNC Authentication. A connection with no authentication opens a desktop straight away; otherwise the viewer prompts for a password.",
-  "interpretation": "The security type is the whole answer. A server offering None hands you an interactive desktop with no credential, which is as good as a shell and should be tried before anything else. Where authentication is required, remember that the legacy VNC scheme truncates the password to eight characters, which is why guessing sometimes succeeds quickly - but also that a brute force against a desktop service is slow and visible, so give it a short, sensible list rather than a full wordlist. Displays matter: each one listens on its own port, so 5901 and 5902 are separate servers and a scan limited to 5900 can miss the one that is unauthenticated. Note too that the viewer's own display syntax is easy to get wrong, and a connection refused caused by addressing the wrong display looks exactly like a dead service. Finally, a VNC desktop may drop you straight into a logged-in session, so look at what is already on screen before doing anything else.",
+  "interpretation": "The security type is the whole answer. A server offering None hands you an interactive desktop with no credential, which is as good as a shell and should be tried before anything else. Where authentication is required, remember that the legacy VNC scheme truncates the password to eight characters, which is why guessing sometimes succeeds quickly - but also that a brute force against a desktop service is slow and visible, so give it a short, sensible list rather than a full wordlist. Displays matter: each one listens on its own port, so 5901 and 5902 are separate servers and a scan limited to 5900 can miss the one that is unauthenticated. Note too that the viewer's own display syntax is easy to get wrong, and a connection refused caused by addressing the wrong display looks exactly like a dead service. Finally, a VNC desktop may drop you straight into a logged-in session, so look at what is already on screen before doing anything else.\n\nRecord the product and version exactly as the scan printed them, then search that string. A version number is the one finding that works on every service, and it is the cheapest check you have - one search decides whether the rest of this card is the fast path or the slow one. Read any exploit with searchsploit -x before running it: confirm the version and platform match, and never run an unreviewed PoC against a scored machine.",
   "decision": [
    {
     "set": "done_find",
@@ -3683,6 +4015,14 @@
   ],
   "alternatives": [
    {
+    "cmd": "searchsploit '<PRODUCT>' '<VERSION>'",
+    "explanation": "The version you just read is a finding in its own right. Search it before working the service by hand, and read the result with searchsploit -x before you run anything"
+   },
+   {
+    "cmd": "searchsploit -x '<EDB_ID>'",
+    "explanation": "Read the exploit first: confirm it targets your exact version and platform, and see what you have to edit. A blind run can crash a scored machine"
+   },
+   {
     "cmd": "nxc_plus -t $IP --protocols vnc",
     "explanation": "nxc_plus: test VNC for no-auth and weak passwords alongside other protocols",
     "note": "Needs nxc_plus installed; see its own card."
@@ -3702,6 +4042,11 @@
     "id": "v6-exp-vnc",
     "title": "VNC exploitation - stored passwords and open desktops (5900+)",
     "why": "what to do with this service once you know what it is"
+   },
+   {
+    "id": "v3-sa-25",
+    "title": "Searchsploit for known CVEs",
+    "why": "the deeper pass once you have the exact product and version"
    }
   ]
  },
@@ -3765,6 +4110,14 @@
   ],
   "alternatives": [
    {
+    "cmd": "searchsploit '<PRODUCT>' '<VERSION>'",
+    "explanation": "The version you just read is a finding in its own right. Search it before working the service by hand, and read the result with searchsploit -x before you run anything"
+   },
+   {
+    "cmd": "searchsploit -x '<EDB_ID>'",
+    "explanation": "Read the exploit first: confirm it targets your exact version and platform, and see what you have to edit. A blind run can crash a scored machine"
+   },
+   {
     "cmd": "curl -s http://$IP:2375/containers/json",
     "explanation": "An unauthenticated Docker API is root on the host: run a container mounting / and chroot into it"
    },
@@ -3793,6 +4146,11 @@
     "id": "v6-exp-nosql",
     "title": "NoSQL exploitation - CouchDB, Elasticsearch and MongoDB (5984, 9200, 27017)",
     "why": "what to do with this service once you know what it is"
+   },
+   {
+    "id": "v3-sa-25",
+    "title": "Searchsploit for known CVEs",
+    "why": "the deeper pass once you have the exact product and version"
    }
   ],
   "install": "No mongosh or mongo client is installed on this Kali — the nmap mongodb-info script covers fingerprinting, and deeper work needs a client installed first.",
@@ -3847,7 +4205,7 @@
    }
   ],
   "expected": "The version scan shows 5985/tcp open http Microsoft HTTPAPI httpd 2.0 or similar. NetExec prints a success marker for a working credential and adds Pwn3d! where it has administrative access; a failure is an explicit STATUS_LOGON_FAILURE. A successful shell drops you at a PowerShell prompt showing the current user's path.",
-  "interpretation": "Test every credential you find against this service, including ones that failed elsewhere, because local group membership decides WinRM access and a user who cannot touch SMB may still have a shell here. Read the two success levels apart: the admin marker means the account can reach administrative functions and your shell will be a privileged one, while a plain success is still often enough for an interactive session if the account is in the remote management group - so try the shell rather than deciding from the marker alone. The matching failure mode is the reverse: credentials that validate against the host can still be rejected by the WinRM endpoint with an authorisation error, and that is a group membership answer, not a wrong password. Note that the port being open is not in itself a finding, since the HTTP service listening there answers nothing useful without authentication. The second port is the TLS one, and the client has to be told to use TLS before it will talk to it. Once you are in, this is a real PowerShell session, which means file upload and download through the shell rather than through a separate transfer channel.",
+  "interpretation": "Test every credential you find against this service, including ones that failed elsewhere, because local group membership decides WinRM access and a user who cannot touch SMB may still have a shell here. Read the two success levels apart: the admin marker means the account can reach administrative functions and your shell will be a privileged one, while a plain success is still often enough for an interactive session if the account is in the remote management group - so try the shell rather than deciding from the marker alone. The matching failure mode is the reverse: credentials that validate against the host can still be rejected by the WinRM endpoint with an authorisation error, and that is a group membership answer, not a wrong password. Note that the port being open is not in itself a finding, since the HTTP service listening there answers nothing useful without authentication. The second port is the TLS one, and the client has to be told to use TLS before it will talk to it. Once you are in, this is a real PowerShell session, which means file upload and download through the shell rather than through a separate transfer channel.\n\nRecord the product and version exactly as the scan printed them, then search that string. A version number is the one finding that works on every service, and it is the cheapest check you have - one search decides whether the rest of this card is the fast path or the slow one. Read any exploit with searchsploit -x before running it: confirm the version and platform match, and never run an unreviewed PoC against a scored machine.",
   "decision": [
    {
     "set": "done_find",
@@ -3868,6 +4226,14 @@
   ],
   "alternatives": [
    {
+    "cmd": "searchsploit '<PRODUCT>' '<VERSION>'",
+    "explanation": "The version you just read is a finding in its own right. Search it before working the service by hand, and read the result with searchsploit -x before you run anything"
+   },
+   {
+    "cmd": "searchsploit -x '<EDB_ID>'",
+    "explanation": "Read the exploit first: confirm it targets your exact version and platform, and see what you have to edit. A blind run can crash a scored machine"
+   },
+   {
     "cmd": "evil-winrm -i $IP -u 'user' -H '<NTLM_HASH>'",
     "explanation": "The same shell using an NT hash instead of a password"
    },
@@ -3887,6 +4253,11 @@
     "id": "v6-exp-winrm",
     "title": "WinRM exploitation - cashing in a Windows credential (5985, 5986)",
     "why": "what to do with this service once you know what it is"
+   },
+   {
+    "id": "v3-sa-25",
+    "title": "Searchsploit for known CVEs",
+    "why": "the deeper pass once you have the exact product and version"
    }
   ]
  },
@@ -3926,7 +4297,7 @@
    }
   ],
   "expected": "x11-access prints \"X server access is granted\" when access control is off, and nothing useful when it is on. xwd writes a file silently on success and prints \"No protocol specified\" or \"Can't open display\" on refusal.",
-  "interpretation": "The display number matters: port 6000 is display :0, 6001 is :1 and so on, so an open 6005 means you want $IP:5 and not $IP:0. A screenshot is the fastest proof and often the fastest credential — people leave password managers, terminals and config files open. If access is granted, capture a screenshot first as evidence and then look for a terminal window, because keystroke capture against a shell session gives you commands and passwords as they are typed. Access control being off is a real finding in its own right even when the screen is a lock screen, so record it either way. Note that xspy is not on this Kali, so keystroke capture needs a different tool or a manual approach.",
+  "interpretation": "The display number matters: port 6000 is display :0, 6001 is :1 and so on, so an open 6005 means you want $IP:5 and not $IP:0. A screenshot is the fastest proof and often the fastest credential — people leave password managers, terminals and config files open. If access is granted, capture a screenshot first as evidence and then look for a terminal window, because keystroke capture against a shell session gives you commands and passwords as they are typed. Access control being off is a real finding in its own right even when the screen is a lock screen, so record it either way. Note that xspy is not on this Kali, so keystroke capture needs a different tool or a manual approach.\n\nRecord the product and version exactly as the scan printed them, then search that string. A version number is the one finding that works on every service, and it is the cheapest check you have - one search decides whether the rest of this card is the fast path or the slow one. Read any exploit with searchsploit -x before running it: confirm the version and platform match, and never run an unreviewed PoC against a scored machine.",
   "decision": [
    {
     "set": "done_find",
@@ -3948,6 +4319,14 @@
   ],
   "alternatives": [
    {
+    "cmd": "searchsploit '<PRODUCT>' '<VERSION>'",
+    "explanation": "The version you just read is a finding in its own right. Search it before working the service by hand, and read the result with searchsploit -x before you run anything"
+   },
+   {
+    "cmd": "searchsploit -x '<EDB_ID>'",
+    "explanation": "Read the exploit first: confirm it targets your exact version and platform, and see what you have to edit. A blind run can crash a scored machine"
+   },
+   {
     "cmd": "xdotool key --window \"$WID\" --clearmodifiers --delay 100 ctrl+alt+t",
     "explanation": "Interacts with the session directly once access is granted — opens a terminal on the victim desktop. Noisy, so use it late"
    }
@@ -3961,6 +4340,11 @@
     "id": "v6-exp-x11",
     "title": "X11 exploitation - keystrokes and screenshots from an open display (6000-6010)",
     "why": "what to do with this service once you know what it is"
+   },
+   {
+    "id": "v3-sa-25",
+    "title": "Searchsploit for known CVEs",
+    "why": "the deeper pass once you have the exact product and version"
    }
   ]
  },
@@ -4056,6 +4440,11 @@
     "id": "v6-exp-redis",
     "title": "Redis exploitation - writing a key into a file that runs (6379)",
     "why": "what to do with this service once you know what it is"
+   },
+   {
+    "id": "v3-sa-25",
+    "title": "Searchsploit for known CVEs",
+    "why": "the deeper pass once you have the exact product and version"
    }
   ]
  },
@@ -4095,7 +4484,7 @@
    }
   ],
   "expected": "ajp-methods prints the supported methods such as GET, POST, HEAD. A successful Ghostcat read returns the raw contents of the requested file — WEB-INF/web.xml is the standard proof. A patched or non-Tomcat service returns an error or nothing.",
-  "interpretation": "The read is scoped to the web application root, so WEB-INF/web.xml is the file to prove it with and the file most likely to hold a database credential or a hard-coded path. Ghostcat becomes execution only when you can first place a file on the host — any file of any extension, because the AJP read will interpret a .txt or an uploaded image as JSP. So the question after confirming the read is always \"what on this host lets me write a file\", and the answer is usually an upload feature on the paired 8080 application. Do not treat 8009 as a dead end because it is not HTTP: it is one of the few unauthenticated file reads in the standalone set, and finding a credential in web.xml often unlocks the Tomcat manager you could not log into.",
+  "interpretation": "The read is scoped to the web application root, so WEB-INF/web.xml is the file to prove it with and the file most likely to hold a database credential or a hard-coded path. Ghostcat becomes execution only when you can first place a file on the host — any file of any extension, because the AJP read will interpret a .txt or an uploaded image as JSP. So the question after confirming the read is always \"what on this host lets me write a file\", and the answer is usually an upload feature on the paired 8080 application. Do not treat 8009 as a dead end because it is not HTTP: it is one of the few unauthenticated file reads in the standalone set, and finding a credential in web.xml often unlocks the Tomcat manager you could not log into.\n\nRecord the product and version exactly as the scan printed them, then search that string. A version number is the one finding that works on every service, and it is the cheapest check you have - one search decides whether the rest of this card is the fast path or the slow one. Read any exploit with searchsploit -x before running it: confirm the version and platform match, and never run an unreviewed PoC against a scored machine.",
   "decision": [
    {
     "set": "done_find",
@@ -4133,6 +4522,11 @@
     "id": "v6-exp-ajp",
     "title": "AJP / Ghostcat exploitation - reading Tomcat files through 8009",
     "why": "what to do with this service once you know what it is"
+   },
+   {
+    "id": "v3-sa-25",
+    "title": "Searchsploit for known CVEs",
+    "why": "the deeper pass once you have the exact product and version"
    }
   ],
   "install": "The nmap script http-vuln-cve2020-1938 is not shipped on this Kali — use searchsploit to find a standalone Ghostcat exploit instead.",
@@ -4195,7 +4589,7 @@
    }
   ],
   "expected": "Correct manager credentials return the manager page's HTML, which is unmistakable - a table of deployed applications with start, stop and undeploy controls. Wrong credentials return a 401 with a short Tomcat error body, and a restricted manager returns a 403 with text about the remote address. A successful deploy answers with OK - Deployed application at context path.",
-  "interpretation": "The status code is the decision. A 401 means the manager exists and the credentials were wrong, so default pairs are worth a few tries. A 403 means the manager is restricted by source address, and no credential will help, so stop and look elsewhere. Anything that returns the manager HTML means you are in. Note that the human manager page and the scripted deploy endpoint are different paths with different behaviour, and a role that lets you log into one does not always let you use the other - a deploy that returns a 403 after a successful login is a role problem, not a password problem. Once a deploy succeeds, the application only runs when you request its context path, so have the listener running first; and remember you have left an artefact on the server, which belongs in your report and should be undeployed if you are asked to clean up. On exam rules, payload generation with msfvenom is not the same thing as using the framework's exploit modules - the single-machine restriction applies to the latter - but check the current exam guide rather than taking that from a card.\n\nJenkins is the other console on these ports and is usually quicker than Tomcat: /script is a Groovy console that runs \"cmd /c whoami\".execute().text as the service account with no exploit at all. Check for open sign-up and default credentials first, and read credentials.xml once you are in - Jenkins stores credentials for other systems, which is normally what unlocks the next machine.",
+  "interpretation": "The status code is the decision. A 401 means the manager exists and the credentials were wrong, so default pairs are worth a few tries. A 403 means the manager is restricted by source address, and no credential will help, so stop and look elsewhere. Anything that returns the manager HTML means you are in. Note that the human manager page and the scripted deploy endpoint are different paths with different behaviour, and a role that lets you log into one does not always let you use the other - a deploy that returns a 403 after a successful login is a role problem, not a password problem. Once a deploy succeeds, the application only runs when you request its context path, so have the listener running first; and remember you have left an artefact on the server, which belongs in your report and should be undeployed if you are asked to clean up. On exam rules, payload generation with msfvenom is not the same thing as using the framework's exploit modules - the single-machine restriction applies to the latter - but check the current exam guide rather than taking that from a card.\n\nJenkins is the other console on these ports and is usually quicker than Tomcat: /script is a Groovy console that runs \"cmd /c whoami\".execute().text as the service account with no exploit at all. Check for open sign-up and default credentials first, and read credentials.xml once you are in - Jenkins stores credentials for other systems, which is normally what unlocks the next machine.\n\nRecord the product and version exactly as the scan printed them, then search that string. A version number is the one finding that works on every service, and it is the cheapest check you have - one search decides whether the rest of this card is the fast path or the slow one. Read any exploit with searchsploit -x before running it: confirm the version and platform match, and never run an unreviewed PoC against a scored machine.",
   "decision": [
    {
     "set": "done_find",
@@ -4215,6 +4609,14 @@
    }
   ],
   "alternatives": [
+   {
+    "cmd": "searchsploit '<PRODUCT>' '<VERSION>'",
+    "explanation": "The version you just read is a finding in its own right. Search it before working the service by hand, and read the result with searchsploit -x before you run anything"
+   },
+   {
+    "cmd": "searchsploit -x '<EDB_ID>'",
+    "explanation": "Read the exploit first: confirm it targets your exact version and platform, and see what you have to edit. A blind run can crash a scored machine"
+   },
    {
     "cmd": "nmap -Pn --reason --script http-tomcat-manager-default-creds -p 8080 $IP",
     "explanation": "NSE check that tries a set of default Tomcat credential pairs for you"
@@ -4238,6 +4640,11 @@
     "id": "v6-exp-tomcat",
     "title": "Tomcat exploitation - manager to WAR to shell (8080, 8443)",
     "why": "what to do with this service once you know what it is"
+   },
+   {
+    "id": "v3-sa-25",
+    "title": "Searchsploit for known CVEs",
+    "why": "the deeper pass once you have the exact product and version"
    }
   ]
  },
@@ -12101,7 +12508,7 @@
    }
   ],
   "expected": "searchsploit prints a two-column table of exploit titles and paths under /usr/share/exploitdb/, or \"Exploits: No Results\". -m prints the source and destination paths of the copy. -x opens the source in a pager.",
-  "interpretation": "Searchsploit matches words in exploit titles, not a version database, so it will happily return nothing for \"Apache 2.4.49\" while an entry titled \"Apache HTTP Server 2.4.49\" exists. Search the product alone first, then narrow. Multiple terms are ANDed, so each extra word can only reduce the result set. \"No Results\" is a genuine, complete result for that search string and nothing more: it is not evidence the service is current, and it is certainly not evidence the box has no way in. When you do get hits, most of them do not apply here - check the platform and architecture in the title, because a Windows exploit for the same product version is useless against the Linux build, and a remote exploit is a different thing from a local privilege escalation. The version banner itself can lie: a distro-backported package keeps the old version string with the bug fixed, which is why reading the exploit's own version check matters more than the title. The time sink at this stage is working down a list of ten titles in order; pick the one or two that match platform, version and exploit type, and go to the compile-and-modify card.",
+  "interpretation": "Searchsploit matches words in exploit titles, not a version database, so it will happily return nothing for \"Apache 2.4.49\" while an entry titled \"Apache HTTP Server 2.4.49\" exists. Search the product alone first, then narrow. Multiple terms are ANDed, so each extra word can only reduce the result set. \"No Results\" is a genuine, complete result for that search string and nothing more: it is not evidence the service is current, and it is certainly not evidence the box has no way in. When you do get hits, most of them do not apply here - check the platform and architecture in the title, because a Windows exploit for the same product version is useless against the Linux build, and a remote exploit is a different thing from a local privilege escalation. The version banner itself can lie: a distro-backported package keeps the old version string with the bug fixed, which is why reading the exploit's own version check matters more than the title. The time sink at this stage is working down a list of ten titles in order; pick the one or two that match platform, version and exploit type, and go to the compile-and-modify card.\n\nsearchsploit is the offline half. nmap --script vulners is the online half: it scores what it finds and catches CVEs with no Exploit-DB entry, at the cost of needing internet from Kali. sploitscan is a third option in the same family - apt install sploitscan - which looks up a CVE across several sources; it is not installed here, so install it before the exam if you want it rather than during.",
   "decision": [
    {
     "set": "done_find",
@@ -12122,6 +12529,10 @@
    }
   ],
   "alternatives": [
+   {
+    "cmd": "nmap -sV --script vulners -p '<PORT>' $IP",
+    "explanation": "Maps the version nmap found to scored CVEs with links, in one pass. Needs internet from Kali; searchsploit is the offline equivalent"
+   },
    {
     "cmd": "grep -l Exploits /usr/share/nmap/scripts/*.nse",
     "explanation": "Which NSE scripts actually exploit rather than detect - searchsploit is not the only local database you have"
