@@ -4653,6 +4653,76 @@
   ]
  },
  {
+  "id": "v3-sa-triage",
+  "phase": "Standalone: Service Enumeration",
+  "title": "Triage & decide - rank surfaces, set a stop condition",
+  "description": "Enumeration is done; do not drift into exploitation by list order. Rank what you found by evidence, pick ONE surface to go deep on, and write down when you will stop. This is the standalone twin of the AD set's consolidate-and-decide step, and the single habit that prevents rabbit holes under exam pressure.",
+  "commands": [
+   {
+    "cmd": "grep -h open scans/alltcp.nmap scans/targeted.nmap 2>/dev/null | sort -u",
+    "explanation": "One screen of everything open with versions - the raw material for the ranking"
+   },
+   {
+    "cmd": "Rank each surface: works without creds? custom content or unusual config? identity/cross-service clues? a clear next test? High = yes to these; Low = default content, login wall with no creds, nothing new after the timebox",
+    "explanation": "The mentors' triage criteria - evidence, not gut"
+   },
+   {
+    "cmd": "Write the decision in your notes: '<host>: pursuing <surface> because <evidence>; stop and re-triage after <N> min with no new evidence'",
+    "explanation": "A stop condition set BEFORE you start is the only one you will honour"
+   }
+  ],
+  "links": [
+   {
+    "label": "Mentors' engagement checklist (notes page 11)",
+    "url": "https://app.notion.com/p/426eee95ce3881c49c91d5f878d9552e"
+   }
+  ],
+  "tools": [],
+  "guides": [
+   {
+    "label": "OSCP+ Exam Guide",
+    "url": "https://help.offsec.com/hc/en-us/articles/360040165632-OSCP-Exam-Guide"
+   }
+  ],
+  "kind": "check",
+  "objective": "Turn the enumeration output into one deliberate choice of attack surface, with a timebox, before touching an exploit.",
+  "env": "kali",
+  "prereqs": [
+   {
+    "text": "Full TCP (+ UDP top ports) and targeted service scans complete",
+    "need": "scan"
+   }
+  ],
+  "expected": "A short ranked list - usually one High surface (most often web, or an unauthenticated service with custom content) and several Lows - plus a written stop time. If everything ranks Low, that is itself the finding: re-check the scan coverage (UDP, all 65535 TCP, vhosts) before concluding.",
+  "interpretation": "Web Attacks and Service Exploitation sit next to each other in this workbook but the order you work them is decided HERE, by evidence, not by which phase is listed first - web is the most common standalone foothold, but an anonymous FTP with a web root or a null SMB share with scripts outranks a static site. A version string plus a searchsploit hit is a High on its own. When the timebox expires with no new evidence, come back to this card and pick the next surface rather than digging deeper on a hunch; note why you stopped so you do not re-run it later. Also reuse this step after every foothold - new access changes the ranking.",
+  "decision": [
+   {
+    "set": "done_find",
+    "when": "One surface chosen with a reason and a stop time - go to its exploitation card"
+   },
+   {
+    "set": "review",
+    "when": "Nothing ranks High - re-check scan coverage (UDP, full TCP, vhosts) before exploitation"
+   },
+   {
+    "set": "done_none",
+    "when": "Re-triaged after the timebox and switched surface - record the dead end"
+   }
+  ],
+  "seeAlso": [
+   {
+    "id": "v4-ad-10-review",
+    "title": "Consolidate findings and decide the next move",
+    "why": "The AD-set version of this step"
+   },
+   {
+    "id": "v3-ref-7a",
+    "title": "I'm stuck - emergency checklist",
+    "why": "When the timebox keeps expiring"
+   }
+  ]
+ },
+ {
   "id": "v6-exp-ftp",
   "phase": "Standalone: Service Exploitation",
   "kind": "check",
@@ -12797,6 +12867,80 @@
   ]
  },
  {
+  "id": "v3-sa-27p",
+  "phase": "Standalone: Initial Access",
+  "title": "Capture local.txt NOW - proof of initial access",
+  "description": "You have a stable shell: bank the initial-access points before anything else. Each standalone pays 10 pts for local.txt and the exam only accepts it read from an interactive shell with the target IP in the same screenshot. Do it now, not after privesc - a dropped shell later costs you the proof you already had.",
+  "commands": [
+   {
+    "cmd": "find / -name local.txt 2>/dev/null",
+    "explanation": "Locate it - usually in a low-priv user's home or desktop, not always yours"
+   },
+   {
+    "cmd": "cat $(find / -name local.txt 2>/dev/null | head -1) && whoami && hostname && ip addr show",
+    "explanation": "Linux: contents + identity + IP in ONE frame - that is what the grader needs"
+   },
+   {
+    "cmd": "dir /s /b C:\\*local.txt 2>nul",
+    "explanation": "Windows: locate it"
+   },
+   {
+    "cmd": "type C:\\Users\\<user>\\Desktop\\local.txt & whoami & hostname & ipconfig",
+    "explanation": "Windows: contents + identity + IP in one frame"
+   }
+  ],
+  "links": [
+   {
+    "label": "OSCP+ Exam Guide - proofs & screenshots",
+    "url": "https://help.offsec.com/hc/en-us/articles/360040165632-OSCP-Exam-Guide"
+   }
+  ],
+  "tools": [],
+  "guides": [
+   {
+    "label": "OSCP+ Exam Guide",
+    "url": "https://help.offsec.com/hc/en-us/articles/360040165632-OSCP-Exam-Guide"
+   }
+  ],
+  "kind": "check",
+  "objective": "Secure the 10 initial-access points for this host the moment you have an interactive shell.",
+  "env": "either",
+  "prereqs": [
+   {
+    "text": "An interactive shell on the target (stabilised - a web shell does NOT count for proof)",
+    "need": "shell"
+   }
+  ],
+  "expected": "A 32-hex-character string, plus your username, the hostname and the target IP in the same output. If find returns nothing you may be in a container, or local.txt lives under another user you cannot read yet.",
+  "interpretation": "Screenshot the whole frame - flag, whoami, hostname, IP - then paste the flag into the exam control panel immediately; it does not confirm correctness, and unsubmitted flags are zero. A web shell or any non-interactive channel is explicitly rejected for proof, which is why this sits after shell stabilisation. No local.txt readable from here is not a failure: it means the flag belongs to a user you have not reached, so note it and come back after privesc or a user switch. proof.txt is the root/Administrator flag and belongs in the post-exploitation step, not here. In the AD set each host has its own proof - capture per host.",
+  "decision": [
+   {
+    "set": "done_find",
+    "when": "Flag captured, screenshotted with IP, and submitted in the control panel"
+   },
+   {
+    "set": "review",
+    "when": "Shell works but local.txt is unreadable from this user - revisit after privesc"
+   },
+   {
+    "set": "blocked",
+    "when": "Only a web shell so far - get an interactive shell first, then return"
+   }
+  ],
+  "seeAlso": [
+   {
+    "id": "v3-exam-3",
+    "title": "Proof & Screenshot Requirements",
+    "why": "The exact rules the grader applies"
+   },
+   {
+    "id": "v3-sa-43",
+    "title": "Capture proof flags",
+    "why": "proof.txt (root) after privesc"
+   }
+  ]
+ },
+ {
   "id": "v3-sa-27a",
   "phase": "Standalone: Initial Access",
   "title": "Compile & modify public exploits",
@@ -12989,6 +13133,226 @@
    "when": "the scenario indicates a user is being simulated - a mail service that accepts messages, a page or brief describing a user who opens attachments, or a host that authenticates outbound"
   },
   "install": "swaks may not be present on a minimal Kali install - check with `which swaks` before you need it. Responder is stock."
+ },
+ {
+  "id": "v3-lpe-0",
+  "phase": "Standalone: Linux Privilege Escalation",
+  "title": "Linux situational awareness — run FIRST",
+  "description": "Before any privesc tool, gather context manually. Know who you are, what kernel runs, what's listening, who else is logged in, and what's mounted. This takes 60 seconds and shapes your entire approach.",
+  "commands": [
+   {
+    "cmd": "id && whoami && groups",
+    "explanation": "Your UID, GID and every group. Read the group list carefully - docker, lxd, lxc, disk, adm, sudo and shadow are each a route of their own"
+   },
+   {
+    "cmd": "uname -a && cat /etc/os-release",
+    "explanation": "Kernel release and distribution. Record it now, use it last - this is context, not a plan"
+   },
+   {
+    "cmd": "ps auxww | grep -v '\\[' | head -40",
+    "explanation": "Full command lines with kernel threads filtered out. You are looking for root-owned services, custom scripts and anything that does not belong on a stock install",
+    "note": "head -40 truncates, so on a busy box rerun without it, or grep for root, before deciding nothing custom is running."
+   },
+   {
+    "cmd": "ss -tulnp 2>/dev/null || netstat -tulnp 2>/dev/null",
+    "explanation": "Listening sockets, with a netstat fallback. The 127.0.0.1 rows are services your port scan could never see"
+   }
+  ],
+  "links": [
+   {
+    "label": "HackTricks – Linux PrivEsc",
+    "url": "https://book.hacktricks.wiki/en/linux-hardening/privilege-escalation/index.html"
+   },
+   {
+    "label": "GTFOBins",
+    "url": "https://gtfobins.github.io/"
+   }
+  ],
+  "tools": [
+   {
+    "label": "PEASS-ng (LinPEAS/WinPEAS)",
+    "url": "https://github.com/peass-ng/PEASS-ng"
+   },
+   {
+    "label": "linux-smart-enumeration",
+    "url": "https://github.com/diego-treitos/linux-smart-enumeration"
+   },
+   {
+    "label": "pspy",
+    "url": "https://github.com/DominicBreuker/pspy"
+   }
+  ],
+  "guides": [
+   {
+    "label": "Linux PrivEsc for OSCP (Cheat Sheet)",
+    "url": "https://medium.com/@saintlafi/linux-privilege-escalation-for-oscp-and-beyond-cheat-sheet-24fb9fe13058"
+   },
+   {
+    "label": "OSCP Notes: Linux PrivEsc",
+    "url": "https://medium.com/@TheHuskyHacker/oscp-notes-linux-privesc-cheatsheet-a73a48eeed0e"
+   },
+   {
+    "label": "Linux PrivEsc: Automated Script",
+    "url": "https://www.hackingarticles.in/linux-privilege-escalation-automated-script/"
+   }
+  ],
+  "kind": "check",
+  "objective": "Build the picture that decides every later choice: who you are, what groups you hold, what is running, what is listening, and what is mounted.",
+  "env": "linux",
+  "prereqs": [
+   {
+    "text": "A shell on the target",
+    "need": "shell"
+   }
+  ],
+  "expected": "id prints uid, gid and the groups= list. uname prints one line and /etc/os-release prints NAME, VERSION and ID keys. The process list prints a USER, PID and COMMAND table where the command column holds full paths and arguments. ss prints Netid, State and Local Address:Port rows. df and mount print filesystem tables.",
+  "interpretation": "This is sixty seconds that prevents an hour of pointless work, and the most valuable line in it is the group list. Membership of docker, lxd or lxc is effectively root and has its own card. disk means you can read the raw device and so any file on it, including /etc/shadow. adm means you can read the logs. sudo or wheel means sudo -l is the very next thing you run. shadow means you can read the hashes directly. If none of those appear, note it and move on rather than re-reading id. From the process list, the useful observations are a service running as root that is not part of the distribution, a script invoked by an interpreter with a path under /opt or /usr/local, and a process whose command line contains a password - which happens more than it should. From the socket list, pull out the loopback-only services. Two cautions. The process list is a snapshot, so anything short-lived is invisible here and pspy is the tool for that. And the kernel version is the most over-used piece of information in Linux privilege escalation: write it down, then work the configuration vectors, because a version match is not an exploitable kernel and a failed kernel exploit can panic the box and cost you a revert. A clean run of this card never yields nothing - at minimum you now know your groups and what is listening - so treat it as the map and tick it off.",
+  "decision": [
+   {
+    "set": "done_find",
+    "when": "An interesting group, a non-standard root process, or a loopback-only service - go straight to the matching card. Record it in Evidence."
+   },
+   {
+    "set": "done_none",
+    "when": "Everything ran and the picture is an ordinary single-user box with no interesting groups and nothing custom running - COMPLETE, continue with the enumeration cards in order.",
+    "next": "v3-lpe-3"
+   },
+   {
+    "set": "review",
+    "when": "Output was truncated by the head limit, or neither ss nor netstat is present - rerun unfiltered before drawing conclusions. Come back after a foothold, a credential or a tunnel."
+   },
+   {
+    "set": "blocked",
+    "when": "The shell is too restricted to run even these - upgrade to a PTY first, because nothing else on this phase will work either."
+   }
+  ],
+  "alternatives": [
+   {
+    "cmd": "ip a && ip route && cat /etc/resolv.conf",
+    "explanation": "Interfaces, routes and DNS. A second interface means there is somewhere to pivot to, and the resolver often names the domain"
+   },
+   {
+    "cmd": "df -h && mount | grep -v cgroup",
+    "explanation": "Mounted filesystems. NFS mounts, unusual mount points and anything mounted without nosuid are each worth a second look"
+   }
+  ]
+ },
+ {
+  "id": "v3-sa-35",
+  "phase": "Standalone: Linux Privilege Escalation",
+  "title": "Password hunting & credential reuse",
+  "description": "Search for passwords in config files, history, environment variables, databases. Credential reuse is extremely common — try found passwords everywhere.",
+  "commands": [
+   {
+    "cmd": "cat ~/.bash_history",
+    "explanation": "Your own shell history, and then every other readable history file. Passwords typed as command arguments live here"
+   },
+   {
+    "cmd": "env | grep -iE 'pass|pwd|key|secret|token'",
+    "explanation": "Environment variables of your own process. Service accounts started with credentials in their environment leak them here"
+   },
+   {
+    "cmd": "grep -rn --color=auto -i 'password\\|passwd\\|pwd\\|secret\\|api_key\\|token\\|credential' /var/www/ /opt/ /home/ /etc/ /srv/ /tmp/ 2>/dev/null | grep -v 'Binary\\|Permission\\|No such' | head -50",
+    "explanation": "The broad credential grep: every common application directory, case-insensitive, with binary and permission noise filtered out and the first fifty hits shown"
+   },
+   {
+    "cmd": "find / \\( -name '*.conf' -o -name '*.config' -o -name '*.cfg' -o -name '*.ini' -o -name '*.env' -o -name '*.bak' -o -name '*.old' -o -name '*.db' -o -name '*.sqlite' -o -name '*.kdbx' \\) -readable 2>/dev/null | head -30",
+    "explanation": "The file-shape sweep: configs, backups, .env files, databases and KeePass vaults that you can actually read, in one pass"
+   }
+  ],
+  "links": [
+   {
+    "label": "HackTricks – Linux PrivEsc",
+    "url": "https://book.hacktricks.wiki/en/linux-hardening/privilege-escalation/index.html"
+   },
+   {
+    "label": "GTFOBins",
+    "url": "https://gtfobins.github.io/"
+   }
+  ],
+  "tools": [
+   {
+    "label": "PEASS-ng (LinPEAS/WinPEAS)",
+    "url": "https://github.com/peass-ng/PEASS-ng"
+   },
+   {
+    "label": "LaZagne",
+    "url": "https://github.com/AlessandroZ/LaZagne"
+   }
+  ],
+  "guides": [
+   {
+    "label": "OSCP Notes: Linux PrivEsc",
+    "url": "https://medium.com/@TheHuskyHacker/oscp-notes-linux-privesc-cheatsheet-a73a48eeed0e"
+   }
+  ],
+  "kind": "check",
+  "objective": "Find a password, hash or private key somewhere on this filesystem that lets you become another user or root, and test it everywhere before assuming it is scoped to one service.",
+  "env": "linux",
+  "prereqs": [
+   {
+    "text": "A shell on the target",
+    "need": "shell"
+   },
+   {
+    "text": "A list of the real user accounts on the box, from grep sh$ /etc/passwd - a credential is only useful if you know who to try it as"
+   }
+  ],
+  "expected": "History files either print commands or do not exist. The environment dump usually prints nothing on an interactive login and sometimes prints a whole database URL on a service account. The greps print file:line:text triples - expect dozens of lines of which most are variable names, comments and documentation. The file sweeps print bare paths. The web-config reads either dump the file or print nothing because of the 2>/dev/null.",
+  "interpretation": "This is the highest-yield card on a stuck box and also the easiest one to drown in, so read results by shape rather than reading everything. A line that assigns a literal value - DB_PASSWORD=Summer2023!, define('DB_PASSWORD', '...'), password: hunter2 - is a finding. A line that mentions a credential keyword without a value next to it is noise, and that is most of your output. Prioritise by location: a web application's own config and a service's config in /etc beat a hit in documentation every time, and a user's dotfiles, history and SSH directory beat both. Then act on the credential rather than filing it. Credential reuse is the single most common intended path on these boxes, so a database password gets tried as a system password for every account in /etc/passwd with a real shell, as an SSH key passphrase, and against any service you have already enumerated. Three specific things to be careful about. First, a cleartext credential in a web config is normally a database password, not a system one - it is still worth trying as a system password, but when it fails that is expected, not a dead end. Second, every grep here redirects errors away, so a silent result can mean you had no permission rather than that nothing matched - if a directory you care about looks suspiciously empty, ls it directly. Third, head caps most of these commands, so a result that fills the cap is a truncated result. An honest empty pass across all of this is a real finding and it points you back at the configuration vectors.",
+  "decision": [
+   {
+    "set": "done_find",
+    "when": "A password, hash or private key recovered - try it with su for every real user, over SSH, and against every service you have enumerated. Record it in Evidence."
+   },
+   {
+    "set": "done_none",
+    "when": "The sweeps and greps completed and nothing holds a usable secret - COMPLETE as a credential hunt, go back to the configuration vectors."
+   },
+   {
+    "set": "review",
+    "when": "Output hit the head limits, or whole directories were unreadable - the search is partial, so narrow it and rerun rather than recording a negative. Come back after a foothold, a credential or a tunnel."
+   },
+   {
+    "set": "blocked",
+    "when": "grep or find unavailable, or the shell is too limited to handle output of this size - fall back to reading the obvious files individually. Note what is missing, and come back when you have it."
+   }
+  ],
+  "alternatives": [
+   {
+    "cmd": "grep -rli 'password\\|passwd\\|pwd\\|secret\\|key' /var/www/ /opt/ /home/ /etc/ 2>/dev/null",
+    "explanation": "List the files that contain a credential keyword rather than the matching lines, which is a faster first cut on a big filesystem",
+    "note": "Greps /etc as well, so expect hits in files that merely mention the word password. It tells you which files to open, not that they contain a secret."
+   },
+   {
+    "cmd": "cat /var/www/html/wp-config.php 2>/dev/null",
+    "explanation": "The WordPress database credentials, which sit in cleartext in wp-config.php by design"
+   },
+   {
+    "cmd": "cat /var/www/html/config.php 2>/dev/null || cat /var/www/html/.env 2>/dev/null",
+    "explanation": "The two most common generic web-app config files - config.php, then .env if that is absent",
+    "note": "Both paths are the common defaults. If the web root is somewhere else, read the virtual-host config to find it before concluding there is nothing here."
+   },
+   {
+    "cmd": "cat /home/*/.ssh/id_rsa 2>/dev/null",
+    "explanation": "Private SSH keys in home directories. A readable key for another user is a login, not just a credential",
+    "note": "An encrypted key asks for a passphrase. ssh2john plus a wordlist is the next step there, and it is often worth it because the passphrase is frequently reused."
+   },
+   {
+    "cmd": "find / -name '*.config' -o -name '*.conf' -o -name '.env' -o -name '*.ini' 2>/dev/null | head -20",
+    "explanation": "Config-shaped filenames across the filesystem, capped at twenty results",
+    "note": "head -20 truncates the list, so treat a full twenty lines as evidence that there is more to see rather than as the complete answer."
+   },
+   {
+    "cmd": "find / -name '*.db' -o -name '*.sqlite' -o -name '*.sqlite3' 2>/dev/null",
+    "explanation": "SQLite and other database files, which often hold a users table with hashes in it"
+   },
+   {
+    "cmd": "grep -rn 'password' /opt/ /srv/ /var/www/ 2>/dev/null | head -30",
+    "explanation": "A narrower recursive grep for the literal word password in the three application directories",
+    "note": "Case-sensitive and matches one word only, so it misses Password, PASSWD and api_key. The broad grep covers those."
+   }
+  ]
  },
  {
   "id": "v3-sa-28",
@@ -13724,123 +14088,6 @@
   }
  },
  {
-  "id": "v3-sa-35",
-  "phase": "Standalone: Linux Privilege Escalation",
-  "title": "Password hunting & credential reuse",
-  "description": "Search for passwords in config files, history, environment variables, databases. Credential reuse is extremely common — try found passwords everywhere.",
-  "commands": [
-   {
-    "cmd": "cat ~/.bash_history",
-    "explanation": "Your own shell history, and then every other readable history file. Passwords typed as command arguments live here"
-   },
-   {
-    "cmd": "env | grep -iE 'pass|pwd|key|secret|token'",
-    "explanation": "Environment variables of your own process. Service accounts started with credentials in their environment leak them here"
-   },
-   {
-    "cmd": "grep -rn --color=auto -i 'password\\|passwd\\|pwd\\|secret\\|api_key\\|token\\|credential' /var/www/ /opt/ /home/ /etc/ /srv/ /tmp/ 2>/dev/null | grep -v 'Binary\\|Permission\\|No such' | head -50",
-    "explanation": "The broad credential grep: every common application directory, case-insensitive, with binary and permission noise filtered out and the first fifty hits shown"
-   },
-   {
-    "cmd": "find / \\( -name '*.conf' -o -name '*.config' -o -name '*.cfg' -o -name '*.ini' -o -name '*.env' -o -name '*.bak' -o -name '*.old' -o -name '*.db' -o -name '*.sqlite' -o -name '*.kdbx' \\) -readable 2>/dev/null | head -30",
-    "explanation": "The file-shape sweep: configs, backups, .env files, databases and KeePass vaults that you can actually read, in one pass"
-   }
-  ],
-  "links": [
-   {
-    "label": "HackTricks – Linux PrivEsc",
-    "url": "https://book.hacktricks.wiki/en/linux-hardening/privilege-escalation/index.html"
-   },
-   {
-    "label": "GTFOBins",
-    "url": "https://gtfobins.github.io/"
-   }
-  ],
-  "tools": [
-   {
-    "label": "PEASS-ng (LinPEAS/WinPEAS)",
-    "url": "https://github.com/peass-ng/PEASS-ng"
-   },
-   {
-    "label": "LaZagne",
-    "url": "https://github.com/AlessandroZ/LaZagne"
-   }
-  ],
-  "guides": [
-   {
-    "label": "OSCP Notes: Linux PrivEsc",
-    "url": "https://medium.com/@TheHuskyHacker/oscp-notes-linux-privesc-cheatsheet-a73a48eeed0e"
-   }
-  ],
-  "kind": "check",
-  "objective": "Find a password, hash or private key somewhere on this filesystem that lets you become another user or root, and test it everywhere before assuming it is scoped to one service.",
-  "env": "linux",
-  "prereqs": [
-   {
-    "text": "A shell on the target",
-    "need": "shell"
-   },
-   {
-    "text": "A list of the real user accounts on the box, from grep sh$ /etc/passwd - a credential is only useful if you know who to try it as"
-   }
-  ],
-  "expected": "History files either print commands or do not exist. The environment dump usually prints nothing on an interactive login and sometimes prints a whole database URL on a service account. The greps print file:line:text triples - expect dozens of lines of which most are variable names, comments and documentation. The file sweeps print bare paths. The web-config reads either dump the file or print nothing because of the 2>/dev/null.",
-  "interpretation": "This is the highest-yield card on a stuck box and also the easiest one to drown in, so read results by shape rather than reading everything. A line that assigns a literal value - DB_PASSWORD=Summer2023!, define('DB_PASSWORD', '...'), password: hunter2 - is a finding. A line that mentions a credential keyword without a value next to it is noise, and that is most of your output. Prioritise by location: a web application's own config and a service's config in /etc beat a hit in documentation every time, and a user's dotfiles, history and SSH directory beat both. Then act on the credential rather than filing it. Credential reuse is the single most common intended path on these boxes, so a database password gets tried as a system password for every account in /etc/passwd with a real shell, as an SSH key passphrase, and against any service you have already enumerated. Three specific things to be careful about. First, a cleartext credential in a web config is normally a database password, not a system one - it is still worth trying as a system password, but when it fails that is expected, not a dead end. Second, every grep here redirects errors away, so a silent result can mean you had no permission rather than that nothing matched - if a directory you care about looks suspiciously empty, ls it directly. Third, head caps most of these commands, so a result that fills the cap is a truncated result. An honest empty pass across all of this is a real finding and it points you back at the configuration vectors.",
-  "decision": [
-   {
-    "set": "done_find",
-    "when": "A password, hash or private key recovered - try it with su for every real user, over SSH, and against every service you have enumerated. Record it in Evidence."
-   },
-   {
-    "set": "done_none",
-    "when": "The sweeps and greps completed and nothing holds a usable secret - COMPLETE as a credential hunt, go back to the configuration vectors."
-   },
-   {
-    "set": "review",
-    "when": "Output hit the head limits, or whole directories were unreadable - the search is partial, so narrow it and rerun rather than recording a negative. Come back after a foothold, a credential or a tunnel."
-   },
-   {
-    "set": "blocked",
-    "when": "grep or find unavailable, or the shell is too limited to handle output of this size - fall back to reading the obvious files individually. Note what is missing, and come back when you have it."
-   }
-  ],
-  "alternatives": [
-   {
-    "cmd": "grep -rli 'password\\|passwd\\|pwd\\|secret\\|key' /var/www/ /opt/ /home/ /etc/ 2>/dev/null",
-    "explanation": "List the files that contain a credential keyword rather than the matching lines, which is a faster first cut on a big filesystem",
-    "note": "Greps /etc as well, so expect hits in files that merely mention the word password. It tells you which files to open, not that they contain a secret."
-   },
-   {
-    "cmd": "cat /var/www/html/wp-config.php 2>/dev/null",
-    "explanation": "The WordPress database credentials, which sit in cleartext in wp-config.php by design"
-   },
-   {
-    "cmd": "cat /var/www/html/config.php 2>/dev/null || cat /var/www/html/.env 2>/dev/null",
-    "explanation": "The two most common generic web-app config files - config.php, then .env if that is absent",
-    "note": "Both paths are the common defaults. If the web root is somewhere else, read the virtual-host config to find it before concluding there is nothing here."
-   },
-   {
-    "cmd": "cat /home/*/.ssh/id_rsa 2>/dev/null",
-    "explanation": "Private SSH keys in home directories. A readable key for another user is a login, not just a credential",
-    "note": "An encrypted key asks for a passphrase. ssh2john plus a wordlist is the next step there, and it is often worth it because the passphrase is frequently reused."
-   },
-   {
-    "cmd": "find / -name '*.config' -o -name '*.conf' -o -name '.env' -o -name '*.ini' 2>/dev/null | head -20",
-    "explanation": "Config-shaped filenames across the filesystem, capped at twenty results",
-    "note": "head -20 truncates the list, so treat a full twenty lines as evidence that there is more to see rather than as the complete answer."
-   },
-   {
-    "cmd": "find / -name '*.db' -o -name '*.sqlite' -o -name '*.sqlite3' 2>/dev/null",
-    "explanation": "SQLite and other database files, which often hold a users table with hashes in it"
-   },
-   {
-    "cmd": "grep -rn 'password' /opt/ /srv/ /var/www/ 2>/dev/null | head -30",
-    "explanation": "A narrower recursive grep for the literal word password in the three application directories",
-    "note": "Case-sensitive and matches one word only, so it misses Password, PASSWD and api_key. The broad grep covers those."
-   }
-  ]
- },
- {
   "id": "v3-sa-36",
   "phase": "Standalone: Linux Privilege Escalation",
   "title": "Internal services & port forwarding",
@@ -14402,109 +14649,6 @@
   "conditional": {
    "when": "a MySQL or MariaDB server is running on the target AND you already hold database credentials for it, usually from a web application config file. Without both, skip this card"
   }
- },
- {
-  "id": "v3-lpe-0",
-  "phase": "Standalone: Linux Privilege Escalation",
-  "title": "Linux situational awareness — run FIRST",
-  "description": "Before any privesc tool, gather context manually. Know who you are, what kernel runs, what's listening, who else is logged in, and what's mounted. This takes 60 seconds and shapes your entire approach.",
-  "commands": [
-   {
-    "cmd": "id && whoami && groups",
-    "explanation": "Your UID, GID and every group. Read the group list carefully - docker, lxd, lxc, disk, adm, sudo and shadow are each a route of their own"
-   },
-   {
-    "cmd": "uname -a && cat /etc/os-release",
-    "explanation": "Kernel release and distribution. Record it now, use it last - this is context, not a plan"
-   },
-   {
-    "cmd": "ps auxww | grep -v '\\[' | head -40",
-    "explanation": "Full command lines with kernel threads filtered out. You are looking for root-owned services, custom scripts and anything that does not belong on a stock install",
-    "note": "head -40 truncates, so on a busy box rerun without it, or grep for root, before deciding nothing custom is running."
-   },
-   {
-    "cmd": "ss -tulnp 2>/dev/null || netstat -tulnp 2>/dev/null",
-    "explanation": "Listening sockets, with a netstat fallback. The 127.0.0.1 rows are services your port scan could never see"
-   }
-  ],
-  "links": [
-   {
-    "label": "HackTricks – Linux PrivEsc",
-    "url": "https://book.hacktricks.wiki/en/linux-hardening/privilege-escalation/index.html"
-   },
-   {
-    "label": "GTFOBins",
-    "url": "https://gtfobins.github.io/"
-   }
-  ],
-  "tools": [
-   {
-    "label": "PEASS-ng (LinPEAS/WinPEAS)",
-    "url": "https://github.com/peass-ng/PEASS-ng"
-   },
-   {
-    "label": "linux-smart-enumeration",
-    "url": "https://github.com/diego-treitos/linux-smart-enumeration"
-   },
-   {
-    "label": "pspy",
-    "url": "https://github.com/DominicBreuker/pspy"
-   }
-  ],
-  "guides": [
-   {
-    "label": "Linux PrivEsc for OSCP (Cheat Sheet)",
-    "url": "https://medium.com/@saintlafi/linux-privilege-escalation-for-oscp-and-beyond-cheat-sheet-24fb9fe13058"
-   },
-   {
-    "label": "OSCP Notes: Linux PrivEsc",
-    "url": "https://medium.com/@TheHuskyHacker/oscp-notes-linux-privesc-cheatsheet-a73a48eeed0e"
-   },
-   {
-    "label": "Linux PrivEsc: Automated Script",
-    "url": "https://www.hackingarticles.in/linux-privilege-escalation-automated-script/"
-   }
-  ],
-  "kind": "check",
-  "objective": "Build the picture that decides every later choice: who you are, what groups you hold, what is running, what is listening, and what is mounted.",
-  "env": "linux",
-  "prereqs": [
-   {
-    "text": "A shell on the target",
-    "need": "shell"
-   }
-  ],
-  "expected": "id prints uid, gid and the groups= list. uname prints one line and /etc/os-release prints NAME, VERSION and ID keys. The process list prints a USER, PID and COMMAND table where the command column holds full paths and arguments. ss prints Netid, State and Local Address:Port rows. df and mount print filesystem tables.",
-  "interpretation": "This is sixty seconds that prevents an hour of pointless work, and the most valuable line in it is the group list. Membership of docker, lxd or lxc is effectively root and has its own card. disk means you can read the raw device and so any file on it, including /etc/shadow. adm means you can read the logs. sudo or wheel means sudo -l is the very next thing you run. shadow means you can read the hashes directly. If none of those appear, note it and move on rather than re-reading id. From the process list, the useful observations are a service running as root that is not part of the distribution, a script invoked by an interpreter with a path under /opt or /usr/local, and a process whose command line contains a password - which happens more than it should. From the socket list, pull out the loopback-only services. Two cautions. The process list is a snapshot, so anything short-lived is invisible here and pspy is the tool for that. And the kernel version is the most over-used piece of information in Linux privilege escalation: write it down, then work the configuration vectors, because a version match is not an exploitable kernel and a failed kernel exploit can panic the box and cost you a revert. A clean run of this card never yields nothing - at minimum you now know your groups and what is listening - so treat it as the map and tick it off.",
-  "decision": [
-   {
-    "set": "done_find",
-    "when": "An interesting group, a non-standard root process, or a loopback-only service - go straight to the matching card. Record it in Evidence."
-   },
-   {
-    "set": "done_none",
-    "when": "Everything ran and the picture is an ordinary single-user box with no interesting groups and nothing custom running - COMPLETE, continue with the enumeration cards in order.",
-    "next": "v3-lpe-3"
-   },
-   {
-    "set": "review",
-    "when": "Output was truncated by the head limit, or neither ss nor netstat is present - rerun unfiltered before drawing conclusions. Come back after a foothold, a credential or a tunnel."
-   },
-   {
-    "set": "blocked",
-    "when": "The shell is too restricted to run even these - upgrade to a PTY first, because nothing else on this phase will work either."
-   }
-  ],
-  "alternatives": [
-   {
-    "cmd": "ip a && ip route && cat /etc/resolv.conf",
-    "explanation": "Interfaces, routes and DNS. A second interface means there is somewhere to pivot to, and the resolver often names the domain"
-   },
-   {
-    "cmd": "df -h && mount | grep -v cgroup",
-    "explanation": "Mounted filesystems. NFS mounts, unusual mount points and anything mounted without nosuid are each worth a second look"
-   }
-  ]
  },
  {
   "id": "v3-lpe-1",
@@ -15590,6 +15734,265 @@
   "install": "dirty_sockv2.py is not packaged. Fetch it from its Exploit-DB entry (CVE-2019-7304) or the original research repository onto Kali, serve it, and transfer it to the target, which needs python3 to run it."
  },
  {
+  "id": "v3-wpe-0",
+  "phase": "Standalone: Windows Privilege Escalation",
+  "title": "Windows situational awareness",
+  "description": "First commands on any Windows foothold. Understand who you are, what the system is, what's running, and what network connections exist. This guides your entire privesc strategy.",
+  "commands": [
+   {
+    "cmd": "whoami /all",
+    "explanation": "Who you are, your groups AND your privileges in one command - SeImpersonatePrivilege is the one to spot"
+   },
+   {
+    "cmd": "systeminfo",
+    "explanation": "OS version, build and architecture, plus the installed hotfixes - the basis for any kernel path"
+   },
+   {
+    "cmd": "net user && net localgroup administrators",
+    "explanation": "Local users and who is in the Administrators group"
+   },
+   {
+    "cmd": "tasklist /svc && netstat -ano",
+    "explanation": "Running processes with their services, and active connections with PIDs"
+   }
+  ],
+  "links": [
+   {
+    "label": "HackTricks – Windows PrivEsc",
+    "url": "https://book.hacktricks.wiki/en/windows-hardening/windows-local-privilege-escalation/index.html"
+   },
+   {
+    "label": "LOLBAS",
+    "url": "https://lolbas-project.github.io/"
+   }
+  ],
+  "tools": [
+   {
+    "label": "Seatbelt",
+    "url": "https://github.com/GhostPack/Seatbelt"
+   },
+   {
+    "label": "PEASS-ng (LinPEAS/WinPEAS)",
+    "url": "https://github.com/peass-ng/PEASS-ng"
+   },
+   {
+    "label": "PrivescCheck",
+    "url": "https://github.com/itm4n/PrivescCheck"
+   }
+  ],
+  "guides": [
+   {
+    "label": "Windows PrivEsc for OSCP (Cheat Sheet)",
+    "url": "https://medium.com/@saintlafi/windows-privilege-escalation-for-oscp-and-beyond-cheat-sheet-b2c4a025dc6c"
+   },
+   {
+    "label": "OSCP Notes: Windows PrivEsc",
+    "url": "https://medium.com/@TheHuskyHacker/oscp-notes-windows-privesc-cheatsheet-1c71a792f545"
+   },
+   {
+    "label": "Windows PrivEsc: Automated Script",
+    "url": "https://www.hackingarticles.in/window-privilege-escalation-automated-script/"
+   }
+  ],
+  "kind": "check",
+  "objective": "Build the baseline picture of a fresh Windows foothold - who you are, what the host is, what runs - to choose a privesc direction.",
+  "env": "windows",
+  "prereqs": [
+   {
+    "text": "A shell on the target",
+    "need": "shell"
+   }
+  ],
+  "expected": "whoami /all shows your SID, group memberships and the privilege table. systeminfo shows the build and hotfix list. net user / net localgroup administrators list the local accounts and admins. tasklist /svc and netstat map processes and connections. Nothing here should error on a normal shell.",
+  "interpretation": "This is orientation, not exploitation: its job is to point you at the right follow-up card, so read it for direction rather than expecting a win. The highest-value line is the privilege table - SeImpersonate, SeBackup, SeDebug or SeLoadDriver each select a specific exploitation card. Membership in Administrators but running at medium integrity is a UAC situation, not a dead end. Antivirus and third-party services in tasklist tell you what may eat your payloads later. The one trap is reading absence as safety: a quiet enumeration only means the easy signals are not here, not that the host is unescalatable - work the specific vectors next.\n\nRead your own token before trying anything: whoami /priv decides the route, and two of the nine challenge-lab standalones had no SeImpersonatePrivilege at all, which rules out the whole potato family before you start. Note also that a privilege listed as Disabled is still yours - the exploit enables it - so only a privilege that is absent from the list is genuinely unavailable.\n\nRead the account list for pairs. A user called dave alongside daveadmin is the course’s own example: the second account is the privileged one, and the password you already have is often reused on it. Note also that runas needs a GUI - from a bind, reverse or WinRM shell it will not give you a session, so spend a found credential through RDP or evil-winrm instead.",
+  "decision": [
+   {
+    "set": "done_find",
+    "when": "A specific lead surfaced (a notable privilege, group, process or service) - jump to the matching card. Record it in Evidence, then: SeBackupPrivilege exploitation."
+   },
+   {
+    "set": "done_none",
+    "when": "Baseline captured and nothing jumps out - normal, proceed to the systematic vector cards and the automated tools. COMPLETE.",
+    "next": "v3-wpe-1"
+   },
+   {
+    "set": "review",
+    "when": "Output is partial or a command was blocked - gather the missing pieces before planning. Come back after a foothold, a credential or a tunnel."
+   },
+   {
+    "set": "blocked",
+    "when": "Most commands are denied in this shell - you likely have a very restricted context, work on a better shell first."
+   }
+  ],
+  "alternatives": [
+   {
+    "cmd": "Get-LocalGroupMember Administrators; Get-LocalGroup",
+    "explanation": "Who is already an administrator here, and which local groups exist - helpdesk, Backup Operators and Remote Management Users all matter"
+   },
+   {
+    "cmd": "Get-ItemProperty \"HKLM:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\*\" | select displayname",
+    "explanation": "Installed software from the registry. Add the Wow6432Node path for 32-bit entries"
+   },
+   {
+    "cmd": "ipconfig /all && route print && arp -a",
+    "explanation": "Network config, routing table and ARP cache - other subnets to pivot into later"
+   },
+   {
+    "cmd": "wmic qfe list brief | findstr /i \"KB\"",
+    "explanation": "Installed hotfixes filtered to KB numbers - a quick patch-gap read"
+   }
+  ]
+ },
+ {
+  "id": "v3-sa-41",
+  "phase": "Standalone: Windows Privilege Escalation",
+  "title": "Password hunting on Windows",
+  "description": "Windows stores credentials everywhere: registry autologon, saved creds, config files, SAM backups, unattended install files.",
+  "commands": [
+   {
+    "cmd": "dir /s /b C:\\Users\\*.txt C:\\Users\\*.ini C:\\Users\\*.xml C:\\Users\\*.config C:\\inetpub\\*.config C:\\*.bak 2>nul | findstr /v \"Microsoft Windows Packages\"",
+    "explanation": "Sweep user directories and web config paths for interesting files, filtering out the obvious system noise"
+   },
+   {
+    "cmd": "type C:\\unattend.xml 2>nul & type C:\\Windows\\Panther\\Unattend.xml 2>nul & type C:\\Windows\\Panther\\unattend\\Unattend.xml 2>nul",
+    "explanation": "Check every unattend.xml location - these can carry a base64-encoded local admin password"
+   },
+   {
+    "cmd": "reg query HKLM /f password /t REG_SZ /s 2>nul | findstr /i \"password\" & reg query HKCU /f password /t REG_SZ /s 2>nul | findstr /i \"password\"",
+    "explanation": "Search the whole registry (HKLM and HKCU) for \"password\" values - catches autologon, service and app secrets"
+   }
+  ],
+  "links": [
+   {
+    "label": "HackTricks – Windows PrivEsc",
+    "url": "https://book.hacktricks.wiki/en/windows-hardening/windows-local-privilege-escalation/index.html"
+   },
+   {
+    "label": "LOLBAS",
+    "url": "https://lolbas-project.github.io/"
+   }
+  ],
+  "tools": [
+   {
+    "label": "LaZagne",
+    "url": "https://github.com/AlessandroZ/LaZagne"
+   },
+   {
+    "label": "Seatbelt",
+    "url": "https://github.com/GhostPack/Seatbelt"
+   },
+   {
+    "label": "PEASS-ng (LinPEAS/WinPEAS)",
+    "url": "https://github.com/peass-ng/PEASS-ng"
+   }
+  ],
+  "guides": [
+   {
+    "label": "Windows PrivEsc for OSCP (Cheat Sheet)",
+    "url": "https://medium.com/@saintlafi/windows-privilege-escalation-for-oscp-and-beyond-cheat-sheet-b2c4a025dc6c"
+   }
+  ],
+  "kind": "check",
+  "objective": "Find a password or usable credential left on disk or in the registry that gets you to a higher-privileged account.",
+  "env": "windows",
+  "prereqs": [
+   {
+    "text": "A shell on the target",
+    "need": "shell"
+   }
+  ],
+  "expected": "The file sweep returns paths like .config, .bak and .xml under user and inetpub directories. The unattend check dumps file contents if present (look for a <Password> block). The registry search prints key paths and values containing \"password\". Autologon DefaultPassword, if set, is cleartext.",
+  "interpretation": "These are broad dragnets and most of the hits are noise; the time sink is reading every result instead of grepping for the few that carry a secret. A found password is only a finding once you confirm what it unlocks - runas /savecred uses a stored credential without ever revealing it, so cmdkey /list showing a saved cred for an admin account is itself the lead even with no plaintext. Unattend.xml passwords are usually base64, not cleartext, so decode before dismissing them. A clean sweep that turns up nothing is a genuine result for this host - record it and move to another vector rather than re-running with more wildcards. Treat any credential you find as a reuse candidate against other accounts and other hosts in scope.\n\nThe three that pay most often, in order: PowerShell history at the path (Get-PSReadlineOption).HistorySavePath, which carried the entire bridge to the second machine in one lab; PuTTY sessions in the registry, which store -pw passwords in cleartext; and RDCMan .rdg files under %APPDATA%, worth checking after every RDP session you find evidence of.",
+  "decision": [
+   {
+    "set": "done_find",
+    "when": "A password, hash or stored credential that works for a higher-privileged account - use it (runas/savecred, PTH, or straight login). Record it in Evidence."
+   },
+   {
+    "set": "done_none",
+    "when": "Searches completed and nothing usable turned up - a real result, move to another privesc vector."
+   },
+   {
+    "set": "review",
+    "when": "You found a credential but have not yet confirmed where it is valid - test it before calling the host done. Come back after a foothold, a credential or a tunnel."
+   },
+   {
+    "set": "blocked",
+    "when": "Searches are denied or error out across the board - narrow the scope or use an automated looter."
+   }
+  ],
+  "alternatives": [
+   {
+    "cmd": "reg query \"HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Internet Settings\" /s",
+    "explanation": "Proxy configuration, which on a corporate build sometimes carries the credential the proxy wants"
+   },
+   {
+    "cmd": "powershell -c \"Get-WinEvent Microsoft-Windows-PowerShell/Operational | ? Id -eq 4104 | % {$_.Message}\"",
+    "explanation": "Script Block Logging keeps the whole command, decoded, even when the history file was cleared - event 4104 is the one to read"
+   },
+   {
+    "cmd": "powershell -c \"Get-History; type (Get-PSReadlineOption).HistorySavePath\"",
+    "explanation": "Get-History is this session only; the PSReadLine file survives Clear-History and reboots. Read both"
+   },
+   {
+    "cmd": "type %APPDATA%\\Microsoft\\Windows\\PowerShell\\PSReadLine\\ConsoleHost_history.txt",
+    "explanation": "The path spelled out for a cmd shell, where the PowerShell one-liner is not available"
+   },
+   {
+    "cmd": "Get-ChildItem C:\\Users\\<USER>\\AppData\\Local -Include *.db,*.sqlite,*.json,*.config -File -Recurse -ErrorAction SilentlyContinue",
+    "explanation": "Application local storage. Note-taking apps, mail and chat clients keep session files and SQLite databases with credentials in them"
+   },
+   {
+    "cmd": "Get-ChildItem C:\\Users\\Public -Recurse -Include *.vbs,*.ps1,*.bat,*.cmd -ErrorAction SilentlyContinue",
+    "explanation": "Scripts left somewhere world-readable, and the ones scheduled tasks call. Hard-coded passwords live here"
+   },
+   {
+    "cmd": "Get-ChildItem -Path C:\\Users\\<USER>\\AppData\\Local -Include *.db,*.sqlite,*.json,*.config -File -Recurse -ErrorAction SilentlyContinue",
+    "explanation": "Application local storage. Note-taking apps, mail clients and chat clients keep session files and SQLite databases with credentials in them"
+   },
+   {
+    "cmd": "type C:\\Users\\Public\\Scripts\\*.* ; Get-ChildItem C:\\Users\\Public -Recurse -Include *.vbs,*.ps1,*.bat",
+    "explanation": "Scripts left in a world-readable place, and the ones scheduled tasks call. Hard-coded passwords live here"
+   },
+   {
+    "cmd": "Get-ChildItem -Path C:\\Users\\ -Include *.txt,*.pdf,*.xls,*.xlsx,*.doc,*.docx -File -Recurse -ErrorAction SilentlyContinue",
+    "explanation": "The document sweep across every profile - the course path for credentials written down rather than stored"
+   },
+   {
+    "cmd": "type C:\\Users\\Public\\Transcripts\\*.txt",
+    "explanation": "PowerShell transcription, if it is on. Script Block Logging leaves the same content in event 4104"
+   },
+   {
+    "cmd": "reg query \"HKLM\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Winlogon\" /v DefaultPassword",
+    "explanation": "Winlogon autologon DefaultPassword - occasionally cleartext"
+   },
+   {
+    "cmd": "cmdkey /list",
+    "explanation": "List stored credentials - pair a hit with runas /savecred"
+   },
+   {
+    "cmd": "runas /savecred /user:admin cmd.exe",
+    "explanation": "Use a stored credential to spawn a shell as that user without knowing its password"
+   },
+   {
+    "cmd": "findstr /si password *.xml *.ini *.txt *.config *.cfg",
+    "explanation": "Recursive findstr for \"password\" across common config/text extensions in the current directory"
+   },
+   {
+    "cmd": "dir /s /b C:\\*.kdbx C:\\*.ppk C:\\*.rdp C:\\*.config C:\\*.ini 2>nul",
+    "explanation": "Hunt for KeePass databases, PuTTY keys, RDP files and configs across C:\\"
+   },
+   {
+    "cmd": "reg query HKLM /f password /t REG_SZ /s 2>nul | findstr /i password",
+    "explanation": "Search HKLM only for \"password\" values"
+   },
+   {
+    "cmd": "dir /s /b C:\\Users\\*\\AppData\\Roaming\\Microsoft\\Credentials\\* 2>nul",
+    "explanation": "Locate DPAPI credential blob files - decrypt them via the DPAPI card"
+   }
+  ]
+ },
+ {
   "id": "v3-sa-37",
   "phase": "Standalone: Windows Privilege Escalation",
   "title": "Run WinPEAS / PowerUp / Seatbelt",
@@ -16022,155 +16425,6 @@
    {
     "cmd": "reg query HKCU\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Run",
     "explanation": "HKCU Run key - current-user autorun programs"
-   }
-  ]
- },
- {
-  "id": "v3-sa-41",
-  "phase": "Standalone: Windows Privilege Escalation",
-  "title": "Password hunting on Windows",
-  "description": "Windows stores credentials everywhere: registry autologon, saved creds, config files, SAM backups, unattended install files.",
-  "commands": [
-   {
-    "cmd": "dir /s /b C:\\Users\\*.txt C:\\Users\\*.ini C:\\Users\\*.xml C:\\Users\\*.config C:\\inetpub\\*.config C:\\*.bak 2>nul | findstr /v \"Microsoft Windows Packages\"",
-    "explanation": "Sweep user directories and web config paths for interesting files, filtering out the obvious system noise"
-   },
-   {
-    "cmd": "type C:\\unattend.xml 2>nul & type C:\\Windows\\Panther\\Unattend.xml 2>nul & type C:\\Windows\\Panther\\unattend\\Unattend.xml 2>nul",
-    "explanation": "Check every unattend.xml location - these can carry a base64-encoded local admin password"
-   },
-   {
-    "cmd": "reg query HKLM /f password /t REG_SZ /s 2>nul | findstr /i \"password\" & reg query HKCU /f password /t REG_SZ /s 2>nul | findstr /i \"password\"",
-    "explanation": "Search the whole registry (HKLM and HKCU) for \"password\" values - catches autologon, service and app secrets"
-   }
-  ],
-  "links": [
-   {
-    "label": "HackTricks – Windows PrivEsc",
-    "url": "https://book.hacktricks.wiki/en/windows-hardening/windows-local-privilege-escalation/index.html"
-   },
-   {
-    "label": "LOLBAS",
-    "url": "https://lolbas-project.github.io/"
-   }
-  ],
-  "tools": [
-   {
-    "label": "LaZagne",
-    "url": "https://github.com/AlessandroZ/LaZagne"
-   },
-   {
-    "label": "Seatbelt",
-    "url": "https://github.com/GhostPack/Seatbelt"
-   },
-   {
-    "label": "PEASS-ng (LinPEAS/WinPEAS)",
-    "url": "https://github.com/peass-ng/PEASS-ng"
-   }
-  ],
-  "guides": [
-   {
-    "label": "Windows PrivEsc for OSCP (Cheat Sheet)",
-    "url": "https://medium.com/@saintlafi/windows-privilege-escalation-for-oscp-and-beyond-cheat-sheet-b2c4a025dc6c"
-   }
-  ],
-  "kind": "check",
-  "objective": "Find a password or usable credential left on disk or in the registry that gets you to a higher-privileged account.",
-  "env": "windows",
-  "prereqs": [
-   {
-    "text": "A shell on the target",
-    "need": "shell"
-   }
-  ],
-  "expected": "The file sweep returns paths like .config, .bak and .xml under user and inetpub directories. The unattend check dumps file contents if present (look for a <Password> block). The registry search prints key paths and values containing \"password\". Autologon DefaultPassword, if set, is cleartext.",
-  "interpretation": "These are broad dragnets and most of the hits are noise; the time sink is reading every result instead of grepping for the few that carry a secret. A found password is only a finding once you confirm what it unlocks - runas /savecred uses a stored credential without ever revealing it, so cmdkey /list showing a saved cred for an admin account is itself the lead even with no plaintext. Unattend.xml passwords are usually base64, not cleartext, so decode before dismissing them. A clean sweep that turns up nothing is a genuine result for this host - record it and move to another vector rather than re-running with more wildcards. Treat any credential you find as a reuse candidate against other accounts and other hosts in scope.\n\nThe three that pay most often, in order: PowerShell history at the path (Get-PSReadlineOption).HistorySavePath, which carried the entire bridge to the second machine in one lab; PuTTY sessions in the registry, which store -pw passwords in cleartext; and RDCMan .rdg files under %APPDATA%, worth checking after every RDP session you find evidence of.",
-  "decision": [
-   {
-    "set": "done_find",
-    "when": "A password, hash or stored credential that works for a higher-privileged account - use it (runas/savecred, PTH, or straight login). Record it in Evidence."
-   },
-   {
-    "set": "done_none",
-    "when": "Searches completed and nothing usable turned up - a real result, move to another privesc vector."
-   },
-   {
-    "set": "review",
-    "when": "You found a credential but have not yet confirmed where it is valid - test it before calling the host done. Come back after a foothold, a credential or a tunnel."
-   },
-   {
-    "set": "blocked",
-    "when": "Searches are denied or error out across the board - narrow the scope or use an automated looter."
-   }
-  ],
-  "alternatives": [
-   {
-    "cmd": "reg query \"HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Internet Settings\" /s",
-    "explanation": "Proxy configuration, which on a corporate build sometimes carries the credential the proxy wants"
-   },
-   {
-    "cmd": "powershell -c \"Get-WinEvent Microsoft-Windows-PowerShell/Operational | ? Id -eq 4104 | % {$_.Message}\"",
-    "explanation": "Script Block Logging keeps the whole command, decoded, even when the history file was cleared - event 4104 is the one to read"
-   },
-   {
-    "cmd": "powershell -c \"Get-History; type (Get-PSReadlineOption).HistorySavePath\"",
-    "explanation": "Get-History is this session only; the PSReadLine file survives Clear-History and reboots. Read both"
-   },
-   {
-    "cmd": "type %APPDATA%\\Microsoft\\Windows\\PowerShell\\PSReadLine\\ConsoleHost_history.txt",
-    "explanation": "The path spelled out for a cmd shell, where the PowerShell one-liner is not available"
-   },
-   {
-    "cmd": "Get-ChildItem C:\\Users\\<USER>\\AppData\\Local -Include *.db,*.sqlite,*.json,*.config -File -Recurse -ErrorAction SilentlyContinue",
-    "explanation": "Application local storage. Note-taking apps, mail and chat clients keep session files and SQLite databases with credentials in them"
-   },
-   {
-    "cmd": "Get-ChildItem C:\\Users\\Public -Recurse -Include *.vbs,*.ps1,*.bat,*.cmd -ErrorAction SilentlyContinue",
-    "explanation": "Scripts left somewhere world-readable, and the ones scheduled tasks call. Hard-coded passwords live here"
-   },
-   {
-    "cmd": "Get-ChildItem -Path C:\\Users\\<USER>\\AppData\\Local -Include *.db,*.sqlite,*.json,*.config -File -Recurse -ErrorAction SilentlyContinue",
-    "explanation": "Application local storage. Note-taking apps, mail clients and chat clients keep session files and SQLite databases with credentials in them"
-   },
-   {
-    "cmd": "type C:\\Users\\Public\\Scripts\\*.* ; Get-ChildItem C:\\Users\\Public -Recurse -Include *.vbs,*.ps1,*.bat",
-    "explanation": "Scripts left in a world-readable place, and the ones scheduled tasks call. Hard-coded passwords live here"
-   },
-   {
-    "cmd": "Get-ChildItem -Path C:\\Users\\ -Include *.txt,*.pdf,*.xls,*.xlsx,*.doc,*.docx -File -Recurse -ErrorAction SilentlyContinue",
-    "explanation": "The document sweep across every profile - the course path for credentials written down rather than stored"
-   },
-   {
-    "cmd": "type C:\\Users\\Public\\Transcripts\\*.txt",
-    "explanation": "PowerShell transcription, if it is on. Script Block Logging leaves the same content in event 4104"
-   },
-   {
-    "cmd": "reg query \"HKLM\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Winlogon\" /v DefaultPassword",
-    "explanation": "Winlogon autologon DefaultPassword - occasionally cleartext"
-   },
-   {
-    "cmd": "cmdkey /list",
-    "explanation": "List stored credentials - pair a hit with runas /savecred"
-   },
-   {
-    "cmd": "runas /savecred /user:admin cmd.exe",
-    "explanation": "Use a stored credential to spawn a shell as that user without knowing its password"
-   },
-   {
-    "cmd": "findstr /si password *.xml *.ini *.txt *.config *.cfg",
-    "explanation": "Recursive findstr for \"password\" across common config/text extensions in the current directory"
-   },
-   {
-    "cmd": "dir /s /b C:\\*.kdbx C:\\*.ppk C:\\*.rdp C:\\*.config C:\\*.ini 2>nul",
-    "explanation": "Hunt for KeePass databases, PuTTY keys, RDP files and configs across C:\\"
-   },
-   {
-    "cmd": "reg query HKLM /f password /t REG_SZ /s 2>nul | findstr /i password",
-    "explanation": "Search HKLM only for \"password\" values"
-   },
-   {
-    "cmd": "dir /s /b C:\\Users\\*\\AppData\\Roaming\\Microsoft\\Credentials\\* 2>nul",
-    "explanation": "Locate DPAPI credential blob files - decrypt them via the DPAPI card"
    }
   ]
  },
@@ -16672,116 +16926,6 @@
   "conditional": {
    "when": "netstat shows a service listening on 127.0.0.1 that is not reachable from outside and looks worth attacking"
   }
- },
- {
-  "id": "v3-wpe-0",
-  "phase": "Standalone: Windows Privilege Escalation",
-  "title": "Windows situational awareness",
-  "description": "First commands on any Windows foothold. Understand who you are, what the system is, what's running, and what network connections exist. This guides your entire privesc strategy.",
-  "commands": [
-   {
-    "cmd": "whoami /all",
-    "explanation": "Who you are, your groups AND your privileges in one command - SeImpersonatePrivilege is the one to spot"
-   },
-   {
-    "cmd": "systeminfo",
-    "explanation": "OS version, build and architecture, plus the installed hotfixes - the basis for any kernel path"
-   },
-   {
-    "cmd": "net user && net localgroup administrators",
-    "explanation": "Local users and who is in the Administrators group"
-   },
-   {
-    "cmd": "tasklist /svc && netstat -ano",
-    "explanation": "Running processes with their services, and active connections with PIDs"
-   }
-  ],
-  "links": [
-   {
-    "label": "HackTricks – Windows PrivEsc",
-    "url": "https://book.hacktricks.wiki/en/windows-hardening/windows-local-privilege-escalation/index.html"
-   },
-   {
-    "label": "LOLBAS",
-    "url": "https://lolbas-project.github.io/"
-   }
-  ],
-  "tools": [
-   {
-    "label": "Seatbelt",
-    "url": "https://github.com/GhostPack/Seatbelt"
-   },
-   {
-    "label": "PEASS-ng (LinPEAS/WinPEAS)",
-    "url": "https://github.com/peass-ng/PEASS-ng"
-   },
-   {
-    "label": "PrivescCheck",
-    "url": "https://github.com/itm4n/PrivescCheck"
-   }
-  ],
-  "guides": [
-   {
-    "label": "Windows PrivEsc for OSCP (Cheat Sheet)",
-    "url": "https://medium.com/@saintlafi/windows-privilege-escalation-for-oscp-and-beyond-cheat-sheet-b2c4a025dc6c"
-   },
-   {
-    "label": "OSCP Notes: Windows PrivEsc",
-    "url": "https://medium.com/@TheHuskyHacker/oscp-notes-windows-privesc-cheatsheet-1c71a792f545"
-   },
-   {
-    "label": "Windows PrivEsc: Automated Script",
-    "url": "https://www.hackingarticles.in/window-privilege-escalation-automated-script/"
-   }
-  ],
-  "kind": "check",
-  "objective": "Build the baseline picture of a fresh Windows foothold - who you are, what the host is, what runs - to choose a privesc direction.",
-  "env": "windows",
-  "prereqs": [
-   {
-    "text": "A shell on the target",
-    "need": "shell"
-   }
-  ],
-  "expected": "whoami /all shows your SID, group memberships and the privilege table. systeminfo shows the build and hotfix list. net user / net localgroup administrators list the local accounts and admins. tasklist /svc and netstat map processes and connections. Nothing here should error on a normal shell.",
-  "interpretation": "This is orientation, not exploitation: its job is to point you at the right follow-up card, so read it for direction rather than expecting a win. The highest-value line is the privilege table - SeImpersonate, SeBackup, SeDebug or SeLoadDriver each select a specific exploitation card. Membership in Administrators but running at medium integrity is a UAC situation, not a dead end. Antivirus and third-party services in tasklist tell you what may eat your payloads later. The one trap is reading absence as safety: a quiet enumeration only means the easy signals are not here, not that the host is unescalatable - work the specific vectors next.\n\nRead your own token before trying anything: whoami /priv decides the route, and two of the nine challenge-lab standalones had no SeImpersonatePrivilege at all, which rules out the whole potato family before you start. Note also that a privilege listed as Disabled is still yours - the exploit enables it - so only a privilege that is absent from the list is genuinely unavailable.\n\nRead the account list for pairs. A user called dave alongside daveadmin is the course’s own example: the second account is the privileged one, and the password you already have is often reused on it. Note also that runas needs a GUI - from a bind, reverse or WinRM shell it will not give you a session, so spend a found credential through RDP or evil-winrm instead.",
-  "decision": [
-   {
-    "set": "done_find",
-    "when": "A specific lead surfaced (a notable privilege, group, process or service) - jump to the matching card. Record it in Evidence, then: SeBackupPrivilege exploitation."
-   },
-   {
-    "set": "done_none",
-    "when": "Baseline captured and nothing jumps out - normal, proceed to the systematic vector cards and the automated tools. COMPLETE.",
-    "next": "v3-wpe-1"
-   },
-   {
-    "set": "review",
-    "when": "Output is partial or a command was blocked - gather the missing pieces before planning. Come back after a foothold, a credential or a tunnel."
-   },
-   {
-    "set": "blocked",
-    "when": "Most commands are denied in this shell - you likely have a very restricted context, work on a better shell first."
-   }
-  ],
-  "alternatives": [
-   {
-    "cmd": "Get-LocalGroupMember Administrators; Get-LocalGroup",
-    "explanation": "Who is already an administrator here, and which local groups exist - helpdesk, Backup Operators and Remote Management Users all matter"
-   },
-   {
-    "cmd": "Get-ItemProperty \"HKLM:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\*\" | select displayname",
-    "explanation": "Installed software from the registry. Add the Wow6432Node path for 32-bit entries"
-   },
-   {
-    "cmd": "ipconfig /all && route print && arp -a",
-    "explanation": "Network config, routing table and ARP cache - other subnets to pivot into later"
-   },
-   {
-    "cmd": "wmic qfe list brief | findstr /i \"KB\"",
-    "explanation": "Installed hotfixes filtered to KB numbers - a quick patch-gap read"
-   }
-  ]
  },
  {
   "id": "v3-wpe-1",
@@ -19888,6 +20032,74 @@
   ],
   "links": [],
   "tools": []
+ },
+ {
+  "id": "v4-ad-14-proof",
+  "phase": "AD Set: Assume-Breach Workflow",
+  "step": 14,
+  "title": "Capture this host's proof before moving on",
+  "description": "Each machine in the AD set carries its own points (10 / 10 / 20). Take local.txt and proof.txt on THIS host now - screenshot with IP, submit in the control panel - before you pivot or move laterally. Batching proofs at the end risks a lost session and a lost score.",
+  "commands": [
+   {
+    "cmd": "type C:\\Users\\<user>\\Desktop\\local.txt & whoami & hostname & ipconfig",
+    "explanation": "The low-priv flag for this host, with identity and IP in frame"
+   },
+   {
+    "cmd": "type C:\\Users\\Administrator\\Desktop\\proof.txt & whoami & hostname & ipconfig",
+    "explanation": "The admin/SYSTEM flag once local admin is achieved (step 14)"
+   },
+   {
+    "cmd": "dir /s /b C:\\*local.txt C:\\*proof.txt 2>nul",
+    "explanation": "If either is not where expected, find it"
+   }
+  ],
+  "links": [
+   {
+    "label": "OSCP+ Exam Guide - proofs & screenshots",
+    "url": "https://help.offsec.com/hc/en-us/articles/360040165632-OSCP-Exam-Guide"
+   }
+  ],
+  "tools": [],
+  "guides": [
+   {
+    "label": "OSCP+ Exam Guide",
+    "url": "https://help.offsec.com/hc/en-us/articles/360040165632-OSCP-Exam-Guide"
+   }
+  ],
+  "kind": "check",
+  "scope": "host",
+  "objective": "Bank this host's points the moment you hold the required access, before any lateral move.",
+  "env": "windows",
+  "prereqs": [
+   {
+    "text": "An interactive shell on this AD host",
+    "need": "shell"
+   }
+  ],
+  "expected": "Two 32-hex strings (local.txt at user level, proof.txt only as Administrator/SYSTEM), each in a frame with whoami, hostname and the IP.",
+  "interpretation": "Full points on a Windows host need a shell as SYSTEM, Administrator, or a user with admin privileges - a Medium-integrity admin shell is usually accepted but read proof.txt from an elevated context if you can. Submit both flags in the panel as you go; the panel gives no feedback. If you only have local.txt here, that is still 10 pts - record it, mark review, and continue the chain; do not sit on an unsubmitted flag. v3-ad-16 at the end is the final sweep, not the first time you capture.",
+  "decision": [
+   {
+    "set": "done_find",
+    "when": "Both flags captured, screenshotted with IP and submitted"
+   },
+   {
+    "set": "review",
+    "when": "local.txt submitted but proof.txt needs local admin you do not yet have"
+   }
+  ],
+  "seeAlso": [
+   {
+    "id": "v3-ad-16",
+    "title": "AD set proof capture - ALL machines",
+    "why": "The end-of-chain sweep that confirms nothing was missed"
+   },
+   {
+    "id": "v3-exam-3",
+    "title": "Proof & Screenshot Requirements",
+    "why": "Grader rules"
+   }
+  ]
  },
  {
   "id": "v4-ad-15-move",
