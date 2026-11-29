@@ -4663,12 +4663,8 @@
     "explanation": "One screen of everything open with versions - the raw material for the ranking"
    },
    {
-    "cmd": "Rank each surface: works without creds? custom content or unusual config? identity/cross-service clues? a clear next test? High = yes to these; Low = default content, login wall with no creds, nothing new after the timebox",
-    "explanation": "The mentors' triage criteria - evidence, not gut"
-   },
-   {
-    "cmd": "Write the decision in your notes: '<host>: pursuing <surface> because <evidence>; stop and re-triage after <N> min with no new evidence'",
-    "explanation": "A stop condition set BEFORE you start is the only one you will honour"
+    "cmd": "grep -hE '^[0-9]+/(tcp|udp)\\s+open' scans/*.nmap 2>/dev/null | sort -t/ -k1,1n -u",
+    "explanation": "Every open port across every scan on this box, numerically, with the service column - the list you rank"
    }
   ],
   "links": [
@@ -4694,19 +4690,19 @@
    }
   ],
   "expected": "A short ranked list - usually one High surface (most often web, or an unauthenticated service with custom content) and several Lows - plus a written stop time. If everything ranks Low, that is itself the finding: re-check the scan coverage (UDP, all 65535 TCP, vhosts) before concluding.",
-  "interpretation": "Web Attacks and Service Exploitation sit next to each other in this workbook but the order you work them is decided HERE, by evidence, not by which phase is listed first - web is the most common standalone foothold, but an anonymous FTP with a web root or a null SMB share with scripts outranks a static site. A version string plus a searchsploit hit is a High on its own. When the timebox expires with no new evidence, come back to this card and pick the next surface rather than digging deeper on a hunch; note why you stopped so you do not re-run it later. Also reuse this step after every foothold - new access changes the ranking.",
+  "interpretation": "Web Attacks and Service Exploitation sit next to each other in this workbook but the order you work them is decided HERE, by evidence, not by which phase is listed first - web is the most common standalone foothold, but an anonymous FTP with a web root or a null SMB share with scripts outranks a static site. A version string plus a searchsploit hit is a High on its own. When the timebox expires with no new evidence, come back to this card and pick the next surface rather than digging deeper on a hunch; note why you stopped so you do not re-run it later. Also reuse this step after every foothold - new access changes the ranking.\n\nRank each surface by four questions: does it work without a credential, is the content custom or the configuration unusual, does it leak identity or cross into another service, and is there a clear next test. High on any of those goes first; a login wall with no credential and default content only goes last. Then write the decision down before you start - \"<host>: pursuing <surface> because <evidence>; stop and re-triage at <time>\" - because at hour fourteen the felt sense of nearly-there is not reliable and the note is.",
   "decision": [
    {
     "set": "done_find",
-    "when": "One surface chosen with a reason and a stop time - go to its exploitation card"
-   },
-   {
-    "set": "review",
-    "when": "Nothing ranks High - re-check scan coverage (UDP, full TCP, vhosts) before exploitation"
+    "when": "One surface chosen on evidence, with a stop time written down. Record it in Evidence, then: the exploitation card for that service."
    },
    {
     "set": "done_none",
-    "when": "Re-triaged after the timebox and switched surface - record the dead end"
+    "when": "Nothing ranks high - every service is a login wall or default content. COMPLETE here; go back to the unknown-port card and the UDP scan before trying harder on what you have."
+   },
+   {
+    "set": "review",
+    "when": "The stop time passed with no new evidence. Come back, re-rank with what you learned, and pick the next surface."
    }
   ],
   "seeAlso": [
@@ -4720,7 +4716,8 @@
     "title": "I'm stuck - emergency checklist",
     "why": "When the timebox keeps expiring"
    }
-  ]
+  ],
+  "priority": 34
  },
  {
   "id": "v6-exp-ftp",
@@ -12916,15 +12913,19 @@
   "decision": [
    {
     "set": "done_find",
-    "when": "Flag captured, screenshotted with IP, and submitted in the control panel"
+    "when": "local.txt read from an interactive shell with whoami, hostname and the IP in the frame, and submitted in the panel. Record it in Evidence, then: Linux or Windows privilege escalation."
+   },
+   {
+    "set": "done_none",
+    "when": "No local.txt on this host - it is not scored for initial access, which happens. Note it and move straight to privilege escalation."
    },
    {
     "set": "review",
-    "when": "Shell works but local.txt is unreadable from this user - revisit after privesc"
+    "when": "The file exists but the shell is not interactive, or the find hangs. Stabilise the shell first, then come back - a web shell read scores zero."
    },
    {
     "set": "blocked",
-    "when": "Only a web shell so far - get an interactive shell first, then return"
+    "when": "Found but unreadable as this user. Note the path and come back the moment you escalate."
    }
   ],
   "seeAlso": [
@@ -20081,11 +20082,15 @@
   "decision": [
    {
     "set": "done_find",
-    "when": "Both flags captured, screenshotted with IP and submitted"
+    "when": "Both flags this host carries read from an interactive shell with the IP in frame and submitted. Record it in Evidence, then: dump this host before you pivot."
+   },
+   {
+    "set": "done_none",
+    "when": "This host carries no flag you can reach yet - note which one is missing and keep the host in your list. COMPLETE for now."
    },
    {
     "set": "review",
-    "when": "local.txt submitted but proof.txt needs local admin you do not yet have"
+    "when": "proof.txt is there but you are not local admin yet. Come back after escalating on this host; local.txt still scores on its own."
    }
   ],
   "seeAlso": [

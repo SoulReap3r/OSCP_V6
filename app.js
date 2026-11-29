@@ -1914,13 +1914,24 @@ function renderChecklist(){
       const ep=el('p',null,'sec-text sec-expected');ep.append(hlText(i.expected,q));
       section('Expected output',ep);
     }
-    if(i.interpretation){
+    /* Exam mode is the stripped card: objective, commands, what to look for,
+       evidence, and the decision at the end. Interpretation, fallbacks, see-also
+       and references are reference-mode material - they are not collapsed in
+       exam mode, they are not drawn, because a folded heading is still a line
+       to scroll past. The one exception is the fallback list on the
+       post-exploitation cards, where the alternatives are the method. */
+    if(i.interpretation&&!examMode){
       const ip=el('p',null,'sec-text sec-interp');ip.append(hlText(i.interpretation,q));
       section('Interpretation',ip);
     }
 
+    /* Alternatives stay folded away — the spec's point is that five equivalent
+       commands must not read as five mandatory steps. */
     /* Decision rows double as status buttons: read the condition that matches
-       what you actually saw, click it, and the task is recorded correctly. */
+       what you actually saw, click it, and the task is recorded correctly.
+       Rendered LAST, after the evidence box: it is the "achieved this? then go
+       here" step, and it reads wrong anywhere but the end of the flow. */
+    const renderDecision=()=>{
     if(Array.isArray(i.decision)&&i.decision.length){
       const dl=el('div',null,'decision-list');
       for(const d of i.decision){
@@ -1946,9 +1957,9 @@ function renderChecklist(){
       }
       section('Decision',dl);
     }
-    /* Alternatives stay folded away — the spec's point is that five equivalent
-       commands must not read as five mandatory steps. */
-    if(Array.isArray(i.alternatives)&&i.alternatives.length){
+    };
+    const lootPhase=/Post-Exploitation$/.test(i.phase);
+    if(Array.isArray(i.alternatives)&&i.alternatives.length&&(!examMode||lootPhase)){
       const alt=document.createElement('details');
       // Collapsed, never hidden: exam mode previously removed alternatives
       // outright, which is the opposite of useful when the primary fails.
@@ -1960,9 +1971,8 @@ function renderChecklist(){
          so hiding four of them behind a click is hiding the method. Still
          folded in exam mode, where less on screen is the whole point, and
          still overridden by whatever you last set it to yourself. */
-      const lootPhase=/Post-Exploitation$/.test(i.phase);
       const ask2=(examMode?'x|':'')+i.id+'-alts';
-      const altDflt=lootPhase&&!examMode;
+      const altDflt=lootPhase;
       if(secState[ask2]!==undefined?secState[ask2]:altDflt)alt.open=true;
       alt.ontoggle=()=>{secState[ask2]=alt.open;
         try{localStorage.setItem(SEC_KEY,JSON.stringify(secState))}catch(e){}};
@@ -1992,7 +2002,7 @@ function renderChecklist(){
 
     /* Related-but-distinct tasks. Overlapping cards were cross-referenced
        rather than merged, so the sibling has to be reachable. */
-    if(Array.isArray(i.seeAlso)&&i.seeAlso.length){
+    if(Array.isArray(i.seeAlso)&&i.seeAlso.length&&!examMode){
       const sl=el('div',null,'seealso-list');
       for(const r of i.seeAlso){
         const row=el('div',null,'seealso-row');
@@ -2022,9 +2032,10 @@ function renderChecklist(){
     const refs=linkBar(i.links,'Reading');
     const tools=linkBar(i.tools,'Tooling','tool-links');
     const bars=[guides,refs,tools].filter(Boolean);
-    if(bars.length)section('References',...bars);
+    if(bars.length&&!examMode)section('References',...bars);
 
-    section('Execution',execRow).classList.add('task-sec-exec');
+    if(!examMode)section('Execution',execRow).classList.add('task-sec-exec');
+    renderDecision();
 
     card.append(body);
     return card;

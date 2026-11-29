@@ -188,9 +188,14 @@ try:
 
     # ── exam / reference mode ──────────────────────────────────────────────
     js("document.getElementById('mode-toggle').click()"); wait(1300)
-    check('exam mode collapses alternatives across the curriculum',
-          cnt('.alt-section') > 0 and cnt('.alt-section[open]') == 0,
-          f"{cnt('.alt-section')} present / {cnt('.alt-section[open]')} open")
+    # Exam mode now strips fallbacks rather than folding them - a folded
+    # heading is still a line to scroll past. The one exception is the
+    # post-exploitation cards, where the fallbacks are the method.
+    _alt_phases = js("""return [...new Set([...document.querySelectorAll('.task-card')]
+        .filter(c=>c.querySelector('.alt-section'))
+        .map(c=>(data.find(i=>i.id===c.dataset.id.split('#')[0])||{}).phase))]""")
+    check('exam mode strips fallbacks except on post-exploitation',
+          all(p and p.endswith('Post-Exploitation') for p in _alt_phases), str(_alt_phases))
     check('decisions remain visible in exam mode', cnt('.decision-btn') > 0)
     d.save_screenshot(f'{SHOTS}/p2-03-exam-mode.png')
     # ── exam mode renders the compact card ─────────────────────────────────
@@ -210,9 +215,16 @@ try:
     _exam_lines = js("return [...document.querySelectorAll('.task-card .exam-line')]"
                      ".map(e=>e.innerText).join('\\n')")
     check('no Next line in the exam summary', 'Next:' not in _exam_lines, _exam_lines[:80])
-    check('supporting sections collapsed, not removed',
-          cnt('.task-card .alt-section') > 0 and cnt('.task-card .alt-section[open]') == 0)
-    check('status control still reachable', cnt('.task-card .exec-row select') > 0)
+    check('interpretation and references are not drawn in exam mode',
+          cnt('.task-card .sec-interpretation') == 0 and cnt('.task-card .sec-references') == 0)
+    # In exam mode the decision rows ARE the status control, and they come
+    # last: achieved this, then go here.
+    check('status control still reachable', cnt('.task-card .decision-btn') > 0)
+    _last = js("""return [...document.querySelectorAll('.task-card')].slice(0,30)
+        .filter(c=>c.querySelector('.decision-list'))
+        .every(c=>{const secs=[...c.querySelectorAll(':scope > .task-body > .task-sec, :scope .task-sec')];
+                   const last=secs[secs.length-1]; return last && last.classList.contains('sec-decision')})""")
+    check('the decision is the last section on the card', _last)
 
     js("document.getElementById('mode-toggle').click()"); wait(1100)
     check('reference mode restores alternatives',
