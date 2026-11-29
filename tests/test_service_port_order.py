@@ -38,6 +38,9 @@ with atlas(1500, 1400) as (page, js, qsa, texts, attrs, errors):
     js("showAllTabs=false;setPhase('Standalone: Linux Privilege Escalation');setPage('checklist')")
     page.wait_for_timeout(500)
     js("const sn=document.querySelector('details.svc-nav'); if(sn) sn.open=true;")
+    # Ordering of the FULL grid is what is under test; the panel shows open
+    # ports only by default, so expand it.
+    js("showAllPorts=true;renderServiceNav()"); page.wait_for_timeout(500)
     ports = [int(t.split()[0]) for t in texts('.svc-chip .svc-chip-p')]
     chk('service chips are one list in port order', ports == sorted(ports), str(ports))
     chk('scan-found ports slot in by number',

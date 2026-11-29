@@ -2247,3 +2247,7 @@ html,body{overflow-x:hidden}
   width:100%;line-height:1.35;
 }
 .loose-end-btn:hover{background:rgba(224,163,62,.08)}
+
+/* "Record more ports" under the open-port chips: the way to the full grid. */
+.cmd-ghost-btn.svc-more{display:inline-block;width:auto;margin:.35rem 0 0;padding:.2rem .6rem;opacity:.65;font-style:italic}
+.cmd-ghost-btn.svc-more:hover{opacity:1}

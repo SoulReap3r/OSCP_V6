@@ -103,7 +103,8 @@ with atlas(960, 1200) as (page, js, qsa, texts, attrs, errors):
     chk('no guide index above the cards it duplicates', not qsa('.svc-rel'))
     chk('no outstanding-guides counter', not qsa('.svc-nav-guides')
         and 'guides outstanding' not in page.inner_text('#service-nav'))
-    chk('port chips are still there', len(qsa('.svc-chip')) > 30)
+    chk('the open ports are shown as chips', len(qsa('.svc-chip')) == 3, str(len(qsa('.svc-chip'))))
+    chk('the rest of the grid is one click away, not on the page', len(qsa('.svc-more')) == 1)
     chk('nmap import is still there', len(qsa('.svc-import-btn')) == 1)
     # ── a tab with nothing applicable is hidden, not shown at 0% ────────────
     def tabnames(sel='#tab-group-standalone'):

@@ -1085,6 +1085,12 @@ function renderAll(){
    purpose: it is a "let me look at everything for a moment" switch, not a
    preference, and it should not survive into the next box. */
 let showAllTabs=false;
+/* The checklist's services panel shows only the ports recorded open. The full
+   common-port grid is for RECORDING, which is the workbook's job; on the
+   walk-through pages forty grey chips were noise around the handful that
+   matter. "Record more" opens the grid in place; session-only, like the
+   other view switches. */
+let showAllPorts=false;
 
 /* ── Loose ends ────────────────────────────────────────────────────────────
    The mistakes a review of a real workbook turned up were not missing
@@ -2245,9 +2251,11 @@ function renderServiceNav(){
 
   const body=el('div',null,'svc-nav-body');
   const hintRow=el('div',null,'svc-hint-row');
-  hintRow.append(el('p','Click a port to record it open or closed on this host. '
-    +'Recording services only highlights the matching guides — every other '
-    +'section stays available in the tabs above.','muted svc-nav-hint'));
+  hintRow.append(el('p',open.size
+    ?'The ports recorded open on this host. Click one to mark it closed; '
+      +'use Record more or import a scan to add ports.'
+    :'Click a port to record it open on this host, or import a scan. '
+      +'Recording services decides which guides apply.','muted svc-nav-hint'));
   body.append(hintRow);
 
   const chips=el('div',null,'svc-chips');
@@ -2273,8 +2281,21 @@ function renderServiceNav(){
   }
   // One list in port-number order, scan-found ports slotted in where they fall
   allChips.sort((a,b)=>(parseInt(a.port,10)||0)-(parseInt(b.port,10)||0));
-  for(const c of allChips)chips.append(mkChip(c.port,c.svc,c.extra));
+  /* Open ports only, once anything is recorded. Before a scan there is nothing
+     to hide and the grid is how you record, so it stays. */
+  const gridMode=showAllPorts||open.size===0;
+  const visible=gridMode?allChips:allChips.filter(c=>open.has(c.port));
+  for(const c of visible)chips.append(mkChip(c.port,c.svc,c.extra));
   body.append(chips);
+  if(open.size>0){
+    const hiddenN=allChips.length-allChips.filter(c=>open.has(c.port)).length;
+    const more=el('button',gridMode?'Show open ports only'
+      :'Record more ports ('+hiddenN+' not recorded)','cmd-ghost-btn svc-more');
+    more.title=gridMode?'Back to the ports recorded open on this host'
+      :'Open the full port grid to mark more ports open or closed';
+    more.onclick=()=>{showAllPorts=!showAllPorts;renderServiceNav()};
+    body.append(more);
+  }
 
   /* Import sits at the foot, right-aligned: you scan, then import, then read
      the chips above it. */

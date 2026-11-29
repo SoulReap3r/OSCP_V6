@@ -30,6 +30,15 @@ with atlas(1500, 1400) as (page, js, qsa, texts, attrs, errors):
 
     # Derived, not hardcoded: COMMON_PORTS grows as service cards are added,
     # and a pinned count made this assert fail for the wrong reason every time.
+    # The panel shows open ports only once anything is recorded; the full grid
+    # is behind "Record more". Seven open in this fixture, so seven chips.
+    open_n = js("return (state.workspaces[0].ports||[]).filter(p=>p.open).length")
+    chk('only the open ports are shown by default', len(qsa('.svc-chip')) == open_n,
+        f'{len(qsa(".svc-chip"))} chips for {open_n} open ports')
+    more = qsa('.svc-more')
+    chk('a Record-more control is offered', len(more) == 1 and 'Record more' in more[0].inner_text())
+    more[0].click(); page.wait_for_timeout(700)
+    extras = texts('.svc-chip-extra')
     common = js('return COMMON_PORTS.length')
     extra_n = len(qsa('.svc-chip-extra'))
     total = len(qsa('.svc-chip'))
