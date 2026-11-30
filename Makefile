@@ -15,7 +15,7 @@ FILES   := index.html app.js style.css curriculum.js curriculum.json favicon.svg
 V4_URL  := https://10.10.10.187:8444/
 LIVE_URL:= https://10.10.10.187:8443/
 
-.PHONY: help build check check-quick audit test test-fast test-browser deploy screenshots \
+.PHONY: help build check check-quick audit test test-fast test-browser deploy screenshots setup-git \
         pipeline coverage clean promote
 
 help:
@@ -106,3 +106,10 @@ promote: test
 
 clean:
 	@rm -rf v4work/out/*.tmp __pycache__
+
+# One-time per clone. curriculum.js is generated from curriculum.json, so a
+# merge should never fight over it: take ours and rebuild. The driver name is
+# in .gitattributes; git refuses to run a driver it has not been told about.
+setup-git:
+	git config merge.ours.driver true
+	@echo "curriculum.js merges as ours; run 'make build' after any merge"
