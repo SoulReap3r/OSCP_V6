@@ -912,6 +912,7 @@ function mergeCustomPhases(){
             .filter(Boolean).join(' · '),
           custom:true
         };
+        if(raw&&raw.note)item.note=String(raw.note);
         if(raw&&Array.isArray(raw.commands))item.commands=raw.commands;
         if(raw&&Array.isArray(raw.links))item.links=raw.links;
         // Drop it in beside the phase it belongs to so tabs stay coherent
@@ -1671,6 +1672,10 @@ function renderChecklist(){
         body.append(t);
       }
     }
+
+    /* A custom card's note is shown open, above the folded sections: the
+       OSCP Flow path line is meant to be read at a glance, not unfolded. */
+    if(i.note){const np=el('p',null,'flow-path');np.append(hlText(i.note,q));body.append(np)}
 
     if(i.objective){
       const op=el('p',null,'sec-text sec-objective');op.append(hlText(i.objective,q));

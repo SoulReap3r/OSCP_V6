@@ -14,6 +14,7 @@ window.CUSTOM_PHASES = [
         label: "AD set — 1. Low-priv domain creds",
         items: [
           { text: "AD 1 · Validate the low-priv domain creds you were given", p: "HIGH",
+            note: "THE PATH:  low-priv domain creds → enumerate (shares, roasting, BloodHound) → foothold on box 1 → privesc to admin/SYSTEM → proof + loot (creds for the next box) → pivot → box 2 → privesc → proof + loot (DA creds / hash) → DC → DCSync / PtH → DC proof → sweep: proof from all 3 boxes",
             commands: [
               { cmd: "nxc smb $SUBNET -u 'user' -p 'password'",
                 explanation: "Which hosts accept the cred. Dead everywhere → Unauthenticated Fallback tab" }
@@ -70,7 +71,8 @@ window.CUSTOM_PHASES = [
       {
         label: "Standalone — box by box",
         items: [
-          { text: "SA 1 · Recon — full TCP, top UDP, targeted service scans", p: "HIGH" },
+          { text: "SA 1 · Recon — full TCP, top UDP, targeted service scans", p: "HIGH",
+            note: "THE PATH:  recon → enumerate every service → triage (pick ONE surface, set a stop time) → exploit → foothold → stabilise → local.txt → privesc → proof.txt → loot → spray new creds → re-run triage → next box" },
           { text: "SA 2 · Enumerate every service, then triage — pick ONE surface, set a stop time", p: "HIGH" },
           { text: "SA 3 · Exploit → foothold → stabilise → local.txt", p: "HIGH" },
           { text: "SA 4 · Privesc — awareness, cred hunt, linpeas/winPEAS, vectors", p: "HIGH" },
