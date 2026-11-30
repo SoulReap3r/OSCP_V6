@@ -7690,11 +7690,11 @@
   "id": "v3-sa-24",
   "phase": "Standalone: Web Attacks",
   "title": "Default credentials & brute force login",
-  "description": "Always try default credentials before brute forcing. Check the app name + 'default password'. Common: admin:admin, admin:password, tomcat:s3cret.",
+  "description": "Always try default credentials before brute forcing. searchmap prints the pair for the product it fingerprinted on the port line (creds: try admin:admin); the service's own docs and 'app name default password' give the rest. Then the same pair goes across every other login on the set.",
   "commands": [
    {
     "cmd": "curl -u 'admin:admin' http://$IP/admin/",
-    "explanation": "Thirty seconds, no tooling: the single most common default pair against the admin path. Do this before anything slower"
+    "explanation": "Thirty seconds, no tooling: the pair searchmap printed for this product, or the single most common default, against the admin path. Do this before anything else"
    },
    {
     "cmd": "curl -u 'tomcat:s3cret' http://$IP:8080/manager/html",
@@ -7794,7 +7794,24 @@
   ],
   "conditional": {
    "when": "you have found a login form, an admin panel, or a management interface such as Tomcat /manager/html"
-  }
+  },
+  "seeAlso": [
+   {
+    "id": "v3-recon-searchmap",
+    "title": "Research and review the findings",
+    "why": "where the creds: line for this product comes from"
+   },
+   {
+    "id": "v6-exp-ssh",
+    "title": "SSH exploitation",
+    "why": "the same pair across SSH, FTP, MySQL and the rest - every service exploit card opens with its default combo list"
+   },
+   {
+    "id": "v3-ad-newcred-loop",
+    "title": "New cred? Do this first — spray + BloodHound consult",
+    "why": "on the AD set a default that works on one host gets sprayed across the domain"
+   }
+  ]
  },
  {
   "id": "v3-sa-24a",

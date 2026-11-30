@@ -879,6 +879,11 @@ const GROUP_META={exam:'Exam Rules',standalone:'Standalone Machine',ad:'AD Set',
 const AD_SHARED_PHASES=[
   {phase:'Standalone: Service Enumeration',after:'AD Set: Credential Attacks'},
   {phase:'Standalone: Service Exploitation',after:'Standalone: Service Enumeration'},
+  /* Web Attacks too: the AD set's reachable member server has carried a web
+     app with default creds and an authenticated CVE in the official mentor
+     sessions (AD19) and in the challenge labs. Port-gated like everything
+     else, so it only shows when a web server is actually open on the box. */
+  {phase:'Standalone: Web Attacks',after:'Standalone: Service Exploitation'},
 ];
 
 /* Merge anything the user defined in custom-methodology.js into the curriculum.
