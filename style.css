@@ -2265,3 +2265,6 @@ html,body{overflow-x:hidden}
 /* "Record more ports" under the open-port chips: the way to the full grid. */
 .cmd-ghost-btn.svc-more{display:inline-block;width:auto;margin:.35rem 0 0;padding:.2rem .6rem;opacity:.65;font-style:italic}
 .cmd-ghost-btn.svc-more:hover{opacity:1}
+
+/* OSCP Flow path line on My Methodology cards (custom-methodology.js `note`) */
+.flow-path{margin:var(--s3) 0;padding:var(--s3) var(--s4);border-left:3px solid var(--c-mine);background:var(--c-mine-soft);border-radius:4px;font-family:'JetBrains Mono',monospace;font-size:.88em;line-height:1.7;white-space:pre-wrap}
