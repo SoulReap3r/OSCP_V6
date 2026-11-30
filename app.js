@@ -893,6 +893,12 @@ const AD_SHARED_PHASES=[
      sessions (AD19) and in the challenge labs. Port-gated like everything
      else, so it only shows when a web server is actually open on the box. */
   {phase:'Standalone: Web Attacks',after:'Standalone: Service Exploitation'},
+  /* Privilege escalation too. On the AD set you land on the member server
+     as a user, and the post-exploitation card needs SYSTEM - the step
+     between them was only reachable from the Standalone group. OS-gated
+     like everywhere else, so a Windows box shows one and not the other. */
+  {phase:'Standalone: Windows Privilege Escalation',after:'Standalone: Web Attacks'},
+  {phase:'Standalone: Linux Privilege Escalation',after:'Standalone: Windows Privilege Escalation'},
 ];
 
 /* Merge anything the user defined in custom-methodology.js into the curriculum.
