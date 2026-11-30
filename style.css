@@ -1807,7 +1807,8 @@ p.sec-expected{font-family:var(--font-mono);font-size:var(--fs-sm);color:var(--t
 .order-reset{margin-top:var(--s3)}
 .card-edit-move{display:flex;flex-wrap:wrap;gap:var(--s2);margin-bottom:var(--s3)}
 .move-select{font:inherit;font-size:var(--fs-xs);padding:.15rem .3rem;border:1px solid var(--line);border-radius:var(--r-xs);background:var(--s-1,var(--s-0));color:var(--tx-2);max-width:100%}
-.cmd-move{margin-right:var(--s2)}
+.cmd-move{margin-right:var(--s2);max-width:9rem}
+.cmd-from{color:var(--tx-2);border-color:var(--line-strong);margin:0 var(--s2) 0 0;align-self:flex-start;white-space:nowrap}
 .cmd-grip{cursor:grab;background:transparent;border:1px solid transparent;border-radius:var(--r-xs);color:var(--tx-2);padding:0 .3rem;font-size:var(--fs-base);line-height:1}
 .cmd-grip:hover{border-color:var(--line)}
 .cmd-block.dragging{opacity:.45}

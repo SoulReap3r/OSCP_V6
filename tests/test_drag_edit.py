@@ -164,9 +164,32 @@ with atlas(960, 1200) as (page, js, qsa, texts, attrs, errors):
     js("moveCardToPhase(arguments[0][0],data.find(i=>i.id===arguments[0][0])._orig.phase);resetCardOrder(arguments[0][1])", [first, PH]); page.wait_for_timeout(500)
     js("phase=arguments[0];renderAll()", 'AD Set: Windows Post-Exploitation'); page.wait_for_timeout(600)
     js("rememberCollapse(arguments[0],false);renderAll()", WF); page.wait_for_timeout(600)
-    js("const s=document.querySelector('" + CARD + " .cmd-block[data-key=\"w3\"] .cmd-move');s.value='0';s.dispatchEvent(new Event('change'))"); page.wait_for_timeout(600)
+    js("const s=document.querySelector('" + CARD + " .cmd-block[data-key=\"w3\"] .cmd-move');s.value='p:0';s.dispatchEvent(new Event('change'))"); page.wait_for_timeout(600)
     chk('the command position select moves a step to the top', keys()[0] == 'w3', str(keys()[:3]))
     js("setCmdOrder(arguments[0],[])", WF); page.wait_for_timeout(400)
+
+    # ── move a command to another card ─────────────────────────────────────
+    OTHER = 'v3-sa-postwin-standalone'; OPH = 'Standalone: Windows Post-Exploitation'
+    js("moveCmdToCard(arguments[0][0],'w0',arguments[0][1])", [WF, OTHER]); page.wait_for_timeout(700)
+    chk('the step left its own card', 'w0' not in keys())
+    OC = '.task-card[data-id^="' + OTHER + '"]'
+    js("phase=arguments[0];renderAll()", OPH); page.wait_for_timeout(500)
+    js("rememberCollapse(arguments[0],false);renderAll()", OTHER); page.wait_for_timeout(600)
+    okeys = js("return [...document.querySelectorAll('" + OC + " .cmd-list .cmd-block')].map(b=>b.dataset.key)")
+    chk('and appears on the other card with a moved key', any(k.startswith('m:' + WF + ':w0') for k in okeys), str(okeys))
+    chk('with a "from" tag naming the source card', any(t.startswith('from: ') for t in texts(OC + ' .cmd-from')))
+    chk('its command text came with it', 'wmiexec' in js("return document.querySelector('" + OC + " .cmd-block[data-key^=\"m:\"] code.cmd-code').textContent"))
+    chk('its select offers a return to the source', js("return [...document.querySelector('" + OC + " .cmd-block[data-key^=\"m:\"] .cmd-move').options].some(o=>o.textContent.includes('Return to'))"))
+    chk('every select lists other cards grouped by tab', js("return [...document.querySelector('" + OC + " .cmd-block .cmd-move').querySelectorAll('optgroup')].some(g=>g.label.startsWith('To card in:'))"))
+    js("setCmdEdit(arguments[0],'w0','Edited while away')", WF); page.wait_for_timeout(600)
+    chk('an explanation edit follows the moved command', js("return document.querySelector('" + OC + " .cmd-block[data-key^=\"m:\"] .cmd-explain').textContent") == 'Edited while away')
+    page.reload(); page.wait_for_timeout(1800)
+    js("phase=arguments[0];renderAll()", OPH); page.wait_for_timeout(600)
+    chk('the move survives a reload', js("return !!document.querySelector('" + OC + " .cmd-block[data-key^=\"m:\"]')"))
+    js("moveCmdToCard(arguments[0][0],'w0',arguments[0][0]);setCmdEdit(arguments[0][0],'w0','')", [WF, OTHER]); page.wait_for_timeout(600)
+    js("phase=arguments[0];renderAll()", 'AD Set: Windows Post-Exploitation'); page.wait_for_timeout(500)
+    js("rememberCollapse(arguments[0],false);renderAll()", WF); page.wait_for_timeout(500)
+    chk('returning it puts it back and clears the record', 'w0' in keys() and js("return !state.edits[arguments[0]]", WF))
 
     chk('no JS errors', not errors, str(errors))
 

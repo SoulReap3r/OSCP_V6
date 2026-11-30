@@ -1542,6 +1542,40 @@ function setCmdOrder(id,keys){
   if(!Object.keys(e).length)delete E[id];
   save();renderChecklist();
 }
+/* A command can live on another card. The source record remembers where it
+   went (cmds[key].movedTo); the target gathers every command pointed at it.
+   Its explanation edits stay keyed on the source, so they follow it. */
+function moveCmdToCard(srcId,key,targetId){
+  srcId=baseId(srcId);targetId=baseId(targetId);
+  const E=edits();const e=E[srcId]||(E[srcId]={});
+  const cm=e.cmds||(e.cmds={});
+  if(targetId===srcId){if(cm[key])delete cm[key].movedTo}
+  else cm[key]={...(cm[key]||{}),movedTo:targetId};
+  if(cm[key]&&!Object.keys(cm[key]).length)delete cm[key];
+  if(!Object.keys(cm).length)delete e.cmds;
+  if(Array.isArray(e.cmdOrder))e.cmdOrder=e.cmdOrder.filter(k=>k!==String(key));
+  if(!Object.keys(e).length)delete E[srcId];
+  const t=data.find(i=>i.id===targetId);
+  notify(targetId===srcId?'Command returned to its own card':'Command moved to "'+(t?t.title:targetId)+'"');
+  save();renderChecklist();
+}
+function cmdMovedTo(id,key){return ((cmdEdits(id)[String(key)]||{}).movedTo)||''}
+function cmdsMovedInto(targetId){
+  targetId=baseId(targetId);const out=[];
+  for(const [src,e] of Object.entries(edits())){
+    for(const [k,v] of Object.entries((e&&e.cmds)||{})){
+      if(v&&v.movedTo===targetId){
+        const it=data.find(i=>i.id===src);if(!it)continue;
+        let cmd=null;
+        if(/^\d+$/.test(k))cmd=(it.commands||[])[+k];
+        else if(/^w\d+$/.test(k))cmd=(it.alternatives||[])[+k.slice(1)];
+        if(!cmd)continue;
+        out.push({key:'m:'+src+':'+k,cmd:{...cmd,editOwner:src,editKey:k,fromTitle:it.title,fromId:src},custom:false,moved:true});
+      }
+    }
+  }
+  return out;
+}
 function applyCmdOrder(entries,id){
   const ord=(edits()[baseId(id)]||{}).cmdOrder;
   if(!Array.isArray(ord)||!ord.length)return entries;
@@ -2179,7 +2213,8 @@ function renderChecklist(){
       marks.prepend(grip);
       /* The text above the command is yours to rewrite. The curriculum
          wording is the default; an override lives in state.edits. */
-      const explOverride=(cmdEdits(i.id)[String(ci)]||{}).explanation;
+      const exOwner=cmd.editOwner||i.id,exKey=cmd.editKey!==undefined?cmd.editKey:ci;
+      const explOverride=(cmdEdits(exOwner)[String(exKey)]||{}).explanation;
       const explShown=cmd.explanation&&!suppressExplain?(explOverride||cmd.explanation):'';
       if(explShown||!isCustom){
         const exWrap=el('div',null,'cmd-explain-wrap');
@@ -2196,13 +2231,14 @@ function renderChecklist(){
           ta.value=explOverride||cmd.explanation||'';
           ta.rows=3;
           const sv=el('button','Save','cmd-ghost-btn'),rs=el('button','Reset text','cmd-ghost-btn'),cn=el('button','Cancel','cmd-ghost-btn');
-          sv.onclick=()=>setCmdEdit(i.id,ci,ta.value);
-          rs.onclick=()=>setCmdEdit(i.id,ci,'');
+          sv.onclick=()=>setCmdEdit(exOwner,exKey,ta.value);
+          rs.onclick=()=>setCmdEdit(exOwner,exKey,'');
           cn.onclick=()=>{ta.remove();row2.remove();ex.style.display='';exEdit.style.display='';exWrap.classList.remove('editing')};
           const row2=el('div',null,'card-edit-actions');row2.append(sv,rs,cn);
           ex.style.display='none';exEdit.style.display='none';exWrap.classList.add('editing');
           exWrap.append(ta,row2);ta.focus();
         };
+        if(cmd.fromTitle){const ft=el('span','from: '+cmd.fromTitle,'moved-tag cmd-from');ft.title='Moved here from another card. Move… > return it';exWrap.append(ft)}
         exWrap.append(ex,exEdit);
         cmdBlock.append(exWrap);
       }
@@ -2286,10 +2322,11 @@ function renderChecklist(){
          then your own. Each has a stable key, so you can drag them into
          whatever order suits you; the order is kept in state.edits. */
       let entries=[];
-      (i.commands||[]).forEach((cmd,ci)=>{if(!hiddenMap[ci])entries.push({key:String(ci),cmd,custom:false})});
+      (i.commands||[]).forEach((cmd,ci)=>{if(!hiddenMap[ci]&&!cmdMovedTo(i.id,ci))entries.push({key:String(ci),cmd,custom:false})});
       const wf=i.workflow&&Array.isArray(i.alternatives)&&i.alternatives.length;
-      if(wf)i.alternatives.forEach((a,n)=>entries.push({key:'w'+n,cmd:a,custom:false,wf:true}));
+      if(wf)i.alternatives.forEach((a,n)=>{if(!cmdMovedTo(i.id,'w'+n))entries.push({key:'w'+n,cmd:a,custom:false,wf:true})});
       customCmds.forEach((cmd,k)=>entries.push({key:'c'+k,cmd,custom:true}));
+      entries.push(...cmdsMovedInto(i.id));
       entries=applyCmdOrder(entries,i.id);
       const base=(i.commands||[]).filter((c,ci)=>!hiddenMap[ci]).length;
       let dividerDone=false,stepNo=0;
@@ -2340,11 +2377,28 @@ function renderChecklist(){
       const allKeys=entries.map(e=>e.key);
       entries.forEach((en,n)=>{
         const b=list.querySelector('.cmd-block[data-key="'+CSS.escape(en.key)+'"]');if(!b)return;
-        const sel=el('select',null,'move-select cmd-move');sel.title='Move this command to another position';
+        const sel=el('select',null,'move-select cmd-move');sel.title='Move this command: to a position in this card, or to another card';
         const o0=el('option','Move\u2026');o0.value='';sel.append(o0);
-        allKeys.forEach((k,m)=>{const o=el('option',(m+1)+(m===n?' (here)':''));o.value=String(m);if(m===n)o.disabled=true;sel.append(o)});
-        sel.onchange=()=>{const m=parseInt(sel.value,10);if(isNaN(m))return;
-          const ks=allKeys.filter(k=>k!==en.key);ks.splice(m,0,en.key);setCmdOrder(i.id,ks)};
+        const gp=el('optgroup');gp.label='Position in this card';sel.append(gp);
+        allKeys.forEach((k,m)=>{const o=el('option',(m+1)+(m===n?' (here)':''));o.value='p:'+m;if(m===n)o.disabled=true;gp.append(o)});
+        if(!en.custom){
+          if(en.moved){const o=el('option','\u21a9 Return to "'+en.cmd.fromTitle.slice(0,40)+'"');o.value='card:'+en.cmd.fromId;sel.append(o)}
+          let cur='';let og=null;
+          for(const it of data){
+            if(it.id===i.id||(en.moved&&it.id===en.cmd.fromId))continue;
+            if(it.phase!==cur){cur=it.phase;og=el('optgroup');og.label='To card in: '+shortLabel(it.phase);sel.append(og)}
+            const o=el('option',it.title.slice(0,60));o.value='card:'+it.id;og.append(o);
+          }
+        }
+        sel.onchange=()=>{
+          const v=sel.value;if(!v)return;
+          if(v.startsWith('p:')){const m=parseInt(v.slice(2),10);const ks=allKeys.filter(k=>k!==en.key);ks.splice(m,0,en.key);setCmdOrder(i.id,ks);return}
+          if(v.startsWith('card:')){
+            const target=v.slice(5);
+            if(en.moved)moveCmdToCard(en.cmd.fromId,en.cmd.editKey,target);
+            else moveCmdToCard(i.id,en.key,target);
+          }
+        };
         b.querySelector('.cmd-grip').after(sel);
       });
       if((edits()[baseId(i.id)]||{}).cmdOrder){
