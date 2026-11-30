@@ -4,6 +4,82 @@
 
 window.CUSTOM_PHASES = [
 
+  // ── OSCP FLOW ─────────────────────────────────────────────────────
+  // High-level chain, one card per step. The detail lives in the
+  // Standalone and AD Set tabs; this is the map you follow.
+  {
+    title: "OSCP Flow",
+    groups: [
+      {
+        label: "AD set — 1. Low-priv domain creds",
+        items: [
+          { text: "AD 1 · Validate the low-priv domain creds you were given", p: "HIGH",
+            commands: [
+              { cmd: "nxc smb $SUBNET -u 'user' -p 'password'",
+                explanation: "Which hosts accept the cred. Dead everywhere → Unauthenticated Fallback tab" }
+            ] }
+        ]
+      },
+      {
+        label: "AD set — 2. Enumerate with the creds",
+        items: [
+          { text: "AD 2 · Enumerate the domain — shares, WinRM/RDP access, Kerberoast, AS-REP, BloodHound", p: "HIGH",
+            commands: [
+              { cmd: "bloodhound-python -d domain.local -u 'user' -p 'password' -ns $DC_IP -c All --zip",
+                explanation: "Collect once, then mark the user owned and read the shortest paths" }
+            ] }
+        ]
+      },
+      {
+        label: "AD set — 3. Foothold",
+        items: [
+          { text: "AD 3 · Land on machine 1 — reused cred, cracked hash, or an ordinary service", p: "HIGH" }
+        ]
+      },
+      {
+        label: "AD set — 4. Privesc",
+        items: [
+          { text: "AD 4 · Privesc to local admin / SYSTEM — service misconfigs, SeImpersonate, saved creds", p: "HIGH" }
+        ]
+      },
+      {
+        label: "AD set — 5. Proof + loot",
+        items: [
+          { text: "AD 5 · Capture proof on THIS box, then loot — LSASS, SAM, cached creds, PS history, configs", p: "HIGH" }
+        ]
+      },
+      {
+        label: "AD set — 6. Move box",
+        items: [
+          { text: "AD 6 · Pivot if needed (Ligolo-ng / chisel), spray the new creds, move to machine 2", p: "HIGH" }
+        ]
+      },
+      {
+        label: "AD set — 7. Repeat",
+        items: [
+          { text: "AD 7 · Machine 2 — repeat foothold → privesc → proof + loot", p: "HIGH" }
+        ]
+      },
+      {
+        label: "AD set — 8. Domain controller",
+        items: [
+          { text: "AD 8 · Own the DC — DCSync, pass-the-hash or the BloodHound path, then DC proof", p: "HIGH" },
+          { text: "AD 9 · Sweep — proof screenshot held for all three machines", p: "HIGH" }
+        ]
+      },
+      {
+        label: "Standalone — box by box",
+        items: [
+          { text: "SA 1 · Recon — full TCP, top UDP, targeted service scans", p: "HIGH" },
+          { text: "SA 2 · Enumerate every service, then triage — pick ONE surface, set a stop time", p: "HIGH" },
+          { text: "SA 3 · Exploit → foothold → stabilise → local.txt", p: "HIGH" },
+          { text: "SA 4 · Privesc — awareness, cred hunt, linpeas/winPEAS, vectors", p: "HIGH" },
+          { text: "SA 5 · proof.txt → loot → spray new creds → re-run triage → next box", p: "HIGH" }
+        ]
+      }
+    ]
+  },
+
   // ---- Pre-flight ----
   {
     title: "Pre-flight",
