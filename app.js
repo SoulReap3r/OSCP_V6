@@ -1982,6 +1982,7 @@ function renderChecklist(){
       if(i.kind==='reference')badges.append(el('span','Reference','badge badge-ref'));
       if(i.conditional)badges.append(el('span','Conditional — only if','badge badge-cond'));
       if(i.install)badges.append(el('span','Needs install','badge badge-install'));
+      if(i.mine)badges.append(el('span','My tool','badge badge-custom'));   // `custom` is taken: it marks My Methodology cards
       if(badges.childNodes.length)body.append(badges);
       /* Domain takeover tell - the line that says whether this box or this
          credential is the way to the DC. Both modes: it is the decision. */
@@ -2490,6 +2491,12 @@ function renderChecklist(){
     if(i.expected){
       const ep=el('p',null,'sec-text sec-expected');ep.append(hlText(i.expected,q));
       section('Expected output',ep);
+    }
+    /* Tool cards carry the tool's own --help, captured on this Kali, as a
+       manual. Monospace and folded: it is there to check a flag, not to read. */
+    if(i.manual&&!examMode){
+      const mp=el('pre',i.manual,'manual-pre');
+      section('Manual (--help on this Kali)',mp);
     }
     /* Exam mode is the stripped card: objective, commands, what to look for,
        evidence, and the decision at the end. Interpretation, fallbacks, see-also

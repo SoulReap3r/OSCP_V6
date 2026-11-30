@@ -1823,6 +1823,8 @@ p.sec-expected{font-family:var(--font-mono);font-size:var(--fs-sm);color:var(--t
 .expl-edit:hover,.cmd-block:hover .expl-edit{opacity:1;border-color:var(--line)}
 .expl-input{width:100%;font:inherit;font-size:var(--fs-sm);padding:var(--s2);border:1px solid var(--line);border-radius:var(--r-xs);background:var(--s-1,var(--s-0));color:var(--tx-1);margin-bottom:var(--s2)}
 .wf-install.edited{color:var(--tx-1)}
+.manual-pre{font-family:var(--font-mono);font-size:var(--fs-xs);line-height:1.5;white-space:pre-wrap;word-break:break-word;background:var(--s-2);border:1px solid var(--line);border-radius:var(--r-xs);padding:var(--s3);margin:0;max-height:28rem;overflow:auto;color:var(--tx-1)}
+.badge-custom{background:var(--brand);color:var(--on-accent)}
 .alt-note{
   font-size:var(--fs-xs);color:var(--warn);margin:var(--s2) 0 0;
   padding-left:var(--s3);border-left:2px solid var(--warn-line);

