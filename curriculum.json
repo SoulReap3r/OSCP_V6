@@ -939,8 +939,8 @@
   ],
   "commands": [
    {
-    "cmd": "searchmap --xml scans/targeted.xml",
-    "explanation": "Ingests the scan you already ran and correlates CVEs — no re-scanning, which is the preferred route once step 3 is done"
+    "cmd": "searchmap --xml scans/targeted.xml --format atlas -o scans/box.atlas.json",
+    "explanation": "Ingests the scan you already ran, correlates CVEs and writes the Atlas import: every open port with its product, top CVE, searchsploit line and default creds. Then Services panel > Import nmap XML / searchmap, pick that file"
    },
    {
     "cmd": "searchsploit '<product>' '<version>'",
@@ -969,6 +969,10 @@
     "explanation": "Checks searchmap's own dependencies, connectivity and policy settings — run this first if results look empty or wrong"
    },
    {
+    "cmd": "searchmap --xml scans/targeted.xml",
+    "explanation": "The same correlation on screen only, without writing the Atlas file"
+   },
+   {
     "cmd": "searchmap $IP",
     "explanation": "Scans and correlates in one step",
     "note": "Repeats scanning you have already done in steps 2 and 3. Prefer --xml unless you skipped those."
@@ -993,6 +997,10 @@
    {
     "cmd": "searchmap research 'Apache httpd 2.4.49'",
     "explanation": "Ad-hoc research on a named product and version"
+   },
+   {
+    "cmd": "searchmap --xml scans/targeted.xml --profile lab --creds-test",
+    "explanation": "LAB ONLY: actively tests the product's default creds against its web login (wraps changeme). searchmap refuses this in the exam profile - on the exam, read the creds line it prints and try them by hand"
    }
   ],
   "links": [],
