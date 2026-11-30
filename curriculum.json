@@ -18490,7 +18490,23 @@
   "env": "linux",
   "objective": "Make sure new access never sits unused: every cred, internal port and network you just found gets ranked like the first scan was.",
   "expected": "Either a new surface worth working (another host, a local service, reused creds) or a confirmed dead end you can note and leave.",
-  "interpretation": "A new interface or route means another network to scan from here, and a service listening only on 127.0.0.1 is a fresh surface to rank. Any credential you looted gets sprayed at every other target before you move on. If nothing new shows up, note it and go to the next box: the point is to check, not to dig forever."
+  "interpretation": "A new interface or route means another network to scan from here, and a service listening only on 127.0.0.1 is a fresh surface to rank. Any credential you looted gets sprayed at every other target before you move on. If nothing new shows up, note it and go to the next box: the point is to check, not to dig forever.",
+  "priority": 99,
+  "decision": [
+   {
+    "set": "done_find",
+    "when": "Something new to work: a second subnet, a loopback service or a credential that reaches another host. Record it in Evidence, then rank it with the rest.",
+    "next": "v3-sa-triage"
+   },
+   {
+    "set": "done_none",
+    "when": "Nothing this box sees that the first scan did not - COMPLETE. Next box."
+   },
+   {
+    "set": "blocked",
+    "when": "No root yet, so the routes and local services are only half visible - come back after escalating."
+   }
+  ]
  },
  {
   "id": "v3-sa-43",
