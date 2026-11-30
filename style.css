@@ -2268,3 +2268,14 @@ html,body{overflow-x:hidden}
 
 /* OSCP Flow path line on My Methodology cards (custom-methodology.js `note`) */
 .flow-path{margin:var(--s3) 0;padding:var(--s3) var(--s4);border-left:3px solid var(--c-mine);background:var(--c-mine-soft);border-radius:4px;font-family:'JetBrains Mono',monospace;font-size:.88em;line-height:1.7;white-space:pre-wrap}
+
+/* OSCP Flow chain (custom-methodology.js `flow`) */
+.flow-chain{margin:var(--s3) 0 var(--s4);padding:var(--s5) var(--s4);border:1px solid var(--c-mine);border-radius:10px;background:var(--c-mine-soft);text-align:center}
+.flow-chain-title{font-weight:800;font-size:1.05em;letter-spacing:.02em}
+.flow-chain-sub{font-size:.82em;opacity:.75;margin-bottom:var(--s4)}
+.flow-step-t{font-weight:700;font-size:1em}
+.flow-step-s{font-size:.86em;opacity:.8;margin-top:2px}
+.flow-arrow{font-size:1.1em;opacity:.6;line-height:1;margin:var(--s3) 0}
+.flow-memo{margin-top:var(--s5);padding-top:var(--s4);border-top:1px dashed var(--c-mine)}
+.flow-memo-label{font-size:.72em;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:var(--c-mine)}
+.flow-memo-text{font-family:'JetBrains Mono',monospace;font-size:.84em;margin-top:4px;line-height:1.6}
