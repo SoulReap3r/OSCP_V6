@@ -1511,7 +1511,7 @@ function setCardEdits(id,vals){
   const prev=edits()[id]||{};
   const e={};
   for(const k of EDITABLE){
-    const v=(vals[k]||'').trim();
+    const v=(k in vals)?String(vals[k]||'').trim():(prev[k]||'');
     if(v&&v!==(it._orig[k]||''))e[k]=v;
   }
   // command text and order edits live on the same record and are kept
@@ -1815,7 +1815,7 @@ function renderChecklist(){
     const row=el('div',null,'card-edit-actions');
     const saveB=el('button','Save','cmd-ghost-btn');saveB.type='submit';
     const resetB=el('button','Reset text','cmd-ghost-btn');resetB.type='button';
-    resetB.onclick=()=>setCardEdits(i.id,{});
+    resetB.onclick=()=>setCardEdits(i.id,{title:'',description:'',objective:'',install:''});
     const upB=el('button','\u25B2 Up','cmd-ghost-btn');upB.type='button';upB.onclick=()=>moveCardInTab(i.id,-1);
     const dnB=el('button','\u25BC Down','cmd-ghost-btn');dnB.type='button';dnB.onclick=()=>moveCardInTab(i.id,1);
     const cancelB=el('button','Cancel','cmd-ghost-btn');cancelB.type='button';cancelB.onclick=()=>{ed.hidden=true};
@@ -2157,19 +2157,20 @@ function renderChecklist(){
       /* The text above the command is yours to rewrite. The curriculum
          wording is the default; an override lives in state.edits. */
       const explOverride=(cmdEdits(i.id)[String(ci)]||{}).explanation;
-      const explShown=cmd.explanation&&!suppressExplain
-        ?(explOverride?(cmd.explPrefix||'')+explOverride:cmd.explanation):'';
+      const explShown=cmd.explanation&&!suppressExplain?(explOverride||cmd.explanation):'';
       if(explShown||!isCustom){
         const exWrap=el('div',null,'cmd-explain-wrap');
         const ex=el('span',null,'cmd-explain'+(explOverride?' edited':''));
         if(explShown)ex.append(hlText(explShown,q));
         const exEdit=el('button','\u270E text','expl-edit');
         exEdit.title=explOverride?'Edit the text above this command (edited)':'Edit the text above this command';
+        ex.title='Click to edit this text';ex.style.cursor='text';
+        ex.onclick=e=>exEdit.onclick(e);
         exEdit.onclick=e=>{
           e.stopPropagation();
           if(exWrap.querySelector('textarea'))return;
           const ta=el('textarea',null,'expl-input');
-          ta.value=explOverride||cmd.rawExplanation||cmd.explanation||'';
+          ta.value=explOverride||cmd.explanation||'';
           ta.rows=3;
           const sv=el('button','Save','cmd-ghost-btn'),rs=el('button','Reset text','cmd-ghost-btn'),cn=el('button','Cancel','cmd-ghost-btn');
           sv.onclick=()=>setCmdEdit(i.id,ci,ta.value);
@@ -2275,10 +2276,26 @@ function renderChecklist(){
           const lab=el('div',null,'wf-divider');
           lab.append(el('span','Then, in this order','sec-label'));
           if(i.install){
-            const ins=el('span',null,'install-note wf-install'+(cardEdited(i)&&(edits()[baseId(i.id)]||{}).install?' edited':''));
+            const insEdited=!!(edits()[baseId(i.id)]||{}).install;
+            const ins=el('span',null,'install-note wf-install'+(insEdited?' edited':''));
             ins.append(el('strong','Not in stock Kali: '),document.createTextNode(i.install));
-            ins.title='Edit this line from the card\u2019s pencil (Install note)';
-            lab.append(ins);
+            ins.title='Click to edit this line';ins.style.cursor='text';
+            const insEdit=el('button','\u270E text','expl-edit');
+            insEdit.title='Edit the install warning';
+            const openIns=e=>{
+              e.stopPropagation();
+              if(lab.querySelector('textarea'))return;
+              const ta=el('textarea',null,'expl-input');ta.value=i.install;ta.rows=3;
+              const sv=el('button','Save','cmd-ghost-btn'),rs=el('button','Reset text','cmd-ghost-btn'),cn=el('button','Cancel','cmd-ghost-btn');
+              sv.onclick=()=>setCardEdits(i.id,{install:ta.value});
+              rs.onclick=()=>setCardEdits(i.id,{install:''});
+              cn.onclick=()=>{ta.remove();row2.remove();ins.style.display='';insEdit.style.display=''};
+              const row2=el('div',null,'card-edit-actions');row2.append(sv,rs,cn);
+              ins.style.display='none';insEdit.style.display='none';
+              lab.append(ta,row2);ta.focus();
+            };
+            ins.onclick=openIns;insEdit.onclick=openIns;
+            lab.append(ins,insEdit);
           }
           list.append(lab);
         }
@@ -2286,11 +2303,11 @@ function renderChecklist(){
         if(en.wf){
           stepNo++;
           const prefix='Step '+(base+stepNo)+': ';
-          const step={...en.cmd,explPrefix:prefix,rawExplanation:en.cmd.explanation||'',explanation:prefix+(en.cmd.explanation||'')};
+          const step={...en.cmd,explanation:prefix+(en.cmd.explanation||'')};
           b=renderCmd(step,en.key,false,active);
           b.classList.add('wf-step');
         }else{
-          b=renderCmd({...en.cmd,rawExplanation:en.cmd.explanation||''},en.key,en.custom,en.custom?undefined:active);
+          b=renderCmd(en.cmd,en.key,en.custom,en.custom?undefined:active);
         }
         armCmdDrag(b,b.querySelector('.cmd-grip'),en.key,list,i.id);
         list.append(b);

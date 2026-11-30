@@ -94,7 +94,7 @@ with atlas(960, 1200) as (page, js, qsa, texts, attrs, errors):
     js("phase=arguments[0];renderAll()", PH); page.wait_for_timeout(700)
     chk('the edit survives a reload', texts('.task-card[data-id^="' + a + '"] .task-title')[0].startswith('My own title'))
     chk('search finds the new title', js("document.getElementById('search').value='my own title';renderChecklist();return document.querySelectorAll('#checks .task-card').length") == 1)
-    js("document.getElementById('search').value='';setCardEdits(arguments[0],{})", a); page.wait_for_timeout(600)
+    js("document.getElementById('search').value='';setCardEdits(arguments[0],{title:'',description:'',objective:'',install:''})", a); page.wait_for_timeout(600)
     chk('Reset text restores the original', js("const i=data.find(i=>i.id===arguments[0]);return i.title===i._orig.title&&!(arguments[0] in state.edits)", a))
 
     # ── commands inside a card: reorder, edit the text above, edit the warning ──
@@ -130,18 +130,24 @@ with atlas(960, 1200) as (page, js, qsa, texts, attrs, errors):
     js("setCmdEdit(arguments[0],'0','My note above the first command')", WF); page.wait_for_timeout(600)
     chk('the explanation shows the new text', js("return document.querySelector('" + CARD + " .cmd-block[data-key=\"0\"] .cmd-explain').textContent") == 'My note above the first command')
     js("setCmdEdit(arguments[0],'w0','Rewritten step text')", WF); page.wait_for_timeout(600)
-    chk('a workflow step keeps its Step prefix in front of the new text',
-        js("return document.querySelector('" + CARD + " .cmd-block[data-key=\"w0\"] .cmd-explain').textContent") == 'Step 5: Rewritten step text')
+    chk('a workflow step shows exactly the text you typed',
+        js("return document.querySelector('" + CARD + " .cmd-block[data-key=\"w0\"] .cmd-explain').textContent") == 'Rewritten step text')
+    chk('the textarea for a step opens with the full line, Step prefix included',
+        js("document.querySelector('" + CARD + " .cmd-block[data-key=\"w2\"] .cmd-explain').click();return document.querySelector('" + CARD + " .cmd-block[data-key=\"w2\"] .expl-input').value.startsWith('Step 7: ')"))
     page.reload(); page.wait_for_timeout(1800)
     js("phase=arguments[0];renderAll()", 'AD Set: Windows Post-Exploitation'); page.wait_for_timeout(700)
     chk('command text edits survive a reload', js("return document.querySelector('" + CARD + " .cmd-block[data-key=\"0\"] .cmd-explain').textContent") == 'My note above the first command')
     js("setCmdEdit(arguments[0],'0','');setCmdEdit(arguments[0],'w0','')", WF); page.wait_for_timeout(500)
     chk('reset text clears the override', js("return !state.edits[arguments[0]]", WF))
 
+    js("setCardEdits(arguments[0],{title:'Kept title'})", WF); page.wait_for_timeout(400)
+    js("document.querySelector('" + CARD + " .wf-install').click()"); page.wait_for_timeout(300)
+    chk('clicking the red install line opens it for editing', js("return !!document.querySelector('" + CARD + " .wf-divider .expl-input')"))
     js("setCardEdits(arguments[0],{install:'Bring mimikatz from /opt/tools instead'})", WF); page.wait_for_timeout(600)
-    chk('the red install line is editable from the card panel',
+    chk('the red install line shows the new text',
         js("return document.querySelector('" + CARD + " .wf-install').textContent").endswith('Bring mimikatz from /opt/tools instead'))
-    js("setCardEdits(arguments[0],{})", WF); page.wait_for_timeout(400)
+    chk('editing the install line kept the title edit', js("return data.find(i=>i.id===arguments[0]).title", WF) == 'Kept title')
+    js("setCardEdits(arguments[0],{title:'',description:'',objective:'',install:''})", WF); page.wait_for_timeout(400)
 
     chk('no JS errors', not errors, str(errors))
 
