@@ -149,6 +149,25 @@ with atlas(960, 1200) as (page, js, qsa, texts, attrs, errors):
     chk('editing the install line kept the title edit', js("return data.find(i=>i.id===arguments[0]).title", WF) == 'Kept title')
     js("setCardEdits(arguments[0],{title:'',description:'',objective:'',install:''})", WF); page.wait_for_timeout(400)
 
+    # ── move by name: the selects ──────────────────────────────────────────
+    js("phase=arguments[0];renderAll()", PH); page.wait_for_timeout(600)
+    base2 = order(); first = base2[0]
+    js("const c=document.querySelector('.task-card[data-id^=\"'+arguments[0][0]+'\"]');c.querySelector('.edit-btn').click();"
+       "const s=c.querySelectorAll('.card-edit-move select')[1];s.value=String(arguments[0][1]);s.dispatchEvent(new Event('change'))", [first, len(base2)-1])
+    page.wait_for_timeout(600)
+    chk('the position select moves a card to the end of the tab', order()[-1] == first, str(order()))
+    js("const c=document.querySelector('.task-card[data-id^=\"'+arguments[0][0]+'\"]');c.querySelector('.edit-btn').click();"
+       "const s=c.querySelectorAll('.card-edit-move select')[0];s.value=arguments[0][1];s.dispatchEvent(new Event('change'))", [first, TARGET])
+    page.wait_for_timeout(700)
+    chk('the tab select moves a card to another tab', js("return state.layout.phase[arguments[0]]", first) == TARGET)
+    chk('the tab select lists every group', js("return document.querySelectorAll('.card-edit-move optgroup').length") >= 3)
+    js("moveCardToPhase(arguments[0][0],data.find(i=>i.id===arguments[0][0])._orig.phase);resetCardOrder(arguments[0][1])", [first, PH]); page.wait_for_timeout(500)
+    js("phase=arguments[0];renderAll()", 'AD Set: Windows Post-Exploitation'); page.wait_for_timeout(600)
+    js("rememberCollapse(arguments[0],false);renderAll()", WF); page.wait_for_timeout(600)
+    js("const s=document.querySelector('" + CARD + " .cmd-block[data-key=\"w3\"] .cmd-move');s.value='0';s.dispatchEvent(new Event('change'))"); page.wait_for_timeout(600)
+    chk('the command position select moves a step to the top', keys()[0] == 'w3', str(keys()[:3]))
+    js("setCmdOrder(arguments[0],[])", WF); page.wait_for_timeout(400)
+
     chk('no JS errors', not errors, str(errors))
 
 chk.finish()

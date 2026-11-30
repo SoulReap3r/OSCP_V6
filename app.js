@@ -1812,6 +1812,29 @@ function renderChecklist(){
       const inp=el(tag);inp.name=k;inp.value=i[k]||'';if(tag==='textarea')inp.rows=3;f.append(inp);ed.append(f);return inp};
     const eT=mk('title','input','Title'),eD=mk('description','textarea','Description'),eO=mk('objective','textarea','Objective');
     const eI=i._orig.install!==undefined||i.install?mk('install','textarea','Install note (the red "Not in stock Kali" line)'):null;
+    /* Dragging across a tab you cannot see is guesswork. Two selects do the
+       same moves by name: which tab, and which position in this tab. */
+    const mv=el('div',null,'card-edit-move');
+    const toTab=el('select',null,'move-select');toTab.title='Move this card to another tab';
+    const ph0=el('option','Move to tab\u2026');ph0.value='';toTab.append(ph0);
+    const groupsSeen=new Map();
+    for(const ph of [...new Set(data.map(x=>x.phase))]){
+      const g=classifyPhase(ph);
+      if(!groupsSeen.has(g)){const og=el('optgroup');og.label=GROUP_LABELS[g]||g;groupsSeen.set(g,og);toTab.append(og)}
+      const o=el('option',shortLabel(ph)+(ph===i.phase?' (here)':'')+(ph===i._orig.phase&&ph!==i.phase?' (original)':''));
+      o.value=ph;if(ph===i.phase)o.disabled=true;groupsSeen.get(g).append(o);
+    }
+    toTab.onchange=()=>{if(toTab.value)moveCardToPhase(i.id,toTab.value)};
+    const toPos=el('select',null,'move-select');toPos.title='Move this card to a position in this tab';
+    const pp0=el('option','Position in tab\u2026');pp0.value='';toPos.append(pp0);
+    const visIds=shown.map(x=>baseId(x.id)).filter((x,n,a)=>a.indexOf(x)===n);
+    const myPos=visIds.indexOf(baseId(i.id));
+    visIds.forEach((vid,n)=>{const it=data.find(x=>x.id===vid);
+      const o=el('option',(n+1)+'. '+(it?it.title.slice(0,48):vid)+(n===myPos?' (here)':''));o.value=String(n);if(n===myPos)o.disabled=true;toPos.append(o)});
+    toPos.onchange=()=>{const n=parseInt(toPos.value,10);if(isNaN(n))return;
+      const ids=visIds.filter(x=>x!==baseId(i.id));ids.splice(n,0,baseId(i.id));setCardOrder(phase,ids)};
+    mv.append(toTab,toPos);
+    ed.append(mv);
     const row=el('div',null,'card-edit-actions');
     const saveB=el('button','Save','cmd-ghost-btn');saveB.type='submit';
     const resetB=el('button','Reset text','cmd-ghost-btn');resetB.type='button';
@@ -2312,6 +2335,18 @@ function renderChecklist(){
         armCmdDrag(b,b.querySelector('.cmd-grip'),en.key,list,i.id);
         list.append(b);
       }
+      /* The same move by name: a position select next to each grip. Filled
+         after the loop so every block knows the full order. */
+      const allKeys=entries.map(e=>e.key);
+      entries.forEach((en,n)=>{
+        const b=list.querySelector('.cmd-block[data-key="'+CSS.escape(en.key)+'"]');if(!b)return;
+        const sel=el('select',null,'move-select cmd-move');sel.title='Move this command to another position';
+        const o0=el('option','Move\u2026');o0.value='';sel.append(o0);
+        allKeys.forEach((k,m)=>{const o=el('option',(m+1)+(m===n?' (here)':''));o.value=String(m);if(m===n)o.disabled=true;sel.append(o)});
+        sel.onchange=()=>{const m=parseInt(sel.value,10);if(isNaN(m))return;
+          const ks=allKeys.filter(k=>k!==en.key);ks.splice(m,0,en.key);setCmdOrder(i.id,ks)};
+        b.querySelector('.cmd-grip').after(sel);
+      });
       if((edits()[baseId(i.id)]||{}).cmdOrder){
         const ro=el('button','Reset command order','cmd-ghost-btn');
         ro.onclick=()=>setCmdOrder(i.id,[]);
