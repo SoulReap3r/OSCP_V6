@@ -1345,6 +1345,7 @@ function renderTabsAndProgress(){
       const badge=el('span',full?'✓ Done':pct+'%','tab-badge'+(full?' complete':''));
       b.append(badge);
       b.onclick=()=>{setPhase(p);if(page!=='checklist')setPage('checklist');else renderAll()};
+      armTabDrop(b,p);
       return b;
     });
     if(hidden.length){
@@ -1432,6 +1433,133 @@ function taskNo(it){
   return TASK_NO[id]||0;
 }
 
+/* ═══════════════ Card layout and text edits (user-owned) ═══════════════
+   Two overrides that make the curriculum yours without forking it:
+     state.layout.order[phase] = [ids]   the order you dragged a tab into
+     state.layout.phase[id]    = phase   a card you dragged onto another tab
+     state.edits[id]           = {title, description, objective}
+   They live in state.json, so they deploy with a backup and survive a
+   refresh and a second browser. Applied by mutating `data` in place, with the
+   original kept on the item, so every reader of i.phase / i.title - tabs,
+   gating, progress, report, search - sees the same thing. Gating is never
+   changed by a drag: a card's ports and OS go with it. */
+function layout(){
+  if(!state.layout||typeof state.layout!=='object'||Array.isArray(state.layout))state.layout={};
+  if(!state.layout.order||typeof state.layout.order!=='object')state.layout.order={};
+  if(!state.layout.phase||typeof state.layout.phase!=='object')state.layout.phase={};
+  return state.layout;
+}
+function edits(){
+  if(!state.edits||typeof state.edits!=='object'||Array.isArray(state.edits))state.edits={};
+  return state.edits;
+}
+const EDITABLE=['title','description','objective'];
+function applyUserLayout(){
+  const L=layout(),E=edits();
+  const known=new Set(data.map(i=>i.phase));
+  for(const i of data){
+    if(!i._orig)i._orig={phase:i.phase,title:i.title,description:i.description,objective:i.objective};
+    const ph=L.phase[i.id];
+    i.phase=(ph&&typeof ph==='string')?ph:i._orig.phase;
+    const e=E[i.id]||{};
+    for(const k of EDITABLE)i[k]=(typeof e[k]==='string'&&e[k].trim())?e[k]:i._orig[k];
+  }
+  // A phase that exists only because a card was dragged there is still a
+  // phase: it keeps its tab. One that lost its last card loses its tab, and
+  // the card's own "return to original tab" is the way back.
+  indexTaskScope();
+}
+function cardMoved(i){return !!(i._orig&&i._orig.phase!==i.phase)}
+function cardEdited(i){return !!edits()[baseId(i.id)]}
+/* Order inside a tab: the cards you placed come first in the order you placed
+   them; anything you never touched follows in its computed order. */
+function applyUserOrder(list,ph){
+  const ord=layout().order[ph];
+  if(!Array.isArray(ord)||!ord.length)return list;
+  const pos=new Map(ord.map((id,n)=>[id,n]));
+  return list.map((i,n)=>({i,k:pos.has(baseId(i.id))?pos.get(baseId(i.id)):ord.length+n}))
+             .sort((a,b)=>a.k-b.k).map(x=>x.i);
+}
+/* Reorder within the current tab: `ids` is the full visible order. */
+function setCardOrder(ph,ids){
+  layout().order[ph]=ids.map(baseId).filter((id,n,a)=>a.indexOf(id)===n);
+  save();renderChecklist();
+}
+function moveCardInTab(id,dir){
+  const ids=[...document.querySelectorAll('#checks .task-card')].map(c=>baseId(c.dataset.id))
+    .filter((x,n,a)=>a.indexOf(x)===n);
+  const n=ids.indexOf(baseId(id));if(n<0)return;
+  const m=n+dir;if(m<0||m>=ids.length)return;
+  ids.splice(n,1);ids.splice(m,0,baseId(id));
+  setCardOrder(phase,ids);
+}
+function moveCardToPhase(id,ph){
+  id=baseId(id);
+  const it=data.find(i=>i.id===id);if(!it)return;
+  const L=layout();
+  for(const [p,ord] of Object.entries(L.order))L.order[p]=ord.filter(x=>x!==id);
+  if(ph===it._orig.phase)delete L.phase[id];else L.phase[id]=ph;
+  if(Array.isArray(L.order[ph]))L.order[ph].push(id);
+  applyUserLayout();save();
+  notify('Moved "'+it.title+'" to '+ph+(ph===it._orig.phase?' (its original tab)':''));
+  renderAll();
+}
+function resetCardOrder(ph){delete layout().order[ph];save();renderChecklist()}
+function setCardEdits(id,vals){
+  id=baseId(id);
+  const it=data.find(i=>i.id===id);if(!it)return;
+  const e={};
+  for(const k of EDITABLE){
+    const v=(vals[k]||'').trim();
+    if(v&&v!==(it._orig[k]||''))e[k]=v;
+  }
+  if(Object.keys(e).length)edits()[id]=e;else delete edits()[id];
+  applyUserLayout();save();indexTaskNumbers();renderAll();
+}
+/* HTML5 drag and drop. The handle arms the card; the card and the tab
+   buttons are the drop targets. Plain mouse events on the handle, so text in
+   the card body still selects normally. */
+let dragId=null;
+function armDrag(card,handle,id){
+  handle.draggable=true;
+  handle.ondragstart=ev=>{
+    dragId=id;
+    card.classList.add('dragging');
+    try{ev.dataTransfer.setData('text/plain',id);ev.dataTransfer.effectAllowed='move';
+        ev.dataTransfer.setDragImage(card,20,20)}catch(e){}
+  };
+  handle.ondragend=()=>{dragId=null;card.classList.remove('dragging');
+    document.querySelectorAll('.drop-before,.drop-after,.drop-target')
+      .forEach(n=>n.classList.remove('drop-before','drop-after','drop-target'))};
+  card.ondragover=ev=>{
+    if(!dragId||baseId(dragId)===baseId(id))return;
+    ev.preventDefault();ev.dataTransfer.dropEffect='move';
+    const r=card.getBoundingClientRect();
+    const after=ev.clientY>r.top+r.height/2;
+    card.classList.toggle('drop-before',!after);card.classList.toggle('drop-after',after);
+  };
+  card.ondragleave=()=>card.classList.remove('drop-before','drop-after');
+  card.ondrop=ev=>{
+    if(!dragId)return;ev.preventDefault();
+    const after=card.classList.contains('drop-after');
+    card.classList.remove('drop-before','drop-after');
+    const ids=[...document.querySelectorAll('#checks .task-card')].map(c=>baseId(c.dataset.id))
+      .filter((x,n,a)=>a.indexOf(x)===n).filter(x=>x!==baseId(dragId));
+    const at=ids.indexOf(baseId(id))+(after?1:0);
+    ids.splice(at,0,baseId(dragId));
+    const moved=dragId;dragId=null;
+    setCardOrder(phase,ids);
+    const dest=document.querySelector('.task-card[data-id="'+CSS.escape(moved)+'"]');
+    if(dest)dest.classList.add('jump-flash');
+  };
+}
+function armTabDrop(btn,ph){
+  btn.ondragover=ev=>{if(!dragId)return;ev.preventDefault();ev.dataTransfer.dropEffect='move';btn.classList.add('drop-target')};
+  btn.ondragleave=()=>btn.classList.remove('drop-target');
+  btn.ondrop=ev=>{if(!dragId)return;ev.preventDefault();btn.classList.remove('drop-target');
+    const id=dragId;dragId=null;if(ph!==phase)moveCardToPhase(id,ph)};
+}
+
 function renderChecklist(){
   const checks=$('checks');if(!checks)return;
   renderServiceNav();
@@ -1491,6 +1619,7 @@ function renderChecklist(){
      "port 21 not open" headers in among the three cards being worked, which
      is the scrolling the port filter exists to remove. The count at the foot
      puts them back, the same switch as the tabs, so nothing is unreachable. */
+  shown=applyUserOrder(shown,phase);
   const naCards=showAllTabs?[]:shown.filter(i=>!portApplies(i));
   if(naCards.length)shown=shown.filter(i=>portApplies(i));
 
@@ -1572,8 +1701,15 @@ function renderChecklist(){
       collapseBtn.setAttribute('aria-label',(next?'Expand ':'Collapse ')+i.title);
     };
     collapseBtn.onclick=toggleCard;
-    actions.append(flag,collapseBtn);
+    const handle=el('button','\u2807','drag-handle');
+    handle.title='Drag to reorder, or drop on another tab to move this card there';
+    handle.setAttribute('aria-label','Drag '+i.title);
+    const editBtn=el('button','\u270E','edit-btn'+(cardEdited(i)?' on':''));
+    editBtn.title=cardEdited(i)?'Edit text (edited)':'Edit title and text';
+    editBtn.setAttribute('aria-label','Edit '+i.title);
+    actions.append(handle,editBtn,flag,collapseBtn);
     head.append(actions);
+    armDrag(card,handle,i.id);
 
     const num=el('div',null,'task-number');
     num.append(el('span','Task','tn-word'),el('span',''+taskNo(i),'tn-digits'));
@@ -1593,6 +1729,11 @@ function renderChecklist(){
        service running on one port reads exactly as it did before. */
     if(i.instPort)ttl.append(el('span',' · port '+i.instPort,'inst-port'));
     head.append(ttl);
+    if(cardMoved(i)){
+      const mv=el('span','moved from '+shortLabel(i._orig.phase),'moved-tag');
+      mv.title='Originally in '+i._orig.phase+'. Edit > "Return to original tab" puts it back.';
+      head.append(mv);
+    }
 
     const meta=el('div',null,'task-meta');
     meta.append(el('span',null,'tm-dot'));
@@ -1607,6 +1748,27 @@ function renderChecklist(){
 
     /* ── Body: Objective · Execution · Evidence · Commands · References ── */
     const body=el('div',null,'task-body');
+    /* Edit panel: title, description, objective. Hidden until the pencil is
+       pressed; saves into state.edits, never into the curriculum file. */
+    const ed=el('form',null,'card-edit');ed.hidden=true;
+    const mk=(k,tag,label)=>{const f=el('label',null,'card-edit-field');f.append(el('span',label,'card-edit-label'));
+      const inp=el(tag);inp.name=k;inp.value=i[k]||'';if(tag==='textarea')inp.rows=3;f.append(inp);ed.append(f);return inp};
+    const eT=mk('title','input','Title'),eD=mk('description','textarea','Description'),eO=mk('objective','textarea','Objective');
+    const row=el('div',null,'card-edit-actions');
+    const saveB=el('button','Save','cmd-ghost-btn');saveB.type='submit';
+    const resetB=el('button','Reset text','cmd-ghost-btn');resetB.type='button';
+    resetB.onclick=()=>setCardEdits(i.id,{});
+    const upB=el('button','\u25B2 Up','cmd-ghost-btn');upB.type='button';upB.onclick=()=>moveCardInTab(i.id,-1);
+    const dnB=el('button','\u25BC Down','cmd-ghost-btn');dnB.type='button';dnB.onclick=()=>moveCardInTab(i.id,1);
+    const cancelB=el('button','Cancel','cmd-ghost-btn');cancelB.type='button';cancelB.onclick=()=>{ed.hidden=true};
+    row.append(saveB,resetB,upB,dnB);
+    if(cardMoved(i)){const back=el('button','Return to original tab','cmd-ghost-btn');back.type='button';
+      back.onclick=()=>moveCardToPhase(i.id,i._orig.phase);row.append(back)}
+    row.append(cancelB);
+    ed.append(row);
+    ed.onsubmit=ev=>{ev.preventDefault();setCardEdits(i.id,{title:eT.value,description:eD.value,objective:eO.value})};
+    editBtn.onclick=()=>{ed.hidden=!ed.hidden;if(!ed.hidden){card.classList.remove('collapsed');rememberCollapse(i.id,false);eT.focus()}};
+    body.append(ed);
     const SEC_KEY='oscp-atlas-sec-open';
     let secState={};
     try{secState=JSON.parse(localStorage.getItem(SEC_KEY)||'{}')}catch(e){}
@@ -2226,6 +2388,12 @@ function renderChecklist(){
     return card;
   }));
 
+  if(Array.isArray(layout().order[phase])&&layout().order[phase].length){
+    const rs=el('button','Reset card order on this tab','cmd-ghost-btn order-reset');
+    rs.title='Back to the curriculum order. Cards you moved to other tabs stay there.';
+    rs.onclick=()=>resetCardOrder(phase);
+    checks.append(rs);
+  }
   if(naCards.length){
     const more=el('button',naCards.length+' not applicable to this box — show',
                   'cmd-ghost-btn na-show');
@@ -4658,7 +4826,7 @@ window.atlasExport=atlasExport;window.atlasImport=atlasImport;
 const nf=$('nmap-file');
 if(nf)nf.onchange=()=>{const f=nf.files[0];if(f)handleNmapFile(f);nf.value=''};
 const _fi=$('file');
-if(_fi)_fi.onchange=async()=>{const f=$('file').files[0];if(!f)return;try{if(f.size>5000000)throw Error('Backup exceeds 5 MB');const next=JSON.parse(await f.text());if(!valid(next))throw Error('Not a valid Atlas v2 backup');if(!confirm('Replace workspaces? Export your current backup first.'))return;state=next;indexTaskScope();migrateDomainChecks();save();fields();renderAll();notify('Backup imported.')}catch(e){notify('Import failed: '+e.message)}finally{$('file').value=''}};
+if(_fi)_fi.onchange=async()=>{const f=$('file').files[0];if(!f)return;try{if(f.size>5000000)throw Error('Backup exceeds 5 MB');const next=JSON.parse(await f.text());if(!valid(next))throw Error('Not a valid Atlas v2 backup');if(!confirm('Replace workspaces? Export your current backup first.'))return;state=next;applyUserLayout();migrateDomainChecks();save();fields();renderAll();notify('Backup imported.')}catch(e){notify('Import failed: '+e.message)}finally{$('file').value=''}};
 $('legacy').onclick=()=>{try{const old=JSON.parse(localStorage.getItem('oscp_checked')||'{}');if(!old||Array.isArray(old)||typeof old!=='object'||!Object.values(old).every(x=>typeof x==='boolean'))throw Error('Unexpected legacy data');current().legacy=old;save();renderChecklist();notify('Legacy completion IDs copied. Original browser data was not changed.')}catch(e){notify('Legacy read failed: '+e.message)}};
 
 (async()=>{try{
@@ -4683,6 +4851,7 @@ $('legacy').onclick=()=>{try{const old=JSON.parse(localStorage.getItem('oscp_che
   mergeCustomPhases();
   indexTaskScope();
   indexTaskNumbers();
+  applyUserLayout();
   // Promote pre-V4 per-workspace progress on tasks that are now domain-scoped.
   const promoted=migrateDomainChecks();
   if(promoted)save();
