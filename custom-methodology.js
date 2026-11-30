@@ -5,78 +5,38 @@
 window.CUSTOM_PHASES = [
 
   // ── OSCP FLOW ─────────────────────────────────────────────────────
-  // High-level chain, one card per step. The detail lives in the
-  // Standalone and AD Set tabs; this is the map you follow.
+  // The chain on one card, then one card per step underneath. Detail
+  // lives in the Standalone and AD Set tabs.
   {
     title: "OSCP Flow",
     groups: [
       {
-        label: "AD set — 1. Low-priv domain creds",
+        label: "AD set",
         items: [
-          { text: "AD 1 · Validate the low-priv domain creds you were given", p: "HIGH",
-            flow: {"title": "AD attack chain", "sub": "Generic PEN-200 exam-style flow, not a guaranteed sequence", "steps": [{"t": "1. Start with low-privilege AD credentials", "s": "Domain user: username + password"}, {"t": "2. Enumerate the domain", "s": "Users, groups, shares, permissions, accessible machines"}, {"t": "3. Gain access to Box 1", "s": "Use credentials, permissions or a vulnerability"}, {"t": "4. Privilege escalation on Box 1", "s": "Low privilege → Local Administrator / SYSTEM, if needed"}, {"t": "5. Loot Box 1", "s": "Credentials, hashes, scripts, configuration files, access rights"}, {"t": "6. Move to Box 2", "s": "Validate new credentials → Gain access → Enumerate"}, {"t": "7. Privilege escalation and loot Box 2", "s": "Escalate if needed → Discover new credentials or AD privileges"}, {"t": "8. Pivot or move to Box 3", "s": "Set up a network pivot only if the next host is unreachable directly"}, {"t": "9. Repeat: Enumerate → Escalate → Loot → Move", "s": "Follow the next available machine or domain-permission attack path"}, {"t": "10. Domain objective", "s": "Obtain the required domain-level access and capture exam proof"}], "memorise": "Low-priv AD creds → Enumerate → Box 1 → PrivEsc → Loot → New creds → Box 2 → PrivEsc → Loot → Pivot if required → Box 3 → Domain compromise"},
-            commands: [
-              { cmd: "nxc smb $SUBNET -u 'user' -p 'password'",
-                explanation: "Which hosts accept the cred. Dead everywhere → Unauthenticated Fallback tab" }
-            ] }
+          { text: "AD · The chain", p: "HIGH", flow: {"title": "AD attack chain", "sub": "Generic PEN-200 exam-style flow, not a guaranteed sequence", "steps": [{"t": "1. Start with low-privilege AD credentials", "s": "Domain user: username + password"}, {"t": "2. Enumerate the domain", "s": "Users, groups, shares, permissions, accessible machines"}, {"t": "3. Gain access to Box 1", "s": "Use credentials, permissions or a vulnerability"}, {"t": "4. Privilege escalation on Box 1", "s": "Low privilege → Local Administrator / SYSTEM, if needed"}, {"t": "5. Loot Box 1", "s": "Credentials, hashes, scripts, configuration files, access rights"}, {"t": "6. Move to Box 2", "s": "Validate new credentials → Gain access → Enumerate"}, {"t": "7. Privilege escalation and loot Box 2", "s": "Escalate if needed → Discover new credentials or AD privileges"}, {"t": "8. Pivot or move to Box 3", "s": "Set up a network pivot only if the next host is unreachable directly"}, {"t": "9. Repeat: Enumerate → Escalate → Loot → Move", "s": "Follow the next available machine or domain-permission attack path"}, {"t": "10. Domain objective", "s": "Obtain the required domain-level access and capture exam proof"}], "memorise": "Low-priv AD creds → Enumerate → Box 1 → PrivEsc → Loot → New creds → Box 2 → PrivEsc → Loot → Pivot if required → Box 3 → Domain compromise"} },
+          { text: "AD 1 · Start with low-privilege AD credentials", p: "HIGH", note: "Domain user: username + password", commands: [{"cmd": "nxc smb $SUBNET -u 'user' -p 'password'", "explanation": "Which hosts accept the cred. Dead everywhere → Unauthenticated Fallback tab"}] },
+          { text: "AD 2 · Enumerate the domain", p: "HIGH", note: "Users, groups, shares, permissions, accessible machines", commands: [{"cmd": "bloodhound-python -d domain.local -u 'user' -p 'password' -ns $DC_IP -c All --zip", "explanation": "Collect once, mark the user owned, read the shortest paths"}] },
+          { text: "AD 3 · Gain access to Box 1", p: "HIGH", note: "Use credentials, permissions or a vulnerability" },
+          { text: "AD 4 · Privilege escalation on Box 1", p: "HIGH", note: "Low privilege → Local Administrator / SYSTEM, if needed" },
+          { text: "AD 5 · Loot Box 1", p: "HIGH", note: "Credentials, hashes, scripts, configuration files, access rights" },
+          { text: "AD 6 · Move to Box 2", p: "HIGH", note: "Validate new credentials → Gain access → Enumerate" },
+          { text: "AD 7 · Privilege escalation and loot Box 2", p: "HIGH", note: "Escalate if needed → Discover new credentials or AD privileges" },
+          { text: "AD 8 · Pivot or move to Box 3", p: "HIGH", note: "Set up a network pivot only if the next host is unreachable directly" },
+          { text: "AD 9 · Repeat: Enumerate → Escalate → Loot → Move", p: "HIGH", note: "Follow the next available machine or domain-permission attack path" },
+          { text: "AD 10 · Domain objective", p: "HIGH", note: "Obtain the required domain-level access and capture exam proof" }
         ]
       },
       {
-        label: "AD set — 2. Enumerate with the creds",
+        label: "Standalone",
         items: [
-          { text: "AD 2 · Enumerate the domain — shares, WinRM/RDP access, Kerberoast, AS-REP, BloodHound", p: "HIGH",
-            commands: [
-              { cmd: "bloodhound-python -d domain.local -u 'user' -p 'password' -ns $DC_IP -c All --zip",
-                explanation: "Collect once, then mark the user owned and read the shortest paths" }
-            ] }
-        ]
-      },
-      {
-        label: "AD set — 3. Foothold",
-        items: [
-          { text: "AD 3 · Land on machine 1 — reused cred, cracked hash, or an ordinary service", p: "HIGH" }
-        ]
-      },
-      {
-        label: "AD set — 4. Privesc",
-        items: [
-          { text: "AD 4 · Privesc to local admin / SYSTEM — service misconfigs, SeImpersonate, saved creds", p: "HIGH" }
-        ]
-      },
-      {
-        label: "AD set — 5. Proof + loot",
-        items: [
-          { text: "AD 5 · Capture proof on THIS box, then loot — LSASS, SAM, cached creds, PS history, configs", p: "HIGH" }
-        ]
-      },
-      {
-        label: "AD set — 6. Move box",
-        items: [
-          { text: "AD 6 · Pivot if needed (Ligolo-ng / chisel), spray the new creds, move to machine 2", p: "HIGH" }
-        ]
-      },
-      {
-        label: "AD set — 7. Repeat",
-        items: [
-          { text: "AD 7 · Machine 2 — repeat foothold → privesc → proof + loot", p: "HIGH" }
-        ]
-      },
-      {
-        label: "AD set — 8. Domain controller",
-        items: [
-          { text: "AD 8 · Own the DC — DCSync, pass-the-hash or the BloodHound path, then DC proof", p: "HIGH" },
-          { text: "AD 9 · Sweep — proof screenshot held for all three machines", p: "HIGH" }
-        ]
-      },
-      {
-        label: "Standalone — box by box",
-        items: [
-          { text: "SA 1 · Recon — full TCP, top UDP, targeted service scans", p: "HIGH",
-            flow: {"title": "Standalone chain", "sub": "One box, start to proof", "steps": [{"t": "1. Recon", "s": "Full TCP, top UDP, targeted service scans"}, {"t": "2. Enumerate every service", "s": "Versions, anonymous access, content, vhosts"}, {"t": "3. Triage", "s": "Rank by evidence, pick ONE surface, set a stop time"}, {"t": "4. Exploit → foothold", "s": "Stabilise the shell, capture local.txt"}, {"t": "5. Privilege escalation", "s": "Awareness → cred hunt → linpeas / winPEAS → vectors"}, {"t": "6. Proof + loot", "s": "proof.txt, hashes, history, configs"}, {"t": "7. Spray new creds → re-run triage", "s": "Then move to the next box"}], "memorise": "Recon → Enumerate → Triage → Foothold → local.txt → PrivEsc → proof.txt → Loot → Spray → Next box"} },
-          { text: "SA 2 · Enumerate every service, then triage — pick ONE surface, set a stop time", p: "HIGH" },
-          { text: "SA 3 · Exploit → foothold → stabilise → local.txt", p: "HIGH" },
-          { text: "SA 4 · Privesc — awareness, cred hunt, linpeas/winPEAS, vectors", p: "HIGH" },
-          { text: "SA 5 · proof.txt → loot → spray new creds → re-run triage → next box", p: "HIGH" }
+          { text: "SA · The chain", p: "HIGH", flow: {"title": "Standalone chain", "sub": "One box, start to proof", "steps": [{"t": "1. Recon", "s": "Full TCP, top UDP, targeted service scans"}, {"t": "2. Enumerate every service", "s": "Versions, anonymous access, content, vhosts"}, {"t": "3. Triage", "s": "Rank by evidence, pick ONE surface, set a stop time"}, {"t": "4. Exploit → foothold", "s": "Stabilise the shell, capture local.txt"}, {"t": "5. Privilege escalation", "s": "Awareness → cred hunt → linpeas / winPEAS → vectors"}, {"t": "6. Proof + loot", "s": "proof.txt, hashes, history, configs"}, {"t": "7. Spray new creds → re-run triage", "s": "Then move to the next box"}], "memorise": "Recon → Enumerate → Triage → Foothold → local.txt → PrivEsc → proof.txt → Loot → Spray → Next box"} },
+          { text: "SA 1 · Recon", p: "HIGH", note: "Full TCP, top UDP, targeted service scans" },
+          { text: "SA 2 · Enumerate every service", p: "HIGH", note: "Versions, anonymous access, content, vhosts" },
+          { text: "SA 3 · Triage", p: "HIGH", note: "Rank by evidence, pick ONE surface, set a stop time" },
+          { text: "SA 4 · Exploit → foothold", p: "HIGH", note: "Stabilise the shell, capture local.txt" },
+          { text: "SA 5 · Privilege escalation", p: "HIGH", note: "Awareness → cred hunt → linpeas / winPEAS → vectors" },
+          { text: "SA 6 · Proof + loot", p: "HIGH", note: "proof.txt, hashes, history, configs" },
+          { text: "SA 7 · Spray new creds → re-run triage", p: "HIGH", note: "Then move to the next box" }
         ]
       }
     ]
