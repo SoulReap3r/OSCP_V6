@@ -333,6 +333,81 @@
   ]
  },
  {
+  "id": "flow-overview",
+  "phase": "Exam Rules: OSCP Flow",
+  "title": "The whole exam on one screen",
+  "description": "Six machines worth of points, one loop. Use this tab as the map; the Standalone and AD Set tabs hold the detailed cards for every step.",
+  "commands": [
+   {
+    "cmd": "AD set first (40 pts) -> standalones (20 each) -> back to anything half-owned",
+    "explanation": "A common order: the AD set is one chain worth 40, and a half-done standalone is still worth 10"
+   },
+   {
+    "cmd": "Every box exists to hand you creds for the next one",
+    "explanation": "The rule behind both flows: loot everything, then spray what you found before moving on"
+   }
+  ],
+  "links": [],
+  "tools": [],
+  "guides": [
+   {
+    "label": "OSCP+ Exam Guide",
+    "url": "https://help.offsec.com/hc/en-us/articles/360040165632-OSCP-Exam-Guide"
+   }
+  ],
+  "kind": "reference",
+  "env": "either",
+  "objective": "Know where you are in the exam at a glance, and which tab to open next.",
+  "interpretation": "STANDALONE (x3, 10 + 10 each)\n1. Recon - full TCP, top UDP, targeted service scans\n2. Service enumeration - every open port, by evidence\n3. Triage & decide - rank surfaces, pick ONE, set a stop time\n4. Exploit - web or service -> foothold\n5. Stabilise shell -> capture local.txt\n6. Privesc - situational awareness -> cred hunt -> linpeas/winPEAS -> vectors\n7. Capture proof.txt -> loot -> spray new creds -> re-run triage\n\nAD SET (10 / 10 / 20)\n1. Validate the given cred\n2. Authenticated enumeration - shares, LDAP, Kerberos, BloodHound\n3. Consolidate & decide\n4. Foothold on machine 1\n5. Local admin / SYSTEM\n6. Capture proof -> loot everything\n7. Pivot (Ligolo-ng / chisel) -> spray new creds\n8. Repeat on machine 2\n9. Domain controller - DCSync / PtH / BloodHound path -> proof\n\nEvery new credential restarts the loop at enumeration."
+ },
+ {
+  "id": "flow-standalone",
+  "phase": "Exam Rules: OSCP Flow",
+  "title": "Standalone flow - step by step",
+  "description": "One standalone machine, start to proof. Each step maps to a Standalone tab.",
+  "commands": [],
+  "links": [],
+  "tools": [],
+  "guides": [
+   {
+    "label": "OSCP+ Exam Guide",
+    "url": "https://help.offsec.com/hc/en-us/articles/360040165632-OSCP-Exam-Guide"
+   }
+  ],
+  "kind": "reference",
+  "env": "either",
+  "objective": "Work a standalone in the same order every time, so nothing gets skipped under pressure.",
+  "interpretation": "1. Recon & Scanning - full TCP, top UDP, then targeted -sC -sV on what is open.\n2. Service Enumeration - every port, anonymous access, versions, vhosts, content.\n3. Triage & decide (last card of Service Enumeration) - rank by evidence, choose ONE surface, write a stop time.\n4. Web Attacks / Service Exploitation - work the chosen surface; drop to the next when the stop time hits.\n5. Initial Access - searchsploit, reverse shell, stabilise.\n6. Capture local.txt with whoami, hostname and ip in the same screenshot. Worth 10 points on its own.\n7. Linux / Windows Privilege Escalation - situational awareness, hunt creds as low-priv, run linpeas/winPEAS, then work the vectors. A clean winPEAS run is not proof of nothing; do the manual checks.\n8. Capture proof.txt with the same context.\n9. Post-Exploitation - dump hashes, history, configs; spray every cred you found.\n10. Re-run triage - new access means new surface. Then move to the next box."
+ },
+ {
+  "id": "flow-ad",
+  "phase": "Exam Rules: OSCP Flow",
+  "title": "AD set chain - step by step",
+  "description": "Assumed breach: you start with a low-privilege domain user. Each machine exists to give you the creds for the next.",
+  "commands": [
+   {
+    "cmd": "nxc smb $SUBNET -u 'user' -p 'password'",
+    "explanation": "Step 1: validate the given cred across the set before anything else"
+   },
+   {
+    "cmd": "bloodhound-python -d domain.local -u 'user' -p 'password' -ns $DC_IP -c All --zip",
+    "explanation": "Step 2: collect once, then read the shortest paths from your owned user"
+   }
+  ],
+  "links": [],
+  "tools": [],
+  "guides": [
+   {
+    "label": "OSCP+ Exam Guide",
+    "url": "https://help.offsec.com/hc/en-us/articles/360040165632-OSCP-Exam-Guide"
+   }
+  ],
+  "kind": "reference",
+  "env": "kali",
+  "objective": "See the whole AD chain at once and know which AD Set tab holds the next step.",
+  "interpretation": "1. Assume-Breach Workflow - sync time, find the DC, validate the given cred.\n2. Authenticated enumeration - SMB shares, WinRM/RDP access, LDAP, Kerberoast, AS-REP roast, BloodHound.\n3. Consolidate & decide - which host, which path.\n4. Foothold on machine 1 - via the cred, a cracked hash, or an ordinary service.\n5. Windows Post-Exploitation - local privesc to admin or SYSTEM (service misconfigs, SeImpersonate, saved creds).\n6. Capture proof on THIS host now, then loot: LSASS, SAM, cached creds, PowerShell history, config files.\n7. Lateral Movement - machine 2 is often internal only; tunnel with Ligolo-ng or chisel, then spray/reuse the new creds.\n8. Repeat steps 4-7 on machine 2.\n9. Domain Escalation - DCSync, pass-the-hash, or the BloodHound path to the DC. Capture DC proof.\n10. Sweep - confirm you hold proof from all three machines.\n\nIf the given cred is dead, go to Unauthenticated Fallback."
+ },
+ {
   "id": "v3-recon-1",
   "phase": "Standalone: Recon & Scanning",
   "step": 1,
@@ -18458,6 +18533,31 @@
    }
   ],
   "workflow": true
+ },
+ {
+  "id": "v3-sa-retriage",
+  "phase": "Standalone: Linux Post-Exploitation",
+  "title": "Re-run triage with your new access",
+  "description": "Root or SYSTEM changes what you can reach. Before moving on, go back to Triage & decide with the creds, files and networks you now have - the standalone twin of AD step 16.",
+  "commands": [
+   {
+    "cmd": "ip a; ip route; ss -tlnp",
+    "explanation": "New interfaces, routes and local-only services that were invisible from outside"
+   }
+  ],
+  "links": [],
+  "tools": [],
+  "guides": [
+   {
+    "label": "OSCP+ Exam Guide",
+    "url": "https://help.offsec.com/hc/en-us/articles/360040165632-OSCP-Exam-Guide"
+   }
+  ],
+  "kind": "check",
+  "env": "linux",
+  "objective": "Make sure new access never sits unused: every cred, internal port and network you just found gets ranked like the first scan was.",
+  "expected": "Either a new surface worth working (another host, a local service, reused creds) or a confirmed dead end you can note and leave.",
+  "interpretation": "A new interface or route means another network to scan from here, and a service listening only on 127.0.0.1 is a fresh surface to rank. Any credential you looted gets sprayed at every other target before you move on. If nothing new shows up, note it and go to the next box: the point is to check, not to dig forever."
  },
  {
   "id": "v3-sa-43",
