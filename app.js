@@ -913,6 +913,7 @@ function mergeCustomPhases(){
           custom:true
         };
         if(raw&&raw.note)item.note=String(raw.note);
+        if(raw&&raw.flow&&Array.isArray(raw.flow.steps))item.flow=raw.flow;
         if(raw&&Array.isArray(raw.commands))item.commands=raw.commands;
         if(raw&&Array.isArray(raw.links))item.links=raw.links;
         // Drop it in beside the phase it belongs to so tabs stay coherent
@@ -1676,6 +1677,25 @@ function renderChecklist(){
     /* A custom card's note is shown open, above the folded sections: the
        OSCP Flow path line is meant to be read at a glance, not unfolded. */
     if(i.note){const np=el('p',null,'flow-path');np.append(hlText(i.note,q));body.append(np)}
+    /* A `flow` is drawn as a centred chain of steps joined by arrows. */
+    if(i.flow){
+      const fc=el('div',null,'flow-chain');
+      if(i.flow.title)fc.append(el('div',i.flow.title,'flow-chain-title'));
+      if(i.flow.sub)fc.append(el('div',i.flow.sub,'flow-chain-sub'));
+      i.flow.steps.forEach((st,n)=>{
+        if(n)fc.append(el('div','↓','flow-arrow'));
+        const b=el('div',null,'flow-step');
+        b.append(el('div',st.t,'flow-step-t'));
+        if(st.s)b.append(el('div',st.s,'flow-step-s'));
+        fc.append(b);
+      });
+      if(i.flow.memorise){
+        const m=el('div',null,'flow-memo');
+        m.append(el('div','Memorise','flow-memo-label'),el('div',i.flow.memorise,'flow-memo-text'));
+        fc.append(m);
+      }
+      body.append(fc);
+    }
 
     if(i.objective){
       const op=el('p',null,'sec-text sec-objective');op.append(hlText(i.objective,q));
