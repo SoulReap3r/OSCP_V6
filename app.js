@@ -852,6 +852,15 @@ function classifyPhase(p){
 }
 const GROUP_LABELS={exam:'Exam',standalone:'Standalone Machines',ad:'AD Set',
                     reference:'Reference',custom:'My Methodology'};
+/* A section is a phase prefix. A new tab in a section is just a new phase
+   string with that prefix, so classifyPhase files it under the right group
+   and the tab bar grows a button for it the moment a card lands there. */
+const GROUP_PREFIX={standalone:'Standalone: ',ad:'AD Set: ',reference:'Reference: ',custom:'My: '};
+function newPhaseIn(group,name){
+  name=(name||'').trim().replace(/\s+/g,' ');
+  if(!name||!GROUP_PREFIX[group])return '';
+  return GROUP_PREFIX[group]+name;
+}
 const GROUP_META={exam:'Exam Rules',standalone:'Standalone Machine',ad:'AD Set',
                   reference:'Reference',custom:'My Methodology'};
 
@@ -1798,7 +1807,10 @@ function renderChecklist(){
     const editBtn=el('button','\u270E','edit-btn'+(cardEdited(i)?' on':''));
     editBtn.title=cardEdited(i)?'Edit text (edited)':'Edit title and text';
     editBtn.setAttribute('aria-label','Edit '+i.title);
-    actions.append(handle,editBtn,flag,collapseBtn);
+    const moveBtn=el('button','\u21C5','move-btn'+(cardMoved(i)?' on':''));
+    moveBtn.title='Move this card: to any tab in any section, a new tab, or a position on this tab';
+    moveBtn.setAttribute('aria-label','Move '+i.title);
+    actions.append(handle,moveBtn,editBtn,flag,collapseBtn);
     head.append(actions);
     armDrag(card,handle,i.id);
 
@@ -1851,14 +1863,33 @@ function renderChecklist(){
     const mv=el('div',null,'card-edit-move');
     const toTab=el('select',null,'move-select');toTab.title='Move this card to another tab';
     const ph0=el('option','Move to tab\u2026');ph0.value='';toTab.append(ph0);
-    const groupsSeen=new Map();
-    for(const ph of [...new Set(data.map(x=>x.phase))]){
-      const g=classifyPhase(ph);
-      if(!groupsSeen.has(g)){const og=el('optgroup');og.label=GROUP_LABELS[g]||g;groupsSeen.set(g,og);toTab.append(og)}
-      const o=el('option',shortLabel(ph)+(ph===i.phase?' (here)':'')+(ph===i._orig.phase&&ph!==i.phase?' (original)':''));
-      o.value=ph;if(ph===i.phase)o.disabled=true;groupsSeen.get(g).append(o);
+    /* Every section, every tab in it, and "new tab in this section" - so a
+       card can go anywhere in the set, including a tab that does not exist
+       yet. Standalone phases shared into the AD Set list under both. */
+    const phaseOrder=[...new Set(data.map(x=>x.phase))];
+    const secs={exam:[],standalone:[],ad:[],reference:[],custom:[]};
+    for(const ph of phaseOrder)secs[classifyPhase(ph)].push(ph);
+    for(const [g,list] of Object.entries(secs)){
+      if(!list.length&&!GROUP_PREFIX[g])continue;
+      const og=el('optgroup');og.label='\u2014 '+(GROUP_LABELS[g]||g)+' \u2014';toTab.append(og);
+      for(const ph of list){
+        const o=el('option',shortLabel(ph)+(ph===i.phase?' (here)':'')+(ph===i._orig.phase&&ph!==i.phase?' (original)':''));
+        o.value=ph;if(ph===i.phase)o.disabled=true;og.append(o);
+      }
+      if(GROUP_PREFIX[g]){const o=el('option','\uFF0B New tab in '+(GROUP_LABELS[g]||g)+'\u2026');o.value='new:'+g;og.append(o)}
     }
-    toTab.onchange=()=>{if(toTab.value)moveCardToPhase(i.id,toTab.value)};
+    toTab.onchange=()=>{
+      const v=toTab.value;if(!v)return;
+      if(v.startsWith('new:')){
+        const g=v.slice(4);
+        const name=prompt('Name for the new tab in '+(GROUP_LABELS[g]||g)+':');
+        const ph=newPhaseIn(g,name);
+        toTab.value='';
+        if(ph)moveCardToPhase(i.id,ph);
+        return;
+      }
+      moveCardToPhase(i.id,v);
+    };
     const toPos=el('select',null,'move-select');toPos.title='Move this card to a position in this tab';
     const pp0=el('option','Position in tab\u2026');pp0.value='';toPos.append(pp0);
     const visIds=shown.map(x=>baseId(x.id)).filter((x,n,a)=>a.indexOf(x)===n);
@@ -1883,6 +1914,7 @@ function renderChecklist(){
     ed.append(row);
     ed.onsubmit=ev=>{ev.preventDefault();setCardEdits(i.id,{title:eT.value,description:eD.value,objective:eO.value,install:eI?eI.value:''})};
     editBtn.onclick=()=>{ed.hidden=!ed.hidden;if(!ed.hidden){card.classList.remove('collapsed');rememberCollapse(i.id,false);eT.focus()}};
+    moveBtn.onclick=()=>{ed.hidden=false;card.classList.remove('collapsed');rememberCollapse(i.id,false);toTab.focus();mv.scrollIntoView({block:'nearest'})};
     body.append(ed);
     const SEC_KEY='oscp-atlas-sec-open';
     let secState={};

@@ -191,6 +191,23 @@ with atlas(960, 1200) as (page, js, qsa, texts, attrs, errors):
     js("rememberCollapse(arguments[0],false);renderAll()", WF); page.wait_for_timeout(500)
     chk('returning it puts it back and clears the record', 'w0' in keys() and js("return !state.edits[arguments[0]]", WF))
 
+    # ── a card into any section, including a tab that does not exist yet ──
+    js("phase=arguments[0];renderAll()", PH); page.wait_for_timeout(600)
+    c0 = order()[0]
+    js("document.querySelector('.task-card[data-id^=\"'+arguments[0]+'\"] .move-btn').click()", c0); page.wait_for_timeout(300)
+    chk('the header Move button opens the panel on the move controls',
+        js("const c=document.querySelector('.task-card[data-id^=\"'+arguments[0]+'\"]');return !c.querySelector('.card-edit').hidden&&document.activeElement===c.querySelector('.card-edit-move select')", c0))
+    labels = js("return [...document.querySelector('.task-card[data-id^=\"'+arguments[0]+'\"] .card-edit-move select').querySelectorAll('optgroup')].map(g=>g.label)", c0)
+    chk('the tab list is headed by section', any('AD Set' in l for l in labels) and any('Reference' in l for l in labels) and any('My Methodology' in l for l in labels), str(labels))
+    chk('each section offers a new tab', js("return [...document.querySelector('.task-card[data-id^=\"'+arguments[0]+'\"] .card-edit-move select').options].filter(o=>o.value.startsWith('new:')).length", c0) >= 4)
+    js("window.prompt=()=>'Loot Run';const s=document.querySelector('.task-card[data-id^=\"'+arguments[0]+'\"] .card-edit-move select');s.value='new:ad';s.dispatchEvent(new Event('change'))", c0)
+    page.wait_for_timeout(800)
+    chk('a new tab is created in that section with the card in it', js("return data.find(i=>i.id===arguments[0]).phase", c0) == 'AD Set: Loot Run')
+    chk('and the tab bar grew a button for it under AD Set',
+        js("return !![...document.querySelectorAll('#tab-group-ad .tab-btn')].find(b=>b.title==='AD Set: Loot Run')"))
+    js("moveCardToPhase(arguments[0],data.find(i=>i.id===arguments[0])._orig.phase)", c0); page.wait_for_timeout(600)
+    chk('returning it removes the empty tab again', js("return ![...document.querySelectorAll('.tab-btn')].find(b=>b.title==='AD Set: Loot Run')"))
+
     chk('no JS errors', not errors, str(errors))
 
 chk.finish()
