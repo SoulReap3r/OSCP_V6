@@ -886,7 +886,7 @@ const GROUP_META={exam:'Exam Rules',standalone:'Standalone Machine',ad:'AD Set',
    on restarts at Services - but the tab order should at least match one turn
    of it. */
 const AD_SHARED_PHASES=[
-  {phase:'Standalone: Service Enumeration',after:'AD Set: Credential Attacks'},
+  {phase:'Standalone: Service Enumeration',after:'AD Set: Initial Foothold'},
   {phase:'Standalone: Service Exploitation',after:'Standalone: Service Enumeration'},
   /* Web Attacks too: the AD set's reachable member server has carried a web
      app with default creds and an authenticated CVE in the official mentor
@@ -1190,7 +1190,7 @@ function takeoverTell(w){
       :'No credentials filed yet. Whatever this box gives up goes straight at '+dcName+' first.'};
 }
 function tellApplies(i,w){
-  if(/^AD Set: (Windows Post-Exploitation|Lateral Movement|Credential Attacks|Domain Escalation)$/.test(i.phase))return true;
+  if(/^AD Set: (Windows Post-Exploitation|Lateral Movement|Credential Attacks|Initial Foothold|Domain Escalation)$/.test(i.phase))return true;
   return /Post-Exploitation$/.test(i.phase)&&((state.workspaces||[]).some(m=>m.role&&m.role!=='standalone')||!!(w.domain||'').trim());
 }
 function looseEnds(){
