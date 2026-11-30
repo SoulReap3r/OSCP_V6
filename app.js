@@ -1014,6 +1014,7 @@ function highlightCmd(text){
 function shortLabel(p){
   return p
     .replace(/^Exam Rules & Strategy$/,'Exam Rules')
+    .replace(/^Exam Rules: /,'')
     .replace(/^Standalone: /,'')
     .replace(/^AD Set: /,'')
     .replace(/^Reference: /,'');
