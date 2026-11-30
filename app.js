@@ -1453,12 +1453,12 @@ function edits(){
   if(!state.edits||typeof state.edits!=='object'||Array.isArray(state.edits))state.edits={};
   return state.edits;
 }
-const EDITABLE=['title','description','objective'];
+const EDITABLE=['title','description','objective','install'];
 function applyUserLayout(){
   const L=layout(),E=edits();
   const known=new Set(data.map(i=>i.phase));
   for(const i of data){
-    if(!i._orig)i._orig={phase:i.phase,title:i.title,description:i.description,objective:i.objective};
+    if(!i._orig)i._orig={phase:i.phase,title:i.title,description:i.description,objective:i.objective,install:i.install};
     const ph=L.phase[i.id];
     i.phase=(ph&&typeof ph==='string')?ph:i._orig.phase;
     const e=E[i.id]||{};
@@ -1508,13 +1508,70 @@ function resetCardOrder(ph){delete layout().order[ph];save();renderChecklist()}
 function setCardEdits(id,vals){
   id=baseId(id);
   const it=data.find(i=>i.id===id);if(!it)return;
+  const prev=edits()[id]||{};
   const e={};
   for(const k of EDITABLE){
     const v=(vals[k]||'').trim();
     if(v&&v!==(it._orig[k]||''))e[k]=v;
   }
+  // command text and order edits live on the same record and are kept
+  if(prev.cmds&&Object.keys(prev.cmds).length)e.cmds=prev.cmds;
+  if(Array.isArray(prev.cmdOrder)&&prev.cmdOrder.length)e.cmdOrder=prev.cmdOrder;
   if(Object.keys(e).length)edits()[id]=e;else delete edits()[id];
   applyUserLayout();save();indexTaskNumbers();renderAll();
+}
+/* Per-command overrides: the explanation above a command, and the order of
+   the command blocks inside the card. Keys are the command's stable key:
+   its index for a primary, w<n> for a workflow step, c<k> for your own. */
+function cmdEdits(id){return (edits()[baseId(id)]||{}).cmds||{}}
+function setCmdEdit(id,key,text){
+  id=baseId(id);
+  const E=edits();const e=E[id]||(E[id]={});
+  const cm=e.cmds||(e.cmds={});
+  text=(text||'').trim();
+  if(text)cm[key]={...(cm[key]||{}),explanation:text};
+  else{if(cm[key])delete cm[key].explanation;if(cm[key]&&!Object.keys(cm[key]).length)delete cm[key]}
+  if(!Object.keys(cm).length)delete e.cmds;
+  if(!Object.keys(e).length)delete E[id];
+  save();renderChecklist();
+}
+function setCmdOrder(id,keys){
+  id=baseId(id);
+  const E=edits();const e=E[id]||(E[id]={});
+  if(Array.isArray(keys)&&keys.length)e.cmdOrder=keys.map(String);else delete e.cmdOrder;
+  if(!Object.keys(e).length)delete E[id];
+  save();renderChecklist();
+}
+function applyCmdOrder(entries,id){
+  const ord=(edits()[baseId(id)]||{}).cmdOrder;
+  if(!Array.isArray(ord)||!ord.length)return entries;
+  const pos=new Map(ord.map((k,n)=>[String(k),n]));
+  return entries.map((e,n)=>({e,k:pos.has(String(e.key))?pos.get(String(e.key)):ord.length+n}))
+                .sort((a,b)=>a.k-b.k).map(x=>x.e);
+}
+let dragCmd=null;
+function armCmdDrag(block,grip,key,list,cardId){
+  grip.draggable=true;
+  grip.ondragstart=ev=>{dragCmd=String(key);block.classList.add('dragging');ev.stopPropagation();
+    try{ev.dataTransfer.setData('text/plain','cmd:'+key);ev.dataTransfer.effectAllowed='move';ev.dataTransfer.setDragImage(block,20,20)}catch(e){}};
+  grip.ondragend=()=>{dragCmd=null;block.classList.remove('dragging');
+    list.querySelectorAll('.drop-before,.drop-after').forEach(n=>n.classList.remove('drop-before','drop-after'))};
+  block.ondragover=ev=>{
+    if(dragCmd===null||dragCmd===String(key))return;
+    ev.preventDefault();ev.stopPropagation();ev.dataTransfer.dropEffect='move';
+    const r=block.getBoundingClientRect();const after=ev.clientY>r.top+r.height/2;
+    block.classList.toggle('drop-before',!after);block.classList.toggle('drop-after',after);
+  };
+  block.ondragleave=()=>block.classList.remove('drop-before','drop-after');
+  block.ondrop=ev=>{
+    if(dragCmd===null)return;ev.preventDefault();ev.stopPropagation();
+    const after=block.classList.contains('drop-after');
+    block.classList.remove('drop-before','drop-after');
+    const keys=[...list.querySelectorAll('.cmd-block')].map(b=>b.dataset.key).filter(k=>k!==dragCmd);
+    const at=keys.indexOf(String(key))+(after?1:0);
+    keys.splice(at,0,dragCmd);dragCmd=null;
+    setCmdOrder(cardId,keys);
+  };
 }
 /* HTML5 drag and drop. The handle arms the card; the card and the tab
    buttons are the drop targets. Plain mouse events on the handle, so text in
@@ -1754,6 +1811,7 @@ function renderChecklist(){
     const mk=(k,tag,label)=>{const f=el('label',null,'card-edit-field');f.append(el('span',label,'card-edit-label'));
       const inp=el(tag);inp.name=k;inp.value=i[k]||'';if(tag==='textarea')inp.rows=3;f.append(inp);ed.append(f);return inp};
     const eT=mk('title','input','Title'),eD=mk('description','textarea','Description'),eO=mk('objective','textarea','Objective');
+    const eI=i._orig.install!==undefined||i.install?mk('install','textarea','Install note (the red "Not in stock Kali" line)'):null;
     const row=el('div',null,'card-edit-actions');
     const saveB=el('button','Save','cmd-ghost-btn');saveB.type='submit';
     const resetB=el('button','Reset text','cmd-ghost-btn');resetB.type='button';
@@ -1766,7 +1824,7 @@ function renderChecklist(){
       back.onclick=()=>moveCardToPhase(i.id,i._orig.phase);row.append(back)}
     row.append(cancelB);
     ed.append(row);
-    ed.onsubmit=ev=>{ev.preventDefault();setCardEdits(i.id,{title:eT.value,description:eD.value,objective:eO.value})};
+    ed.onsubmit=ev=>{ev.preventDefault();setCardEdits(i.id,{title:eT.value,description:eD.value,objective:eO.value,install:eI?eI.value:''})};
     editBtn.onclick=()=>{ed.hidden=!ed.hidden;if(!ed.hidden){card.classList.remove('collapsed');rememberCollapse(i.id,false);eT.focus()}};
     body.append(ed);
     const SEC_KEY='oscp-atlas-sec-open';
@@ -2091,7 +2149,39 @@ function renderChecklist(){
 
       // Code gets the full width; the controls sit on their own row beneath,
       // which stops four buttons squeezing into a narrow column.
-      if(cmd.explanation&&!suppressExplain){const ex=el('span',null,'cmd-explain');ex.append(hlText(cmd.explanation,q));cmdBlock.append(ex)}
+      cmdBlock.dataset.key=String(ci);
+      const grip=el('button','\u2807','cmd-grip');
+      grip.title='Drag to reorder the commands in this card';
+      grip.setAttribute('aria-label','Drag command');
+      marks.prepend(grip);
+      /* The text above the command is yours to rewrite. The curriculum
+         wording is the default; an override lives in state.edits. */
+      const explOverride=(cmdEdits(i.id)[String(ci)]||{}).explanation;
+      const explShown=cmd.explanation&&!suppressExplain
+        ?(explOverride?(cmd.explPrefix||'')+explOverride:cmd.explanation):'';
+      if(explShown||!isCustom){
+        const exWrap=el('div',null,'cmd-explain-wrap');
+        const ex=el('span',null,'cmd-explain'+(explOverride?' edited':''));
+        if(explShown)ex.append(hlText(explShown,q));
+        const exEdit=el('button','\u270E text','expl-edit');
+        exEdit.title=explOverride?'Edit the text above this command (edited)':'Edit the text above this command';
+        exEdit.onclick=e=>{
+          e.stopPropagation();
+          if(exWrap.querySelector('textarea'))return;
+          const ta=el('textarea',null,'expl-input');
+          ta.value=explOverride||cmd.rawExplanation||cmd.explanation||'';
+          ta.rows=3;
+          const sv=el('button','Save','cmd-ghost-btn'),rs=el('button','Reset text','cmd-ghost-btn'),cn=el('button','Cancel','cmd-ghost-btn');
+          sv.onclick=()=>setCmdEdit(i.id,ci,ta.value);
+          rs.onclick=()=>setCmdEdit(i.id,ci,'');
+          cn.onclick=()=>{ta.remove();row2.remove();ex.style.display='';exEdit.style.display='';exWrap.classList.remove('editing')};
+          const row2=el('div',null,'card-edit-actions');row2.append(sv,rs,cn);
+          ex.style.display='none';exEdit.style.display='none';exWrap.classList.add('editing');
+          exWrap.append(ta,row2);ta.focus();
+        };
+        exWrap.append(ex,exEdit);
+        cmdBlock.append(exWrap);
+      }
       // Pressing the tick or cross should mark the COMMAND, not just light up
       // the button — this is the glyph that sits beside it.
       const vMark=el('span',null,'cmd-verdict');
@@ -2167,33 +2257,49 @@ function renderChecklist(){
       // Every command uses the single active cred (picked in the config-bar
       // dropdown). To spray the whole vault, use the users.txt/passwords.txt
       // file-based commands or the Loot "Export for spraying" panel.
-      (i.commands||[]).forEach((cmd,ci)=>{
-        if(hiddenMap[ci])return;
-        list.append(renderCmd(cmd,ci,false,active));
-      });
-      /* workflow:true - the card's remaining steps are commands like the
-         four above, so they are drawn in this same list with the same edit,
-         copy, output and verdict controls, numbered on from the primaries.
-         They used to sit in a separate "Then, in this order" box under
-         Expected Output, which read as a different kind of thing. */
-      if(i.workflow&&Array.isArray(i.alternatives)&&i.alternatives.length){
-        const base=(i.commands||[]).length;
-        const lab=el('div',null,'wf-divider');
-        lab.append(el('span','Then, in this order','sec-label'));
-        if(i.install){
-          const ins=el('span',null,'install-note wf-install');
-          ins.append(el('strong','Not in stock Kali: '),document.createTextNode(i.install));
-          lab.append(ins);
+      /* One ordered list of every command block on the card: primaries,
+         then (workflow:true) the remaining steps drawn exactly like them,
+         then your own. Each has a stable key, so you can drag them into
+         whatever order suits you; the order is kept in state.edits. */
+      let entries=[];
+      (i.commands||[]).forEach((cmd,ci)=>{if(!hiddenMap[ci])entries.push({key:String(ci),cmd,custom:false})});
+      const wf=i.workflow&&Array.isArray(i.alternatives)&&i.alternatives.length;
+      if(wf)i.alternatives.forEach((a,n)=>entries.push({key:'w'+n,cmd:a,custom:false,wf:true}));
+      customCmds.forEach((cmd,k)=>entries.push({key:'c'+k,cmd,custom:true}));
+      entries=applyCmdOrder(entries,i.id);
+      const base=(i.commands||[]).filter((c,ci)=>!hiddenMap[ci]).length;
+      let dividerDone=false,stepNo=0;
+      for(const en of entries){
+        if(en.wf&&!dividerDone){
+          dividerDone=true;
+          const lab=el('div',null,'wf-divider');
+          lab.append(el('span','Then, in this order','sec-label'));
+          if(i.install){
+            const ins=el('span',null,'install-note wf-install'+(cardEdited(i)&&(edits()[baseId(i.id)]||{}).install?' edited':''));
+            ins.append(el('strong','Not in stock Kali: '),document.createTextNode(i.install));
+            ins.title='Edit this line from the card\u2019s pencil (Install note)';
+            lab.append(ins);
+          }
+          list.append(lab);
         }
-        list.append(lab);
-        i.alternatives.forEach((a,n)=>{
-          const step={...a,explanation:'Step '+(base+n+1)+': '+(a.explanation||'')};
-          const b=renderCmd(step,'w'+n,false,active);
+        let b;
+        if(en.wf){
+          stepNo++;
+          const prefix='Step '+(base+stepNo)+': ';
+          const step={...en.cmd,explPrefix:prefix,rawExplanation:en.cmd.explanation||'',explanation:prefix+(en.cmd.explanation||'')};
+          b=renderCmd(step,en.key,false,active);
           b.classList.add('wf-step');
-          list.append(b);
-        });
+        }else{
+          b=renderCmd({...en.cmd,rawExplanation:en.cmd.explanation||''},en.key,en.custom,en.custom?undefined:active);
+        }
+        armCmdDrag(b,b.querySelector('.cmd-grip'),en.key,list,i.id);
+        list.append(b);
       }
-      customCmds.forEach((cmd,k)=>list.append(renderCmd(cmd,'c'+k,true)));
+      if((edits()[baseId(i.id)]||{}).cmdOrder){
+        const ro=el('button','Reset command order','cmd-ghost-btn');
+        ro.onclick=()=>setCmdOrder(i.id,[]);
+        list.append(ro);
+      }
 
       // Reveal any hidden built-ins
       const hiddenKeys=Object.keys(hiddenMap).filter(k=>hiddenMap[k]);

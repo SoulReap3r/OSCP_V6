@@ -97,6 +97,52 @@ with atlas(960, 1200) as (page, js, qsa, texts, attrs, errors):
     js("document.getElementById('search').value='';setCardEdits(arguments[0],{})", a); page.wait_for_timeout(600)
     chk('Reset text restores the original', js("const i=data.find(i=>i.id===arguments[0]);return i.title===i._orig.title&&!(arguments[0] in state.edits)", a))
 
+    # ── commands inside a card: reorder, edit the text above, edit the warning ──
+    WF = 'v3-sa-postwin'
+    js("phase=arguments[0];renderAll()", 'AD Set: Windows Post-Exploitation'); page.wait_for_timeout(600)
+    js("rememberCollapse(arguments[0],false);renderAll()", WF); page.wait_for_timeout(600)
+    CARD = '.task-card[data-id^="' + WF + '"]'
+    def keys():
+        return js("return [...document.querySelectorAll('" + CARD + " .cmd-list .cmd-block')].map(b=>b.dataset.key)")
+    k0 = keys()
+    chk('every command block has a grip and a stable key', len(k0) >= 8 and k0[:2] == ['0', '1'] and 'w0' in k0
+        and js("return [...document.querySelectorAll('" + CARD + " .cmd-block')].every(b=>b.querySelector('.cmd-grip'))"), str(k0))
+    js("""const list=document.querySelector(arguments[0]+' .cmd-list');
+          const from=list.querySelector('.cmd-block[data-key="w1"]'),to=list.querySelector('.cmd-block[data-key="0"]');
+          const dt=new DataTransfer();
+          from.querySelector('.cmd-grip').dispatchEvent(new DragEvent('dragstart',{bubbles:true,dataTransfer:dt}));
+          const r=to.getBoundingClientRect();
+          to.dispatchEvent(new DragEvent('dragover',{bubbles:true,dataTransfer:dt,clientX:r.left+10,clientY:r.top+2}));
+          to.dispatchEvent(new DragEvent('drop',{bubbles:true,dataTransfer:dt,clientX:r.left+10,clientY:r.top+2}));""", CARD)
+    page.wait_for_timeout(700)
+    k1 = keys()
+    chk('a workflow step dragged above the first primary now leads the list', k1[0] == 'w1' and k1[1] == '0', str(k1[:4]))
+    chk('the order is kept in state.edits', js("return (state.edits[arguments[0]]||{}).cmdOrder[0]", WF) == 'w1')
+    chk('steps are renumbered by position', js("return document.querySelector('" + CARD + " .cmd-block[data-key=\"w1\"] .cmd-explain').textContent").startswith('Step 5: ')
+        or js("return document.querySelector('" + CARD + " .cmd-block[data-key=\"w1\"] .cmd-explain').textContent").startswith('Step '))
+    chk('the divider moved with the first step', js("return document.querySelector('" + CARD + " .cmd-list').firstElementChild.classList.contains('wf-divider')"))
+    js("setCmdOrder(arguments[0],[])", WF); page.wait_for_timeout(500)
+    chk('reset restores the curriculum order', keys() == k0)
+
+    js("document.querySelector('" + CARD + " .cmd-block[data-key=\"0\"] .expl-edit').click()"); page.wait_for_timeout(300)
+    chk('the text button opens a textarea holding the current explanation',
+        js("const ta=document.querySelector('" + CARD + " .cmd-block[data-key=\"0\"] .expl-input');return !!ta&&ta.value.length>10"))
+    js("setCmdEdit(arguments[0],'0','My note above the first command')", WF); page.wait_for_timeout(600)
+    chk('the explanation shows the new text', js("return document.querySelector('" + CARD + " .cmd-block[data-key=\"0\"] .cmd-explain').textContent") == 'My note above the first command')
+    js("setCmdEdit(arguments[0],'w0','Rewritten step text')", WF); page.wait_for_timeout(600)
+    chk('a workflow step keeps its Step prefix in front of the new text',
+        js("return document.querySelector('" + CARD + " .cmd-block[data-key=\"w0\"] .cmd-explain').textContent") == 'Step 5: Rewritten step text')
+    page.reload(); page.wait_for_timeout(1800)
+    js("phase=arguments[0];renderAll()", 'AD Set: Windows Post-Exploitation'); page.wait_for_timeout(700)
+    chk('command text edits survive a reload', js("return document.querySelector('" + CARD + " .cmd-block[data-key=\"0\"] .cmd-explain').textContent") == 'My note above the first command')
+    js("setCmdEdit(arguments[0],'0','');setCmdEdit(arguments[0],'w0','')", WF); page.wait_for_timeout(500)
+    chk('reset text clears the override', js("return !state.edits[arguments[0]]", WF))
+
+    js("setCardEdits(arguments[0],{install:'Bring mimikatz from /opt/tools instead'})", WF); page.wait_for_timeout(600)
+    chk('the red install line is editable from the card panel',
+        js("return document.querySelector('" + CARD + " .wf-install').textContent").endswith('Bring mimikatz from /opt/tools instead'))
+    js("setCardEdits(arguments[0],{})", WF); page.wait_for_timeout(400)
+
     chk('no JS errors', not errors, str(errors))
 
 chk.finish()

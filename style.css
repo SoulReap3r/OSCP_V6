@@ -1805,6 +1805,19 @@ p.sec-expected{font-family:var(--font-mono);font-size:var(--fs-sm);color:var(--t
 .card-edit-actions{display:flex;flex-wrap:wrap;gap:var(--s2)}
 .card-edit-actions .cmd-ghost-btn{width:auto;flex:0 0 auto;margin:0;padding:.3rem .7rem}
 .order-reset{margin-top:var(--s3)}
+.cmd-grip{cursor:grab;background:transparent;border:1px solid transparent;border-radius:var(--r-xs);color:var(--tx-2);padding:0 .3rem;font-size:var(--fs-base);line-height:1}
+.cmd-grip:hover{border-color:var(--line)}
+.cmd-block.dragging{opacity:.45}
+.cmd-block.drop-before{box-shadow:0 -3px 0 0 var(--brand)}
+.cmd-block.drop-after{box-shadow:0 3px 0 0 var(--brand)}
+.cmd-explain-wrap{display:flex;align-items:flex-start;gap:var(--s2)}
+.cmd-explain-wrap .cmd-explain{flex:1;min-width:0}
+.cmd-explain-wrap.editing{flex-direction:column;align-items:stretch}
+.cmd-explain.edited{border-left-color:var(--brand)}
+.expl-edit{flex:0 0 auto;background:transparent;border:1px solid transparent;border-radius:var(--r-xs);color:var(--tx-2);font-size:var(--fs-xs);padding:.1rem .35rem;cursor:pointer;opacity:.6}
+.expl-edit:hover,.cmd-block:hover .expl-edit{opacity:1;border-color:var(--line)}
+.expl-input{width:100%;font:inherit;font-size:var(--fs-sm);padding:var(--s2);border:1px solid var(--line);border-radius:var(--r-xs);background:var(--s-1,var(--s-0));color:var(--tx-1);margin-bottom:var(--s2)}
+.wf-install.edited{color:var(--tx-1)}
 .alt-note{
   font-size:var(--fs-xs);color:var(--warn);margin:var(--s2) 0 0;
   padding-left:var(--s3);border-left:2px solid var(--warn-line);
