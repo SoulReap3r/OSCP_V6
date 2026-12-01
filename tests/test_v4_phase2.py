@@ -453,7 +453,7 @@ try:
              return ac.length<=4 && ac.every(c=>bc.has(c));})()"""))
 
     # ── per-command marks: tick/cross glyph and strike-through ─────────────
-    js("setPhase('AD Set: 1 Breach');setPage('checklist')"); wait(1600)
+    js("setPhase('AD Set: 4 Find next host');setPage('checklist')"); wait(1600)
     CB = '.task-card[data-id=\\"v3-ade-6\\"] .cmd-block'
     vtxt = lambda: js(f'return document.querySelector("{CB} .cmd-verdict").textContent')
     check('every command has a verdict glyph slot',

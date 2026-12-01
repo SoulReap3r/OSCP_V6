@@ -2444,7 +2444,7 @@ function renderChecklist(){
           const prefix='Step '+(base+stepNo)+': ';
           const step={...en.cmd,explanation:prefix+(en.cmd.explanation||'')};
           b=renderCmd(step,en.key,false,active);
-          b.classList.add('wf-step');
+          b.classList.add('wf-cmd');
         }else{
           b=renderCmd(en.cmd,en.key,en.custom,en.custom?undefined:active);
         }

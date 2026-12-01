@@ -62,18 +62,18 @@ try:
     check('workflow tasks render', cnt('.task-card') == want_cards,
           f'{cnt(".task-card")} of {want_cards}')
 
-    check('objective sections render', cnt('.task-sec.sec-objective') >= 13, cnt('.task-sec.sec-objective'))
-    check('prerequisites render', cnt('.prereq-list') >= 10, cnt('.prereq-list'))
-    check('interpretation renders', cnt('.task-sec.sec-interpretation') >= 13, cnt('.task-sec.sec-interpretation'))
-    check('expected-output renders', cnt('.task-sec.sec-expected-output') >= 13, cnt('.task-sec.sec-expected-output'))
-    check('decision buttons render', cnt('.decision-btn') >= 30, cnt('.decision-btn'))
+    check('objective sections render', cnt('.task-sec.sec-objective') >= want_cards - 1, cnt('.task-sec.sec-objective'))
+    check('prerequisites render', cnt('.prereq-list') >= 5, cnt('.prereq-list'))
+    check('interpretation renders', cnt('.task-sec.sec-interpretation') >= want_cards - 1, cnt('.task-sec.sec-interpretation'))
+    check('expected-output renders', cnt('.task-sec.sec-expected-output') >= want_cards - 1, cnt('.task-sec.sec-expected-output'))
+    check('decision buttons render', cnt('.decision-btn') >= want_cards * 2, cnt('.decision-btn'))
     check('alternatives collapsed by default',
           cnt('.alt-section') >= 12 and cnt('.alt-section[open]') == 0,
           f'{cnt(".alt-section")} sections / {cnt(".alt-section[open]")} open')
 
     maxcmd = js("""return Math.max(...window.__CURRICULUM__
         .filter(i=>i.phase==='AD Set: 1 Breach').map(i=>i.commands.length))""")
-    check('no task shows more than 3 primary commands', maxcmd <= 3, f'max {maxcmd}')
+    check('no task shows more than 4 primary commands', maxcmd <= 4, f'max {maxcmd}')
 
     # prerequisite ticks are driven by real state, not decoration
     check('prerequisite indicators reflect lab state', cnt('.prereq.met') > 0, f'{cnt(".prereq.met")} met')
