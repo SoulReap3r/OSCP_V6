@@ -320,10 +320,10 @@ try:
           f"{cnt('.task-card')} shown, {cnt('.na-show')} way back")
     # derived from the data, so adding a workflow step does not fail the suite
     want_steps = js("""return new Set(window.__CURRICULUM__
-        .filter(i=>i.phase==='AD Set: Assume-Breach Workflow'&&i.step)
+        .filter(i=>i.phase==='AD Set: 1 Breach'&&i.step)
         .map(i=>i.step)).size""")
     check('AD workflow map still renders',
-          (js("setPhase('AD Set: Assume-Breach Workflow');setPage('checklist')"),
+          (js("setPhase('AD Set: 1 Breach');setPage('checklist')"),
            wait(1200), cnt('.wf-step'))[2] == want_steps, f'expected {want_steps}')
 
     # ── improvement 9: reference links match their topic ───────────────────
@@ -453,7 +453,7 @@ try:
              return ac.length<=4 && ac.every(c=>bc.has(c));})()"""))
 
     # ── per-command marks: tick/cross glyph and strike-through ─────────────
-    js("setPhase('AD Set: Assume-Breach Workflow');setPage('checklist')"); wait(1600)
+    js("setPhase('AD Set: 1 Breach');setPage('checklist')"); wait(1600)
     CB = '.task-card[data-id=\\"v3-ade-6\\"] .cmd-block'
     vtxt = lambda: js(f'return document.querySelector("{CB} .cmd-verdict").textContent')
     check('every command has a verdict glyph slot',
@@ -483,19 +483,19 @@ try:
 
     # ── task numbering restarts per SECTION, AD set counted as one ──────────
     num = lambda: js("return document.querySelector('.task-card .tn-digits').textContent")
-    js("setPhase('AD Set: Assume-Breach Workflow');setPage('checklist')"); wait(1500)
+    js("setPhase('AD Set: 1 Breach');setPage('checklist')"); wait(1500)
     check('AD set starts at task 1', num() == '1', num())
-    js("setPhase('AD Set: Credential Attacks');setPage('checklist')"); wait(1500)
+    js("setPhase('AD Set: 6 Spray & Paths');setPage('checklist')"); wait(1500)
     # derived: the count of AD-group tasks that precede this phase, plus one
     want = js("""return data.filter(i=>classifyPhase(i.phase)==='ad').findIndex(
-        i=>i.phase==='AD Set: Credential Attacks')+1""")
+        i=>i.phase==='AD Set: 6 Spray & Paths')+1""")
     check('a later AD phase continues the same section, not restarting',
           num() == str(want), f'{num()} (expected {want})')
     js("setPhase('Standalone: Recon & Scanning');setPage('checklist')"); wait(1500)
     check('a different section restarts at 1', num() == '1', num())
 
     # ── workflow map collapses ─────────────────────────────────────────────
-    js("setPhase('AD Set: Assume-Breach Workflow');setPage('checklist')"); wait(1500)
+    js("setPhase('AD Set: 1 Breach');setPage('checklist')"); wait(1500)
     check('workflow map is collapsible',
           js("return document.querySelector('.wf-map').tagName") == 'DETAILS')
     check('workflow map shows a chevron',

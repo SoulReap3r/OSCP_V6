@@ -885,8 +885,42 @@ const GROUP_META={exam:'Exam Rules',standalone:'Standalone Machine',ad:'AD Set',
    then escalate the domain. It is a loop, not a line - every new host you land
    on restarts at Services - but the tab order should at least match one turn
    of it. */
+/* v8: the AD group is one turn of the mentor sessions' loop, numbered so it
+   reads left to right: 1 Breach, 2 Foothold, 3 enumerate and exploit the
+   host (the shared standalone tabs), 4 escalate, 5 loot and state, 6 spray
+   and paths, 7 pivot and move (back to 2 on the next host), 8 domain
+   takeover. Old phase names are migrated in applyUserLayout so a saved
+   layout, a moved card or the remembered tab keep working. */
+const PHASE_RENAMES={
+  'AD Set: Assume-Breach Workflow':'AD Set: 1 Breach',
+  'AD Set: Unauthenticated Fallback':'AD Set: 1 Breach',
+  'AD Set: Initial Foothold':'AD Set: 2 Foothold',
+  'AD Set: Windows Post-Exploitation':'AD Set: 5 Loot & State',
+  'AD Set: Credential Attacks':'AD Set: 6 Spray & Paths',
+  'AD Set: Lateral Movement':'AD Set: 7 Pivot & Move',
+  'AD Set: Domain Escalation':'AD Set: 8 Domain Takeover',
+};
+function migratePhase(ph){return PHASE_RENAMES[ph]||ph}
+/* Tab order comes from the curriculum's order, not from wherever a moved
+   card happens to sit in the file: a card dragged from Initial Access into
+   "7 Pivot & Move" used to pull that tab to the front of the AD group. Tabs
+   that exist only because the user created them follow at the end. */
+function phaseOrderList(){
+  const seen=new Set(),out=[];
+  for(const x of data){const ph=x._orig?x._orig.phase:x.phase;if(!seen.has(ph)){seen.add(ph);out.push(ph)}}
+  for(const x of data){if(!seen.has(x.phase)){seen.add(x.phase);out.push(x.phase)}}
+  return out.filter(ph=>data.some(x=>x.phase===ph));
+}
+/* Labels for the standalone tabs when they sit inside the AD loop. */
+const AD_TAB_LABELS={
+  'Standalone: Service Enumeration':'3 Enumerate host',
+  'Standalone: Service Exploitation':'3 Exploit host',
+  'Standalone: Web Attacks':'3 Web app',
+  'Standalone: Windows Privilege Escalation':'4 Escalate (Windows)',
+  'Standalone: Linux Privilege Escalation':'4 Escalate (Linux)',
+};
 const AD_SHARED_PHASES=[
-  {phase:'Standalone: Service Enumeration',after:'AD Set: Initial Foothold'},
+  {phase:'Standalone: Service Enumeration',after:'AD Set: 2 Foothold'},
   {phase:'Standalone: Service Exploitation',after:'Standalone: Service Enumeration'},
   /* Web Attacks too: the AD set's reachable member server has carried a web
      app with default creds and an authenticated CVE in the official mentor
@@ -1190,7 +1224,7 @@ function takeoverTell(w){
       :'No credentials filed yet. Whatever this box gives up goes straight at '+dcName+' first.'};
 }
 function tellApplies(i,w){
-  if(/^AD Set: (Windows Post-Exploitation|Lateral Movement|Credential Attacks|Initial Foothold|Domain Escalation)$/.test(i.phase))return true;
+  if(/^AD Set: \d /.test(i.phase))return true;
   return /Post-Exploitation$/.test(i.phase)&&((state.workspaces||[]).some(m=>m.role&&m.role!=='standalone')||!!(w.domain||'').trim());
 }
 function looseEnds(){
@@ -1291,7 +1325,7 @@ function renderLooseEnds(){
 
 function renderTabsAndProgress(){
   const w=current();
-  const phaseOrder=[...new Set(data.map(x=>x.phase))];
+  const phaseOrder=phaseOrderList();
   const groups={exam:[],standalone:[],ad:[],reference:[],custom:[]};
   for(const p of phaseOrder)groups[classifyPhase(p)].push(p);
   for(const {phase:p,after} of AD_SHARED_PHASES){
@@ -1355,8 +1389,9 @@ function renderTabsAndProgress(){
       const full=done===total&&total>0;
       const b=el('button',null,'tab-btn'+(p===phase?' active':'')+(full?' complete':''));
       b.title=p;
-      b.append(el('span',shortLabel(p),'tab-label'));
-      b.append(el('span',abbrev(p),'tab-abbr'));
+      const lab=(key==='ad'&&AD_TAB_LABELS[p])||shortLabel(p);
+      b.append(el('span',lab,'tab-label'));
+      b.append(el('span',abbrev(lab),'tab-abbr'));
       const badge=el('span',full?'✓ Done':pct+'%','tab-badge'+(full?' complete':''));
       b.append(badge);
       b.onclick=()=>{setPhase(p);if(page!=='checklist')setPage('checklist');else renderAll()};
@@ -1471,6 +1506,8 @@ function edits(){
 const EDITABLE=['title','description','objective','install'];
 function applyUserLayout(){
   const L=layout(),E=edits();
+  for(const [id,ph] of Object.entries(L.phase))L.phase[id]=migratePhase(ph);
+  for(const ph of Object.keys(L.order)){const m=migratePhase(ph);if(m!==ph){L.order[m]=(L.order[m]||[]).concat(L.order[ph]);delete L.order[ph]}}
   const known=new Set(data.map(i=>i.phase));
   for(const i of data){
     if(!i._orig)i._orig={phase:i.phase,title:i.title,description:i.description,objective:i.objective,install:i.install};
@@ -1872,7 +1909,7 @@ function renderChecklist(){
     /* Every section, every tab in it, and "new tab in this section" - so a
        card can go anywhere in the set, including a tab that does not exist
        yet. Standalone phases shared into the AD Set list under both. */
-    const phaseOrder=[...new Set(data.map(x=>x.phase))];
+    const phaseOrder=phaseOrderList();
     const secs={exam:[],standalone:[],ad:[],reference:[],custom:[]};
     for(const ph of phaseOrder)secs[classifyPhase(ph)].push(ph);
     for(const [g,list] of Object.entries(secs)){
@@ -3801,7 +3838,7 @@ function renderSummary(){
   body.append(overall);
 
   // Per-phase progress
-  const phaseOrder=[...new Set(data.map(x=>x.phase))];
+  const phaseOrder=phaseOrderList();
   const phaseSec=sumSec('phases','Progress by phase');
   for(const p of phaseOrder){
     const done=data.filter(i=>i.phase===p&&isDone(chk(w,i.id).status)).length;
@@ -5114,6 +5151,7 @@ $('legacy').onclick=()=>{try{const old=JSON.parse(localStorage.getItem('oscp_che
   if(promoted)save();
   // Put the user back where they were rather than resetting to the first phase
   const view=loadView();
+  if(view&&view.phase)view.phase=migratePhase(view.phase);
   phase=(view&&view.phase&&data.some(i=>i.phase===view.phase))
     ? view.phase
     : (data.length?data[0].phase:'All');

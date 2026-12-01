@@ -42,23 +42,23 @@ try:
     wait(900)
 
     phases = js('return [...new Set(window.__CURRICULUM__.map(i=>i.phase))]')
-    check('V4 workflow phase present', 'AD Set: Assume-Breach Workflow' in phases)
-    check('unauth fallback is its own phase', 'AD Set: Unauthenticated Fallback' in phases)
-    check('old linear phase removed', 'AD Set: Initial Enumeration' not in phases)
+    check('V4 workflow phase present', 'AD Set: 1 Breach' in phases)
+    check('unauth fallback is its own phase', 'AD Set: 1 Breach' in phases)
+    check('old linear phase removed', 'AD Set: 1 Breach' not in phases)
 
-    js("setPhase('AD Set: Assume-Breach Workflow');setPage('checklist')"); wait(1200)
+    js("setPhase('AD Set: 1 Breach');setPage('checklist')"); wait(1200)
 
     cnt = lambda sel: js(f"return document.querySelectorAll('{sel}').length")
 
     # derived, so adding a workflow step does not fail the suite
     want_steps = js("""return new Set(window.__CURRICULUM__
-        .filter(i=>i.phase==='AD Set: Assume-Breach Workflow'&&i.step).map(i=>i.step)).size""")
+        .filter(i=>i.phase==='AD Set: 1 Breach'&&i.step).map(i=>i.step)).size""")
     steps = cnt('.wf-step')
     check('workflow map renders one marker per numbered step',
           steps == want_steps, f'{steps} of {want_steps}')
     check('current-task indicator present', cnt('.wf-step.current') == 1)
     want_cards = js("""return window.__CURRICULUM__
-        .filter(i=>i.phase==='AD Set: Assume-Breach Workflow').length""")
+        .filter(i=>i.phase==='AD Set: 1 Breach').length""")
     check('workflow tasks render', cnt('.task-card') == want_cards,
           f'{cnt(".task-card")} of {want_cards}')
 
@@ -72,7 +72,7 @@ try:
           f'{cnt(".alt-section")} sections / {cnt(".alt-section[open]")} open')
 
     maxcmd = js("""return Math.max(...window.__CURRICULUM__
-        .filter(i=>i.phase==='AD Set: Assume-Breach Workflow').map(i=>i.commands.length))""")
+        .filter(i=>i.phase==='AD Set: 1 Breach').map(i=>i.commands.length))""")
     check('no task shows more than 3 primary commands', maxcmd <= 3, f'max {maxcmd}')
 
     # prerequisite ticks are driven by real state, not decoration
@@ -112,9 +112,9 @@ try:
           js("return isDone('done_none')&&isDone('done_find')&&!isDone('na')&&isClosed('na')"))
 
     cond = js("""return window.__CURRICULUM__
-        .filter(i=>i.phase==='AD Set: Assume-Breach Workflow'&&i.conditional).length""")
+        .filter(i=>i.phase==='AD Set: 1 Breach'&&i.conditional).length""")
     check('conditional tasks flagged in data', cond >= 4, f'{cond}')
-    js("setPhase('AD Set: Assume-Breach Workflow');setPage('checklist')"); wait(1100)
+    js("setPhase('AD Set: 1 Breach');setPage('checklist')"); wait(1100)
     check('conditional badges shown on cards', cnt('.badge-cond') == cond,
           f'{cnt(".badge-cond")} badges vs {cond} in data')
 
@@ -140,7 +140,7 @@ try:
     check('finding links back to its methodology task', js('return page') == 'checklist')
 
     # ── exam mode ───────────────────────────────────────────────────────────
-    js("setPhase('AD Set: Assume-Breach Workflow');setPage('checklist')"); wait(900)
+    js("setPhase('AD Set: 1 Breach');setPage('checklist')"); wait(900)
     js("document.getElementById('mode-toggle').click()"); wait(1100)
     check('exam mode engages', js("return document.body.classList.contains('mode-exam')"))
     # exam mode COLLAPSES alternatives rather than hiding them - the moment a

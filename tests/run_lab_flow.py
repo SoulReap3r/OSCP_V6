@@ -27,7 +27,7 @@ import json, io, os, re, subprocess, sys, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 CUR = os.path.join(HERE, '..', 'curriculum.json')
-PHASE = os.environ.get('ATLAS_PHASE', 'AD Set: Assume-Breach Workflow')
+PHASE = os.environ.get('ATLAS_PHASE', 'AD Set: 1 Breach')
 DOMAIN = os.environ.get('ATLAS_DOMAIN', '')
 USER = os.environ.get('ATLAS_USER', '')
 PASS = os.environ.get('ATLAS_PASS', '')

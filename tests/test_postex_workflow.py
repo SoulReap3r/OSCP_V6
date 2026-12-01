@@ -8,7 +8,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from pw import atlas, Checks
 
 chk = Checks()
-PH = 'AD Set: Windows Post-Exploitation'
+PH = 'AD Set: 5 Loot & State'
 
 with atlas(960, 1200) as (page, js, qsa, texts, attrs, errors):
     def setup(extra_ws, creds, credval='{}'):

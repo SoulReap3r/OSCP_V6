@@ -100,7 +100,7 @@ try:
     d.get(URL); wait(2500)
     seed(); wait(2000)
 
-    js("setPhase('AD Set: Assume-Breach Workflow');setPage('checklist')"); wait(1600)
+    js("setPhase('AD Set: 1 Breach');setPage('checklist')"); wait(1600)
     shot('01-ad-workflow.png')
 
     js("""const c=document.querySelector('.task-card[data-id="v3-ade-6"]');
@@ -130,7 +130,7 @@ try:
     js("document.querySelectorAll('.find-bucket').forEach(b=>b.open=true)"); wait(800)
     shot('05-findings-dashboard.png')
 
-    js("setPage('checklist');setPhase('AD Set: Assume-Breach Workflow')"); wait(1400)
+    js("setPage('checklist');setPhase('AD Set: 1 Breach')"); wait(1400)
     js("if(atlasMode()!=='exam')document.getElementById('mode-toggle').click()"); wait(1500)
     shot('06-exam-mode.png')
 
