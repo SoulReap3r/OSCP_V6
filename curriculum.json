@@ -19244,6 +19244,10 @@
   ],
   "alternatives": [
    {
+    "cmd": "searchmap --xml scans/targeted-$IP.xml --format atlas -o scans/$IP.atlas.json",
+    "explanation": "Straight after the targeted scan: the default credentials and the known CVE for every version on the host, written as an Atlas import. Services panel > Import nmap XML / searchmap, pick the file, and the leads sit on the port chips before you pick the door"
+   },
+   {
     "cmd": "nxc smb $SUBNET",
     "explanation": "Sweeps the whole /24 for SMB hosts",
     "note": "SCOPE WARNING: this reaches beyond your assigned IPs. Only run it if the exam or lab guide puts the subnet in scope."
@@ -19282,7 +19286,14 @@
    }
   ],
   "kind": "check",
-  "priority": 1
+  "priority": 1,
+  "seeAlso": [
+   {
+    "id": "v3-recon-searchmap",
+    "title": "Research and review the findings",
+    "why": "every searchmap flag, and what the output means"
+   }
+  ]
  },
  {
   "id": "v4-ad-02-dc",
