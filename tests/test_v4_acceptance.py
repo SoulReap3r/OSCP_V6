@@ -44,7 +44,7 @@ try:
     phases = js('return [...new Set(window.__CURRICULUM__.map(i=>i.phase))]')
     check('V4 workflow phase present', 'AD Set: 1 Breach' in phases)
     check('unauth fallback is its own phase', 'AD Set: 1 Breach' in phases)
-    check('old linear phase removed', 'AD Set: 1 Breach' not in phases)
+    check('old linear phase removed', 'AD Set: Initial Enumeration' not in phases)
 
     js("setPhase('AD Set: 1 Breach');setPage('checklist')"); wait(1200)
 

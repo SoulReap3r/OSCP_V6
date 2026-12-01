@@ -894,11 +894,15 @@ const GROUP_META={exam:'Exam Rules',standalone:'Standalone Machine',ad:'AD Set',
 const PHASE_RENAMES={
   'AD Set: Assume-Breach Workflow':'AD Set: 1 Breach',
   'AD Set: Unauthenticated Fallback':'AD Set: 1 Breach',
-  'AD Set: Initial Foothold':'AD Set: 2 Foothold',
-  'AD Set: Windows Post-Exploitation':'AD Set: 5 Loot & State',
+  'AD Set: Initial Foothold':'AD Set: 1 Breach',
+  'AD Set: 2 Foothold':'AD Set: 1 Breach',
+  'AD Set: Windows Post-Exploitation':'AD Set: 3 Loot & State',
+  'AD Set: 5 Loot & State':'AD Set: 3 Loot & State',
   'AD Set: Credential Attacks':'AD Set: 6 Spray & Paths',
-  'AD Set: Lateral Movement':'AD Set: 7 Pivot & Move',
-  'AD Set: Domain Escalation':'AD Set: 8 Domain Takeover',
+  'AD Set: Lateral Movement':'AD Set: 5 Move to next host',
+  'AD Set: 7 Pivot & Move':'AD Set: 5 Move to next host',
+  'AD Set: Domain Escalation':'AD Set: 7 Domain Takeover',
+  'AD Set: 8 Domain Takeover':'AD Set: 7 Domain Takeover',
 };
 function migratePhase(ph){return PHASE_RENAMES[ph]||ph}
 /* Tab order comes from the curriculum's order, not from wherever a moved
@@ -913,26 +917,22 @@ function phaseOrderList(){
 }
 /* Labels for the standalone tabs when they sit inside the AD loop. */
 const AD_TAB_LABELS={
-  'Standalone: Service Enumeration':'3 Enumerate host',
-  'Standalone: Service Exploitation':'3 Exploit host',
-  'Standalone: Web Attacks':'3 Web app',
-  'Standalone: Windows Privilege Escalation':'4 Escalate (Windows)',
-  'Standalone: Linux Privilege Escalation':'4 Escalate (Linux)',
+  'Standalone: Windows Privilege Escalation':'2 Escalate',
+  'Standalone: Service Enumeration':'4 Enumerate host',
+  'Standalone: Web Attacks':'4 Web app',
+  'Standalone: Service Exploitation':'5 Exploit host',
 };
 const AD_SHARED_PHASES=[
-  {phase:'Standalone: Service Enumeration',after:'AD Set: 2 Foothold'},
-  {phase:'Standalone: Service Exploitation',after:'Standalone: Service Enumeration'},
-  /* Web Attacks too: the AD set's reachable member server has carried a web
-     app with default creds and an authenticated CVE in the official mentor
-     sessions (AD19) and in the challenge labs. Port-gated like everything
-     else, so it only shows when a web server is actually open on the box. */
-  {phase:'Standalone: Web Attacks',after:'Standalone: Service Exploitation'},
-  /* Privilege escalation too. On the AD set you land on the member server
-     as a user, and the post-exploitation card needs SYSTEM - the step
-     between them was only reachable from the Standalone group. OS-gated
-     like everywhere else, so a Windows box shows one and not the other. */
-  {phase:'Standalone: Windows Privilege Escalation',after:'Standalone: Web Attacks'},
-  {phase:'Standalone: Linux Privilege Escalation',after:'Standalone: Windows Privilege Escalation'},
+  /* The exam loop, Windows only for now: 1 Breach (the given credential to a
+     shell on MS01 and local.txt), 2 Escalate, 3 Loot & State, 4 Find next
+     host (domain enumeration, the internal network, the tunnel, and the next
+     host's services and web app), 5 Move to next host (the door, or exploit
+     a service) - then back to 2 on the new workspace - 6 Spray & Paths,
+     7 Domain Takeover. */
+  {phase:'Standalone: Windows Privilege Escalation',after:'AD Set: 1 Breach'},
+  {phase:'Standalone: Service Enumeration',after:'AD Set: 4 Find next host'},
+  {phase:'Standalone: Web Attacks',after:'Standalone: Service Enumeration'},
+  {phase:'Standalone: Service Exploitation',after:'AD Set: 5 Move to next host'},
 ];
 
 /* Merge anything the user defined in custom-methodology.js into the curriculum.
@@ -1527,7 +1527,10 @@ function cardEdited(i){return !!edits()[baseId(i.id)]}
    them; anything you never touched follows in its computed order. */
 function applyUserOrder(list,ph){
   const ord=layout().order[ph];
-  if(!Array.isArray(ord)||!ord.length)return list;
+  // A card moved onto this tab with no order set lands at the end, after the
+  // tab's own cards, whatever its curriculum priority says.
+  if(!Array.isArray(ord)||!ord.length)
+    return list.filter(i=>!cardMoved(i)).concat(list.filter(i=>cardMoved(i)));
   const pos=new Map(ord.map((id,n)=>[id,n]));
   return list.map((i,n)=>({i,k:pos.has(baseId(i.id))?pos.get(baseId(i.id)):ord.length+n}))
              .sort((a,b)=>a.k-b.k).map(x=>x.i);
