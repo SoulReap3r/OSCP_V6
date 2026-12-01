@@ -13569,6 +13569,10 @@
   ],
   "alternatives": [
    {
+    "cmd": "peasread lp.txt",
+    "explanation": "On Kali, on the saved output: your parser prints the [RED] and 95% findings first, then writes clean text, JSON and an offline HTML report next to the file. Read that, not the raw wall"
+   },
+   {
     "cmd": "cat /etc/group; groups; id",
     "explanation": "Group membership decides several privesc paths on its own - disk, adm, lxd, docker, shadow - and it is one line"
    },
@@ -13603,7 +13607,8 @@
     "title": "Reading linPEAS — what each finding means and where to go",
     "why": "the output, section by section, routed to its card"
    }
-  ]
+  ],
+  "install": "peasread is your own tool (~/.local/bin/peasread); copy the PEAS output back to Kali first (evil-winrm download, or scp / nc)."
  },
  {
   "id": "v4-lpe-read",
@@ -13633,6 +13638,10 @@
    }
   ],
   "alternatives": [
+   {
+    "cmd": "peasread lp.txt",
+    "explanation": "On Kali, on the saved output: your parser prints the [RED] and 95% findings first, then writes clean text, JSON and an offline HTML report next to the file. Read that, not the raw wall"
+   },
    {
     "cmd": "sudo -l",
     "explanation": "Any entry -> GTFOBins sudo exploitation; (ALL) NOPASSWD or env_keep LD_PRELOAD -> Sudo permissions",
@@ -13783,7 +13792,8 @@
    }
   ],
   "tools": [],
-  "links": []
+  "links": [],
+  "install": "peasread is your own tool (~/.local/bin/peasread); copy the PEAS output back to Kali first (evil-winrm download, or scp / nc)."
  },
  {
   "id": "v3-sa-29",
@@ -16394,8 +16404,8 @@
   ],
   "alternatives": [
    {
-    "cmd": "python3 peas2json.py wp.txt wp.json && python3 json2html.py wp.json wp.html",
-    "explanation": "Back on Kali: the PEASS-ng parsers turn the colour-coded dump into a clickable HTML report grouped by section - the mentors' ParsingPeas does the same. Not on this Kali; fetch parsers/ from the PEASS-ng repo"
+    "cmd": "peasread wp.txt",
+    "explanation": "On Kali, on the saved output: your parser prints the [RED] and 95% findings first, then writes clean text, JSON and an offline HTML report next to the file. Read that, not the raw wall"
    },
    {
     "cmd": "C:\\Windows\\Temp\\wp.exe fast > C:\\Windows\\Temp\\wp.txt",
@@ -16430,7 +16440,8 @@
     "title": "Reading winPEAS — what each finding means and where to go",
     "why": "the output, section by section, routed to its card"
    }
-  ]
+  ],
+  "install": "peasread is your own tool (~/.local/bin/peasread); copy the PEAS output back to Kali first (evil-winrm download, or scp / nc)."
  },
  {
   "id": "v4-wpe-read",
@@ -16460,6 +16471,10 @@
    }
   ],
   "alternatives": [
+   {
+    "cmd": "peasread wp.txt",
+    "explanation": "On Kali, on the saved output: your parser prints the [RED] and 95% findings first, then writes clean text, JSON and an offline HTML report next to the file. Read that, not the raw wall"
+   },
    {
     "cmd": "whoami /priv",
     "explanation": "SeImpersonatePrivilege or SeAssignPrimaryTokenPrivilege -> Token & privilege abuse (Potatoes) / Potato variants. Confirm the Spooler is running before PrintSpoofer: Get-Service Spooler",
@@ -16595,7 +16610,8 @@
    }
   ],
   "tools": [],
-  "links": []
+  "links": [],
+  "install": "peasread is your own tool (~/.local/bin/peasread); copy the PEAS output back to Kali first (evil-winrm download, or scp / nc)."
  },
  {
   "id": "v3-sa-38",
@@ -19535,13 +19551,13 @@
     "explanation": "Step one, every assigned host in one pass: [+] is where the credential logs in, (Pwn3d!) is where it is local admin. That one line decides which host the foothold goes on"
    },
    {
-    "cmd": "nxc smb $IP -u user -p 'password' -d domain.local",
-    "explanation": "Step two, the host you picked: the same answer with shares, signing and OS for it alone"
+    "cmd": "nxc_plus -t $IP -u user -p 'password' -d domain.local",
+    "explanation": "Step two, with the credential you were given: nxc_plus runs every protocol on the host in one go - shares, signing, SAM/LSA if admin, GPP, BloodHound, Kerberoast - and tests reuse across the set. Read its output before touching anything by hand",
+    "note": "Sweeping every protocol against one host can take several minutes on a slow lab box — measured over 150s against a Windows member server. That is the tool working, not a hang."
    },
    {
-    "cmd": "nxc_plus -t $IP -u user -p 'password' -d domain.local",
-    "explanation": "Your wrapper: sweeps SMB, LDAP, WinRM, MSSQL, RDP and SSH with the one credential",
-    "note": "Sweeping every protocol against one host can take several minutes on a slow lab box — measured over 150s against a Windows member server. That is the tool working, not a hang."
+    "cmd": "nxc smb $IP -u user -p 'password' -d domain.local",
+    "explanation": "Step three, by hand when you want one answer: [+] alone is a valid domain user, (Pwn3d!) is local admin here"
    }
   ],
   "expected": "A [+] per host you can authenticate to, with \"(Pwn3d!)\" appended where the account is a local admin. Protocols that refuse the credential simply return [-].",
@@ -21243,9 +21259,9 @@
   "phase": "AD Set: 4 Find next host",
   "env": "kali",
   "kind": "check",
-  "title": "Work the services each host runs",
-  "objective": "Turn \"I can authenticate\" into code execution, by attacking the services on each assigned host rather than only the domain.",
-  "description": "A routing step. The domain enumeration above told you who exists; this is where you get a shell. A domain credential is often also a valid login to MSSQL, a web application or WinRM on a member server.",
+  "title": "Scan the next host, import it, let searchmap pick the service",
+  "objective": "Know every open port on the next host, have them in Atlas, and have searchmap's default-cred and CVE leads per port, before you pick how to get on it.",
+  "description": "The next host is a new workspace. Scan it through the tunnel, import the XML so its ports light the 4 Enumerate host and 5 Exploit host tabs, and let searchmap name the default credentials and the known CVE for every version it sees. That tip is where the way in usually is - not an AD trick.",
   "prereqs": [
    {
     "text": "Open ports recorded for each host",
@@ -21258,40 +21274,85 @@
   ],
   "commands": [
    {
-    "cmd": "Tick each open port in the Services panel, then work the listed guides",
-    "explanation": "The matching per-service enumeration cards are listed for this host — SMB, HTTP, MSSQL, WinRM and the rest"
+    "cmd": "nmap -sT -Pn --top-ports 1000 --min-rate 500 $IP -oA scans/top-$IP",
+    "explanation": "Step one, on the new workspace so $IP is the next host: a connect scan because SYN and ping do not cross the Ligolo route. Top ports first - a full sweep through a tunnel takes a long time"
    },
    {
-    "cmd": "nxc mssql $IP -u user -p 'password' -d domain.local",
-    "explanation": "A domain credential against MSSQL is one of the most common footholds on an AD member server, and xp_cmdshell gives you SYSTEM directly"
+    "cmd": "nmap -sT -Pn -sCV -p '<PORTS>' $IP -oA scans/targeted-$IP",
+    "explanation": "Step two: versions and default scripts on what answered. -oA writes the XML the next two steps need"
+   },
+   {
+    "cmd": "searchmap --xml scans/targeted-$IP.xml --format atlas -o scans/$IP.atlas.json",
+    "explanation": "Step three: the research per port - product, version, top CVE with its searchsploit line, default credentials to try - written as an Atlas import. Then Services panel > Import nmap XML / searchmap, pick that file: the ports and the leads land on this host's chips and open the right tabs"
+   },
+   {
+    "cmd": "nxc_plus -t $IP -u user -p 'password' -d domain.local",
+    "explanation": "Step four: the credential you hold against every protocol the new host runs. A (Pwn3d!) here means the door card, not the exploit tabs"
    }
   ],
-  "expected": "Either a service that accepts your domain credential — a [+] from nxc on mssql or winrm, a login that works on a web app — or confirmation that none of them do.",
-  "interpretation": "Nothing here is hidden: every service guide is reachable from the Service Enumeration tab, which now appears under the AD Set as well as under Standalone Machines, whether or not the port is recorded.\n\nWork that tab in a different order from a standalone box, because you are not starting empty - you hold a credential. Start at the remote access band: WinRM, RDP, SSH and the databases, MSSQL above all. If the credential you already hold is accepted at any of them you have the host, and everything above would have been wasted time. Only when nothing takes it do you go back to the top of the tab and work it the standalone way, from SMB and the no-credential services down. And if nothing on the host accepts the credential, that is itself a result: it points you back at the domain path - roasting, ACLs, delegation - rather than at this machine.",
+  "expected": "The top-ports scan lists the open ports; the targeted scan names products and versions; searchmap writes scans/<ip>.atlas.json and prints a per-port line with the product, the top CVE and creds: try …; after the import the Services panel shows the ports and the 4 Enumerate host / 5 Exploit host tabs show only the cards for them.",
+  "interpretation": "The order is scan, import, read, then decide - not exploit the first interesting banner. Searchmap's creds line and its searchsploit line are the two leads that have opened the member server in the challenge labs and the mentor sessions: a default pair on a web console, or a known CVE for the exact version. Try the default pair on every login the host has before anything else. If the credential you hold is accepted by any service (nxc_plus [+] or Pwn3d!), that is a door and the door card on 1 Breach applies to this host; if not, 5 Exploit host with the leads.",
   "decision": [
    {
     "set": "done_find",
-    "when": "A service accepted the credential and you have code execution — go to the local escalation step. Record it in Evidence."
+    "when": "Ports imported and searchmap gave a lead - a default credential or a CVE for a version on this host. Record it in Evidence, then go to the exploit tab for that service, default creds first.",
+    "next": "v3-sa-24"
+   },
+   {
+    "set": "done_find",
+    "when": "nxc_plus shows the credential is accepted on this host - that is a door. Record it in Evidence and open it with the door card.",
+    "next": "v4-ad-foothold"
    },
    {
     "set": "done_none",
-    "when": "Every service on every assigned host refused the credential — a complete check that sends you back to the domain path."
+    "when": "Scanned, imported, no lead and no door for this credential - COMPLETE for now; this host waits for a credential from the spray or the domain paths.",
+    "next": "v3-ad-newcred-loop"
    },
    {
     "set": "review",
-    "when": "A service is reachable but you have not finished testing it. Come back after a foothold, a credential or a tunnel."
+    "when": "The scan through the tunnel is incomplete or the route drops - check the Ligolo session and come back."
    }
   ],
   "seeAlso": [
    {
-    "id": "v3-sa-1",
-    "title": "Targeted service and version detection",
-    "why": "what is actually listening on each host"
+    "id": "v3-recon-searchmap",
+    "title": "Research and review the findings",
+    "why": "the searchmap card with every flag"
+   },
+   {
+    "id": "v3-ad-8",
+    "title": "Pivoting with Ligolo-ng",
+    "why": "the route the scan runs through"
+   },
+   {
+    "id": "v6-exp-mssql",
+    "title": "MSSQL exploitation",
+    "why": "the usual AD-set service door"
    }
   ],
   "links": [],
   "tools": [],
-  "priority": 10
+  "priority": 10,
+  "workflow": true,
+  "alternatives": [
+   {
+    "cmd": "nmap -sT -Pn -p- --min-rate 300 $IP -oA scans/alltcp-$IP",
+    "explanation": "Every port, only once the top-ports pass is imported and being worked - this one runs for a while through a tunnel"
+   },
+   {
+    "cmd": "rustscan.exe -a $IP --ulimit 5000",
+    "explanation": "From the pivot host instead, when the tunnel is slow: rustscan on the Windows box lists the open ports in seconds, then nmap -sCV only those",
+    "env": "windows"
+   },
+   {
+    "cmd": "searchmap --xml scans/targeted-$IP.xml",
+    "explanation": "The same leads on screen without writing the import file"
+   },
+   {
+    "cmd": "nxc mssql $IP -u user -p 'password' -d domain.local",
+    "explanation": "MSSQL with a domain credential is the classic AD-set door: a valid login there is xp_cmdshell, see the MSSQL exploit card on 5 Exploit host"
+   }
+  ]
  },
  {
   "id": "v4-ad-10-review",
