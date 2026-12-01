@@ -12,10 +12,10 @@ From a Claude Code session in ~/oscp-atlas, spawn the agent and give it the
 phase + target + creds, e.g.:
 
     Use the atlas-tester agent. Test "AD Set: Assume-Breach Workflow" against:
-      hosts  = SECURE=192.168.119.95, DC01=192.168.119.97
+      hosts  = WEB01=10.10.10.21, DC01=10.10.10.10
       domain = CORP.LOCAL
       user   = jdoe   pass = <password>
-      dc     = 192.168.119.97 (DC01)   attacker = 192.168.45.173
+      dc     = 10.10.10.10 (DC01)   attacker = 10.10.14.2
     Enumeration only — flag anything destructive, don't run it.
 
 It reports back; apply its fixes in the main session via the atlas-edit skill,

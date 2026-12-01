@@ -28,3 +28,8 @@ tests/real-markers.local
 # contained real lab hostnames and VPN addresses - never commit them
 tests/shots/
 .claude/
+
+# version subagent definitions, keep the rest of .claude local
+!.claude/
+!.claude/agents/
+!.claude/agents/*.md
