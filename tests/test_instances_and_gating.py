@@ -142,7 +142,7 @@ with atlas(960, 1200) as (page, js, qsa, texts, attrs, errors):
     # ── nikto is used properly, and never with the DoS tuning ───────────────
     nik = js("""return data.flatMap(i=>(i.commands||[]).concat(i.alternatives||[]))
                   .map(c=>c.cmd).filter(c=>c.indexOf('nikto')>=0)""")
-    chk('nikto appears with real options, not bare', len(nik) >= 7, f'{len(nik)} nikto commands')
+    chk('nikto appears with real options, not bare', len(nik) >= 5, f'{len(nik)} nikto commands')
     chk('every nikto scan is time-boxed or non-interactive',
         all('-maxtime' in c or '-nointeractive' in c for c in nik),
         str([c for c in nik if '-maxtime' not in c and '-nointeractive' not in c]))
