@@ -439,12 +439,8 @@
   ],
   "commands": [
    {
-    "cmd": "mkdir -p scans && sudo nmap -Pn --reason -p- --min-rate 1000 -oA scans/alltcp $ALL_IPS",
-    "explanation": "Full TCP sweep of EVERY assigned host. -oA writes three files: scans/alltcp.nmap, .gnmap and .xml. Upload scans/alltcp.xml with the Import button at the foot of the service panel and it fills in the open ports for every host at once"
-   },
-   {
-    "cmd": "ports=$(grep -E '^[0-9]+/tcp[[:space:]]+open[[:space:]]' scans/alltcp.nmap | cut -d/ -f1 | sort -un | paste -sd,); [ -z \"$ports\" ] && echo 'NO open TCP ports parsed - check the scan finished' || echo \"OPEN PORTS: $ports\"",
-    "explanation": "Optional. Reads the .nmap text file the scan just wrote and prints the open ports comma-separated, for pasting into -p on the next card. Does not scan again, and does not replace the XML import"
+    "cmd": "mkdir -p scans && sudo nmap -Pn --reason -p- --min-rate 1000 -oX scans/alltcp.xml $ALL_IPS",
+    "explanation": "Full TCP sweep of every standalone box, written as XML because that is what the Import button at the foot of the Services panel reads - one upload fills in the open ports for all of them"
    }
   ],
   "expected": "A PORT/STATE/SERVICE/REASON table listing only the ports that responded, and files scans/alltcp.{nmap,gnmap,xml}. The extraction command prints \"OPEN PORTS: 22,80,445\" or an explicit message when nothing was open.",
@@ -470,11 +466,11 @@
   ],
   "alternatives": [
    {
-    "cmd": "mkdir -p scans && nmap -Pn --reason -p- -sT --min-rate 5000 $IP -oA scans/alltcp-connect",
+    "cmd": "nmap -Pn --reason -p- -sT --min-rate 5000 $IP",
     "explanation": "Full TCP connect scan — use when SYN scanning is unavailable (no root) or gives inconsistent results"
    },
    {
-    "cmd": "mkdir -p scans && rustscan -a $IP --ulimit 5000 -- -sCV -oA scans/rustscan",
+    "cmd": "rustscan -a $IP --ulimit 5000 -- -sCV",
     "explanation": "RustScan finds the open ports quickly and hands them to nmap for -sCV in one pass"
    }
   ],
@@ -530,12 +526,12 @@
   ],
   "commands": [
    {
-    "cmd": "mkdir -p scans && nmap -Pn --reason -sCV -p <PORTS> -oA scans/targeted $ALL_IPS",
-    "explanation": "Version detection across every assigned host. This is the XML worth keeping: only -sV/-sCV writes product and version, which is what the importer reads"
+    "cmd": "nmap -Pn --reason -sCV -p <PORTS> -oX scans/targeted-$IP.xml $IP",
+    "explanation": "Versions and default scripts on this box's open ports. Saved as XML because the next card feeds it to searchmap and the import adds the versions to the Services panel"
    }
   ],
-  "expected": "Each open port annotated with a product and version, and default-script output underneath — HTTP titles, SMB signing and OS guess, certificate names, anonymous FTP. <PORTS> fills in from the ports you ticked for this host. The -oA run also writes scans/targeted.xml, which the Services panel imports to fill in open ports, service versions, hostname and OS for every host in the file.",
-  "interpretation": "A precise version is a finding; \"tcpwrapped\" or a bare service name is not, and means you should probe that port by hand. Read the script output, not just the version column — an HTTP title naming an application, or SMB signing being disabled, is often more useful than the banner. Where nmap reports a version it is inferring from behaviour, so treat it as strong evidence rather than proof, and confirm before committing to a version-specific exploit. This is the scan whose XML is worth keeping: -sCV is what writes product and version into the file, so a plain -p- sweep imports ports with every service blank. Run it against all your assigned hosts at once and feed scans/targeted.xml to the Import nmap XML button. Measured on a three-host set: 279 seconds for -sCV across the 42 distinct open ports, against 200 seconds for a single --top-ports 1000 -sCV pass that MISSED 24 ports including 9389 (AD Web Services), 47001 (WinRM over HTTP) and a non-standard 44444 — exactly the kind of port that turns out to be the intended way in. Six and a half minutes once, for every host, is cheap against a 24-hour clock.\n\nA version number beats a port number. Where nmap cannot name a service it prints the raw reply underneath as fingerprint-strings, and that block usually contains the product name in plain text. Three of the nine challenge-lab standalones were resolved by reading it or searching the literal string, on ports nmap had labelled unisql, ftp-proxy and unknown.\n\nNSE is the course-sanctioned vulnerability scanner and the only one you may use: the exam prohibits Nessus, OpenVAS and NeXpose, and module 7 teaches Nessus anyway. Check a script’s category before running it - safe and intrusive are not the same risk - and read any third-party .nse before you copy it into /usr/share/nmap/scripts and run --script-updatedb.\n\nTwo ways to turn a version into a vulnerability, and they answer different questions. searchsploit greps a local copy of Exploit-DB for your string: offline, instant, and it only knows about things someone wrote an exploit for. The vulners script takes the CPE nmap already derived and asks vulners.com what is known, which returns scored CVEs with links and finds issues that have no Exploit-DB entry - but it needs internet from Kali, which the lab VPN does not give you. Run both where you can, and treat searchsploit as the one that always works.",
+  "expected": "Each open port annotated with a product and version, and default-script output underneath — HTTP titles, SMB signing and OS guess, certificate names, anonymous FTP. <PORTS> fills in from the ports you ticked for this host. scans/targeted-$IP.xml is what the Services panel imports to fill in open ports, service versions, hostname and OS for every host in the file.",
+  "interpretation": "A precise version is a finding; \"tcpwrapped\" or a bare service name is not, and means you should probe that port by hand. Read the script output, not just the version column — an HTTP title naming an application, or SMB signing being disabled, is often more useful than the banner. Where nmap reports a version it is inferring from behaviour, so treat it as strong evidence rather than proof, and confirm before committing to a version-specific exploit. This is the scan whose XML is worth keeping: -sCV is what writes product and version into the file, so a plain -p- sweep imports ports with every service blank. Feed scans/targeted-$IP.xml to the Import nmap XML button. Measured on a three-host set: 279 seconds for -sCV across the 42 distinct open ports, against 200 seconds for a single --top-ports 1000 -sCV pass that MISSED 24 ports including 9389 (AD Web Services), 47001 (WinRM over HTTP) and a non-standard 44444 — exactly the kind of port that turns out to be the intended way in. Six and a half minutes once, for every host, is cheap against a 24-hour clock.\n\nA version number beats a port number. Where nmap cannot name a service it prints the raw reply underneath as fingerprint-strings, and that block usually contains the product name in plain text. Three of the nine challenge-lab standalones were resolved by reading it or searching the literal string, on ports nmap had labelled unisql, ftp-proxy and unknown.\n\nNSE is the course-sanctioned vulnerability scanner and the only one you may use: the exam prohibits Nessus, OpenVAS and NeXpose, and module 7 teaches Nessus anyway. Check a script’s category before running it - safe and intrusive are not the same risk - and read any third-party .nse before you copy it into /usr/share/nmap/scripts and run --script-updatedb.\n\nTwo ways to turn a version into a vulnerability, and they answer different questions. searchsploit greps a local copy of Exploit-DB for your string: offline, instant, and it only knows about things someone wrote an exploit for. The vulners script takes the CPE nmap already derived and asks vulners.com what is known, which returns scored CVEs with links and finds issues that have no Exploit-DB entry - but it needs internet from Kali, which the lab VPN does not give you. Run both where you can, and treat searchsploit as the one that always works.",
   "decision": [
    {
     "set": "done_find",
@@ -569,7 +565,7 @@
     "explanation": "OS fingerprint with a guess when the match is not exact"
    },
    {
-    "cmd": "mkdir -p scans && nmap -Pn --reason -sCV -p <PORTS> --script=default,vuln -oA scans/vuln $IP",
+    "cmd": "nmap -Pn --reason -sCV -p <PORTS> --script=default,vuln $IP",
     "explanation": "Adds the vuln category on top of version detection",
     "note": "Slow, and prone to false positives. Run it once the obvious routes are exhausted, and verify anything it reports."
    },
@@ -647,7 +643,7 @@
   ],
   "commands": [
    {
-    "cmd": "sudo nmap -Pn --reason -sU --top-ports 50 -oA scans/udp-top50 $IP",
+    "cmd": "sudo nmap -Pn --reason -sU --top-ports 50 $IP",
     "explanation": "The 50 most common UDP ports at nmap's default timing, which is what makes UDP results trustworthy"
    }
   ],
@@ -673,7 +669,7 @@
   ],
   "alternatives": [
    {
-    "cmd": "sudo nmap -Pn --reason -sU -p 161,162,69,123,500 -sCV -oA scans/udp-targeted $IP",
+    "cmd": "sudo nmap -Pn --reason -sU -p 161,162,69,123,500 -sCV $IP",
     "explanation": "Version detection against the named UDP ports — the focused follow-up once the top-50 sweep flags something"
    }
   ],
@@ -857,7 +853,7 @@
   ],
   "commands": [
    {
-    "cmd": "Tick each open port in the Services panel at the top of the checklist",
+    "cmd": "Import scans/alltcp.xml with the button at the foot of the Services panel, or tick each open port by hand",
     "explanation": "The matching enumeration guides are then listed for this host, and guides for services it does not run stop competing for your attention"
    }
   ],
@@ -901,12 +897,12 @@
     "need": "scan"
    },
    {
-    "text": "A saved nmap XML at scans/targeted.xml or scans/alltcp.xml"
+    "text": "A saved nmap XML at scans/targeted-$IP.xml (or scans/alltcp.xml for ports only)"
    }
   ],
   "commands": [
    {
-    "cmd": "searchmap --xml scans/targeted.xml --format atlas -o scans/box.atlas.json",
+    "cmd": "searchmap --xml scans/targeted-$IP.xml --format atlas -o scans/box.atlas.json",
     "explanation": "Ingests the scan you already ran, correlates CVEs and writes the Atlas import: every open port with its product, top CVE, searchsploit line and default creds. Then Services panel > Import nmap XML / searchmap, pick that file"
    },
    {
@@ -936,7 +932,7 @@
     "explanation": "Checks searchmap's own dependencies, connectivity and policy settings — run this first if results look empty or wrong"
    },
    {
-    "cmd": "searchmap --xml scans/targeted.xml",
+    "cmd": "searchmap --xml scans/targeted-$IP.xml",
     "explanation": "The same correlation on screen only, without writing the Atlas file"
    },
    {
@@ -966,7 +962,7 @@
     "explanation": "Ad-hoc research on a named product and version"
    },
    {
-    "cmd": "searchmap --xml scans/targeted.xml --profile lab --creds-test",
+    "cmd": "searchmap --xml scans/targeted-$IP.xml --profile lab --creds-test",
     "explanation": "LAB ONLY: actively tests the product's default creds against its web login (wraps changeme). searchmap refuses this in the exam profile - on the exam, read the creds line it prints and try them by hand"
    }
   ],
@@ -4559,12 +4555,8 @@
   "description": "Enumeration is done; do not drift into exploitation by list order. Rank what you found by evidence, pick ONE surface to go deep on, and write down when you will stop. This is the standalone twin of the AD set's consolidate-and-decide step, and the single habit that prevents rabbit holes under exam pressure.",
   "commands": [
    {
-    "cmd": "grep -h open scans/alltcp.nmap scans/targeted.nmap 2>/dev/null | sort -u",
+    "cmd": "Read the Services panel at the top of the checklist: every open port with its version is already there from the import",
     "explanation": "One screen of everything open with versions - the raw material for the ranking"
-   },
-   {
-    "cmd": "grep -hE '^[0-9]+/(tcp|udp)\\s+open' scans/*.nmap 2>/dev/null | sort -t/ -k1,1n -u",
-    "explanation": "Every open port across every scan on this box, numerically, with the service column - the list you rank"
    }
   ],
   "links": [
@@ -19205,7 +19197,7 @@
   "priority": 11,
   "alternatives": [
    {
-    "cmd": "searchmap --xml scans/targeted.xml --format atlas -o scans/box.atlas.json",
+    "cmd": "searchmap --xml scans/targeted-$IP.xml --format atlas -o scans/box.atlas.json",
     "explanation": "Before any domain trick: every version you saw across the set through searchmap and searchsploit, and default credentials on every login. On the exam the way in is a default or a known CVE far more often than an AD attack - be on point with this, not with the exotic cards"
    }
   ]
@@ -24490,9 +24482,8 @@
     "note": "Not padding. Ten minutes beats another hour of re-running the same exploit with different syntax."
    },
    {
-    "cmd": "mkdir -p scans && echo '--- RE-SCANNING ---'; nmap -Pn --reason -sCV -p- --min-rate 5000 $IP -oA scans/rescan-$(date +%H%M); diff scans/targeted.nmap scans/rescan-*.nmap",
-    "explanation": "Full rescan diffed against your original scan - catches a service that started late or a port the first pass dropped",
-    "note": "The diff only works if scans/targeted.nmap exists from the earlier targeted scan."
+    "cmd": "nmap -Pn --reason -sCV -p- --min-rate 5000 $IP",
+    "explanation": "Re-scan everything with versions and compare against what the Services panel already shows - a port that appeared since, or a version you misread, is the usual miss"
    },
    {
     "cmd": "for ext in php txt html asp aspx jsp bak old conf cfg ini log sql db xml json; do echo \"--- .$ext ---\"; gobuster dir -u http://$IP -w /usr/share/seclists/Discovery/Web-Content/common.txt -x $ext -q --no-error 2>/dev/null | head -5; done",
@@ -25400,7 +25391,7 @@
     "explanation": "The whole set, with a runnable script of every suggested next command"
    },
    {
-    "cmd": "nxc4 --xml scans/targeted.xml $IP -u '<USER>' -p '<PASS>'",
+    "cmd": "nxc4 --xml scans/targeted-$IP.xml $IP -u '<USER>' -p '<PASS>'",
     "explanation": "Reuse the scan you already have instead of scanning again"
    }
   ],
@@ -25461,11 +25452,11 @@
   "manual": "searchmap command-line interface.\n\nsearchmap <target>                 scan (exam profile, default)\nsearchmap <target> --cve           + nmap vuln NSE\nsearchmap <target> --deep-enum     + credentialed enum suggestions\nsearchmap <target> --profile lab   enable lab-only engines\nsearchmap --xml scan.xml           ingest an existing nmap -oX\nsearchmap cve CVE-2021-41773       look up one CVE\nsearchmap research \"Apache 2.4.49\" ad-hoc product research\nsearchmap doctor                   dependency / connectivity / policy check\nsearchmap update-db                refresh CISA KEV feed + caches\nsearchmap report scan.json --format html\nsearchmap --xml scan.xml --format atlas -o box.atlas.json   OSCP Atlas import (ports + top CVE per port)",
   "commands": [
    {
-    "cmd": "searchmap --xml scans/targeted.xml",
+    "cmd": "searchmap --xml scans/targeted-$IP.xml",
     "explanation": "Ingest the scan you ran and correlate - no rescanning"
    },
    {
-    "cmd": "searchmap --xml scans/targeted.xml --format atlas -o scans/box.atlas.json",
+    "cmd": "searchmap --xml scans/targeted-$IP.xml --format atlas -o scans/box.atlas.json",
     "explanation": "The Atlas import: every port with product, top CVE, searchsploit line and default creds. Then Services panel > Import"
    },
    {
@@ -25503,7 +25494,7 @@
     "explanation": "Refresh the CISA KEV feed and caches - do it the morning of the exam so it works offline"
    },
    {
-    "cmd": "searchmap --xml scans/targeted.xml --profile lab --creds-test",
+    "cmd": "searchmap --xml scans/targeted-$IP.xml --profile lab --creds-test",
     "explanation": "LAB ONLY: actively test default creds against web logins (wraps changeme). Refused in the exam profile"
    }
   ],
@@ -25631,7 +25622,7 @@
     "explanation": "Which scripts exploit rather than detect"
    },
    {
-    "cmd": "xsltproc scans/targeted.xml -o scans/targeted.html",
+    "cmd": "xsltproc scans/targeted-$IP.xml -o scans/targeted.html",
     "explanation": "A readable report from the XML"
    }
   ],
