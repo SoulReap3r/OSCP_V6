@@ -120,6 +120,17 @@ with atlas(1500, 1400) as (page, js, qsa, texts, attrs, errors):
     chk('/u:user substitutes like every other legacy form',
         rdp == "xfreerdp /v:192.0.2.10 /u:eric /p:'Pass1' /cert-ignore", rdp)
 
+    # $ALL_IPS is scoped to the group of the current box: the standalone
+    # boxes and the AD set are scanned separately, never as one list.
+    js("""state.workspaces=[{...fresh('dc'),target:'10.1.0.1',role:'dc'},{...fresh('ms'),target:'10.1.0.2',role:'member'},
+        {...fresh('sa1'),target:'10.2.0.1'},{...fresh('sa2'),target:'10.2.0.2'}];state.active=2;save();renderAll()""")
+    page.wait_for_timeout(500)
+    r = js("return sub('nmap $ALL_IPS')")
+    chk('$ALL_IPS on a standalone box lists only the standalone boxes', r == 'nmap 10.2.0.1 10.2.0.2', r)
+    js("state.active=1;save();renderAll()"); page.wait_for_timeout(400)
+    r = js("return sub('nmap $ALL_IPS')")
+    chk('and on an AD box only the member servers and the DC', r == 'nmap 10.1.0.1 10.1.0.2', r)
+
     real = [e for e in errors if 'fonts.g' not in e]
     chk('no JS errors', not real, str(real[:3]))
 

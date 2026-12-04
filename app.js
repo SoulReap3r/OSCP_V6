@@ -662,8 +662,12 @@ function sub(text,cred,item){
   // $ALL_IPS = every assigned target address, space-separated, so one nmap run
   // covers the whole set. You are GIVEN the IPs in the OSCP, so there is no
   // subnet to sweep — this scans exactly the hosts you were assigned.
-  const allIps=(state.workspaces||[]).map(m=>(m.target||'').trim())
-    .filter(Boolean);
+  // Scoped to the current box's group: a standalone card lists the standalone
+  // boxes, an AD card lists the member servers and the DC. The sets are
+  // scanned separately, so the other group's addresses never leak in.
+  const isAd=m=>m.role==='member'||m.role==='dc';
+  const allIps=(state.workspaces||[]).filter(m=>isAd(m)===isAd(w))
+    .map(m=>(m.target||'').trim()).filter(Boolean);
   const allIpsStr=allIps.length?[...new Set(allIps)].join(' '):(target!=='$IP'?target:'$ALL_IPS');
   // Default to the active cred (the one you're currently operating as) when a
   // specific cred isn't passed for this render.
