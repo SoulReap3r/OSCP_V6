@@ -535,7 +535,8 @@
   "decision": [
    {
     "set": "done_find",
-    "when": "Products and versions identified for every open port and recorded. Record it in Evidence, then: Unknown and non-standard ports - the fingerprint-strings card."
+    "when": "Products and versions identified for every open port and recorded. Record it in Evidence, then: searchmap on the targeted scan.",
+    "next": "v3-recon-searchmap"
    },
    {
     "set": "review",
@@ -619,6 +620,111 @@
     "why": "where an unnamed port actually gets identified"
    }
   ]
+ },
+ {
+  "id": "v3-recon-searchmap",
+  "phase": "Standalone: Recon & Scanning",
+  "step": 7,
+  "env": "kali",
+  "kind": "check",
+  "title": "searchmap — research the versions you found (CVE, exploit, default creds)",
+  "objective": "Turn the service and version list into a ranked set of candidate vulnerabilities, and decide whether anything is worth pursuing.",
+  "description": "This belongs after version detection, because every tool here takes a product and version as input. searchmap is your own wrapper; its flags below were checked against searchmap --help on this machine.",
+  "prereqs": [
+   {
+    "text": "Service versions identified in step 3",
+    "need": "scan"
+   },
+   {
+    "text": "A saved nmap XML at scans/targeted-$IP.xml (or scans/alltcp.xml for ports only)"
+   }
+  ],
+  "commands": [
+   {
+    "cmd": "searchmap --xml scans/targeted-$IP.xml --format atlas -o scans/box.atlas.json",
+    "explanation": "Ingests the scan you already ran, correlates CVEs and writes the Atlas import: every open port with its product, top CVE, searchsploit line and default creds. Then Services panel > Import nmap XML / searchmap, pick that file"
+   },
+   {
+    "cmd": "searchsploit '<product>' '<version>'",
+    "explanation": "The manual check for one specific product and version, and the one to trust when automated correlation is ambiguous"
+   }
+  ],
+  "expected": "A ranked attack-surface table: CVE, match, impact, what you need, and the exploit to read. A purple !! after a CVE is the go-first mark: version confirmed, remote, no login needed, RCE or upload or auth bypass, with a known-exploited flag or a Metasploit module behind it. The match column says how sure the version fit is: confirmed, likely, unverified, weak. If it prints 'no ready exploit for any of these', a CVE is probably not the way in: work configuration and credentials. An empty result with no network is a tool problem, not a clean bill of health.",
+  "interpretation": "Read it in this order: any !! row first, then confirmed rows with an exploit on disk, then likely, then unverified leads. Ignore weak and DoS rows. Rankings are leads, not conclusions: !! means the facts line up, not that it was tested, so read the exploit before you run it. Getting the version is the hard part. searchmap reads the banner, the page title and the response headers; when you find the real product or version yourself (a login page footer, a curl -i header), feed it back with --set or --app and read the table again. If correlation returns nothing, check connectivity with `searchmap doctor` before concluding the service is clean. Research tools are fine on the exam; automatic exploitation is not, and searchmap never exploits.",
+  "decision": [
+   {
+    "set": "done_find",
+    "when": "A credible, version-matched candidate identified and recorded. Record it in Evidence."
+   },
+   {
+    "set": "done_none",
+    "when": "Versions researched and nothing credible found — a complete result that redirects you to configuration and credentials rather than exploits. COMPLETE."
+   },
+   {
+    "set": "review",
+    "when": "Correlation returned nothing and searchmap doctor shows a dependency or connectivity problem. Come back after a foothold, a credential or a tunnel."
+   }
+  ],
+  "alternatives": [
+   {
+    "cmd": "searchmap doctor",
+    "explanation": "Checks searchmap's own dependencies, connectivity and policy settings — run this first if results look empty or wrong"
+   },
+   {
+    "cmd": "searchmap --xml scans/targeted-$IP.xml",
+    "explanation": "The same correlation on screen only, without writing the Atlas file"
+   },
+   {
+    "cmd": "searchmap $IP",
+    "explanation": "Scans and correlates in one step",
+    "note": "Repeats scanning you have already done in steps 2 and 3. Prefer --xml unless you skipped those."
+   },
+   {
+    "cmd": "searchmap $IP -v",
+    "explanation": "Same scan with the underlying nmap output shown rather than hidden"
+   },
+   {
+    "cmd": "searchmap $IP --deep-enum",
+    "explanation": "Adds credentialed enumeration suggestions",
+    "note": "Only useful once you hold credentials for the host."
+   },
+   {
+    "cmd": "searchmap cve CVE-2021-41773",
+    "explanation": "Looks up one specific CVE in detail"
+   },
+   {
+    "cmd": "searchmap research 'Apache httpd 2.4.49'",
+    "explanation": "Ad-hoc research on a named product and version"
+   },
+   {
+    "cmd": "searchmap --xml scans/targeted-$IP.xml --profile lab --creds-test",
+    "explanation": "LAB ONLY: actively tests the product's default creds against its web login (wraps changeme). searchmap refuses this in the exam profile - on the exam, read the creds line it prints and try them by hand"
+   },
+   {
+    "cmd": "searchmap --xml scans/targeted-$IP.xml --app 80='Mezzanine 4.2.0'",
+    "explanation": "You found the real application on a web port yourself: add it and re-check. --set 4506='SaltStack Salt 3000.1' replaces what nmap said instead of adding to it"
+   },
+   {
+    "cmd": "searchmap $IP -p 80 8000",
+    "explanation": "Scan and correlate only the ports you care about. The target goes before -p"
+   },
+   {
+    "cmd": "searchmap --xml scans/targeted-$IP.xml --nxc nxc.txt",
+    "explanation": "Add saved nxc check-module output (ms17-010, zerologon, nopac, printnightmare, smbghost): a VULNERABLE verdict becomes a tested finding in the table"
+   },
+   {
+    "cmd": "searchmap --xml scans/targeted-$IP.xml --html",
+    "explanation": "Same table plus a saved web page, searchmap-<target>.html, which opens in the browser. Good for the write-up"
+   }
+  ],
+  "links": [],
+  "tools": [
+   {
+    "label": "searchmap GitHub",
+    "url": "https://github.com/SoulReap3r/searchmap"
+   }
+  ],
+  "guides": []
  },
  {
   "id": "v4-recon-udp",
@@ -881,111 +987,6 @@
   "links": [],
   "tools": [],
   "alternatives": []
- },
- {
-  "id": "v3-recon-searchmap",
-  "phase": "Standalone: Recon & Scanning",
-  "step": 7,
-  "env": "kali",
-  "kind": "check",
-  "title": "Research and review the findings",
-  "objective": "Turn the service and version list into a ranked set of candidate vulnerabilities, and decide whether anything is worth pursuing.",
-  "description": "This belongs after version detection, because every tool here takes a product and version as input. searchmap is your own wrapper; its flags below were checked against searchmap --help on this machine.",
-  "prereqs": [
-   {
-    "text": "Service versions identified in step 3",
-    "need": "scan"
-   },
-   {
-    "text": "A saved nmap XML at scans/targeted-$IP.xml (or scans/alltcp.xml for ports only)"
-   }
-  ],
-  "commands": [
-   {
-    "cmd": "searchmap --xml scans/targeted-$IP.xml --format atlas -o scans/box.atlas.json",
-    "explanation": "Ingests the scan you already ran, correlates CVEs and writes the Atlas import: every open port with its product, top CVE, searchsploit line and default creds. Then Services panel > Import nmap XML / searchmap, pick that file"
-   },
-   {
-    "cmd": "searchsploit '<product>' '<version>'",
-    "explanation": "The manual check for one specific product and version, and the one to trust when automated correlation is ambiguous"
-   }
-  ],
-  "expected": "A ranked attack-surface table: CVE, match, impact, what you need, and the exploit to read. A purple !! after a CVE is the go-first mark: version confirmed, remote, no login needed, RCE or upload or auth bypass, with a known-exploited flag or a Metasploit module behind it. The match column says how sure the version fit is: confirmed, likely, unverified, weak. If it prints 'no ready exploit for any of these', a CVE is probably not the way in: work configuration and credentials. An empty result with no network is a tool problem, not a clean bill of health.",
-  "interpretation": "Read it in this order: any !! row first, then confirmed rows with an exploit on disk, then likely, then unverified leads. Ignore weak and DoS rows. Rankings are leads, not conclusions: !! means the facts line up, not that it was tested, so read the exploit before you run it. Getting the version is the hard part. searchmap reads the banner, the page title and the response headers; when you find the real product or version yourself (a login page footer, a curl -i header), feed it back with --set or --app and read the table again. If correlation returns nothing, check connectivity with `searchmap doctor` before concluding the service is clean. Research tools are fine on the exam; automatic exploitation is not, and searchmap never exploits.",
-  "decision": [
-   {
-    "set": "done_find",
-    "when": "A credible, version-matched candidate identified and recorded. Record it in Evidence."
-   },
-   {
-    "set": "done_none",
-    "when": "Versions researched and nothing credible found — a complete result that redirects you to configuration and credentials rather than exploits. COMPLETE."
-   },
-   {
-    "set": "review",
-    "when": "Correlation returned nothing and searchmap doctor shows a dependency or connectivity problem. Come back after a foothold, a credential or a tunnel."
-   }
-  ],
-  "alternatives": [
-   {
-    "cmd": "searchmap doctor",
-    "explanation": "Checks searchmap's own dependencies, connectivity and policy settings — run this first if results look empty or wrong"
-   },
-   {
-    "cmd": "searchmap --xml scans/targeted-$IP.xml",
-    "explanation": "The same correlation on screen only, without writing the Atlas file"
-   },
-   {
-    "cmd": "searchmap $IP",
-    "explanation": "Scans and correlates in one step",
-    "note": "Repeats scanning you have already done in steps 2 and 3. Prefer --xml unless you skipped those."
-   },
-   {
-    "cmd": "searchmap $IP -v",
-    "explanation": "Same scan with the underlying nmap output shown rather than hidden"
-   },
-   {
-    "cmd": "searchmap $IP --deep-enum",
-    "explanation": "Adds credentialed enumeration suggestions",
-    "note": "Only useful once you hold credentials for the host."
-   },
-   {
-    "cmd": "searchmap cve CVE-2021-41773",
-    "explanation": "Looks up one specific CVE in detail"
-   },
-   {
-    "cmd": "searchmap research 'Apache httpd 2.4.49'",
-    "explanation": "Ad-hoc research on a named product and version"
-   },
-   {
-    "cmd": "searchmap --xml scans/targeted-$IP.xml --profile lab --creds-test",
-    "explanation": "LAB ONLY: actively tests the product's default creds against its web login (wraps changeme). searchmap refuses this in the exam profile - on the exam, read the creds line it prints and try them by hand"
-   },
-   {
-    "cmd": "searchmap --xml scans/targeted-$IP.xml --app 80='Mezzanine 4.2.0'",
-    "explanation": "You found the real application on a web port yourself: add it and re-check. --set 4506='SaltStack Salt 3000.1' replaces what nmap said instead of adding to it"
-   },
-   {
-    "cmd": "searchmap $IP -p 80 8000",
-    "explanation": "Scan and correlate only the ports you care about. The target goes before -p"
-   },
-   {
-    "cmd": "searchmap --xml scans/targeted-$IP.xml --nxc nxc.txt",
-    "explanation": "Add saved nxc check-module output (ms17-010, zerologon, nopac, printnightmare, smbghost): a VULNERABLE verdict becomes a tested finding in the table"
-   },
-   {
-    "cmd": "searchmap --xml scans/targeted-$IP.xml --html",
-    "explanation": "Same table plus a saved web page, searchmap-<target>.html, which opens in the browser. Good for the write-up"
-   }
-  ],
-  "links": [],
-  "tools": [
-   {
-    "label": "searchmap GitHub",
-    "url": "https://github.com/SoulReap3r/searchmap"
-   }
-  ],
-  "guides": []
  },
  {
   "id": "v3-recon-0",
