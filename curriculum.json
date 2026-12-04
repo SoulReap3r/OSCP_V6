@@ -440,11 +440,11 @@
   "commands": [
    {
     "cmd": "mkdir -p scans && sudo nmap -Pn --reason -p- --min-rate 1000 -oA scans/alltcp $ALL_IPS",
-    "explanation": "Full TCP sweep of EVERY assigned host into one file — one scan, one XML, and one import that fills in all your hosts at once"
+    "explanation": "Full TCP sweep of EVERY assigned host. -oA writes three files: scans/alltcp.nmap, .gnmap and .xml. Upload scans/alltcp.xml with the Import button at the foot of the service panel and it fills in the open ports for every host at once"
    },
    {
     "cmd": "ports=$(grep -E '^[0-9]+/tcp[[:space:]]+open[[:space:]]' scans/alltcp.nmap | cut -d/ -f1 | sort -un | paste -sd,); [ -z \"$ports\" ] && echo 'NO open TCP ports parsed - check the scan finished' || echo \"OPEN PORTS: $ports\"",
-    "explanation": "Reads the scan you just ran and prints the open ports comma-separated, ready to paste into -p on the next card. Does not scan again"
+    "explanation": "Optional. Reads the .nmap text file the scan just wrote and prints the open ports comma-separated, for pasting into -p on the next card. Does not scan again, and does not replace the XML import"
    }
   ],
   "expected": "A PORT/STATE/SERVICE/REASON table listing only the ports that responded, and files scans/alltcp.{nmap,gnmap,xml}. The extraction command prints \"OPEN PORTS: 22,80,445\" or an explicit message when nothing was open.",
@@ -452,7 +452,7 @@
   "decision": [
    {
     "set": "done_find",
-    "when": "Open ports identified and recorded against this host — tick them in the service panel so the relevant guides surface. Record it in Evidence, then: Targeted service and version detection."
+    "when": "Open ports identified - import scans/alltcp.xml into the service panel so the relevant guides surface. Record it in Evidence, then: Targeted service and version detection."
    },
    {
     "set": "done_none",
