@@ -4588,6 +4588,60 @@ function renderWorkbook(){
 }
 
 /* ---------- Loot page ---------- */
+/* Loot is split by group: the standalone boxes and the AD set are attacked
+   separately, so their creds, spray lists and flags are kept apart. The group
+   of a cred is the group of the box it came from; a cred with no box shows in
+   both, because it could belong to either. The section for the box you are on
+   comes first. */
+/* The service a cred was proven on. Free text, with the usual ones offered. */
+const LOOT_VIA=['SMB 445','WinRM 5985','RDP 3389','SSH 22','MSSQL 1433','MySQL 3306','PostgreSQL 5432','FTP 21','LDAP 389','HTTP 80','HTTPS 443','local (su / runas)'];
+function lootViaInput(val){
+  const i=el('input',null,'loot-via-in');i.placeholder='service / port';i.value=val||'';
+  i.setAttribute('list','loot-via-list');return i;
+}
+function lootViaList(){
+  if($('loot-via-list'))return;
+  const dl=document.createElement('datalist');dl.id='loot-via-list';
+  LOOT_VIA.forEach(v=>{const o=document.createElement('option');o.value=v;dl.append(o)});
+  document.body.append(dl);
+}
+const LOOT_KINDS=['password','ntlm','dcc2','net-ntlmv2','kerberoast','as-rep','shadow','key','ticket'];
+const lootIsAd=m=>!!m&&(m.role==='member'||m.role==='dc');
+function lootGroupOf(c){
+  const n=(c.machine||c.source||'').trim();
+  const m=n&&state.workspaces.find(w=>w.name===n);
+  return m?(lootIsAd(m)?'ad':'sa'):'none';
+}
+/* What a cred shows in the Secret column: the NT half of an LM:NT pair (the
+   only half anything uses), the rest as stored. The full value is copied. */
+function lootShownSecret(c){
+  const v=(c.secret||'').trim();
+  if(/^[a-f0-9]{32}:[a-f0-9]{32}$/i.test(v))return v.split(':')[1];
+  return v;
+}
+/* Flag slots per box and the points each carries, matching machinePoints():
+   a standalone is 10 for local.txt and 10 for proof.txt; an AD box scores on
+   proof.txt alone (member 10, DC 20), local.txt is recorded for the report. */
+function lootSlotPoints(m,type){
+  if(m.role==='dc')return type==='proof.txt'?20:0;
+  if(m.role==='member')return type==='proof.txt'?10:0;
+  return 10;
+}
+function lootFlag(m,type){
+  return loot().flags.find(f=>(f.machine||f.source)===m.name&&f.type===type);
+}
+function setLootFlag(m,type,value){
+  const L=loot();value=(value||'').trim();
+  const i=L.flags.findIndex(f=>(f.machine||f.source)===m.name&&f.type===type);
+  if(value){
+    const rec={machine:m.name,type,value,points:lootSlotPoints(m,type),time:new Date().toISOString()};
+    if(i>=0)L.flags[i]={...L.flags[i],...rec};else L.flags.push(rec);
+  }else if(i>=0)L.flags.splice(i,1);
+  m.owned=m.owned||{user:false,root:false};
+  if(type==='local.txt')m.owned.user=!!value;else m.owned.root=!!value;
+  save();renderAll();
+}
+
 function renderLoot(){
   const body=$('loot-body');if(!body)return;
   const L=loot();
@@ -4595,250 +4649,283 @@ function renderLoot(){
 
   const LS_KEY='oscp-atlas-loot-open';
   let lsState={};try{lsState=JSON.parse(localStorage.getItem(LS_KEY)||'{}')}catch(e){}
-  const lootSec=(key,titleText)=>{
-    const d=document.createElement('details');d.className='page-section loot-section';
-    if(lsState[key]!==undefined?lsState[key]:true)d.open=true;
+  const lootSec=(key,titleText,dflt=true,cls='')=>{
+    const d=document.createElement('details');d.className='page-section loot-section '+cls;
+    d.dataset.key=key;
+    if(lsState[key]!==undefined?lsState[key]:dflt)d.open=true;
     d.ontoggle=()=>{lsState[key]=d.open;try{localStorage.setItem(LS_KEY,JSON.stringify(lsState))}catch(e){}};
     const s=document.createElement('summary');s.className='page-section-head';s.textContent=titleText;
     d.append(s);return d;
   };
 
-  // Points / milestone tally
-  const tallySec=el('section');
-  tallySec.append(el('h2','Milestone tally'));
-  const pts=L.flags.reduce((s,f)=>s+(Number(f.points)||0),0);
-  const tally=el('div',null,'points-tally');
-  tally.append(document.createTextNode('Captured: '),el('b',''+pts),document.createTextNode(' / 100 pts  ·  '+L.flags.length+' flags  ·  '+L.creds.length+' creds'));
-  tallySec.append(tally);
-  tallySec.append(el('p',pts>=70?'✓ Above the 70-point pass line.':'Need '+(70-pts)+' more points to pass.','muted'));
-  body.append(tallySec);
+  const boxes={sa:state.workspaces.filter(m=>!lootIsAd(m)),ad:state.workspaces.filter(lootIsAd)};
+  const here=lootIsAd(current())?'ad':'sa';
+  const order=here==='ad'?['ad','sa']:['sa','ad'];
+  const NAME={sa:'Standalone machines',ad:'AD set'};
 
-  // ----- Credentials -----
-  const credSec=lootSec('creds','🔑 Credentials ('+L.creds.length+')');
-  credSec.append(el('p','Every username, password, hash or key you recover. Reuse these across machines — credential reuse is the #1 way to chain boxes.','muted'));
+  // ----- Score: worked out from the flag grid -----
+  const s=examScore();
+  const part=g=>s.rows.filter(r=>(g==='ad')===lootIsAd(r.m)).reduce((a,r)=>({got:a.got+r.p.got,max:a.max+r.p.max}),{got:0,max:0});
+  const tally=el('div',null,'points-tally loot-score');
+  tally.append(el('b',''+s.got),document.createTextNode(' / '+(s.max||100)+' pts'));
+  for(const g of order){const p=part(g);if(p.max)tally.append(el('span',NAME[g]+' '+p.got+'/'+p.max,'loot-score-part'))}
+  tally.append(el('span',s.got>=EXAM_PASS?'✓ pass line reached':'need '+(EXAM_PASS-s.got)+' for '+EXAM_PASS,'loot-score-need'+(s.got>=EXAM_PASS?' pass':'')));
+  body.append(tally);
 
+  // ----- Add a cred (one form; the box decides the section) -----
   const cForm=el('div',null,'loot-form');
   const cUser=el('input');cUser.placeholder='username';
   const cSecret=el('input');cSecret.placeholder='password / hash / key';
-  const cKind=el('select');for(const k of ['password','ntlm','dcc2','net-ntlmv2','kerberoast','as-rep','shadow','key','ticket'])cKind.append(el('option',k));
-  const cMachine=el('select');
-  const cmBlank=el('option','— from box —');cmBlank.value='';cMachine.append(cmBlank);
-  state.workspaces.forEach(m=>{const o=el('option',m.name);o.value=m.name;cMachine.append(o)});
-  cMachine.value=current().name;
-  const cWorks=el('select');
-  const cwBlank=el('option','— works on —');cwBlank.value='';cWorks.append(cwBlank);
-  const cwUnk=el('option','unknown');cwUnk.value='unknown';cWorks.append(cwUnk);
-  state.workspaces.forEach(m=>{const o=el('option',m.name);o.value=m.name;cWorks.append(o)});
+  const cKind=el('select');for(const k of LOOT_KINDS)cKind.append(el('option',k));
+  const boxSel=(blank,extra)=>{
+    const sel=el('select');const b=el('option',blank);b.value='';sel.append(b);
+    if(extra){const u=el('option',extra);u.value=extra;sel.append(u)}
+    for(const g of order){
+      if(!boxes[g].length)continue;
+      const og=document.createElement('optgroup');og.label=NAME[g];
+      boxes[g].forEach(m=>{const o=el('option',m.name);o.value=m.name;og.append(o)});
+      sel.append(og);
+    }
+    return sel;
+  };
+  const cMachine=boxSel('— from box —');cMachine.value=current().name;
+  const cWorks=boxSel('— works on —','unknown');
+  lootViaList();const cVia=lootViaInput('');
   const cAdd=el('button','+ Add cred');
-  for(const [lab,inp] of [['User',cUser],['Secret',cSecret],['Type',cKind],['From box',cMachine],['Works on',cWorks]]){
+  for(const [lab,inp] of [['User',cUser],['Secret',cSecret],['Type',cKind],['From box',cMachine],['Works on',cWorks],['Via',cVia]]){
     const l=el('label',lab);l.append(inp);cForm.append(l);
   }
   cForm.append(cAdd);
   cAdd.onclick=()=>{
     if(!cUser.value.trim()&&!cSecret.value.trim())return;
-    L.creds.push({user:cUser.value.trim(),secret:cSecret.value.trim(),kind:cKind.value,machine:cMachine.value.trim(),source:cMachine.value.trim(),works:cWorks.value.trim(),time:new Date().toISOString()});
+    L.creds.push({user:cUser.value.trim(),secret:cSecret.value.trim(),kind:cKind.value,machine:cMachine.value.trim(),source:cMachine.value.trim(),works:cWorks.value.trim(),via:cVia.value.trim(),time:new Date().toISOString()});
     save();renderAll();
   };
-  credSec.append(cForm);
+  const addSec=lootSec('add','+ Add a credential',true,'loot-add');
+  addSec.append(cForm);
+  body.append(addSec);
 
-  if(L.creds.length){
-    // Group creds by the box they came from, each group collapsible with a count
-    const groups={};const gorder=[];
-    L.creds.forEach((c,idx)=>{
-      const k=(c.machine||c.source||'').trim()||'Unassigned';
-      if(!groups[k]){groups[k]=[];gorder.push(k)}
-      groups[k].push({c,idx});
-    });
-    const CS_KEY='oscp-atlas-cred-open';
-    let csState={};try{csState=JSON.parse(localStorage.getItem(CS_KEY)||'{}')}catch(e){}
-    for(const gk of gorder){
-      const d=document.createElement('details');d.className='cred-group';
-      if(csState[gk]!==undefined?csState[gk]:true)d.open=true;
-      d.ontoggle=()=>{csState[gk]=d.open;try{localStorage.setItem(CS_KEY,JSON.stringify(csState))}catch(e){}};
-      const s=document.createElement('summary');s.className='cred-group-head';
-      s.textContent='🔑 '+gk+' ('+groups[gk].length+')';
-      d.append(s);
-      const tbl=el('table','','loot-table');
-      const thead=el('thead');const htr=el('tr');
-      for(const h of ['#','','User','Secret','Type','Works on',''])htr.append(el('th',h));
-      thead.append(htr);tbl.append(thead);
-      const tb=el('tbody');
-      for(const {c,idx} of groups[gk]){
-        const tr=el('tr');
-        if(c.active)tr.classList.add('cred-active');
-        tr.append(el('td',String(idx+1),'cred-num'));
-        const sttd=el('td');
-        const star=el('button',c.active?'★':'☆','loot-star'+(c.active?' on':''));
-        star.title=c.active?'Active cred — commands use this one':'Set as the cred commands use';
-        star.onclick=()=>{const was=c.active;L.creds.forEach(x=>x.active=false);c.active=!was;save();renderAll()};
-        sttd.append(star);tr.append(sttd);
-        tr.append(el('td',c.user||'—','mono'));
-        const std=el('td');const sp=el('span',c.secret||'—','loot-secret');sp.title='Click to select';std.append(sp);tr.append(std);
-        const ktd=el('td');ktd.append(el('span',c.kind,'loot-kind '+c.kind));tr.append(ktd);
-        tr.append(el('td',c.works||'—'));
-        const dtd=el('td');
-        const editBtn=el('button','✎','loot-edit');editBtn.title='Edit this credential';
-        const del=el('button','✕','loot-del');del.onclick=()=>{L.creds.splice(idx,1);save();renderAll()};
-        editBtn.onclick=()=>{
-          const tds=tr.children;
-          const uIn=el('input','','loot-edit-in');uIn.value=c.user||'';
-          const sIn=el('input','','loot-edit-in');sIn.value=c.secret||'';
-          const tSel=document.createElement('select');tSel.className='loot-edit-in';
-          ['password','ntlm','dcc2','net-ntlmv2','kerberoast','as-rep','shadow','key','ticket'].forEach(o=>{const op=el('option',o);op.value=o;if((c.kind||c.type)===o)op.selected=true;tSel.append(op)});
-          const wIn=document.createElement('select');wIn.className='loot-edit-in';
-          const wBlank=el('option','— works on —');wBlank.value='';wIn.append(wBlank);
-          const wUnk=el('option','unknown');wUnk.value='unknown';if((c.works||'')==='unknown')wUnk.selected=true;wIn.append(wUnk);
-          state.workspaces.forEach(m=>{const op=el('option',m.name);op.value=m.name;if((c.works||'')===m.name)op.selected=true;wIn.append(op)});
-          tds[2].textContent='';tds[2].append(uIn);
-          tds[3].textContent='';tds[3].append(sIn);
-          tds[4].textContent='';tds[4].append(tSel);
-          tds[5].textContent='';tds[5].append(wIn);
-          dtd.textContent='';
-          const saveBtn=el('button','✓','loot-save');saveBtn.title='Save';
-          saveBtn.onclick=()=>{c.user=uIn.value.trim();c.secret=sIn.value.trim();c.kind=tSel.value;c.works=wIn.value.trim();save();renderAll()};
-          const cancel=el('button','✕','loot-del');cancel.title='Cancel';cancel.onclick=()=>renderAll();
-          dtd.append(saveBtn,cancel);
-          uIn.focus();
-        };
-        dtd.append(editBtn,del);tr.append(dtd);
-        tb.append(tr);
-      }
-      tbl.append(tb);d.append(tbl);credSec.append(d);
-    }
-  }else{
-    credSec.append(el('p','No credentials recorded yet.','loot-empty'));
-  }
-  body.append(credSec);
-
-  // ----- Export for spraying -----
-  if(L.creds.length){
-    const sprSec=lootSec('spray','📤 Export for spraying');
-    sprSec.append(el('p','Spray-ready lists grouped by hash type, stripped to the correct format for john/hashcat. "Copy as file" gives a heredoc you can paste straight into Kali.','muted'));
-    const uniq=a=>[...new Set(a.filter(Boolean))];
-    const HASH_KINDS=new Set(['hash','ntlm','dcc2','net-ntlmv2','kerberoast','as-rep','shadow']);
-    const isHash=c=>HASH_KINDS.has(c.kind||c.type||'');
-    const stripNT=s=>{const v=(s||'').trim();if(v.includes(':')&&/^[a-f0-9]{32}:[a-f0-9]{32}$/i.test(v))return v.split(':')[1];return v};
-    // users you hold creds for, plus every username enumeration turned up:
-    // spraying only the former is pointless, since you already have those.
-    const bare=u=>(u||'').trim().replace(/^[^\\/]+[\\/]/,'');
-    const credUsers=L.creds.map(c=>bare(c.user));
-    const allUsers=uniq([...credUsers,...enumUsers().map(bare)]);
-    const users=allUsers.filter(u=>u&&!u.endsWith('$'));
-    const machineAccts=allUsers.filter(u=>u&&u.endsWith('$'));
-    const pws=uniq(L.creds.filter(c=>!isHash(c)).map(c=>(c.secret||'').trim()));
-    const ntlmH=uniq(L.creds.filter(c=>(c.kind||c.type||'')==='ntlm'||(c.kind||c.type||'')==='hash').map(c=>stripNT(c.secret)));
-    const dcc2H=uniq(L.creds.filter(c=>(c.kind||c.type||'')==='dcc2').map(c=>(c.secret||'').trim()));
-    const netntlmH=uniq(L.creds.filter(c=>(c.kind||c.type||'')==='net-ntlmv2').map(c=>(c.secret||'').trim()));
-    const kerbH=uniq(L.creds.filter(c=>(c.kind||c.type||'')==='kerberoast').map(c=>(c.secret||'').trim()));
-    const asrepH=uniq(L.creds.filter(c=>(c.kind||c.type||'')==='as-rep').map(c=>(c.secret||'').trim()));
-    const shadowH=uniq(L.creds.filter(c=>(c.kind||c.type||'')==='shadow').map(c=>(c.secret||'').trim()));
-    const spL=(L.sprayLists=L.sprayLists||{});
-    const block=(name,arr)=>{
-      const wrap=el('div',null,'spray-block');
-      const head=el('div',null,'spray-head');
-      // Content is the vault-built list unless you've hand-edited this list
-      const content=()=>spL[name]!=null?spL[name]:arr.join('\n');
-      const count=()=>content().split('\n').filter(x=>x.trim()).length;
-      const edited=spL[name]!=null;
-      head.append(el('span',name+' ('+count()+')'+(edited?' · edited':''),'spray-name'));
-      const editBtn=el('button','✎','copy-btn');editBtn.title='Hand-edit this list (add usernames you found, remove noise)';
-      const cList=el('button','Copy list','copy-btn');
-      cList.onclick=()=>copyText(content(),cList);
-      const cFile=el('button','Copy as file','copy-btn');
-      cFile.onclick=()=>copyText('cat > '+name+" <<'EOF'\n"+content()+'\nEOF',cFile);
-      head.append(editBtn,cList,cFile);
-      if(edited){
-        const rst=el('button','↺','copy-btn');rst.title='Reset to the vault-built list';
-        rst.onclick=()=>{delete spL[name];save();renderLoot()};
-        head.append(rst);
-      }
-      const pre=el('pre',content()||'(none)','spray-pre');
-      editBtn.onclick=()=>{
-        const ta=el('textarea',null,'spray-edit');ta.value=content();
-        pre.replaceWith(ta);ta.focus();
-        editBtn.style.display='none';cList.style.display='none';cFile.style.display='none';
-        const saveB=el('button','✓ Save','copy-btn');
-        saveB.onclick=()=>{spL[name]=ta.value.replace(/\n+$/,'');save();renderLoot()};
-        const cancelB=el('button','✕','copy-btn');cancelB.onclick=()=>renderLoot();
-        head.append(saveB,cancelB);
-      };
-      wrap.append(head,pre);
-      return wrap;
-    };
-    const addRow=el('div',null,'spray-add');
-    const addTa=el('textarea',null,'spray-add-ta');
-    addTa.placeholder='Paste usernames here — a plain list, or raw `nxc ldap --users` '
-      +'output, or DOMAIN\\user lines. Domain prefixes are stripped and duplicates ignored.';
-    const addBtn=el('button','+ Add to users.txt','copy-btn');
-    addBtn.onclick=()=>{addEnumUsers(addTa.value);addTa.value=''};
-    const hint=el('p','users.txt is built from your saved credentials PLUS any usernames '
-      +'you add here. Enumerated accounts you have no credential for are the ones worth '
-      +'spraying, and they only get here if you add them: nxc ldap $DC_IP -u user '
-      +"-p 'password' --users-export users.txt, then paste the file in.",'muted');
-    addRow.append(hint,addTa,addBtn);
-    if(enumUsers().length){
-      const clr=el('button','Clear '+enumUsers().length+' added','copy-btn');
-      clr.onclick=()=>{if(confirm('Remove all usernames you added by hand?')){
-        L.enumUsers=[];save();renderLoot()}};
-      addRow.append(clr);
-    }
-    sprSec.append(block('users.txt',users),addRow,block('passwords.txt',pws));
-    if(machineAccts.length)
-      sprSec.append(el('p','Excluded from users.txt: '+machineAccts.join(', ')
-        +' — machine accounts have 120-character random passwords, so spraying or '
-        +'roasting them is wasted time.','muted spray-excluded'));
-    if(ntlmH.length)sprSec.append(block('nt-hashes.txt',ntlmH));
-    if(dcc2H.length)sprSec.append(block('dcc2-hashes.txt',dcc2H));
-    if(netntlmH.length)sprSec.append(block('netntlmv2-hashes.txt',netntlmH));
-    if(kerbH.length)sprSec.append(block('kerberoast-hashes.txt',kerbH));
-    if(asrepH.length)sprSec.append(block('asrep-hashes.txt',asrepH));
-    if(shadowH.length)sprSec.append(block('shadow-hashes.txt',shadowH));
-    body.append(sprSec);
+  for(const g of order){
+    const sec=lootSec('group-'+g,NAME[g],true,'loot-group loot-group-'+g);
+    sec.dataset.group=g;
+    const creds=L.creds.map((c,idx)=>({c,idx})).filter(({c})=>{const k=lootGroupOf(c);return k===g||k==='none'});
+    sec.append(lootCredTable(creds,g));
+    sec.append(lootSpray(creds.map(x=>x.c),g));
+    sec.append(lootFlagGrid(boxes[g],g));
+    body.append(sec);
   }
 
-  // ----- Flags / proofs -----
-  const flagSec=lootSec('flags','🚩 Flags & proofs ('+L.flags.length+')');
-  flagSec.append(el('p','Record each local.txt / proof.txt you capture and the points it carries. This is your running exam score.','muted'));
-
-  const fForm=el('div',null,'loot-form');
-  const fMachine=el('select');
-  state.workspaces.forEach(m=>{const o=el('option',m.name);o.value=m.name;fMachine.append(o)});
-  if(current())fMachine.value=current().name;
-  const fType=el('select');for(const k of ['local.txt','proof.txt'])fType.append(el('option',k));
-  const fValue=el('input');fValue.placeholder='flag hash value';
-  const fPoints=el('input');fPoints.placeholder='pts';fPoints.type='number';fPoints.value='10';
-  const fAdd=el('button','+ Add flag');
-  for(const [lab,inp] of [['Machine',fMachine],['Type',fType],['Flag value',fValue],['Points',fPoints]]){
-    const l=el('label',lab);l.append(inp);fForm.append(l);
-  }
-  fForm.append(fAdd);
-  fAdd.onclick=()=>{
-    if(!fValue.value.trim()&&!fMachine.value.trim())return;
-    L.flags.push({machine:fMachine.value.trim(),type:fType.value,value:fValue.value.trim(),points:Number(fPoints.value)||0,time:new Date().toISOString()});
-    save();renderLoot();
-  };
-  flagSec.append(fForm);
-
-  if(L.flags.length){
-    const tbl=el('table','','loot-table');
-    const thead=el('thead');const htr=el('tr');
-    for(const h of ['Machine','Type','Flag','Pts',''])htr.append(el('th',h));
-    thead.append(htr);tbl.append(thead);
-    const tb=el('tbody');
-    L.flags.forEach((f,idx)=>{
+  // Flags recorded against a box that no longer exists, or of another type
+  const known=new Set(state.workspaces.map(m=>m.name));
+  const stray=L.flags.map((f,idx)=>({f,idx})).filter(({f})=>!known.has(f.machine||f.source)||!['local.txt','proof.txt'].includes(f.type));
+  if(stray.length){
+    const os=lootSec('stray','Other flags ('+stray.length+')',true);
+    os.append(el('p','Recorded against a box that is no longer in the workspace list. Retag or delete.','muted'));
+    const tbl=el('table','','loot-table');const tb=el('tbody');
+    for(const {f,idx} of stray){
       const tr=el('tr');
-      tr.append(el('td',f.machine||'—','mono'));
-      tr.append(el('td',f.type||'—'));
-      const vtd=el('td');vtd.append(el('span',f.value||'—','flag-chip'));tr.append(vtd);
-      tr.append(el('td',''+(f.points||0),'mono'));
-      const dtd=el('td');const del=el('button','✕','loot-del');del.onclick=()=>{L.flags.splice(idx,1);save();renderLoot()};dtd.append(del);tr.append(dtd);
+      tr.append(el('td',f.machine||f.source||'—','mono'),el('td',f.type||'—'));
+      const v=el('td');v.append(el('span',f.value||f.text||'—','flag-chip'));tr.append(v);
+      const d=el('td');const del=el('button','✕','loot-del');del.onclick=()=>{L.flags.splice(idx,1);save();renderLoot()};d.append(del);tr.append(d);
       tb.append(tr);
-    });
-    tbl.append(tb);flagSec.append(tbl);
-  }else{
-    flagSec.append(el('p','No flags captured yet.','loot-empty'));
+    }
+    tbl.append(tb);os.append(tbl);body.append(os);
   }
-  body.append(flagSec);
+}
+
+/* One table per section, one header row per source box, so the columns line
+   up across boxes. "Works on" shows the box you picked plus every host the
+   validity grid on Findings has marked valid for this cred. */
+function lootCredTable(rows,g){
+  const L=loot();
+  const wrap=el('div',null,'loot-creds');
+  wrap.append(el('h3','Credentials ('+rows.length+')','loot-h'));
+  if(!rows.length){wrap.append(el('p','No credentials from these boxes yet.','loot-empty'));return wrap}
+  const groups=new Map();
+  for(const r of rows){const k=(r.c.machine||r.c.source||'').trim()||'No box';if(!groups.has(k))groups.set(k,[]);groups.get(k).push(r)}
+  const tbl=el('table','','loot-table loot-cred-table');
+  const cg=document.createElement('colgroup');
+  for(const w of ['2em','2em','20%','','7em','20%','4.8em']){const c=document.createElement('col');if(w)c.style.width=w;cg.append(c)}
+  tbl.append(cg);
+  const thead=el('thead');const htr=el('tr');
+  for(const h of ['#','','User','Secret','Type','Works on',''])htr.append(el('th',h));
+  thead.append(htr);tbl.append(thead);
+  const tb=el('tbody');
+  for(const [box,list] of groups){
+    const gh=el('tr',null,'loot-box-row');const gtd=el('td',box+' ('+list.length+')');gtd.colSpan=7;gh.append(gtd);tb.append(gh);
+    for(const {c,idx} of list){
+      const tr=el('tr');tr.dataset.idx=idx;
+      if(c.active)tr.classList.add('cred-active');
+      tr.append(el('td',String(idx+1),'cred-num'));
+      const sttd=el('td');
+      const star=el('button',c.active?'★':'☆','loot-star'+(c.active?' on':''));
+      star.title=c.active?'Active cred — commands use this one':'Set as the cred commands use';
+      star.onclick=()=>{const was=c.active;L.creds.forEach(x=>x.active=false);c.active=!was;save();renderAll()};
+      sttd.append(star);tr.append(sttd);
+      tr.append(el('td',c.user||'—','mono loot-user'));
+      const std=el('td');
+      const sp=el('span',lootShownSecret(c)||'—','loot-secret');
+      sp.title=(c.secret||'')+'\nClick to copy'+(lootShownSecret(c)!==(c.secret||'').trim()?' (full LM:NT pair)':'');
+      sp.onclick=()=>copyText(c.secret||'',sp);
+      std.append(sp);tr.append(std);
+      const ktd=el('td');ktd.append(el('span',c.kind||c.type||'—','loot-kind '+(c.kind||c.type||'')));tr.append(ktd);
+      const wtd=el('td');const wbox=el('div',null,'loot-works');wtd.append(wbox);
+      const valid=state.workspaces.filter(m=>getCredVal(c,m.name||m.target)==='valid'||getCredVal(c,m.target)==='valid').map(m=>m.name);
+      const hosts=[...new Set([(c.works&&c.works!=='unknown')?c.works:'',...valid].filter(Boolean))];
+      if(hosts.length)hosts.forEach(h=>wbox.append(el('span',h+(h===c.works&&c.via?' · '+c.via:''),'loot-host')));
+      else wbox.append(el('span',c.works==='unknown'?'untested':'—','muted'));
+      tr.append(wtd);
+      const dtd=el('td',null,'loot-acts');
+      const editBtn=el('button','✎','loot-edit');editBtn.title='Edit this credential';
+      const del=el('button','✕','loot-del');del.title='Delete';del.onclick=()=>{L.creds.splice(idx,1);save();renderAll()};
+      editBtn.onclick=()=>{
+        const tds=tr.children;
+        const uIn=el('input','','loot-edit-in');uIn.value=c.user||'';
+        const sIn=el('input','','loot-edit-in');sIn.value=c.secret||'';
+        const tSel=document.createElement('select');tSel.className='loot-edit-in';
+        LOOT_KINDS.forEach(o=>{const op=el('option',o);op.value=o;if((c.kind||c.type)===o)op.selected=true;tSel.append(op)});
+        const wIn=document.createElement('select');wIn.className='loot-edit-in';
+        const wBlank=el('option','— works on —');wBlank.value='';wIn.append(wBlank);
+        const wUnk=el('option','unknown');wUnk.value='unknown';if((c.works||'')==='unknown')wUnk.selected=true;wIn.append(wUnk);
+        state.workspaces.forEach(m=>{const op=el('option',m.name);op.value=m.name;if((c.works||'')===m.name)op.selected=true;wIn.append(op)});
+        tds[2].textContent='';tds[2].append(uIn);
+        tds[3].textContent='';tds[3].append(sIn);
+        tds[4].textContent='';tds[4].append(tSel);
+        const vIn=lootViaInput(c.via);vIn.classList.add('loot-edit-in');
+        tds[5].textContent='';tds[5].append(wIn,vIn);
+        dtd.textContent='';
+        const saveBtn=el('button','✓','loot-save');saveBtn.title='Save';
+        saveBtn.onclick=()=>{c.user=uIn.value.trim();c.secret=sIn.value.trim();c.kind=tSel.value;c.works=wIn.value.trim();c.via=vIn.value.trim();save();renderAll()};
+        const cancel=el('button','✕','loot-del');cancel.title='Cancel';cancel.onclick=()=>renderAll();
+        dtd.append(saveBtn,cancel);
+        uIn.focus();
+      };
+      dtd.append(editBtn,del);tr.append(dtd);
+      tb.append(tr);
+    }
+  }
+  tbl.append(tb);wrap.append(tbl);
+  return wrap;
+}
+
+/* Spray lists for one group. Usernames you paste from enumeration are domain
+   accounts, so they join the AD list only. Lists with nothing in them are not
+   shown, and the paste box sits behind its own toggle. */
+function lootSpray(creds,g){
+  const L=loot();
+  const d=document.createElement('details');d.className='loot-spray';
+  const SK='oscp-atlas-spray-open-'+g;
+  try{d.open=localStorage.getItem(SK)==='1'}catch(e){}
+  d.ontoggle=()=>{try{localStorage.setItem(SK,d.open?'1':'0')}catch(e){}};
+  const uniq=a=>[...new Set(a.filter(Boolean))];
+  const HASH_KINDS=new Set(['hash','ntlm','dcc2','net-ntlmv2','kerberoast','as-rep','shadow']);
+  const kind=c=>c.kind||c.type||'';
+  const bare=u=>(u||'').trim().replace(/^[^\\/]+[\\/]/,'');
+  const allUsers=uniq([...creds.map(c=>bare(c.user)),...(g==='ad'?enumUsers().map(bare):[])]);
+  const users=allUsers.filter(u=>u&&!u.endsWith('$'));
+  const machineAccts=allUsers.filter(u=>u&&u.endsWith('$'));
+  const of=k=>uniq(creds.filter(c=>k.includes(kind(c))).map(c=>k.includes('ntlm')?lootShownSecret(c):(c.secret||'').trim()));
+  const lists=[
+    ['users.txt',users],
+    ['passwords.txt',uniq(creds.filter(c=>!HASH_KINDS.has(kind(c))).map(c=>(c.secret||'').trim()))],
+    ['nt-hashes.txt',of(['ntlm','hash'])],['dcc2-hashes.txt',of(['dcc2'])],
+    ['netntlmv2-hashes.txt',of(['net-ntlmv2'])],['kerberoast-hashes.txt',of(['kerberoast'])],
+    ['asrep-hashes.txt',of(['as-rep'])],['shadow-hashes.txt',of(['shadow'])]];
+  const spAll=(L.sprayLists=L.sprayLists||{});
+  const spL=g==='ad'?spAll:(spAll.__sa=spAll.__sa||{});
+  const shown=lists.filter(([n,a])=>a.length||spL[n]!=null||(g==='ad'&&n==='users.txt'));
+  const sum=document.createElement('summary');sum.className='loot-h loot-spray-head';
+  sum.textContent='Spray lists ('+shown.map(([n])=>n).join(', ')+')';
+  if(!shown.length)sum.textContent='Spray lists (none yet)';
+  d.append(sum);
+  const block=(name,arr)=>{
+    const wrap=el('div',null,'spray-block');
+    const head=el('div',null,'spray-head');
+    const content=()=>spL[name]!=null?spL[name]:arr.join('\n');
+    const count=()=>content().split('\n').filter(x=>x.trim()).length;
+    const edited=spL[name]!=null;
+    head.append(el('span',name+' ('+count()+')'+(edited?' · edited':''),'spray-name'));
+    const editBtn=el('button','✎','copy-btn');editBtn.title='Hand-edit this list';
+    const cList=el('button','Copy list','copy-btn');cList.onclick=()=>copyText(content(),cList);
+    const cFile=el('button','Copy as file','copy-btn');cFile.title='A heredoc that writes '+name+' on Kali';
+    cFile.onclick=()=>copyText('cat > '+name+" <<'EOF'\n"+content()+'\nEOF',cFile);
+    head.append(editBtn,cList,cFile);
+    if(edited){
+      const rst=el('button','↺','copy-btn');rst.title='Reset to the built list';
+      rst.onclick=()=>{delete spL[name];save();renderLoot()};head.append(rst);
+    }
+    const pre=el('pre',content()||'(none)','spray-pre');
+    editBtn.onclick=()=>{
+      const ta=el('textarea',null,'spray-edit');ta.value=content();
+      pre.replaceWith(ta);ta.focus();
+      editBtn.style.display='none';cList.style.display='none';cFile.style.display='none';
+      const saveB=el('button','✓ Save','copy-btn');
+      saveB.onclick=()=>{spL[name]=ta.value.replace(/\n+$/,'');save();renderLoot()};
+      const cancelB=el('button','✕','copy-btn');cancelB.onclick=()=>renderLoot();
+      head.append(saveB,cancelB);
+    };
+    wrap.append(head,pre);return wrap;
+  };
+  for(const [n,a] of shown){
+    d.append(block(n,a));
+    if(n==='users.txt'&&g==='ad'){
+      const add=document.createElement('details');add.className='spray-add';
+      const as=document.createElement('summary');as.textContent='+ Add enumerated usernames'+(enumUsers().length?' ('+enumUsers().length+' added)':'');
+      add.append(as);
+      add.append(el('p','Accounts you have no password for are the ones worth spraying. Export them, then paste the file here: '
+        +sub("nxc ldap $DC_IP -u '<USER>' -p '<PASS>' --users-export users.txt"),'muted'));
+      const ta=el('textarea',null,'spray-add-ta');
+      ta.placeholder='A plain list, raw nxc ldap --users output, or DOMAIN\\user lines';
+      const btn=el('button','+ Add to users.txt','copy-btn');btn.onclick=()=>{addEnumUsers(ta.value);ta.value=''};
+      add.append(ta,btn);
+      if(enumUsers().length){
+        const clr=el('button','Clear '+enumUsers().length+' added','copy-btn');
+        clr.onclick=()=>{if(confirm('Remove all usernames you added by hand?')){L.enumUsers=[];save();renderLoot()}};
+        add.append(clr);
+      }
+      d.append(add);
+    }
+  }
+  if(machineAccts.length)
+    d.append(el('p','Left out of users.txt: '+machineAccts.join(', ')+' (machine accounts have random 120-character passwords).','muted spray-excluded'));
+  return d;
+}
+
+/* One row per box with a slot for each flag. Pasting a flag marks the box
+   owned (local.txt = user, proof.txt = root), so the score above, the Findings
+   page and the workbook all agree. */
+function lootFlagGrid(list,g){
+  const wrap=el('div',null,'loot-flags');
+  wrap.append(el('h3','Flags','loot-h'));
+  if(!list.length){wrap.append(el('p',g==='ad'?'No AD boxes yet: set a workspace role to member or DC.':'No standalone boxes yet.','loot-empty'));return wrap}
+  const tbl=el('table','','loot-table loot-flag-grid');
+  const cg=document.createElement('colgroup');
+  for(const w of ['24%','','','4.5em']){const c=document.createElement('col');if(w)c.style.width=w;cg.append(c)}
+  tbl.append(cg);
+  const thead=el('thead');const htr=el('tr');
+  for(const h of ['Box','local.txt','proof.txt','Pts'])htr.append(el('th',h));
+  thead.append(htr);tbl.append(thead);
+  const tb=el('tbody');
+  for(const m of list){
+    const tr=el('tr');tr.dataset.box=m.name;
+    const nt=el('td',null,'loot-flag-box');
+    nt.append(el('b',m.name||'—'),el('small',(m.target||'no IP')+(m.role==='dc'?' · DC':m.role==='member'?' · member':''),'muted'));
+    tr.append(nt);
+    for(const type of ['local.txt','proof.txt']){
+      const td=el('td');const pts=lootSlotPoints(m,type);
+      const inp=el('input',null,'loot-flag-in'+(lootFlag(m,type)?' got':''));
+      inp.dataset.type=type;
+      inp.placeholder=pts?'paste '+type+' ('+pts+')':'paste '+type;
+      inp.value=(lootFlag(m,type)||{}).value||'';
+      inp.onchange=()=>setLootFlag(m,type,inp.value);
+      td.append(inp);tr.append(td);
+    }
+    const p=machinePoints(m);
+    tr.append(el('td',p.got+'/'+p.max,'mono loot-flag-pts'+(p.got===p.max?' full':'')));
+    tb.append(tr);
+  }
+  tbl.append(tb);wrap.append(tbl);
+  return wrap;
 }
 
 /* ---------- Theme ---------- */
