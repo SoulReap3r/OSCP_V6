@@ -7,7 +7,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from pw import atlas, Checks
 
 chk = Checks()
-PH = 'Standalone: Windows Post-Exploitation'
+PH = 'Standalone: Windows Privilege Escalation'
 
 with atlas(960, 1200) as (page, js, qsa, texts, attrs, errors):
     def setup():
@@ -48,7 +48,7 @@ with atlas(960, 1200) as (page, js, qsa, texts, attrs, errors):
     chk('the order survives a reload', order()[-1] == a, str(order()))
 
     # ── move across tabs ───────────────────────────────────────────────────
-    TARGET = 'Standalone: Windows Privilege Escalation'
+    TARGET = 'Standalone: Windows Post-Exploitation'
     js("moveCardToPhase(arguments[0][0],arguments[0][1])", [a, TARGET]); page.wait_for_timeout(800)
     chk('the card left this tab', a not in order())
     chk('and the item itself now carries the new phase',

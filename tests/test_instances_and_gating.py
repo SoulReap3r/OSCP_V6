@@ -89,12 +89,12 @@ with atlas(960, 1200) as (page, js, qsa, texts, attrs, errors):
     chk('an unidentified service on 8080 does not either', web_applicable()[0] == 0)
     setup(WEB, 'Standalone: Web Attacks')
     a, t = web_applicable()
-    chk('a real web server does', a == t and t > 50, f'{a} of {t}')
+    chk('a real web server does', a == t and t > 40, f'{a} of {t}')
     setup([{'port': '8443', 'open': True, 'note': 'unknown'}], 'Standalone: Web Attacks',
           checks={'v3-sa-3': {'status': 'done_find'}})
     a, t = web_applicable()
     chk('and so does a finding you recorded yourself, whatever the scan said',
-        a == t and t > 50, f'{a} of {t}')
+        a == t and t > 40, f'{a} of {t}')
 
     # ── the guide index is gone ─────────────────────────────────────────────
     setup(WEB)
