@@ -106,6 +106,20 @@ with atlas(960, 1200) as (page, js, qsa, texts, attrs, errors):
     chk('the open ports are shown as chips', len(qsa('.svc-chip')) == 3, str(len(qsa('.svc-chip'))))
     chk('the rest of the grid is one click away, not on the page', len(qsa('.svc-more')) == 1)
     chk('nmap import is still there', len(qsa('.svc-import-btn')) == 1)
+    # ── an open-port chip is a link to its card ─────────────────────────────
+    before = len(qsa('.svc-chip'))
+    js("""const c=[...document.querySelectorAll('.svc-chip')]
+          .find(c=>c.querySelector('.svc-chip-p').textContent==='80');if(c)c.click()""")
+    page.wait_for_timeout(400)
+    chk('clicking an open-port chip jumps to that service card, not closes the port',
+        len(qsa('.svc-chip')) == before and bool(qsa('.task-card.jump-flash'))
+        and 'HTTP' in (page.query_selector('.task-card.jump-flash') or page.query_selector('body')).inner_text()[:200],
+        str(len(qsa('.svc-chip'))))
+    chk('the grid still toggles ports',
+        js("""document.querySelector('.svc-more').click();
+            const c=[...document.querySelectorAll('.svc-chip')].find(c=>c.classList.contains('svc-chip-link'));
+            return !c"""))
+    setup(WEB)
     # ── a tab with nothing applicable is hidden, not shown at 0% ────────────
     def tabnames(sel='#tab-group-standalone'):
         return [e.inner_text().split('\n')[0] for e in qsa(sel + ' .tab-btn')]

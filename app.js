@@ -2892,20 +2892,30 @@ function renderServiceNav(){
   const body=el('div',null,'svc-nav-body');
   const hintRow=el('div',null,'svc-hint-row');
   hintRow.append(el('p',open.size
-    ?'The ports recorded open on this host. Click one to mark it closed; '
-      +'use Record more or import a scan to add ports.'
+    ?'The ports recorded open on this host. Click one to jump to its card; '
+      +'use Record more to mark ports open or closed, or import a scan.'
     :'Click a port to record it open on this host, or import a scan. '
       +'Recording services decides which guides apply.','muted svc-nav-hint'));
   body.append(hintRow);
 
   const chips=el('div',null,'svc-chips');
+  const gridMode=showAllPorts||open.size===0;
   const mkChip=(port,svc,extra)=>{
     const on=open.has(port);
     const b=el('button',null,'svc-chip'+(on?' on':'')+(extra?' svc-chip-extra':''));
     b.append(el('span',port,'svc-chip-p'),el('span',svc,'svc-chip-s'));
-    b.title=(on?'Recorded OPEN':'Not recorded')+' — click to toggle '+port+'/'+svc
-      +(extra?'. Found by a scan, not one of the common ports.':'');
-    b.onclick=()=>togglePort(port);
+    /* Open-ports view: a chip is a link to the card that works that service.
+       Grid view (nothing recorded yet, or Record more): a chip toggles the port. */
+    const task=PORT_TASK[port]||'Unknown and non-standard ports';
+    if(gridMode){
+      b.title=(on?'Recorded OPEN':'Not recorded')+' — click to toggle '+port+'/'+svc
+        +(extra?'. Found by a scan, not one of the common ports.':'');
+      b.onclick=()=>togglePort(port);
+    }else{
+      b.title='Go to the card for '+port+'/'+svc+' (Record more to mark it closed)';
+      b.classList.add('svc-chip-link');
+      b.onclick=()=>gotoTaskByTitle(task);
+    }
     return b;
   };
   const allChips=COMMON_PORTS.map(([port,svc])=>({port,svc,extra:false}));
@@ -2923,7 +2933,6 @@ function renderServiceNav(){
   allChips.sort((a,b)=>(parseInt(a.port,10)||0)-(parseInt(b.port,10)||0));
   /* Open ports only, once anything is recorded. Before a scan there is nothing
      to hide and the grid is how you record, so it stays. */
-  const gridMode=showAllPorts||open.size===0;
   const visible=gridMode?allChips:allChips.filter(c=>open.has(c.port));
   for(const c of visible)chips.append(mkChip(c.port,c.svc,c.extra));
   body.append(chips);

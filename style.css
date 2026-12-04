@@ -2349,3 +2349,5 @@ html,body{overflow-x:hidden}
 .loot-flag-pts{white-space:nowrap;color:var(--tx-3)}
 .loot-flag-pts.full{color:var(--ok);font-weight:700}
 .loot-via-in{width:100%;margin:0}
+.svc-chip-link{cursor:pointer}
+.svc-chip-link:hover{text-decoration:underline}
