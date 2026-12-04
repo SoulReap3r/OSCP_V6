@@ -6469,7 +6469,7 @@
   ],
   "alternatives": [
    {
-    "cmd": "webrecon -t http://$IP/ --mode full --exam",
+    "cmd": "webrecon -t $IP --mode active --exam",
     "explanation": "Your own crawler: fingerprint, paths, JavaScript, then the ranked attack vectors with a command each. Run it beside the manual steps, not instead of them"
    },
    {
@@ -6563,6 +6563,10 @@
    {
     "cmd": "hydra -l admin -P /usr/share/wordlists/rockyou.txt $IP http-post-form '/login:user=^USER^&pass=^PASS^:F=incorrect' -t 4",
     "explanation": "Login brute force goes to hydra, not Intruder. Take the exact form path, field names and failure string from the request and response you captured in Burp"
+   },
+   {
+    "cmd": "Right-click the request → Copy to file → req.txt, then: lfirecon -R req.txt --auto",
+    "explanation": "Hand a captured request to your LFI tool as-is: cookies, POST body and headers included. The same file feeds sqlmap-style -r flags on other tools, but sqlmap itself is banned"
    }
   ],
   "expected": "The edited request shows in Repeater's response pane. A 200 or a 302 that reflects the changed value confirms the tamper landed; the same status with the original behaviour means the server ignored the field.",
@@ -25869,11 +25873,11 @@
   "kind": "reference",
   "description": "Three of your own tools for the web surface. WebRecon crawls and fingerprints a site and ranks which attack is likely, with the command to run. LFIRecon works one parameter: traversal with encodings and WAF bypass, PHP wrappers, blind LFI, sessions, log poisoning, /proc fd, RFI, upload-to-LFI, then confirms RCE. markprobe is Intruder in the terminal: it tampers one field, diffs the responses and flags the ones that changed. None of them exploits on its own.",
   "objective": "Know the three invocations without reading the help: webrecon on a bare URL, lfirecon on a URL with FUZZ in it, markprobe on a form.",
-  "install": "On this Kali as ~/.local/bin/webrecon (from ~/WebRecon), lfirecon (the single-file ~/LFIRecon/LFIRecon_monolithic.py; the package form is missing crawl_fuzz.py and does not start) and markprobe (from ~/Markroast/markprobe). Cloned from your GitHub on 2026-12-04.",
+  "install": "On this Kali as ~/.local/bin/webrecon (from ~/WebRecon), lfirecon (the package form, python3 -m LFIRecon from ~/LFIRecon; lfirecon-mono is the old single file) and markprobe (from ~/Markroast/markprobe). Both repos updated 2026-12-04: WebRecon takes a bare IP and reports an unreachable target as an error, not a clean result; LFIRecon imports again and hands discovery to WebRecon.",
   "commands": [
    {
-    "cmd": "webrecon -t http://$IP/ --mode full --exam",
-    "explanation": "Crawl, fingerprint, JavaScript and path scan, then the top vectors with the direct attack command for each. --mode quick is passive only; add --proxy http://127.0.0.1:8080 to see it all in Burp"
+    "cmd": "webrecon -t $IP --mode active --exam",
+    "explanation": "Crawl, fingerprint, then probes that confirm a vector, and the top vectors with the direct attack command for each. A bare IP is read as http://; give host:port for another port. If it says nothing answered, believe it and go back to the port scan. --proxy http://127.0.0.1:8080 shows it all in Burp"
    },
    {
     "cmd": "lfirecon -t 'http://$IP/index.php?page=FUZZ' --auto",
@@ -25889,6 +25893,18 @@
    }
   ],
   "alternatives": [
+   {
+    "cmd": "webrecon -t $IP:<PORT> --mode full --exam",
+    "explanation": "A web server on another port, with the JavaScript and path scan added. quick is passive only"
+   },
+   {
+    "cmd": "lfirecon -R req.txt --auto",
+    "explanation": "Start from a Burp request instead of a URL: right-click the request, Copy to file. Target, method, POST body, cookies and headers come from the file, so authenticated and POST parameters work without retyping"
+   },
+   {
+    "cmd": "lfirecon -t 'http://$IP/page.php?file=' --wizard",
+    "explanation": "The numbered menu on one parameter, with the next step suggested after each. Finding the parameter is webrecon's job; the wizard hands off to it rather than crawling itself"
+   },
    {
     "cmd": "markprobe -u http://$IP/login -X POST --data 'user=admin&pass=FUZZ' -w /usr/share/seclists/Passwords/Common-Credentials/10k-most-common.txt",
     "explanation": "Baselines a junk value, sends every payload into FUZZ and reports only the responses whose length, status or redirect changed. Auth bypass, IDOR and logic bugs; --csrf refetches a token per request"
