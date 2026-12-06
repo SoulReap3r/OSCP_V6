@@ -132,8 +132,8 @@ function isServicePhase(ph){return /Service (Enumeration|Exploitation)$/.test(ph
    it - so it is a statement you made, not something inferred behind your
    back. 'unknown' keeps everything visible. */
 const OS_PHASES={
-  linux:['Standalone: Linux Privilege Escalation','Standalone: Linux Post-Exploitation'],
-  windows:['Standalone: Windows Privilege Escalation','Standalone: Windows Post-Exploitation'],
+  linux:['Standalone: Linux Privilege Escalation','Standalone: Loot & State (Linux)'],
+  windows:['Standalone: Windows Privilege Escalation','Standalone: Loot & State (Windows)'],
 };
 function osExcludes(w,phase){
   const os=(w&&w.os)||'unknown';
@@ -896,6 +896,8 @@ const GROUP_META={exam:'Exam Rules',standalone:'Standalone Machine',ad:'AD Set',
    takeover. Old phase names are migrated in applyUserLayout so a saved
    layout, a moved card or the remembered tab keep working. */
 const PHASE_RENAMES={
+  'Standalone: Windows Post-Exploitation':'Standalone: Loot & State (Windows)',
+  'Standalone: Linux Post-Exploitation':'Standalone: Loot & State (Linux)',
   'AD Set: Assume-Breach Workflow':'AD Set: 1 Breach',
   'AD Set: Unauthenticated Fallback':'AD Set: 1 Breach',
   'AD Set: Initial Foothold':'AD Set: 1 Breach',
@@ -1229,7 +1231,7 @@ function takeoverTell(w){
 }
 function tellApplies(i,w){
   if(/^AD Set: \d /.test(i.phase))return true;
-  return /Post-Exploitation$/.test(i.phase)&&((state.workspaces||[]).some(m=>m.role&&m.role!=='standalone')||!!(w.domain||'').trim());
+  return /Post-Exploitation$|Loot & State/.test(i.phase)&&((state.workspaces||[]).some(m=>m.role&&m.role!=='standalone')||!!(w.domain||'').trim());
 }
 function looseEnds(){
   const out=[];
@@ -2642,7 +2644,7 @@ function renderChecklist(){
       section('Decision',dl);
     }
     };
-    const lootPhase=/Post-Exploitation$/.test(i.phase);
+    const lootPhase=/Post-Exploitation$|Loot & State/.test(i.phase);
     /* workflow:true turns the fallback list into the card's ordered method:
        numbered steps, open in both modes, headed as a workflow rather than as
        alternatives. The post-exploitation cards use it - there the list is

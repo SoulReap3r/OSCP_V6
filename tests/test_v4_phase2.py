@@ -195,7 +195,7 @@ try:
         .filter(c=>c.querySelector('.alt-section'))
         .map(c=>(data.find(i=>i.id===c.dataset.id.split('#')[0])||{}).phase))]""")
     check('exam mode strips fallbacks except on post-exploitation',
-          all(p and p.endswith('Post-Exploitation') for p in _alt_phases), str(_alt_phases))
+          all(p and (p.endswith('Post-Exploitation') or 'Loot & State' in p) for p in _alt_phases), str(_alt_phases))
     check('decisions remain visible in exam mode', cnt('.decision-btn') > 0)
     d.save_screenshot(f'{SHOTS}/p2-03-exam-mode.png')
     # ── exam mode renders the compact card ─────────────────────────────────

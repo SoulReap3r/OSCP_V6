@@ -48,7 +48,7 @@ with atlas(960, 1200) as (page, js, qsa, texts, attrs, errors):
     chk('the order survives a reload', order()[-1] == a, str(order()))
 
     # ── move across tabs ───────────────────────────────────────────────────
-    TARGET = 'Standalone: Windows Post-Exploitation'
+    TARGET = 'Standalone: Loot & State (Windows)'
     js("moveCardToPhase(arguments[0][0],arguments[0][1])", [a, TARGET]); page.wait_for_timeout(800)
     chk('the card left this tab', a not in order())
     chk('and the item itself now carries the new phase',
@@ -174,7 +174,7 @@ with atlas(960, 1200) as (page, js, qsa, texts, attrs, errors):
     js("setCmdOrder(arguments[0],[])", WF); page.wait_for_timeout(400)
 
     # ── move a command to another card ─────────────────────────────────────
-    OTHER = 'v3-sa-postwin-standalone'; OPH = 'Standalone: Windows Post-Exploitation'
+    OTHER = 'v3-sa-postwin-standalone'; OPH = 'Standalone: Loot & State (Windows)'
     js("moveCmdToCard(arguments[0][0],'w0',arguments[0][1])", [WF, OTHER]); page.wait_for_timeout(700)
     chk('the step left its own card', 'w0' not in keys())
     OC = '.task-card[data-id^="' + OTHER + '"]'

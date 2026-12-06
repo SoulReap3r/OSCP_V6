@@ -65,11 +65,11 @@ with atlas(960, 1200) as (page, js, qsa, texts, attrs, errors):
     chk('exam mode keeps the workflow steps',
         js("return " + card('v3-sa-postwin') + ".querySelectorAll('.wf-cmd').length") == 7)
     js("document.getElementById('mode-toggle').click()"); page.wait_for_timeout(1200)
-    sa_steps = js("phase=arguments[0];renderAll();return [...document.querySelectorAll('" + '.task-card[data-id^="v3-sa-postwin-standalone"] .wf-cmd' + "')].length", 'Standalone: Windows Post-Exploitation')
+    sa_steps = js("phase=arguments[0];renderAll();return [...document.querySelectorAll('" + '.task-card[data-id^="v3-sa-postwin-standalone"] .wf-cmd' + "')].length", 'Standalone: Loot & State (Windows)')
     chk('the standalone post-ex card is a workflow as well', sa_steps >= 5, str(sa_steps))
     lx = js("phase=arguments[0];renderAll();const c=document.querySelector('.task-card[data-id^=\"v3-sa-postlinux\"]');"
             "return {first:c.querySelector('.cmd-code').textContent,steps:[...c.querySelectorAll('.wf-cmd code.cmd-code')].map(s=>s.textContent)}",
-            'Standalone: Linux Post-Exploitation')
+            'Standalone: Loot & State (Linux)')
     chk('linux post-ex leads with the flag', lx['first'].startswith('cat /root/proof.txt'), lx['first'])
     lorder = ['unshadow', 'authorized_keys', "grep -ri 'password", 'krb5', 'ss -tlnp', 'nxc ssh 10.0.0.5', 'ssh -i']
     chk('linux: crack > keys > loot > domain check > position > spray > keys out, in that order',
@@ -101,12 +101,12 @@ with atlas(960, 1200) as (page, js, qsa, texts, attrs, errors):
     chk('a rejected credential is not asked for again', 'Nothing reaches DC01 yet' in tell() and 'rejected' in tell(), tell())
     js("state.active=1;save();fields();phase=arguments[0];renderAll()", PH); page.wait_for_timeout(700)
     chk('on the DC itself the tell says so', 'This is the Domain Controller' in tell(), tell())
-    js("state.active=0;save();fields();phase=arguments[0];renderAll()", 'Standalone: Windows Post-Exploitation'); page.wait_for_timeout(700)
+    js("state.active=0;save();fields();phase=arguments[0];renderAll()", 'Standalone: Loot & State (Windows)'); page.wait_for_timeout(700)
     sa_t = js("const c=document.querySelector('.task-card[data-id^=\"v3-sa-postwin-standalone\"]');const t=c&&c.querySelector('.dc-tell');return t?t.textContent:''")
     chk('the standalone post-ex card carries the tell when the set has a domain', 'DC01' in sa_t, sa_t)
     js("""state={version:2,active:0,workspaces:[{...fresh('BOX'),target:'10.0.0.5',ports:[{port:'445',open:true}]}],
           loot:{creds:[],flags:[]},domainChecks:{},credVal:{}};indexTaskScope();save();fields();phase=arguments[0];renderAll()""",
-       'Standalone: Windows Post-Exploitation'); page.wait_for_timeout(700)
+       'Standalone: Loot & State (Windows)'); page.wait_for_timeout(700)
     chk('a pure standalone box shows no tell', js("return document.querySelectorAll('#checks .dc-tell').length") == 0)
 
     # ── an open port expands its cards ─────────────────────────────────────

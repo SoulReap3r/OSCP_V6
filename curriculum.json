@@ -16832,8 +16832,82 @@
   ]
  },
  {
+  "id": "v8-sa-state-win",
+  "phase": "Standalone: Loot & State (Windows)",
+  "env": "windows",
+  "kind": "check",
+  "priority": 0,
+  "title": "Which state am I in? - user or admin, and what that unlocks",
+  "objective": "Decide from one command whether this shell is a low-privilege user or Administrator/SYSTEM, and go straight to the loot steps for that state.",
+  "description": "Two states, two next moves. A user takes local.txt and loots what a user can read, then goes to Windows Privilege Escalation. Admin or SYSTEM takes proof.txt, dumps every store and reuses what it finds on the other boxes.",
+  "commands": [
+   {
+    "cmd": "whoami /all",
+    "explanation": "User, groups, privileges and integrity level in one go. 'Mandatory Label\\\\High' or 'System' with BUILTIN\\\\Administrators = admin state; Medium = user state even if Administrators is listed"
+   },
+   {
+    "cmd": "whoami /priv | findstr /i \"SeImpersonate SeBackup SeDebug SeAssignPrimary\"",
+    "explanation": "User state: any of these means the escalation is one card away - note it before looting"
+   }
+  ],
+  "alternatives": [
+   {
+    "cmd": "net localgroup administrators",
+    "explanation": "Is your account in the list at all? Listed but Medium integrity is a UAC situation, not a user"
+   },
+   {
+    "cmd": "type %USERPROFILE%\\\\Desktop\\\\local.txt",
+    "explanation": "If this reads, you are at least the user that owns the flag - capture it now, before anything else"
+   }
+  ],
+  "expected": "whoami /all ends with a Mandatory Label line: Medium Mandatory Level = user, High = elevated admin, System = SYSTEM.",
+  "interpretation": "Read the label line, not the group list: an admin at Medium integrity cannot write to Program Files or read SAM until it elevates. Decide the state, click the row below, and the next card is the right one for it.",
+  "leads": [
+   {
+    "see": "Mandatory Label\\\\Medium - plain user (or admin stuck under UAC)",
+    "then": "local.txt first, loot what a user can read, then the privesc tab",
+    "next": "v8-sa-proof-win"
+   },
+   {
+    "see": "Mandatory Label\\\\High or System",
+    "then": "proof.txt, open the box up for a stable way back in, dump SAM/LSA/LSASS, reuse everywhere",
+    "next": "v3-sa-postwin-standalone"
+   },
+   {
+    "see": "SeImpersonatePrivilege in the user state",
+    "then": "Potato - usually SYSTEM in one command",
+    "next": "v3-sa-39"
+   }
+  ],
+  "decision": [
+   {
+    "set": "done_find",
+    "when": "State known and the matching card opened. Record it in Evidence, then: the proof card for this state.",
+    "next": "v8-sa-proof-win"
+   },
+   {
+    "set": "review",
+    "when": "Admin group but Medium integrity - UAC. Come back after a foothold, a credential or a tunnel, or after a UAC bypass / RDP login."
+   },
+   {
+    "set": "done_none",
+    "when": "Commands run, state read. COMPLETE."
+   },
+   {
+    "set": "blocked",
+    "when": "No shell on this box yet - come back when you have one. Note what is missing, and come back when you have it."
+   }
+  ],
+  "seeAlso": [
+   {
+    "id": "v3-wpe-0",
+    "label": "Windows situational awareness - the full read"
+   }
+  ]
+ },
+ {
   "id": "v8-sa-proof-win",
-  "phase": "Standalone: Windows Post-Exploitation",
+  "phase": "Standalone: Loot & State (Windows)",
   "title": "Capture proof flags - local.txt and proof.txt, one screenshot each",
   "description": "local.txt is the low-priv proof, proof.txt the admin/root proof. Capture each with the flag, whoami, hostname and the IP in ONE screenshot - no screenshot, no points. Tick the box in the Workbook (User / Root) the moment you have it; the score bar counts those.",
   "commands": [
@@ -16931,7 +17005,7 @@
  },
  {
   "id": "v3-sa-postwin-standalone",
-  "phase": "Standalone: Windows Post-Exploitation",
+  "phase": "Standalone: Loot & State (Windows)",
   "title": "Windows post-exploit — the order to do it in",
   "description": "After getting admin/SYSTEM on a standalone Windows box: dump local SAM, check for stored creds, and check if the box is domain-joined. If it is — switch to AD Set workflow.",
   "commands": [
@@ -17061,7 +17135,7 @@
  },
  {
   "id": "v3-wpe-9",
-  "phase": "Standalone: Windows Post-Exploitation",
+  "phase": "Standalone: Loot & State (Windows)",
   "title": "SAM/SYSTEM dump methods (multiple techniques)",
   "description": "Multiple ways to get local account hashes. Always try reg save first (simplest). Volume Shadow Copy if reg save fails. These hashes enable pass-the-hash to other machines.",
   "commands": [
@@ -17152,8 +17226,82 @@
   "seeAlso": null
  },
  {
+  "id": "v8-sa-state-lin",
+  "phase": "Standalone: Loot & State (Linux)",
+  "env": "linux",
+  "kind": "check",
+  "priority": 0,
+  "title": "Which state am I in? - user or root, and what that unlocks",
+  "objective": "Decide from one command whether this shell is a low-privilege user or root, and go straight to the loot steps for that state.",
+  "description": "Two states, two next moves. A user takes local.txt and loots what a user can read, then goes to Linux Privilege Escalation. Root takes proof.txt, dumps shadow and keys, and reuses what it finds on the other boxes.",
+  "commands": [
+   {
+    "cmd": "id && sudo -n true 2>&1 | head -1",
+    "explanation": "uid=0 = root state. Anything else is user state; the sudo line tells you in the same breath whether a passwordless sudo exists (a root in waiting)"
+   },
+   {
+    "cmd": "sudo -l 2>/dev/null; groups",
+    "explanation": "User state: a sudo rule or a docker/lxd/disk group means the escalation is one card away - note it before looting"
+   }
+  ],
+  "alternatives": [
+   {
+    "cmd": "cat /root/proof.txt 2>&1 | head -c 40",
+    "explanation": "Reads = root; permission denied = user. The fastest state check there is"
+   },
+   {
+    "cmd": "cat ~/local.txt /home/*/local.txt 2>/dev/null",
+    "explanation": "If any of these read, capture the flag now, before anything else"
+   }
+  ],
+  "expected": "id prints uid=0(root) for the root state, or a normal uid plus groups for the user state. sudo -n true prints nothing (passwordless sudo exists) or 'a password is required'.",
+  "interpretation": "uid decides the state; sudo -l and groups decide how far the user state is from root. Decide, click the row below, and the next card is the right one.",
+  "leads": [
+   {
+    "see": "uid is not 0",
+    "then": "local.txt first, loot what a user can read, then the privesc tab",
+    "next": "v8-sa-proof-lin"
+   },
+   {
+    "see": "uid=0(root)",
+    "then": "proof.txt, open the box up for a stable way back in, shadow + keys + configs, reuse everywhere",
+    "next": "v3-sa-postlinux"
+   },
+   {
+    "see": "sudo -l lists a binary, or you are in docker / lxd / disk",
+    "then": "That is the escalation - GTFOBins or the group card",
+    "next": "v3-sa-30"
+   }
+  ],
+  "decision": [
+   {
+    "set": "done_find",
+    "when": "State known and the matching card opened. Record it in Evidence, then: the proof card for this state.",
+    "next": "v8-sa-proof-lin"
+   },
+   {
+    "set": "review",
+    "when": "id says user but sudo -l shows a NOPASSWD rule - you are one command from root. Come back after a foothold, a credential or a tunnel, or run the rule now."
+   },
+   {
+    "set": "done_none",
+    "when": "Commands run, state read. COMPLETE."
+   },
+   {
+    "set": "blocked",
+    "when": "No shell on this box yet - come back when you have one. Note what is missing, and come back when you have it."
+   }
+  ],
+  "seeAlso": [
+   {
+    "id": "v3-lpe-0",
+    "label": "Linux situational awareness - the full read"
+   }
+  ]
+ },
+ {
   "id": "v8-sa-proof-lin",
-  "phase": "Standalone: Linux Post-Exploitation",
+  "phase": "Standalone: Loot & State (Linux)",
   "title": "Capture proof flags - local.txt and proof.txt, one screenshot each",
   "description": "local.txt is the low-priv proof, proof.txt the admin/root proof. Capture each with the flag, whoami, hostname and the IP in ONE screenshot - no screenshot, no points. Tick the box in the Workbook (User / Root) the moment you have it; the score bar counts those.",
   "commands": [
@@ -17255,7 +17403,7 @@
  },
  {
   "id": "v8-postlinux-user",
-  "phase": "Standalone: Linux Post-Exploitation",
+  "phase": "Standalone: Loot & State (Linux)",
   "title": "Linux post-exploit as a low-priv user — flag, loot, reuse",
   "env": "linux",
   "kind": "check",
@@ -17342,7 +17490,7 @@
  },
  {
   "id": "v3-sa-postlinux",
-  "phase": "Standalone: Linux Post-Exploitation",
+  "phase": "Standalone: Loot & State (Linux)",
   "title": "Linux post-exploit — flag, dump, loot, spray, move on",
   "description": "After root on a Linux box: flag first, then every credential store only root can read, then what the host reaches, then every secret goes across the set before you start the next box. Work the low-priv card first if you came in as a user.",
   "commands": [
@@ -17465,7 +17613,7 @@
  },
  {
   "id": "v3-sa-retriage",
-  "phase": "Standalone: Linux Post-Exploitation",
+  "phase": "Standalone: Loot & State (Linux)",
   "title": "Re-run triage with your new access",
   "description": "Root or SYSTEM changes what you can reach. Before moving on, go back to Triage & decide with the creds, files and networks you now have - the standalone twin of AD step 16.",
   "commands": [

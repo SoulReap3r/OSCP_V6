@@ -184,14 +184,14 @@ with atlas(960, 1200) as (page, js, qsa, texts, attrs, errors):
     win = os_tabs('windows')
     chk('a Windows box hides the Linux privesc and post-ex tabs',
         not [t for t in win if t.startswith('Linux')], str(win))
-    chk('and keeps the Windows ones', len([t for t in win if t.startswith('Windows')]) == 2, str(win))
+    chk('and keeps the Windows ones', len([t for t in win if 'Windows' in t]) == 2, str(win))
     lin = os_tabs('linux')
     chk('a Linux box hides the Windows ones',
         not [t for t in lin if t.startswith('Windows')], str(lin))
-    chk('and keeps the Linux ones', len([t for t in lin if t.startswith('Linux')]) == 2, str(lin))
+    chk('and keeps the Linux ones', len([t for t in lin if 'Linux' in t]) == 2, str(lin))
     unk = os_tabs('unknown')
     chk('an unknown OS hides neither',
-        len([t for t in unk if t.startswith(('Linux', 'Windows'))]) == 4, str(unk))
+        len([t for t in unk if 'Linux' in t or 'Windows' in t]) == 4, str(unk))
     chk('OS-hidden tabs are still reachable through the same override',
         any('hidden' in t for t in win))
 
@@ -221,8 +221,8 @@ with atlas(960, 1200) as (page, js, qsa, texts, attrs, errors):
         page.wait_for_timeout(900)
         return (len(qsa('#checks .alt-section[open]')), len(qsa('#checks .alt-section')))
 
-    setup([{'port': '445', 'open': True}], 'Standalone: Windows Post-Exploitation')
-    op, tot = alt_state('Standalone: Windows Post-Exploitation')
+    setup([{'port': '445', 'open': True}], 'Standalone: Loot & State (Windows)')
+    op, tot = alt_state('Standalone: Loot & State (Windows)')
     chk('post-exploitation shows every fallback list', tot > 0 and op == tot, f'{op} of {tot}')
     op, tot = alt_state('Standalone: Windows Privilege Escalation')
     chk('privilege escalation keeps them folded', op == 0 and tot > 0, f'{op} of {tot}')
