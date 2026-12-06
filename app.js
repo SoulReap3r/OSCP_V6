@@ -4617,9 +4617,18 @@ function renderWorkbook(){
 /* The service a cred was proven on. Free text, with the usual ones offered. */
 const LOOT_VIA=['SMB 445','WinRM 5985','RDP 3389','SSH 22','MSSQL 1433','MySQL 3306','PostgreSQL 5432','FTP 21','LDAP 389','HTTP 80','HTTPS 443','local (su / runas)'];
 function lootViaInput(val){
-  const i=el('input',null,'loot-via-in');i.placeholder='service / port';i.value=val||'';
+  const i=el('input',null,'loot-via-in');i.placeholder='service / port, more…';i.value=val||'';
+  i.title='Every service this credential logs in to - comma separated, e.g. SMB 445, WinRM 5985, SSH 22';
   i.setAttribute('list','loot-via-list');return i;
 }
+/* `via` is one string, comma separated, so old states still read. */
+const lootVias=c=>[...new Set(String(c.via||'').split(',').map(v=>v.trim()).filter(Boolean))];
+function lootAddVia(c,v){
+  v=(v||'').trim();if(!v)return;
+  const vs=lootVias(c);if(vs.some(x=>x.toLowerCase()===v.toLowerCase()))return;
+  vs.push(v);c.via=vs.join(', ');save();renderAll();
+}
+function lootRemoveVia(c,v){c.via=lootVias(c).filter(x=>x!==v).join(', ');save();renderAll()}
 function lootViaList(){
   if($('loot-via-list'))return;
   const dl=document.createElement('datalist');dl.id='loot-via-list';
@@ -4793,7 +4802,31 @@ function lootCredTable(rows,g){
       const wtd=el('td');const wbox=el('div',null,'loot-works');wtd.append(wbox);
       const valid=state.workspaces.filter(m=>getCredVal(c,m.name||m.target)==='valid'||getCredVal(c,m.target)==='valid').map(m=>m.name);
       const hosts=[...new Set([(c.works&&c.works!=='unknown')?c.works:'',...valid].filter(Boolean))];
-      if(hosts.length)hosts.forEach(h=>wbox.append(el('span',h+(h===c.works&&c.via?' · '+c.via:''),'loot-host')));
+      if(hosts.length){
+        hosts.forEach(h=>{
+          const vias=h===c.works?lootVias(c):[];
+          if(!vias.length){wbox.append(el('span',h,'loot-host'));return}
+          // One chip per service the credential is known to log in to on this host
+          vias.forEach(v=>{
+            const chip=el('span',h+' · '+v,'loot-host loot-host-via');
+            const x=el('button','×','loot-via-x');x.title='Remove '+v;
+            x.onclick=e=>{e.stopPropagation();lootRemoveVia(c,v)};
+            chip.append(x);wbox.append(chip);
+          });
+        });
+        if(c.works&&c.works!=='unknown'){
+          // "+" opens a service picker and appends to via
+          const add=document.createElement('select');add.className='loot-via-add';add.title='Also works over…';
+          const o0=el('option','+ protocol');o0.value='';add.append(o0);
+          LOOT_VIA.filter(v=>!lootVias(c).includes(v)).forEach(v=>{const o=el('option',v);o.value=v;add.append(o)});
+          const oOther=el('option','other…');oOther.value='__other';add.append(oOther);
+          add.onchange=()=>{
+            if(add.value==='__other'){const v=prompt('Service / port this credential also works on:');lootAddVia(c,v);add.value='';return}
+            lootAddVia(c,add.value);
+          };
+          wbox.append(add);
+        }
+      }
       else wbox.append(el('span',c.works==='unknown'?'untested':'—','muted'));
       tr.append(wtd);
       const dtd=el('td',null,'loot-acts');

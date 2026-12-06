@@ -70,5 +70,22 @@ with atlas(960, 1400) as (page, js, qsa, texts, attrs, errors):
     chk('the add form records the service', js("return state.loot.creds.slice(-1)[0].via") == 'SMB 445')
     chk('page fits 960px without sideways scroll', js("return document.documentElement.scrollWidth<=document.documentElement.clientWidth"))
     real = [e for e in errors if 'fonts.g' not in e]
+    # ── a credential works on more than one protocol ────────────────────────
+    js("""const c=state.loot.creds.find(c=>c.user==='eric');c.via='WinRM 5985';save();renderAll()""")
+    page.wait_for_timeout(400)
+    js("""const row=[...document.querySelectorAll('.loot-cred-table tr')].find(r=>r.textContent.includes('eric'));
+        const sel=row.querySelector('.loot-via-add');sel.value='SMB 445';sel.dispatchEvent(new Event('change'))""")
+    page.wait_for_timeout(400)
+    chk('picking a protocol from + appends it to via',
+        js("return state.loot.creds.find(c=>c.user==='eric').via") == 'WinRM 5985, SMB 445')
+    chips = js("""const row=[...document.querySelectorAll('.loot-cred-table tr')].find(r=>r.textContent.includes('eric'));
+        return [...row.querySelectorAll('.loot-host-via')].map(e=>e.textContent.replace('×','').trim())""")
+    chk('one chip per protocol on the works-on host', chips == ['MS01 · WinRM 5985', 'MS01 · SMB 445'], str(chips))
+    js("""const row=[...document.querySelectorAll('.loot-cred-table tr')].find(r=>r.textContent.includes('eric'));
+        row.querySelector('.loot-via-x').click()""")
+    page.wait_for_timeout(400)
+    chk('the × on a chip drops just that protocol',
+        js("return state.loot.creds.find(c=>c.user==='eric').via") == 'SMB 445')
+
     chk('no JS errors', not real, str(real[:3]))
 chk.finish()
