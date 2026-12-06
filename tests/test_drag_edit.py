@@ -56,6 +56,11 @@ with atlas(960, 1200) as (page, js, qsa, texts, attrs, errors):
     js("phase=arguments[0];renderAll()", TARGET); page.wait_for_timeout(700)
     chk('it shows on the target tab, last', order()[-1] == a, str(order()[-2:]))
     chk('with a "moved from" tag', any('moved from' in t for t in texts('.task-card[data-id^="' + a + '"] .moved-tag')))
+    chk('it is renumbered as the last task of its new tab, not kept from the old one',
+        js("const cs=[...document.querySelectorAll('#checks .task-card')];const me=cs.find(c=>c.dataset.id.startsWith(arguments[0]));"
+           "return me.querySelector('.tn-digits').textContent===cs[cs.length-2].querySelector('.tn-digits').textContent.replace(/\\d+/,m=>String(+m+1))", a))
+    chk('and it wears the new tab\'s section colour',
+        js("return [...document.querySelectorAll('#checks .task-card')].find(c=>c.dataset.id.startsWith(arguments[0])).dataset.group", a) == 'standalone')
     chk('gating is unchanged: a Windows card on a Linux box still folds away',
         js("""state.workspaces[0].os='linux';save();fields();renderAll();
               return !document.querySelector('.task-card[data-id^="'+arguments[0]+'"]')""", a))
@@ -213,6 +218,13 @@ with atlas(960, 1200) as (page, js, qsa, texts, attrs, errors):
     adl = [t.split('\n')[0] for t in texts('#tab-group-ad .tab-btn') if 'hidden' not in t]
     chk('tab order follows the curriculum, not the moved card', adl[0].startswith('1 Breach') and adl[-1].startswith('7 Domain Takeover'), str(adl))
     js("moveCardToPhase('v3-sa-26',data.find(i=>i.id==='v3-sa-26')._orig.phase)"); page.wait_for_timeout(400)
+
+    # ── dragging near the window edge scrolls the page ─────────────────────
+    js("window.scrollTo(0,0);dragId='x'")
+    js("document.dispatchEvent(new DragEvent('dragover',{clientY:window.innerHeight-10,bubbles:true}))")
+    page.wait_for_timeout(100)
+    chk('a drag held at the bottom edge scrolls the page down', js("return window.scrollY") > 0, str(js("return window.scrollY")))
+    js("dragId=null;window.scrollTo(0,0)")
 
     chk('no JS errors', not errors, str(errors))
 

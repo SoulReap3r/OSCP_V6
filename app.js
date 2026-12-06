@@ -1481,13 +1481,19 @@ function hlText(text,q){
    flat "Task 179" never appears. */
 let TASK_NO={};
 function indexTaskNumbers(){
+  /* Numbered the way the tabs show them: tab by tab, in the order you put the
+     cards in. A card moved to another tab takes the number of its new slot
+     there, and the tab it left closes the gap. */
   TASK_NO={};
   const seen={};
-  for(const it of data){
-    const g=classifyPhase(it.phase);
-    seen[g]=(seen[g]||0)+1;
-    TASK_NO[it.id]=seen[g];
+  const phases=(typeof phaseOrderList==='function')?phaseOrderList():[...new Set(data.map(i=>i.phase))];
+  for(const ph of phases){
+    const g=classifyPhase(ph);
+    let list=data.filter(i=>i.phase===ph);
+    if(typeof applyUserOrder==='function'&&typeof layout==='function'&&state&&state.layout)list=applyUserOrder(list,ph);
+    for(const it of list){seen[g]=(seen[g]||0)+1;TASK_NO[it.id]=seen[g]}
   }
+  for(const it of data)if(TASK_NO[it.id]===undefined){const g=classifyPhase(it.phase);seen[g]=(seen[g]||0)+1;TASK_NO[it.id]=seen[g]}
 }
 function taskNo(it){
   // Instances share their card's number; the port beside the title tells them
@@ -1553,7 +1559,7 @@ function applyUserOrder(list,ph){
 /* Reorder within the current tab: `ids` is the full visible order. */
 function setCardOrder(ph,ids){
   layout().order[ph]=ids.map(baseId).filter((id,n,a)=>a.indexOf(id)===n);
-  save();renderChecklist();
+  save();indexTaskNumbers();renderChecklist();
 }
 function moveCardInTab(id,dir){
   const ids=[...document.querySelectorAll('#checks .task-card')].map(c=>baseId(c.dataset.id))
@@ -1570,11 +1576,11 @@ function moveCardToPhase(id,ph){
   for(const [p,ord] of Object.entries(L.order))L.order[p]=ord.filter(x=>x!==id);
   if(ph===it._orig.phase)delete L.phase[id];else L.phase[id]=ph;
   if(Array.isArray(L.order[ph]))L.order[ph].push(id);
-  applyUserLayout();save();
+  applyUserLayout();save();indexTaskNumbers();
   notify('Moved "'+it.title+'" to '+ph+(ph===it._orig.phase?' (its original tab)':''));
   renderAll();
 }
-function resetCardOrder(ph){delete layout().order[ph];save();renderChecklist()}
+function resetCardOrder(ph){delete layout().order[ph];save();indexTaskNumbers();renderChecklist()}
 function setCardEdits(id,vals){
   id=baseId(id);
   const it=data.find(i=>i.id===id);if(!it)return;
@@ -1721,6 +1727,18 @@ function armDrag(card,handle,id){
     if(dest)dest.classList.add('jump-flash');
   };
 }
+/* While a card is being dragged, holding the cursor near the top or bottom of
+   the window scrolls the page, so a tab that is off-screen can be reached.
+   Browsers only do this on their own inside a scrolling element, and the
+   page is scrolled by the viewport here. */
+document.addEventListener('dragover',ev=>{
+  if(!dragId)return;
+  const edge=100,max=28,y=ev.clientY,h=window.innerHeight;
+  let dy=0;
+  if(y<edge)dy=-Math.ceil(max*(edge-y)/edge);
+  else if(y>h-edge)dy=Math.ceil(max*(y-(h-edge))/edge);
+  if(dy)window.scrollBy(0,dy);
+});
 function armTabDrop(btn,ph){
   btn.ondragover=ev=>{if(!dragId)return;ev.preventDefault();ev.dataTransfer.dropEffect='move';btn.classList.add('drop-target')};
   btn.ondragleave=()=>btn.classList.remove('drop-target');
