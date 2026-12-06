@@ -59,7 +59,8 @@ with atlas(960, 1200) as (page, js, qsa, texts, attrs, errors):
     order = ['wmiexec', 'sekurlsa', 'reg save', 'cmdkey', '--local-auth', "-d 'corp.local'", 'bloodhound-python']
     chk('shell > dump > loot > spray local > spray domain > re-collect, in that order',
         all(k in c for k, c in zip(order, cmds)), str([c[:40] for c in cmds]))
-    chk('spray steps sweep the subnet, not the box you own', any('10.0.0.0/24' in c for c in cmds), str([c for c in cmds if 'nxc' in c]))
+    chk('spray steps target the assigned IPs ($ALL_IPS), never a /24 - exam scope',
+        any('nxc' in c and '10.0.0.5' in c for c in cmds) and not any('/24' in c for c in cmds), str([c for c in cmds if 'nxc' in c]))
     js("document.getElementById('mode-toggle').click()"); page.wait_for_timeout(1200)
     chk('exam mode keeps the workflow steps',
         js("return " + card('v3-sa-postwin') + ".querySelectorAll('.wf-cmd').length") == 7)
@@ -70,7 +71,7 @@ with atlas(960, 1200) as (page, js, qsa, texts, attrs, errors):
             "return {first:c.querySelector('.cmd-code').textContent,steps:[...c.querySelectorAll('.wf-cmd code.cmd-code')].map(s=>s.textContent)}",
             'Standalone: Linux Post-Exploitation')
     chk('linux post-ex leads with the flag', lx['first'].startswith('cat /root/proof.txt'), lx['first'])
-    lorder = ['unshadow', 'authorized_keys', "grep -ri 'password", 'krb5', 'ss -tlnp', 'nxc ssh 10.0.0.0/24', 'ssh -i']
+    lorder = ['unshadow', 'authorized_keys', "grep -ri 'password", 'krb5', 'ss -tlnp', 'nxc ssh 10.0.0.5', 'ssh -i']
     chk('linux: crack > keys > loot > domain check > position > spray > keys out, in that order',
         all(k in c for k, c in zip(lorder, lx['steps'])) and len(lx['steps']) == 7, str([c[:30] for c in lx['steps']]))
     js("phase=arguments[0];renderAll()", PH); page.wait_for_timeout(600)

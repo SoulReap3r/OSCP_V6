@@ -3457,8 +3457,7 @@ function gotoTaskById(id){
       card.classList.add('jump-flash');setTimeout(()=>card.classList.remove('jump-flash'),1300);}
   },60);
 }
-const AD_PHASES=()=>[...new Set(data.filter(i=>/^AD Set:/.test(i.phase)
-  ||i.phase==='Reference: AD Enumeration Tooling').map(i=>i.phase))];
+const AD_PHASES=()=>[...new Set(data.filter(i=>/^AD Set:/.test(i.phase)).map(i=>i.phase))];
 
 function renderFindings(){
   const host=$('findings-body');if(!host)return;
