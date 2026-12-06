@@ -32,6 +32,8 @@ with atlas(960, 1200) as (page, js, qsa, texts, attrs, errors):
           indexTaskScope();save();fields();renderAll();""")
     page.wait_for_timeout(1000)
     items = texts('#loose-ends .loose-end-btn')
+    chk('no domain prompt while the AD set has a domain recorded',
+        not any('No domain recorded' in t for t in items))
     chk('the strip is shown when there is something to say', not js("return document.getElementById('loose-ends').hidden"))
     def has(frag): return any(frag in t for t in items)
     chk('a credential never tested is named', has('never tested anywhere') and has('svc_sql'), str(items))
@@ -48,6 +50,7 @@ with atlas(960, 1200) as (page, js, qsa, texts, attrs, errors):
     chk('the domain is normalised to one spelling',
         js("return state.workspaces[0].domain") == 'corp.local')
 
+
     # ── each prompt goes somewhere useful ───────────────────────────────────
     btn = [b for b in qsa('#loose-ends .loose-end-btn') if 'no tunnel' in b.inner_text()][0]
     btn.click(); page.wait_for_timeout(800)
@@ -62,6 +65,21 @@ with atlas(960, 1200) as (page, js, qsa, texts, attrs, errors):
     page.wait_for_timeout(600)
     chk('(mechanism) a renamed machine keeps its credentials attached',
         js("return state.loot.creds.filter(c=>c.works==='RENAMED').length") == 1)
+
+    # ── a fresh AD set: domain still unknown, and a stale edit on a domain-wide card ──
+    js("""state={version:2,active:0,workspaces:[
+          {...fresh('MS01'),target:'10.0.0.5',attacker:'10.0.0.1',domain:'',role:'member',
+             ports:[{port:'445',open:true}],checks:{}}],
+          loot:{creds:[],flags:[]},
+          domainChecks:{'v4-ad-02-dc':{status:'todo',edit:{0:'nxc smb 192.168.119.95/24'}}},credVal:{}};
+          indexTaskScope();save();fields();renderAll();""")
+    page.wait_for_timeout(800)
+    items = texts('#loose-ends .loose-end-btn')
+    chk('an AD set with open ports and no domain is told to record it',
+        any('No domain recorded' in t for t in items), str(items))
+    chk('a stale address in a domain-wide card edit is caught too',
+        any('192.168.119.95' in t for t in items), str(items))
+
     chk('no JS errors', not errors, str(errors))
 
 chk.finish()

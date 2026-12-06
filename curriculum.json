@@ -17417,6 +17417,10 @@
     "cmd": "nmap -sCV -Pn -p <PORTS> $IP -oA scans/targeted-$IP",
     "explanation": "Versions and default scripts against exactly the ports the import recorded for this host. <PORTS> fills in from the ports ticked open in the Services panel, so there is no port list to copy and nothing is scanned twice",
     "note": "<PORTS> fills in from the ports ticked open for the host in Target IP. If it still reads <PORTS>, the import has not run for this workspace yet."
+   },
+   {
+    "cmd": "searchmap --xml scans/targeted-$IP.xml --format atlas -o scans/$IP.atlas.json",
+    "explanation": "Straight after the targeted scan: drops the RPC noise, lists default credentials and the known CVE for every version on the host, and writes an Atlas import. Services panel > Import nmap XML / searchmap"
    }
   ],
   "expected": "Step 1 prints the open ports and leaves scans/alltcp-$IP.{nmap,xml,gnmap}. The import reports how many hosts and ports it recorded, and the Services panel lights up the ports it found. Step 3 then prints versions and script output for those ports only. On a DC expect 88 (Kerberos), 389/636 (LDAP), 3268 (Global Catalog) and 445 open together; member servers usually show 135/139/445 and often 3389 or 5985.",
@@ -17424,26 +17428,26 @@
   "decision": [
    {
     "set": "done_find",
-    "when": "Every assigned host fingerprinted and its open ports recorded. Record it in Evidence, then: Identify the domain and the domain controller."
+    "when": "Every reachable assigned host fingerprinted and its open ports recorded. Record it in Evidence, then: Identify the domain and the domain controller.",
+    "next": "v4-ad-02-dc"
    },
    {
     "set": "review",
-    "when": "A host did not respond at all — confirm the IP and that your VPN route is up. Come back after a foothold, a credential or a tunnel."
+    "when": "A host in a second subnet does not respond - it is behind a pivot. Fingerprint the hosts you can reach, mark the silent ones, and come back after a tunnel from the first foothold."
+   },
+   {
+    "set": "blocked",
+    "when": "No assigned host responds at all - check the IPs and that your VPN route is up, then come back."
    },
    {
     "set": "done_none",
-    "when": "Everything on this card was tried and the host gives nothing back. COMPLETE.",
-    "next": "v4-ad-02-dc"
+    "when": "Everything on this card was tried and the host gives nothing back. COMPLETE."
    }
   ],
   "alternatives": [
    {
-    "cmd": "searchmap --xml scans/targeted-$IP.xml --format atlas -o scans/$IP.atlas.json",
-    "explanation": "Straight after the targeted scan: the default credentials and the known CVE for every version on the host, written as an Atlas import. Services panel > Import nmap XML / searchmap, pick the file, and the leads sit on the port chips before you pick the door"
-   },
-   {
-    "cmd": "nxc smb $SUBNET",
-    "explanation": "Sweeps the whole /24 for SMB hosts",
+    "cmd": "nxc smb $ALL_IPS",
+    "explanation": "Which assigned hosts speak SMB, and their hostname, domain and signing state - before any port scan finishes. Assigned IPs only, never the /24",
     "note": "SCOPE WARNING: this reaches beyond your assigned IPs. Only run it if the exam or lab guide puts the subnet in scope."
    },
    {
@@ -17452,8 +17456,8 @@
     "note": "A shortcut, not a replacement — it misses the non-standard ports that full -p- finds."
    },
    {
-    "cmd": "nmap -sn $SUBNET",
-    "explanation": "Ping sweep of the /24",
+    "cmd": "nmap -sn -PE -PS22,80,135,445,3389 $ALL_IPS",
+    "explanation": "Which assigned hosts answer at all. A host in a second subnet that stays silent needs a tunnel first, not more scanning",
     "note": "Same scope warning. Prefer scanning the IPs you were actually given."
    }
   ],
@@ -17514,16 +17518,20 @@
   "decision": [
    {
     "set": "done_find",
-    "when": "Domain name and DC identified, and both recorded in the workspace. Record it in Evidence, then: Resolve names and sync time."
+    "when": "Domain name found in any banner (domain:...). Put it in the DOMAIN field now, mark the DC host Role = AD · DC if it answered. Record it in Evidence, then: Resolve names and sync time.",
+    "next": "v3-ade-0"
    },
    {
     "set": "review",
-    "when": "SMB returns a hostname but no domain — the host may be standalone, or signing may block the null probe. Come back after a foothold, a credential or a tunnel."
+    "when": "A member server gave the domain but the DC is in a subnet that does not answer yet. Record the domain anyway, work the reachable hosts, and return to the DC after a pivot."
+   },
+   {
+    "set": "blocked",
+    "when": "SMB returns hostnames but no domain, or nothing answers the null probe - a standalone host, or signing blocking it. Come back after a foothold, a credential or a tunnel."
    },
    {
     "set": "done_none",
-    "when": "Everything on this card was tried and the host gives nothing back. COMPLETE.",
-    "next": "v3-ade-0"
+    "when": "Everything on this card was tried and the host gives nothing back. COMPLETE."
    }
   ],
   "alternatives": [
@@ -17593,6 +17601,14 @@
    }
   ],
   "alternatives": [
+   {
+    "cmd": "sudo timedatectl set-ntp off && sudo net time set -S $IP && date",
+    "explanation": "DC not reachable yet: sync to the member server you can reach instead. Domain members hold the DC's time, and a 7-hour skew in the nmap clock-skew line means every Kerberos ticket will fail until this is done"
+   },
+   {
+    "cmd": "echo \"$IP  $HOSTNAME.domain.local $HOSTNAME\" | sudo tee -a /etc/hosts",
+    "explanation": "Same for names: add the reachable member under its FQDN now, the DC line when the tunnel is up"
+   },
    {
     "cmd": "sudo timedatectl set-ntp off && sudo date $(net time system -S $DC_IP)",
     "explanation": "Same result without net time set, for when you want to see the value first",

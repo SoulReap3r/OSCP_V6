@@ -1262,10 +1262,21 @@ function looseEnds(){
     if(has&&!started)out.push({text:m.name+' has a working credential and nothing started on it.',act:sw(idx)});
   }
 
+  // 2b. An AD set with scanning under way and no domain recorded anywhere:
+  //     every <DOMAIN> command is still carrying the placeholder.
+  const adWs=ws.filter(m=>m.role==='member'||m.role==='dc');
+  if(adWs.length&&!adWs.some(m=>(m.domain||'').trim())
+     &&adWs.some(m=>(m.ports||[]).some(p=>p.open))){
+    out.push({text:'No domain recorded for the AD set — the SMB banner gives it. Put it in the DOMAIN field so every command fills in the real name.',
+      act:go('v4-ad-02-dc')});
+  }
+
   // 3. An edited command carrying an address that is not this machine's.
   //    Edits are verbatim, so substitution cannot rescue a typo in one.
+  //    Domain-wide cards keep their edits in state.domainChecks, so those
+  //    are read too - a stale subnet from the last lab lives there just as easily.
   const known=new Set(ws.flatMap(m=>[m.target,m.attacker]).filter(Boolean).map(s=>s.trim()));
-  for(const [cid,c] of Object.entries(w.checks||{})){
+  for(const [cid,c] of [...Object.entries(w.checks||{}),...Object.entries(state.domainChecks||{})]){
     for(const txt of Object.values(c.edit||{})){
       const ips=[...new Set((String(txt).match(IPV4)||[]))].filter(ip=>!known.has(ip)&&!/^127\./.test(ip));
       if(ips.length){
@@ -4131,8 +4142,9 @@ function renderWorkbook(){
   // Build a collapsible section per group, or one "All machines" if ungrouped
   const renderGroup=(groupKey,indices,isAD)=>{
     const gk=isAD?'ad-set':'standalone';
+    const adDomain=isAD?(indices.map(i=>((state.workspaces[i]||{}).domain||'').trim()).find(Boolean)||''):'';
     const title=isAD
-      ?'🔗 AD Set ('+indices.length+' machines)'
+      ?'🔗 AD Set ('+indices.length+' machines)'+(adDomain?' · '+adDomain:' · domain not recorded yet')
       :'🖥 Standalone Machines ('+indices.length+')';
     const sec=collapsible('grp-'+gk,title,true);
     sec.dataset.group=gk;
