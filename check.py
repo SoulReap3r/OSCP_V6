@@ -180,6 +180,27 @@ def check_shell(data):
      if broken else ok(f'{n} shell commands parse in bash and zsh'))
 
 
+# Files a card tells the target to fetch from Kali must exist in ~/evil, or the
+# chain breaks at the transfer step (certutil CANNOT_CONNECT / file not found
+# cost a whole card in the lab). Names the card itself generates are allowed.
+GENERATED = re.compile(r'^(shell|rev|payload|evil|tool|exploit|script|s)\.[a-z0-9]+$|^(tool|xxe|dirtypipe|PwnKit|bypass\.ps1|amsi-bypass\.ps1)$')
+SERVED = re.compile(r'https?://(?:ATTACKER_IP|<KALI_IP>)(?::\d+)?/([A-Za-z0-9_.\-]+)')
+
+def check_served(data):
+    evil = os.path.expanduser('~/evil')
+    if not os.path.isdir(evil):
+        ok('served-file check skipped (no ~/evil on this machine)'); return
+    have = set(os.listdir(evil))
+    missing = {}
+    for i, c in all_cmds(data):
+        for f in SERVED.findall(c['cmd'] if isinstance(c, dict) else str(c)):
+            if f not in have and not GENERATED.match(f):
+                missing.setdefault(f, []).append(i['id'])
+    (bad(f'{len(missing)} served files missing from ~/evil',
+         [f'{f} <- {", ".join(ids)}' for f, ids in sorted(missing.items())])
+     if missing else ok('every file a card serves from Kali is staged in ~/evil'))
+
+
 def main():
     quick = '--quick' in sys.argv
     data = json.load(io.open(CURR_JSON, encoding='utf-8'))
@@ -190,6 +211,7 @@ def main():
     check_resources(data)
     check_tokens(data)
     check_links(data)
+    check_served(data)
     if quick:
         print('  skip  per-command shell parsing (--quick)')
     else:
