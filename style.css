@@ -1942,10 +1942,9 @@ body.mode-exam .task-sec.sec-prerequisites:not([open])>.sec-label::after{opacity
 body.mode-exam .task-sec:not([open])>.sec-label{opacity:.6;font-size:var(--fs-xs)}
 body.mode-exam .alt-section:not([open])>summary{opacity:.6;font-size:var(--fs-xs)}
 body.mode-exam .task-body{gap:var(--s2)}
-/* The Reference PHASES stay out of the exam tab bar - that is what Reference
-   mode is for, and it is one click away. Per-card alternatives and references
-   remain reachable, which is the part you need when a command fails. */
-body.mode-exam #tab-group-reference{display:none}
+/* The Reference group stays in the exam tab bar, folded: shells, transfers,
+   pivoting, proof and the open-the-box card are all used mid-exam, and a
+   group you cannot find is worse than one more collapsed row. */
 body.mode-exam #mode-toggle{
   background:var(--brand);border-color:var(--brand);color:var(--on-accent);font-weight:700}
 
