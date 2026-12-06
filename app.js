@@ -1680,16 +1680,23 @@ function armCmdDrag(block,grip,key,list,cardId){
 /* HTML5 drag and drop. The handle arms the card; the card and the tab
    buttons are the drop targets. Plain mouse events on the handle, so text in
    the card body still selects normally. */
-let dragId=null;
+let dragId=null,dragGhost=null;
 function armDrag(card,handle,id){
   handle.draggable=true;
   handle.ondragstart=ev=>{
     dragId=id;
     card.classList.add('dragging');
     try{ev.dataTransfer.setData('text/plain',id);ev.dataTransfer.effectAllowed='move';
-        ev.dataTransfer.setDragImage(card,20,20)}catch(e){}
+        // A small chip follows the cursor instead of a ghost of the whole card,
+        // which is what made the drag look like it floated over the page.
+        const chip=el('div',(i=>i?i.title.replace(/\s*\([^)]*\)\s*$/,''):'card')
+          (data.find(x=>baseId(x.id)===baseId(id))),'drag-ghost');
+        document.body.append(chip);dragGhost=chip;
+        ev.dataTransfer.setDragImage(chip,12,12);
+    }catch(e){}
   };
   handle.ondragend=()=>{dragId=null;card.classList.remove('dragging');
+    if(dragGhost){dragGhost.remove();dragGhost=null;}
     document.querySelectorAll('.drop-before,.drop-after,.drop-target')
       .forEach(n=>n.classList.remove('drop-before','drop-after','drop-target'))};
   card.ondragover=ev=>{

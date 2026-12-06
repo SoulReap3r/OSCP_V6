@@ -2368,3 +2368,9 @@ html,body{overflow-x:clip} /* not hidden: that makes body a scroll container and
 .leads-go{width:1%;white-space:nowrap}
 .leads-btn{font-size:var(--fs-xs);padding:var(--s1) var(--s2);background:var(--s-2);border:1px solid var(--line-strong);color:var(--tx-1);border-radius:var(--r-sm);cursor:pointer}
 .leads-btn:hover{border-color:var(--brand);color:var(--brand)}
+
+/* Compact drag chip — follows the cursor instead of a full-card ghost */
+.drag-ghost{position:fixed;top:-500px;left:-500px;z-index:9999;pointer-events:none;
+  background:var(--brand);color:var(--on-accent);font-weight:700;font-size:var(--fs-sm);
+  padding:var(--s2) var(--s4);border-radius:var(--r-md);box-shadow:var(--shadow-3);max-width:20em;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
