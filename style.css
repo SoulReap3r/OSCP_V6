@@ -2262,7 +2262,7 @@ details.evidence-section>summary{font-size:var(--fs-sm)}
    Atlas runs on half a monitor beside a terminal, where that is the whole
    gutter. Clip at the root instead of moving the panel: it is fixed-position,
    so nothing else is affected. */
-html,body{overflow-x:hidden}
+html,body{overflow-x:clip} /* not hidden: that makes body a scroll container and no position:sticky inside it ever engages */
 
 /* Centred commands read fine on one line, but a command that wraps - which is
    most of them on half a monitor - comes out ragged and centre-aligned, and a

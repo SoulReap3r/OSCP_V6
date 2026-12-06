@@ -120,6 +120,13 @@ with atlas(960, 1200) as (page, js, qsa, texts, attrs, errors):
             const c=[...document.querySelectorAll('.svc-chip')].find(c=>c.classList.contains('svc-chip-link'));
             return !c"""))
     setup(WEB)
+    # ── an open card keeps its title bar on screen while its body scrolls ───
+    r = js("""const c=document.querySelector('.task-card');c.classList.remove('collapsed');
+        const h=c.querySelector('.task-head');window.scrollTo(0,c.offsetTop+300);
+        return {headY:h.getBoundingClientRect().top,cardY:c.getBoundingClientRect().top}""")
+    chk('an open card title sticks under the app bar while its body scrolls',
+        r['cardY'] < 0 and r['headY'] >= 0, str(r))
+    js("window.scrollTo(0,0)")
     # ── a tab with nothing applicable is hidden, not shown at 0% ────────────
     def tabnames(sel='#tab-group-standalone'):
         return [e.inner_text().split('\n')[0] for e in qsa(sel + ' .tab-btn')]
