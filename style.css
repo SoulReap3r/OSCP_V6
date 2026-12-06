@@ -714,7 +714,7 @@ body.tabs-side .content-wrap{padding:0 var(--s6)}
   border-left:3px solid var(--cat,var(--line-strong));
   border-radius:var(--r-lg);
   box-shadow:var(--shadow-2);
-  overflow:hidden;
+  overflow:clip; /* clip, not hidden: hidden makes the card a scroll container and kills the sticky head */
   /* clears the sticky app bar + filter row when jumped to */
   scroll-margin-top:calc(var(--header-h) + 60px);
   transition:box-shadow var(--t-base) var(--ease),border-color var(--t-base) var(--ease),
@@ -2351,3 +2351,7 @@ html,body{overflow-x:hidden}
 .loot-via-in{width:100%;margin:0}
 .svc-chip-link{cursor:pointer}
 .svc-chip-link:hover{text-decoration:underline}
+
+/* An open card keeps its title bar on screen while its body scrolls past.
+   --stick-top is the app bar plus the filter row, measured by setStickTop(). */
+.task-card:not(.collapsed) .task-head{position:sticky;top:var(--stick-top,var(--header-h));z-index:5}

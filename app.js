@@ -5276,6 +5276,16 @@ $('legacy').onclick=()=>{try{const old=JSON.parse(localStorage.getItem('oscp_che
   const nb=$('notice');if(nb)nb.hidden=true;
 }catch(e){notify('Startup failed: '+e.message)}
 
+/* The sticky task head sits under the app bar and the filter row; both change
+   height with the viewport, so measure rather than trust --header-h. */
+function setStickTop(){
+  const h=document.querySelector('body>header');const f=document.querySelector('.filters');
+  let t=h?h.offsetHeight:0;
+  if(f&&getComputedStyle(f).position==='sticky')t+=f.offsetHeight;
+  document.documentElement.style.setProperty('--stick-top',t+'px');
+}
+setStickTop();window.addEventListener('resize',setStickTop);
+
 /* Durable-storage setup runs AFTER the app is usable and can never block it.
    Both of these can hang indefinitely in some browsers, so they are raced
    against a timeout rather than awaited in the startup path. */

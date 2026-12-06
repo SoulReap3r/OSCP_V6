@@ -17505,8 +17505,8 @@
   ],
   "commands": [
    {
-    "cmd": "nxc smb $IP",
-    "explanation": "No credential needed: the SMB banner returns hostname, domain and signing state"
+    "cmd": "nxc smb $ALL_IPS",
+    "explanation": "No credential needed: the SMB banner returns hostname, domain and signing state for every assigned IP at once - the one that says (name:DC01) is your DC. $ALL_IPS expands to the AD set's IPs, so nothing outside scope is touched"
    }
   ],
   "expected": "A banner line such as: SMB  $IP  445  DC01  [*] Windows Server 2022 Build 20348 (name:DC01) (domain:corp.local) (signing:True) (SMBv1:False)",
@@ -17752,17 +17752,13 @@
   ],
   "commands": [
    {
-    "cmd": "nxc smb $SUBNET -u user -p 'password' -d domain.local --continue-on-success",
-    "explanation": "Step one, every assigned host in one pass: [+] is where the credential logs in, (Pwn3d!) is where it is local admin. That one line decides which host the foothold goes on"
+    "cmd": "nxc smb $ALL_IPS -u user -p 'password' -d domain.local --continue-on-success",
+    "explanation": "Step one, the set in one line: where does this credential authenticate ([+]) and where is it local admin ((Pwn3d!))? $ALL_IPS is the assigned IPs only - never a /24 on the exam, that is outside scope"
    },
    {
     "cmd": "nxc_plus -t $IP -u user -p 'password' -d domain.local",
-    "explanation": "Step two, with the credential you were given: nxc_plus runs every protocol on the host in one go - shares, signing, SAM/LSA if admin, GPP, BloodHound, Kerberoast - and tests reuse across the set. Read its output before touching anything by hand",
+    "explanation": "Step two, per host: nxc_plus runs nmap plus every protocol (smb, ssh, ldap, winrm, rdp, mssql, ftp, wmi, vnc, nfs) with the credential, then the modules - shares, signing, SAM/LSA if admin, GPP, Kerberoast. It is the single-host deep pass, not the spray - read its output before touching anything by hand",
     "note": "Sweeping every protocol against one host can take several minutes on a slow lab box — measured over 150s against a Windows member server. That is the tool working, not a hang."
-   },
-   {
-    "cmd": "nxc smb $IP -u user -p 'password' -d domain.local",
-    "explanation": "Step three, by hand when you want one answer: [+] alone is a valid domain user, (Pwn3d!) is local admin here"
    }
   ],
   "expected": "A [+] per host you can authenticate to, with \"(Pwn3d!)\" appended where the account is a local admin. Protocols that refuse the credential simply return [-].",
@@ -17789,6 +17785,10 @@
    }
   ],
   "alternatives": [
+   {
+    "cmd": "nxc smb $IP -u user -p 'password' -d domain.local",
+    "explanation": "One host, one protocol, one answer - what step one already told you for this IP. Only worth typing when you want to re-check a single box after a change"
+   },
    {
     "cmd": "nxc winrm $IP -u user -p 'password' -d domain.local",
     "explanation": "Checks WinRM specifically — a [+] here means evil-winrm will give you a shell"
