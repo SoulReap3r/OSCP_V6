@@ -46,19 +46,11 @@ with atlas(960, 1400) as (page, js, qsa, texts, attrs, errors):
     chk('and every host the validity grid marked valid', 'DC01' in works, works)
     chk('one table per section, so columns line up', js("return document.querySelectorAll('.loot-group-ad .loot-cred-table').length") == 1)
 
-    rows = js("return [...document.querySelectorAll('.loot-group-ad .loot-flag-grid tbody tr')].map(r=>r.dataset.box)")
-    chk('AD flag grid has a row per AD box', rows == ['DC01', 'MS01'], str(rows))
-    js("""const i=document.querySelector('.loot-group-sa tr[data-box="SA1"] .loot-flag-in[data-type="proof.txt"]');
-          i.value='deadbeef';i.dispatchEvent(new Event('change'))"""); page.wait_for_timeout(500)
-    chk('a pasted proof.txt marks the box rooted', js("return state.workspaces[0].owned.root") is True)
-    chk('and is stored as a flag with its points', js("return state.loot.flags.find(f=>f.machine==='SA1'&&f.type==='proof.txt').points") == 10)
-    chk('the score updates', js("return document.querySelector('.loot-score b').textContent") == '10')
-    js("""const i=document.querySelector('.loot-group-ad tr[data-box="DC01"] .loot-flag-in[data-type="proof.txt"]');
-          i.value='cafe';i.dispatchEvent(new Event('change'))"""); page.wait_for_timeout(500)
-    chk('DC proof.txt is worth 20', js("return document.querySelector('.loot-score b').textContent") == '30')
-    js("""const i=document.querySelector('.loot-group-sa tr[data-box="SA1"] .loot-flag-in[data-type="proof.txt"]');
-          i.value='';i.dispatchEvent(new Event('change'))"""); page.wait_for_timeout(500)
-    chk('clearing a flag unmarks the box', js("return state.workspaces[0].owned.root") is False and js("return state.loot.flags.length") == 1)
+    chk('no flag boxes on the Loot page - ownership is ticked in the Workbook',
+        not js("return document.querySelector('.loot-flag-grid,.loot-flag-in')"))
+    js("state.workspaces[0].owned.root=true;save();renderAll()"); page.wait_for_timeout(400)
+    chk('the score still counts a box marked rooted', js("return document.querySelector('.loot-score b').textContent") == '10')
+    js("state.workspaces[0].owned.root=false;save();renderAll()"); page.wait_for_timeout(300)
 
     js("state.active=2;save();renderAll()"); page.wait_for_timeout(500)
     groups = js("return [...document.querySelectorAll('#loot-body .loot-group')].map(d=>d.dataset.group)")

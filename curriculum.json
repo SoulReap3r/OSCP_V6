@@ -16832,6 +16832,100 @@
   ]
  },
  {
+  "id": "v8-sa-proof-win",
+  "phase": "Standalone: Windows Post-Exploitation",
+  "title": "Capture proof flags - local.txt and proof.txt, one screenshot each",
+  "description": "local.txt is the low-priv proof, proof.txt the admin/root proof. Capture each with the flag, whoami, hostname and the IP in ONE screenshot - no screenshot, no points. Tick the box in the Workbook (User / Root) the moment you have it; the score bar counts those.",
+  "commands": [
+   {
+    "cmd": "type %USERPROFILE%\\Desktop\\local.txt & whoami & hostname & ipconfig | findstr IPv4",
+    "explanation": "WINDOWS, low-priv user: local.txt sits on the desktop of the user you landed as. One window, one screenshot: flag, user, host, IP. 10 points"
+   },
+   {
+    "cmd": "type C:\\Users\\Administrator\\Desktop\\proof.txt & whoami & hostname & ipconfig | findstr IPv4",
+    "explanation": "WINDOWS, admin or SYSTEM: proof.txt is on the Administrator desktop. Same four things in one window. 10 points, 20 on the DC"
+   }
+  ],
+  "links": [
+   {
+    "label": "OffSec Proof Guide",
+    "url": "https://help.offsec.com/hc/en-us/articles/360040165632-OSCP-Exam-Guide"
+   }
+  ],
+  "tools": [
+   {
+    "label": "Flameshot",
+    "url": "https://github.com/flameshot-org/flameshot"
+   },
+   {
+    "label": "OSCP report template (noraj)",
+    "url": "https://github.com/noraj/OSCP-Exam-Report-Template-Markdown"
+   }
+  ],
+  "guides": [
+   {
+    "label": "Importance of Report Writing",
+    "url": "https://offsec.com/blog/importance-of-report-writing-for-pen-testers"
+   }
+  ],
+  "kind": "check",
+  "objective": "Convert the access you have into evidence that will be credited - the flag plus proof of who and where you are, in one interactive shell, before anything can revert.",
+  "env": "windows",
+  "prereqs": [
+   {
+    "text": "A shell on the target",
+    "need": "shell"
+   },
+   {
+    "text": "For proof.txt, elevated access. local.txt is readable at user level and is worth capturing before you attempt escalation",
+    "need": "root"
+   }
+  ],
+  "expected": "A 32-character hex string, then your user, the hostname and the box's IP - all four in one capture. Note the value in this card's Evidence box and tick User or Root on the box in the Workbook; the score bar moves when you do.",
+  "interpretation": "A standalone has two flags, 10 points each: local.txt as the user you land as, proof.txt as Administrator/root. The screenshot must show the flag, who you are, the hostname and the interface IP together - a flag on its own scores nothing, and a screenshot taken later in a different shell has been rejected. local.txt is readable by the low-priv user and is where the points are if escalation fails, so capture it BEFORE you start privesc, not after. proof.txt needs root or Administrator: a permission denied is the box telling you the escalation is not finished. Put the value in Evidence immediately: it is also your proof the shell existed if the box reverts.",
+  "decision": [
+   {
+    "set": "done_find",
+    "when": "Flag read, screenshot taken with user, host and IP, value noted in Evidence and the box ticked in the Workbook. Record it in Evidence, then: the post-exploitation steps on this tab.",
+    "next": "v3-sa-postwin-standalone"
+   },
+   {
+    "set": "review",
+    "when": "local.txt captured but proof.txt is permission denied - escalation is not finished. Come back after a foothold, a credential or a tunnel - or after privesc."
+   },
+   {
+    "set": "done_none",
+    "when": "No flag file anywhere on the drive after a full search - note it, re-check the box is the assigned IP, and move on. COMPLETE."
+   },
+   {
+    "set": "blocked",
+    "when": "No shell on this host yet - this card waits for the foothold. Note what is missing, and come back when you have it."
+   }
+  ],
+  "alternatives": [
+   {
+    "cmd": "dir /s /b C:\\local.txt C:\\proof.txt 2>nul",
+    "explanation": "Windows: the flag is not where it should be - search the whole drive"
+   },
+   {
+    "cmd": "markreport proof -m $HOSTNAME -k proof.txt -v '<FLAG>' && markreport shot -m $HOSTNAME -t proof",
+    "explanation": "On KALI: record the flag in the report tool and tag the screenshot, so the write-up has it in the right place"
+   }
+  ],
+  "seeAlso": [
+   {
+    "id": "v3-exam-3",
+    "title": "Proof & Screenshot Requirements",
+    "why": "what the exam guide requires a proof screenshot to show"
+   },
+   {
+    "id": "v4-tool-markkit",
+    "label": "markreport"
+   }
+  ],
+  "workflow": true
+ },
+ {
   "id": "v3-sa-postwin-standalone",
   "phase": "Standalone: Windows Post-Exploitation",
   "title": "Windows post-exploit — the order to do it in",
@@ -17048,6 +17142,104 @@
    }
   ],
   "seeAlso": null
+ },
+ {
+  "id": "v8-sa-proof-lin",
+  "phase": "Standalone: Linux Post-Exploitation",
+  "title": "Capture proof flags - local.txt and proof.txt, one screenshot each",
+  "description": "local.txt is the low-priv proof, proof.txt the admin/root proof. Capture each with the flag, whoami, hostname and the IP in ONE screenshot - no screenshot, no points. Tick the box in the Workbook (User / Root) the moment you have it; the score bar counts those.",
+  "commands": [
+   {
+    "cmd": "cat ~/local.txt /home/*/local.txt 2>/dev/null; id; hostname; ip -4 a | grep inet",
+    "explanation": "LINUX, low-priv user: local.txt in your home or another user's. id, host, IP in the same terminal"
+   },
+   {
+    "cmd": "cat /root/proof.txt; id; hostname; ip -4 a | grep inet",
+    "explanation": "LINUX, root: proof.txt in /root. Only readable as root - a permission denied here means you are not done escalating"
+   }
+  ],
+  "links": [
+   {
+    "label": "OffSec Proof Guide",
+    "url": "https://help.offsec.com/hc/en-us/articles/360040165632-OSCP-Exam-Guide"
+   }
+  ],
+  "tools": [
+   {
+    "label": "Flameshot",
+    "url": "https://github.com/flameshot-org/flameshot"
+   },
+   {
+    "label": "OSCP report template (noraj)",
+    "url": "https://github.com/noraj/OSCP-Exam-Report-Template-Markdown"
+   }
+  ],
+  "guides": [
+   {
+    "label": "Importance of Report Writing",
+    "url": "https://offsec.com/blog/importance-of-report-writing-for-pen-testers"
+   }
+  ],
+  "kind": "check",
+  "objective": "Convert the access you have into evidence that will be credited - the flag plus proof of who and where you are, in one interactive shell, before anything can revert.",
+  "env": "linux",
+  "prereqs": [
+   {
+    "text": "A shell on the target",
+    "need": "shell"
+   },
+   {
+    "text": "For proof.txt, elevated access. local.txt is readable at user level and is worth capturing before you attempt escalation",
+    "need": "root"
+   }
+  ],
+  "expected": "A 32-character hex string, then your user, the hostname and the box's IP - all four in one capture. Note the value in this card's Evidence box and tick User or Root on the box in the Workbook; the score bar moves when you do.",
+  "interpretation": "A standalone has two flags, 10 points each: local.txt as the user you land as, proof.txt as Administrator/root. The screenshot must show the flag, who you are, the hostname and the interface IP together - a flag on its own scores nothing, and a screenshot taken later in a different shell has been rejected. local.txt is readable by the low-priv user and is where the points are if escalation fails, so capture it BEFORE you start privesc, not after. proof.txt needs root or Administrator: a permission denied is the box telling you the escalation is not finished. Put the value in Evidence immediately: it is also your proof the shell existed if the box reverts.",
+  "decision": [
+   {
+    "set": "done_find",
+    "when": "Flag read, screenshot taken with user, host and IP, value noted in Evidence and the box ticked in the Workbook. Record it in Evidence, then: the post-exploitation steps on this tab.",
+    "next": "v8-postlinux-user"
+   },
+   {
+    "set": "review",
+    "when": "local.txt captured but proof.txt is permission denied - escalation is not finished. Come back after a foothold, a credential or a tunnel - or after privesc."
+   },
+   {
+    "set": "done_none",
+    "when": "No flag file anywhere on the drive after a full search - note it, re-check the box is the assigned IP, and move on. COMPLETE."
+   },
+   {
+    "set": "blocked",
+    "when": "No shell on this host yet - this card waits for the foothold. Note what is missing, and come back when you have it."
+   }
+  ],
+  "alternatives": [
+   {
+    "cmd": "find / -name local.txt -o -name proof.txt 2>/dev/null",
+    "explanation": "Linux: same search. A flag in an odd place is still the flag, but read it from the shell that owns it"
+   },
+   {
+    "cmd": "markreport proof -m $HOSTNAME -k proof.txt -v '<FLAG>' && markreport shot -m $HOSTNAME -t proof",
+    "explanation": "On KALI: record the flag in the report tool and tag the screenshot, so the write-up has it in the right place"
+   },
+   {
+    "cmd": "echo '==== PROOF CAPTURE - SCREENSHOT THIS ===='; cat /root/proof.txt; id; hostname; ip -4 a | grep inet; echo '===='",
+    "explanation": "Linux banner form, for a screenshot that is obviously the proof block when you are sorting 40 images at report time"
+   }
+  ],
+  "seeAlso": [
+   {
+    "id": "v3-exam-3",
+    "title": "Proof & Screenshot Requirements",
+    "why": "what the exam guide requires a proof screenshot to show"
+   },
+   {
+    "id": "v4-tool-markkit",
+    "label": "markreport"
+   }
+  ],
+  "workflow": true
  },
  {
   "id": "v8-postlinux-user",
@@ -18142,7 +18334,7 @@
   "id": "v3-sa-43",
   "phase": "AD Set: 3 Loot & State",
   "title": "Capture proof flags - local.txt and proof.txt, one screenshot each",
-  "description": "local.txt is the low-priv proof, proof.txt the admin/root proof. Capture each with the flag, whoami, hostname and the IP in ONE screenshot - no screenshot, no points. Paste every flag into Loot the moment you have it; the score bar counts them.",
+  "description": "local.txt is the low-priv proof, proof.txt the admin/root proof. Capture each with the flag, whoami, hostname and the IP in ONE screenshot - no screenshot, no points. Tick the box in the Workbook (User / Root) the moment you have it; the score bar counts those.",
   "commands": [
    {
     "cmd": "type %USERPROFILE%\\Desktop\\local.txt & whoami & hostname & ipconfig | findstr IPv4",
@@ -18196,12 +18388,12 @@
     "need": "root"
    }
   ],
-  "expected": "A 32-character hex string, then your user, the hostname and the box's IP - all four in one capture. Paste the flag into Loot's flag grid for this box straight away; the score bar moves when you do.",
-  "interpretation": "Two flags per standalone, one per AD box (proof.txt only on the DC and members counts as the 20/10). The screenshot must show the flag, who you are, the hostname and the interface IP together - a flag on its own scores nothing, and a screenshot taken later in a different shell has been rejected. local.txt is readable by the low-priv user and is where the points are if escalation fails, so capture it BEFORE you start privesc, not after. proof.txt needs root or Administrator: a permission denied is the box telling you the escalation is not finished. Type the flag into Loot immediately: it is also your proof the shell existed if the box reverts.",
+  "expected": "A 32-character hex string, then your user, the hostname and the box's IP - all four in one capture. Note the value in this card's Evidence box and tick User or Root on the box in the Workbook; the score bar moves when you do.",
+  "interpretation": "Two flags per standalone, one per AD box (proof.txt only on the DC and members counts as the 20/10). The screenshot must show the flag, who you are, the hostname and the interface IP together - a flag on its own scores nothing, and a screenshot taken later in a different shell has been rejected. local.txt is readable by the low-priv user and is where the points are if escalation fails, so capture it BEFORE you start privesc, not after. proof.txt needs root or Administrator: a permission denied is the box telling you the escalation is not finished. Put the value in Evidence immediately: it is also your proof the shell existed if the box reverts.",
   "decision": [
    {
     "set": "done_find",
-    "when": "Flag read, screenshot taken with user, host and IP, value pasted into Loot. Record it in Evidence, then: loot the box for credentials.",
+    "when": "Flag read, screenshot taken with user, host and IP, value in Evidence and the box ticked in the Workbook. Record it in Evidence, then: loot the box for credentials.",
     "next": "v4-ad-lowpriv"
    },
    {

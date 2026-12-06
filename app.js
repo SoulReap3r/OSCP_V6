@@ -4760,26 +4760,9 @@ function renderLoot(){
     const creds=L.creds.map((c,idx)=>({c,idx})).filter(({c})=>{const k=lootGroupOf(c);return k===g||k==='none'});
     sec.append(lootCredTable(creds,g));
     sec.append(lootSpray(creds.map(x=>x.c),g));
-    sec.append(lootFlagGrid(boxes[g],g));
     body.append(sec);
   }
 
-  // Flags recorded against a box that no longer exists, or of another type
-  const known=new Set(state.workspaces.map(m=>m.name));
-  const stray=L.flags.map((f,idx)=>({f,idx})).filter(({f})=>!known.has(f.machine||f.source)||!['local.txt','proof.txt'].includes(f.type));
-  if(stray.length){
-    const os=lootSec('stray','Other flags ('+stray.length+')',true);
-    os.append(el('p','Recorded against a box that is no longer in the workspace list. Retag or delete.','muted'));
-    const tbl=el('table','','loot-table');const tb=el('tbody');
-    for(const {f,idx} of stray){
-      const tr=el('tr');
-      tr.append(el('td',f.machine||f.source||'—','mono'),el('td',f.type||'—'));
-      const v=el('td');v.append(el('span',f.value||f.text||'—','flag-chip'));tr.append(v);
-      const d=el('td');const del=el('button','✕','loot-del');del.onclick=()=>{L.flags.splice(idx,1);save();renderLoot()};d.append(del);tr.append(d);
-      tb.append(tr);
-    }
-    tbl.append(tb);os.append(tbl);body.append(os);
-  }
 }
 
 /* One table per section, one header row per source box, so the columns line
@@ -4962,43 +4945,6 @@ function lootSpray(creds,g){
   if(machineAccts.length)
     d.append(el('p','Left out of users.txt: '+machineAccts.join(', ')+' (machine accounts have random 120-character passwords).','muted spray-excluded'));
   return d;
-}
-
-/* One row per box with a slot for each flag. Pasting a flag marks the box
-   owned (local.txt = user, proof.txt = root), so the score above, the Findings
-   page and the workbook all agree. */
-function lootFlagGrid(list,g){
-  const wrap=el('div',null,'loot-flags');
-  wrap.append(el('h3','Flags','loot-h'));
-  if(!list.length){wrap.append(el('p',g==='ad'?'No AD boxes yet: set a workspace role to member or DC.':'No standalone boxes yet.','loot-empty'));return wrap}
-  const tbl=el('table','','loot-table loot-flag-grid');
-  const cg=document.createElement('colgroup');
-  for(const w of ['24%','','','4.5em']){const c=document.createElement('col');if(w)c.style.width=w;cg.append(c)}
-  tbl.append(cg);
-  const thead=el('thead');const htr=el('tr');
-  for(const h of ['Box','local.txt','proof.txt','Pts'])htr.append(el('th',h));
-  thead.append(htr);tbl.append(thead);
-  const tb=el('tbody');
-  for(const m of list){
-    const tr=el('tr');tr.dataset.box=m.name;
-    const nt=el('td',null,'loot-flag-box');
-    nt.append(el('b',m.name||'—'),el('small',(m.target||'no IP')+(m.role==='dc'?' · DC':m.role==='member'?' · member':''),'muted'));
-    tr.append(nt);
-    for(const type of ['local.txt','proof.txt']){
-      const td=el('td');const pts=lootSlotPoints(m,type);
-      const inp=el('input',null,'loot-flag-in'+(lootFlag(m,type)?' got':''));
-      inp.dataset.type=type;
-      inp.placeholder=pts?'paste '+type+' ('+pts+')':'paste '+type;
-      inp.value=(lootFlag(m,type)||{}).value||'';
-      inp.onchange=()=>setLootFlag(m,type,inp.value);
-      td.append(inp);tr.append(td);
-    }
-    const p=machinePoints(m);
-    tr.append(el('td',p.got+'/'+p.max,'mono loot-flag-pts'+(p.got===p.max?' full':'')));
-    tb.append(tr);
-  }
-  tbl.append(tb);wrap.append(tbl);
-  return wrap;
 }
 
 /* ---------- Theme ---------- */
