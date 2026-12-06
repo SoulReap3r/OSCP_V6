@@ -12153,6 +12153,48 @@
     "id": "v6-exp-intro",
     "label": "The three questions - known vulnerability, misconfiguration, credential"
    }
+  ],
+  "leads": [
+   {
+    "see": "sudo -l lists anything (NOPASSWD or with your password)",
+    "then": "GTFOBins the binary - the single most common Linux root on the exam",
+    "next": "v3-sa-30"
+   },
+   {
+    "see": "groups: docker, lxd, disk, adm, shadow, video",
+    "then": "Group abuse - docker and lxd are instant root, disk reads any file, adm reads logs for passwords",
+    "next": "v3-lpe-9"
+   },
+   {
+    "see": "Old kernel in uname -a (3.x, 4.4-4.8) or old distro in os-release",
+    "then": "Note the version now; kernel exploit only after the misconfig and credential routes fail",
+    "next": "v3-lpe-4"
+   },
+   {
+    "see": "A root-owned process in ps running a script, cron-like loop, or custom binary",
+    "then": "Check if you can write the script, its directory or anything on its PATH; pspy to watch it fire",
+    "next": "v3-sa-31"
+   },
+   {
+    "see": "mysql / postgres / redis running as root in ps",
+    "then": "Database as root: UDF, COPY FROM PROGRAM or config write - and its config file holds a password",
+    "next": "v3-sa-36f"
+   },
+   {
+    "see": "A port in ss -tulnp bound to 127.0.0.1 only",
+    "then": "Forward it to Kali and work it as a new service - it was hidden from the scan",
+    "next": "v3-sa-36"
+   },
+   {
+    "see": "Web root, app config, .git, backups or a .bash_history in your path",
+    "then": "Password hunting first - a database or app password reused for root or another user",
+    "next": "v3-sa-35"
+   },
+   {
+    "see": "Nothing jumps out",
+    "then": "Normal. Run linPEAS, read it with peasread, then SUID, capabilities, writable files in order",
+    "next": "v3-sa-28"
+   }
   ]
  },
  {
@@ -14874,6 +14916,58 @@
    {
     "id": "v6-exp-intro",
     "label": "The three questions - known vulnerability, misconfiguration, credential"
+   }
+  ],
+  "leads": [
+   {
+    "see": "SeImpersonatePrivilege or SeAssignPrimaryTokenPrivilege in whoami /priv",
+    "then": "Potato. GodPotato / PrintSpoofer with nc.exe from ~/evil - SYSTEM in one command on most service accounts",
+    "next": "v3-sa-39"
+   },
+   {
+    "see": "SeBackupPrivilege",
+    "then": "Copy SAM and SYSTEM with the backup semantics, dump the local admin hash, pass it",
+    "next": "v3-wpe-1"
+   },
+   {
+    "see": "SeDebugPrivilege / SeLoadDriverPrivilege / SeManageVolumePrivilege",
+    "then": "Dump LSASS or load a driver - privilege-specific card",
+    "next": "v3-wpe-2"
+   },
+   {
+    "see": "You are in Administrators but the shell is Medium integrity",
+    "then": "Not a dead end: UAC bypass, or spend the credential over RDP / WinRM for a High-integrity session",
+    "next": "v3-sa-42"
+   },
+   {
+    "see": "A second account like daveadmin / svc_* / backup_* in net user",
+    "then": "Try your password on it first (reuse), then hunt its password in files, registry and history",
+    "next": "v3-sa-41"
+   },
+   {
+    "see": "Old build in systeminfo (2016/2019 with few hotfixes, Win7/8, 2008/2012)",
+    "then": "Kernel is a last resort, but note the build now - wes-ng against systeminfo later",
+    "next": "v3-sa-42c"
+   },
+   {
+    "see": "Third-party services in tasklist /svc (backup agents, Jenkins, FileZilla, XAMPP, custom .exe)",
+    "then": "Service misconfigs: unquoted path, writable binary or folder, weak service ACL",
+    "next": "v3-sa-38"
+   },
+   {
+    "see": "A port in netstat -ano bound to 127.0.0.1 only (3306, 8080, 5985, 1433, custom)",
+    "then": "Forward it to Kali and work it as a new service - it was hidden from the scan",
+    "next": "v3-wpe-12"
+   },
+   {
+    "see": "Backup Operators, Server Operators, DnsAdmins, Print Operators, Hyper-V Admins in whoami /groups",
+    "then": "Group-specific abuse - each is a known path to SYSTEM or DA",
+    "next": "v3-sa-42b"
+   },
+   {
+    "see": "Nothing jumps out",
+    "then": "Normal. Run winPEAS and read it with the reading card, then the vector cards in order",
+    "next": "v3-sa-37"
    }
   ]
  },
@@ -22293,7 +22387,29 @@
   ],
   "links": [],
   "tools": [],
-  "priority": 1
+  "priority": 1,
+  "leads": [
+   {
+    "see": "SeImpersonatePrivilege (service account, IIS, MSSQL, WinRM footholds)",
+    "then": "Potato to SYSTEM now - the fastest route on a member server",
+    "next": "v3-sa-39"
+   },
+   {
+    "see": "Already in Administrators but Medium integrity (WinRM/evil-winrm shells)",
+    "then": "Skip the escalation: mimikatz and secretsdump work from an elevated runas / UAC bypass or straight over SMB with the same credential",
+    "next": "v3-sa-42"
+   },
+   {
+    "see": "Nothing in whoami /priv or /groups",
+    "then": "Before grinding local privesc, check BloodHound: your user may already own another host. Then the Windows privesc tab",
+    "next": "v3-wpe-0"
+   },
+   {
+    "see": "Local admin achieved",
+    "then": "Dump: SAM, LSA secrets, cached creds, LSASS - every secret feeds the spray loop",
+    "next": "v3-ad-5"
+   }
+  ]
  },
  {
   "id": "v3-ade-3",

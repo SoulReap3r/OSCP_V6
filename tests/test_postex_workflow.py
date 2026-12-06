@@ -126,6 +126,31 @@ with atlas(960, 1200) as (page, js, qsa, texts, attrs, errors):
         js("return document.querySelector('.task-card[data-id=\"'+arguments[0]+'\"]').classList.contains('collapsed')", smb[0]['id']))
     js("localStorage.removeItem('oscp-atlas-card-open');collapseOverride.clear()")
 
+    # ── orientation cards carry an "if you see / then" routing table ───────
+    n = js("return data.filter(i=>Array.isArray(i.leads)&&i.leads.length).map(i=>i.id)")
+    chk('the three situational-awareness cards carry leads',
+        set(n) >= {'v3-wpe-0', 'v3-lpe-0', 'v4-ad-14-localpriv'}, str(n))
+    bad = js("""return data.flatMap(i=>(i.leads||[]).filter(L=>L.next&&!data.some(x=>x.id===L.next)).map(L=>i.id+':'+L.next))""")
+    chk('every lead points at a card that exists', not bad, str(bad))
+    js("""state={version:2,active:0,workspaces:[{...fresh('WIN'),target:'10.0.0.9',os:'windows',
+          ports:[{port:'445',open:true}],checks:{}}],loot:{creds:[],flags:[]},domainChecks:{},credVal:{}};
+          indexTaskScope();save();fields();setPhase('Standalone: Windows Privilege Escalation');setPage('checklist');renderAll();""")
+    page.wait_for_timeout(800)
+    rows = js("""const c=document.querySelector('.task-card[data-id="v3-wpe-0"]');
+        return c?[...c.querySelectorAll('.leads-row')].map(r=>r.querySelector('.leads-see').textContent):null""")
+    chk('the Windows awareness card renders one row per lead',
+        rows is not None and len(rows) == 10 and 'SeImpersonatePrivilege' in rows[0], str(rows))
+    js("""document.querySelector('.task-card[data-id="v3-wpe-0"] .leads-btn').click()""")
+    page.wait_for_timeout(500)
+    chk('the row button jumps to the named card',
+        bool(js("return document.querySelector('.task-card[data-id=\"v3-sa-39\"].jump-flash')")))
+    js("applyMode('exam');renderAll()")
+    page.wait_for_timeout(600)
+    chk('exam mode still draws the table (it is the action, not background reading)',
+        js("""const d=document.querySelector('.task-card[data-id="v3-wpe-0"] details.sec-if-you-see-this-do-this-next');
+            return !!d&&getComputedStyle(d).display!=='none'&&d.querySelectorAll('.leads-row').length===10"""))
+    js("applyMode('reference');renderAll()")
+
     chk('no JS errors', not errors, str(errors))
 
 chk.finish()

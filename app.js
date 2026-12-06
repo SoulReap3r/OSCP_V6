@@ -1990,7 +1990,7 @@ function renderChecklist(){
        COLLAPSED rather than hidden - under pressure you want less to read, but
        when you are stuck you still need the detail one click away. */
     const EXAM_OPEN=new Set(['Objective','Expected output','Decision','Evidence',
-                             'When this applies']);
+                             'When this applies','If you see this, do this next']);
     const examMode=atlasMode()==='exam';
     const section=(label,...nodes)=>{
       const d=document.createElement('details');
@@ -2546,6 +2546,26 @@ function renderChecklist(){
     if(i.expected){
       const ep=el('p',null,'sec-text sec-expected');ep.append(hlText(i.expected,q));
       section('Expected output',ep);
+    }
+    /* "If you see X, do Y next": the routing table on the orientation cards.
+       Shown in both modes - it is the action, not background reading. Each
+       row's card link walks to that card; a card gated off this box still
+       opens, so the user sees why it does not apply. */
+    if(Array.isArray(i.leads)&&i.leads.length){
+      const tbl=el('table',null,'leads-table');
+      const hr=el('tr');hr.append(el('th','If you see'),el('th','Then'),el('th',''));tbl.append(hr);
+      for(const L of i.leads){
+        const tr=el('tr',null,'leads-row');
+        tr.append(el('td',L.see,'leads-see'),el('td',L.then,'leads-then'));
+        const td=el('td',null,'leads-go');
+        const tgt=L.next?data.find(x=>x.id===L.next):null;
+        if(tgt){
+          const b=el('button',tgt.title.replace(/\s*\([^)]*\)\s*$/,'')+' →','leads-btn');
+          b.title='Go to: '+tgt.title;b.onclick=()=>gotoTaskById(tgt.id);td.append(b);
+        }
+        tr.append(td);tbl.append(tr);
+      }
+      section('If you see this, do this next',tbl);
     }
     /* Tool cards carry the tool's own --help, captured on this Kali, as a
        manual. Monospace and folded: it is there to check a flag, not to read. */

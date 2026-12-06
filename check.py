@@ -74,6 +74,7 @@ def check_schema(data):
     issues = []
     STATUSES = {'todo', 'working', 'done', 'done_find', 'done_none', 'na', 'blocked', 'review'}
     ENVS = {'kali', 'windows', 'linux', 'either'}
+    ids = {i['id'] for i in data}
     for i in data:
         if not i.get('objective'):
             issues.append(f"{i['id']}: no objective (unconverted)")
@@ -96,6 +97,11 @@ def check_schema(data):
         for dd in i.get('decision') or []:
             if dd.get('set') not in STATUSES:
                 issues.append(f"{i['id']}: decision status {dd.get('set')!r}")
+        for L in i.get('leads') or []:
+            if not L.get('see') or not L.get('then'):
+                issues.append(f"{i['id']}: lead needs both 'see' and 'then'")
+            if L.get('next') and L['next'] not in ids:
+                issues.append(f"{i['id']}: lead points at unknown card {L['next']!r}")
         if i.get('kind') == 'check':
             for f in ('expected', 'interpretation'):
                 if not i.get(f):
