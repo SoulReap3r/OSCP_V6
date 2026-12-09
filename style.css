@@ -190,6 +190,10 @@ html[data-palette="mono"]{
 .mark-bad:hover,.mark-bad.on{color:var(--stop);border-color:var(--stop);background:var(--stop-bg)}
 .cmd-block.res-good .cmd-code{border:2px solid var(--ok)}
 .cmd-block.res-bad .cmd-code{border:2px solid var(--stop)}
+/* A verdict strikes the command through in its own colour: done and worked
+   (green), done and failed (red). The text stays readable for the copy. */
+.cmd-block.res-good .cmd-code{text-decoration:line-through;text-decoration-color:var(--ok);text-decoration-thickness:2px}
+.cmd-block.res-bad .cmd-code{text-decoration:line-through;text-decoration-color:var(--stop);text-decoration-thickness:2px}
 .cmd-block.res-bad{opacity:.72}
 .cmd-block.res-bad:hover{opacity:1}
 
@@ -2374,3 +2378,31 @@ html,body{overflow-x:clip} /* not hidden: that makes body a scroll container and
   background:var(--brand);color:var(--on-accent);font-weight:700;font-size:var(--fs-sm);
   padding:var(--s2) var(--s4);border-radius:var(--r-md);box-shadow:var(--shadow-3);max-width:20em;
   white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+/* Access-method picker on multi-route cards */
+.access-bar{display:flex;flex-wrap:wrap;align-items:center;gap:var(--s2);margin:0 0 var(--s3);padding:var(--s2) var(--s3);background:var(--s-2);border:1px dashed var(--line);border-radius:var(--r-md)}
+.access-lab{font-family:var(--font-mono);font-size:var(--fs-xs);letter-spacing:.06em;text-transform:uppercase;color:var(--tx-3);margin-right:var(--s1)}
+.access-chip{font-size:var(--fs-xs);padding:var(--s1) var(--s3);border-radius:var(--r-pill);border:1px solid var(--line-strong);background:var(--s-1);color:var(--tx-1);cursor:pointer}
+.access-chip:hover{border-color:var(--brand);color:var(--brand)}
+.access-chip.on{background:var(--brand);border-color:var(--brand);color:var(--on-accent);font-weight:700}
+.access-note{font-size:var(--fs-xs);color:var(--tx-3);margin-left:auto}
+.cmd-block.access-hide{display:none}
+
+/* Sectioned workflow cards: one heading per section, numbered primaries,
+   fallbacks folded under the step they back up. */
+.wf-section{margin:var(--s5) 0 var(--s2);padding-bottom:var(--s1);border-bottom:1px solid var(--line);
+  font-family:var(--font-mono);font-size:var(--fs-xs);font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:var(--cat,var(--brand))}
+.cmd-list>.wf-section:first-of-type{margin-top:var(--s2)}
+.cmd-block{position:relative}
+.step-no{position:absolute;left:-.2rem;top:.1rem;min-width:1.6em;height:1.6em;display:inline-flex;align-items:center;justify-content:center;
+  border-radius:50%;background:var(--cat,var(--brand));color:var(--on-accent);font-family:var(--font-mono);font-size:var(--fs-xs);font-weight:700;z-index:1}
+.cmd-block:has(>.step-no) .cmd-explain-wrap{padding-left:1.9em}
+.fallback-wrap{margin:var(--s1) 0 var(--s3) 1.9em}
+.fallback-sum{cursor:pointer;list-style:none;font-size:var(--fs-xs);font-weight:600;color:var(--warn,#d98a1c);padding:var(--s1) 0;user-select:none}
+.fallback-sum::-webkit-details-marker{display:none}
+.fallback-sum:hover{text-decoration:underline}
+.fallback-cmd{margin:var(--s2) 0 var(--s2) var(--s4);padding-left:var(--s4);border-left:3px solid var(--warn,#d98a1c)}
+.fallback-cmd .cmd-explain{font-size:var(--fs-sm)}
+.fallback-when{font-size:var(--fs-xs);color:var(--tx-2);margin-bottom:var(--s1)}
+.fallback-badge{display:inline-block;font-family:var(--font-mono);font-size:.65rem;font-weight:700;letter-spacing:.1em;
+  padding:0 var(--s2);margin-right:var(--s1);border-radius:var(--r-sm);background:var(--warn,#d98a1c);color:#1a1205}

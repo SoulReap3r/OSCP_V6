@@ -448,7 +448,8 @@ try:
     check('the duplicated ligolo card was slimmed, not deleted',
           js("""return (()=>{const a=window.__CURRICULUM__.find(i=>i.id==='v3-ad-8'),
              b=window.__CURRICULUM__.find(i=>i.id==='v3-pivot-0');
-             const ac=(a.commands||[]).concat(a.alternatives||[]).map(c=>c.cmd);
+             // the reference card dropped its stray "clip " prefixes and keeps the NIC check in its description
+             const ac=(a.commands||[]).concat(a.alternatives||[]).map(c=>c.cmd.replace(/^clip /,'')).filter(c=>!/^ipconfig/.test(c));
              const bc=new Set((b.commands||[]).concat(b.alternatives||[]).map(c=>c.cmd));
              return ac.length<=4 && ac.every(c=>bc.has(c));})()"""))
 

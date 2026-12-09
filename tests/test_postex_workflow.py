@@ -152,6 +152,42 @@ with atlas(960, 1200) as (page, js, qsa, texts, attrs, errors):
             return !!d&&getComputedStyle(d).display!=='none'&&d.querySelectorAll('.leads-row').length===10"""))
     js("applyMode('reference');renderAll()")
 
+    # ── sectioned card: route picker, headings, numbering, folded fallbacks ──
+    js("""localStorage.removeItem('oscp-atlas-access');state.workspaces[0].os='windows';save();fields();
+          phase='Reference: Pivoting & Tunneling';renderAll();
+          document.querySelector('.task-card[data-id="v3-pivot-0"]').classList.remove('collapsed')""")
+    page.wait_for_timeout(700)
+    C = '.task-card[data-id="v3-pivot-0"]'
+    chips = js("return [...document.querySelectorAll('" + C + " .access-chip')].map(c=>c.textContent)")
+    chk('the Ligolo card offers one chip per Windows route and none for Linux on a Windows box',
+        chips[0] == 'all routes' and 'WIN · evil-winrm' in chips and not any(c.startswith('LINUX') for c in chips), str(chips))
+    js("[...document.querySelectorAll('" + C + " .access-chip')].find(c=>c.textContent==='WIN · evil-winrm').click()")
+    page.wait_for_timeout(700)
+    # primaries = visible blocks that are not inside a fallback fold
+    prim = js("return [...document.querySelectorAll('" + C + " .cmd-list > .cmd-block')].filter(b=>!b.classList.contains('access-hide')).map(b=>[b.querySelector('.step-no')?b.querySelector('.step-no').textContent:'',b.querySelector('code.cmd-code').textContent])")
+    nums = [n for n, _ in prim]
+    chk('evil-winrm primaries are numbered 1..N with no gaps', nums == [str(k) for k in range(1, len(nums) + 1)], str(nums))
+    cmds = [c for _, c in prim]
+    chk('the evil-winrm route reads proxy, http, connect, iwr, kill, start, check, autoroute, verify',
+        cmds[0].startswith('sudo ligolo-proxy') and 'http.server 8081' in cmds[1] and cmds[2].startswith('evil-winrm')
+        and cmds[3].startswith('iwr') and 'Stop-Process' in cmds[4] and cmds[5].startswith('Start-Process')
+        and cmds[6] == 'Get-Process agent' and cmds[7] == 'autoroute' and cmds[8].startswith('nmap'), str([c[:30] for c in cmds]))
+    chk('no other route leaks into the evil-winrm view',
+        not any(c.startswith(('certutil', 'smbclient', 'scp ', 'impacket-wmiexec', 'taskkill')) for c in cmds), str([c[:20] for c in cmds]))
+    heads = js("return [...document.querySelectorAll('" + C + " .wf-section')].map(h=>h.textContent)")
+    chk('each section heading appears once, in order', heads == ['KALI SETUP', 'UPLOAD', 'RUN', 'TUNNEL', 'VERIFY'], str(heads))
+    folds = js("return [...document.querySelectorAll('" + C + " .fallback-wrap')].map(d=>[d.open,d.querySelector('.fallback-sum').textContent,d.querySelectorAll('.cmd-block').length])")
+    chk('two fallback folds: the upload one and the tunnel one, both collapsed',
+        len(folds) == 2 and not folds[0][0] and not folds[1][0] and folds[0][2] == 1 and folds[1][2] == 3, str(folds))
+    chk('fallbacks carry no step number', js("return document.querySelectorAll('" + C + " .fallback-wrap .step-no').length") == 0)
+    chk('the tunnel fold holds the manual lines with an <iface> placeholder, nothing on the main path',
+        js("return [...document.querySelectorAll('" + C + " .fallback-wrap')][1].textContent.includes(\"'<iface>'\")")
+        and not any('tuntap' in c or 'ip route add' in c or 'start --tun' in c for c in cmds))
+    chk('the fallback says when to use it', 'Use when: no HTTP route back to Kali' in js("return document.querySelector('" + C + " .fallback-wrap .fallback-when').textContent"))
+    chk('route tags are gone from the visible text', not js("return [...document.querySelectorAll('" + C + " .cmd-explain')].some(e=>/\\[WIN|\\[LINUX/.test(e.textContent))"))
+    chk('the choice is remembered per card', js("return JSON.parse(localStorage.getItem('oscp-atlas-access'))['v3-pivot-0']") == 'WIN · evil-winrm')
+    js("localStorage.removeItem('oscp-atlas-access')")
+
     chk('no JS errors', not errors, str(errors))
 
 chk.finish()

@@ -1741,6 +1741,81 @@ document.addEventListener('dragover',ev=>{
   else if(y>h-edge)dy=Math.ceil(max*(y-(h-edge))/edge);
   if(dy)window.scrollBy(0,dy);
 });
+const ACCESS_KEY='oscp-atlas-access';
+function accessChoice(id){try{return (JSON.parse(localStorage.getItem(ACCESS_KEY)||'{}'))[baseId(id)]||''}catch(e){return ''}}
+function setAccessChoice(id,v){try{const o=JSON.parse(localStorage.getItem(ACCESS_KEY)||'{}');if(v)o[baseId(id)]=v;else delete o[baseId(id)];localStorage.setItem(ACCESS_KEY,JSON.stringify(o))}catch(e){}}
+function cmdObjForKey(i,key){
+  if(/^w/.test(key))return (i.alternatives||[])[+key.slice(1)];
+  if(/^\d+$/.test(key))return (i.commands||[])[+key];
+  return null;
+}
+const routeOS=r=>/^WIN/i.test(r)?'WIN':/^LINUX/i.test(r)?'LINUX':'';
+/* Lays out a route-and-section command list: an access-method picker that
+   folds the routes you did not pick, section headings shown once, primaries
+   numbered 1..N with no gaps, and fallbacks folded under their primary. All
+   driven by per-command fields (section, route, fallback, useWhen), so any
+   card can use it. */
+function armWorkflowLayout(list,i,w){
+  const meta=[...list.querySelectorAll('.cmd-block')].map(b=>{
+    const o=cmdObjForKey(i,b.dataset.key)||{};
+    return {b,route:o.route||'',section:o.section||'',fallback:!!o.fallback,useWhen:o.useWhen||''};
+  });
+  const sectioned=meta.some(m=>m.section);
+  const os=(w&&w.os)||'unknown';
+  // ---- access-method picker ----
+  const routed=meta.filter(m=>m.route);
+  if(routed.length>=2&&[...new Set(routed.map(m=>m.route))].length>=2){
+    const methods=[...new Set(routed.map(m=>m.route))];
+    const chosen=accessChoice(i.id);
+    const bar=el('div',null,'access-bar');
+    bar.append(el('span','I reach the box by','access-lab'));
+    const mk=(label,val)=>{const chip=el('button',label,'access-chip'+((val===chosen)?' on':''));chip.type='button';
+      chip.onclick=e=>{e.stopPropagation();setAccessChoice(i.id,val===chosen?'':val);renderChecklist()};return chip};
+    bar.append(mk('all routes',''));
+    for(const m of methods){const mos=routeOS(m);
+      if((os==='windows'&&mos==='LINUX')||(os==='linux'&&mos==='WIN'))continue;
+      bar.append(mk(m,m));}
+    for(const mt of meta){
+      if(!mt.route)continue;const mos=routeOS(mt.route);
+      const osHide=(os==='windows'&&mos==='LINUX')||(os==='linux'&&mos==='WIN');
+      const mHide=chosen&&mt.route!==chosen;
+      if(osHide||mHide)mt.b.classList.add('access-hide');
+    }
+    list.prepend(bar);
+  }
+  if(!sectioned)return;
+  const vis=meta.filter(m=>!m.b.classList.contains('access-hide'));
+  // ---- section headings + numbering of primaries ----
+  let num=0,lastSection=null;
+  for(const m of vis){
+    if(m.fallback)continue;
+    if(m.section&&m.section!==lastSection){lastSection=m.section;m.b.before(el('div',m.section,'wf-section'))}
+    num++;
+    m.b.prepend(el('span',String(num),'step-no'));
+  }
+  // ---- fold fallbacks under their preceding primary ----
+  for(let x=0;x<vis.length;x++){
+    if(!vis[x].fallback)continue;
+    let p=x-1;while(p>=0&&vis[p].fallback)p--;
+    const run=[];let y=x;while(y<vis.length&&vis[y].fallback){run.push(vis[y]);y++;}
+    if(p>=0){
+      const det=el('details',null,'fallback-wrap');
+      const sum=document.createElement('summary');sum.className='fallback-sum';
+      sum.textContent='\u25B8 If that fails ('+run.length+')';
+      det.ontoggle=()=>{sum.textContent=(det.open?'\u25BE':'\u25B8')+' If that fails ('+run.length+')'};
+      det.append(sum);
+      for(const f of run){
+        f.b.classList.add('fallback-cmd');
+        if(f.useWhen){const uw=el('div',null,'fallback-when');uw.append(el('span','FALLBACK','fallback-badge'),document.createTextNode(' Use when: '+f.useWhen));f.b.prepend(uw)}
+        det.append(f.b);
+      }
+      vis[p].b.after(det);
+    }
+    x=y-1;
+  }
+  const sumEl=list.closest('details')&&list.closest('details').querySelector('summary');
+  if(sumEl)sumEl.textContent='Commands ('+num+')';
+}
 function armTabDrop(btn,ph){
   btn.ondragover=ev=>{if(!dragId)return;ev.preventDefault();ev.dataTransfer.dropEffect='move';btn.classList.add('drop-target')};
   btn.ondragleave=()=>btn.classList.remove('drop-target');
@@ -2450,9 +2525,14 @@ function renderChecklist(){
       entries.push(...cmdsMovedInto(i.id));
       entries=applyCmdOrder(entries,i.id);
       const base=(i.commands||[]).filter((c,ci)=>!hiddenMap[ci]).length;
+      // A "sectioned" card (steps carry section/route/fallback fields) is laid
+      // out by armWorkflowLayout: it draws the headings, numbers the primaries
+      // and folds the fallbacks, so the plain "Then, in this order" divider and
+      // the baked-in "Step N:" prefix are left off here.
+      const sectioned=(i.commands||[]).concat(i.alternatives||[]).some(c=>c&&c.section);
       let dividerDone=false,stepNo=0;
       for(const en of entries){
-        if(en.wf&&!dividerDone){
+        if(en.wf&&!dividerDone&&!sectioned){
           dividerDone=true;
           const lab=el('div',null,'wf-divider');
           lab.append(el('span','Then, in this order','sec-label'));
@@ -2483,7 +2563,7 @@ function renderChecklist(){
         let b;
         if(en.wf){
           stepNo++;
-          const prefix='Step '+(base+stepNo)+': ';
+          const prefix=sectioned?'':'Step '+(base+stepNo)+': ';
           const step={...en.cmd,explanation:prefix+(en.cmd.explanation||'')};
           b=renderCmd(step,en.key,false,active);
           b.classList.add('wf-cmd');
@@ -2546,6 +2626,13 @@ function renderChecklist(){
         putChk(w,i.id,{...cur,custom:arr});save();renderChecklist();
       };
       list.append(addBtn);
+
+      /* Access-method picker. Steps whose explanation carries a
+         "[WIN · evil-winrm]" / "[LINUX · SSH creds]" style tag belong to one
+         way of reaching the box; pick the way you have and the others fold.
+         Untagged lines (Kali, the proxy console) always stay. The OS of the
+         box hides the other OS's routes without being asked. */
+      armWorkflowLayout(list,i,w);
 
       details.append(list);
       // The <details> carries its own "Commands (N)" summary, so an outer
