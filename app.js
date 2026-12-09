@@ -1768,10 +1768,10 @@ function armWorkflowLayout(list,i,w){
     const methods=[...new Set(routed.map(m=>m.route))];
     const chosen=accessChoice(i.id);
     const bar=el('div',null,'access-bar');
-    bar.append(el('span','I reach the box by','access-lab'));
+    bar.append(el('span',i.pickerLabel||'I reach the box by','access-lab'));
     const mk=(label,val)=>{const chip=el('button',label,'access-chip'+((val===chosen)?' on':''));chip.type='button';
       chip.onclick=e=>{e.stopPropagation();setAccessChoice(i.id,val===chosen?'':val);renderChecklist()};return chip};
-    bar.append(mk('all routes',''));
+    bar.append(mk(i.pickerAll||'all routes',''));
     for(const m of methods){const mos=routeOS(m);
       if((os==='windows'&&mos==='LINUX')||(os==='linux'&&mos==='WIN'))continue;
       bar.append(mk(m,m));}

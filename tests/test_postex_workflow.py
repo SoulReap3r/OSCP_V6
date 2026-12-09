@@ -188,6 +188,25 @@ with atlas(960, 1200) as (page, js, qsa, texts, attrs, errors):
     chk('the choice is remembered per card', js("return JSON.parse(localStorage.getItem('oscp-atlas-access'))['v3-pivot-0']") == 'WIN · evil-winrm')
     js("localStorage.removeItem('oscp-atlas-access')")
 
+    # ── Loot & State: access-level picker on the AD state card ─────────────
+    js("""localStorage.removeItem('oscp-atlas-access');phase='AD Set: 3 Loot & State';renderAll();
+          document.querySelector('.task-card[data-id="v4-ad-state"]').classList.remove('collapsed')""")
+    page.wait_for_timeout(700)
+    S = '.task-card[data-id="v4-ad-state"]'
+    lab = js("return document.querySelector('" + S + " .access-lab').textContent")
+    chips = js("return [...document.querySelectorAll('" + S + " .access-chip')].map(c=>c.textContent)")
+    chk('the state card asks for your access level', lab == 'My access on this box is'
+        and chips == ['show every level', 'Not sure', 'Low-priv user', 'Local admin', 'SYSTEM', 'Domain admin'], f'{lab} {chips}')
+    js("[...document.querySelectorAll('" + S + " .access-chip')].find(c=>c.textContent==='Local admin').click()")
+    page.wait_for_timeout(700)
+    la = js("return [...document.querySelectorAll('" + S + " .cmd-list > .cmd-block')].filter(b=>!b.classList.contains('access-hide')).map(b=>[b.querySelector('.step-no').textContent,b.querySelector('code.cmd-code').textContent])")
+    chk('Local admin shows shell, proof, dump, spray - numbered 1..4',
+        [n for n, _ in la] == ['1', '2', '3', '4'] and la[0][1].startswith('impacket-psexec')
+        and 'proof.txt' in la[1][1] and la[2][1].startswith('impacket-secretsdump') and '--local-auth' in la[3][1], str(la))
+    chk('no other level leaks into Local admin',
+        not any(('mk.exe' in c or 'winPEAS' in c or 'local.txt' in c or '-just-dc' in c or c == 'whoami /all') for _, c in la), str([c[:25] for _, c in la]))
+    js("localStorage.removeItem('oscp-atlas-access')")
+
     chk('no JS errors', not errors, str(errors))
 
 chk.finish()
