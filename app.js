@@ -2615,9 +2615,12 @@ function renderChecklist(){
       };
       paintMark(verdict);
       cmdRow.append(code,vMark);
+      /* 2026-12-10 (v9): step:true is an instruction with nothing to run (connect
+         with your Remmina profile): the text is the step, no code box or copy. */
+      if(cmd.step)cmdBlock.classList.add('cmd-step');
       /* 2026-12-10 (v9): a Kali line on a card you mostly work from the target
          looks different, so it is not typed into the evil-winrm prompt. */
-      if(cmd.env==='kali'&&kaliMinority){cmdBlock.classList.add('cmd-kali');cmdBlock.append(el('div','RUN ON KALI — not in your shell','kali-badge'))}
+      if(cmd.env==='kali'&&kaliMinority){cmdBlock.classList.add('cmd-kali');cmdBlock.append(el('div','RUN ON KALI','kali-badge'))}
       cmdBlock.append(cmdRow);
       if(cmd.callout)cmdBlock.append(el('div',cmd.callout,'cmd-callout'));
       const actions=el('div',null,'cmd-actions');

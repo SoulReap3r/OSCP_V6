@@ -234,6 +234,36 @@ def check_ad_tab_names(data):
      if stale else ok('every "AD Set: ..." in card text names a current AD tab'))
 
 
+# The same for prose pointers: "→ <name> tab" must end with the name of a tab
+# that exists - a phase (full or without its "Standalone: " style prefix,
+# "Reference: X" also as "X Reference") or one of the AD-loop labels app.js
+# draws (AD_TAB_LABELS, AD_BRANCH).
+def check_arrow_tab_names(data):
+    names = set()
+    for ph in {i['phase'] for i in data}:
+        short = ph.split(': ', 1)[-1]
+        names |= {ph.lower(), short.lower()}
+        if ph.startswith('Reference: '):
+            names.add((short + ' Reference').lower())
+    app = io.open(os.path.join(HERE, 'app.js'), encoding='utf-8').read()
+    m = re.search(r'const AD_TAB_LABELS=\{(.*?)\};', app, re.S)
+    if m:
+        names |= {v.lower() for v in re.findall(r":'([^']+)'", m.group(1))}
+    m = re.search(r"const AD_BRANCH=\{label:'([^']+)'", app)
+    if m:
+        names.add(m.group(1).lower())
+    texts = [(i['id'], json.dumps({k: v for k, v in i.items() if k != 'phase'}, ensure_ascii=False)) for i in data]
+    texts.append(('custom-methodology.js', io.open(os.path.join(HERE, 'custom-methodology.js'), encoding='utf-8').read()))
+    stale = []
+    for where, t in texts:
+        for m in re.finditer(r'→\s*([^→\n"\\]{1,80}?)\s+tab\b', t):
+            ref = m.group(1).strip().lower()
+            if not any(ref.endswith(n) for n in names):
+                stale.append(f'{where}: → {m.group(1)} tab')
+    (bad(f'{len(stale)} "→ ... tab" pointers name a tab that does not exist', stale)
+     if stale else ok('every "→ ... tab" pointer names a current tab'))
+
+
 def main():
     quick = '--quick' in sys.argv
     data = json.load(io.open(CURR_JSON, encoding='utf-8'))
@@ -246,6 +276,7 @@ def main():
     check_links(data)
     check_served(data)
     check_ad_tab_names(data)
+    check_arrow_tab_names(data)
     if quick:
         print('  skip  per-command shell parsing (--quick)')
     else:

@@ -2409,9 +2409,15 @@ html,body{overflow-x:clip} /* not hidden: that makes body a scroll container and
 
 /* 2026-12-10 (v9): Kali lines on target-side cards, the whoami callout, the
    WinRM note on a demoted line, and the box's Access default on a chip. */
-.cmd-block.cmd-kali{border-left:3px solid #a97bff;background:rgba(169,123,255,.08);padding-left:var(--s2)}
-.kali-badge{display:inline-block;font-family:var(--font-mono);font-size:.65rem;font-weight:700;letter-spacing:.08em;
-  padding:0 var(--s2);margin:0 0 var(--s1);border-radius:var(--r-sm);background:#a97bff;color:#140a26}
+/* 2026-12-10 (v9): the Kali badge takes the accent of the card's own group
+   (--cat: Standalone teal, AD amber, Reference purple), the same variable the
+   card header and the active tab chip use, with --on-accent for the text, so
+   it follows the theme and keeps the tab chip's contrast in light and dark. */
+.cmd-block.cmd-kali{border-left:3px solid var(--cat,var(--line-strong));background:var(--cat-soft,transparent);padding-left:var(--s2)}
+.kali-badge{display:inline-block;align-self:flex-start;width:max-content;font-family:var(--font-mono);font-size:.65rem;font-weight:700;letter-spacing:.08em;
+  padding:0 var(--s2);margin:0 0 var(--s1);border-radius:var(--r-sm);background:var(--cat-deep,var(--cat));color:#fff}
+/* dark mode: the bright accent with the theme's dark on-accent text, like the active tab chip */
+html.dark .kali-badge{background:var(--cat);color:var(--on-accent)}
 .cmd-callout{margin-top:var(--s1);padding:var(--s1) var(--s2);border-left:3px solid var(--warn);background:var(--warn-bg);
   color:var(--tx-1,inherit);font-size:var(--fs-sm);font-weight:600}
 .access-warn{color:var(--warn)}
@@ -2435,3 +2441,6 @@ html,body{overflow-x:clip} /* not hidden: that makes body a scroll container and
   border-left:3px solid var(--c-ad,var(--line-strong));background:var(--s-1);border-radius:var(--r-sm)}
 .route-links.access-hide{display:none}
 .rl-lab{font-family:var(--font-mono);font-size:var(--fs-xs);font-weight:700;letter-spacing:var(--track-label);text-transform:uppercase;color:var(--tx-2)}
+/* 2026-12-10 (v9): an instruction step - the text is the step, nothing to copy. */
+.cmd-block.cmd-step .cmd-row,.cmd-block.cmd-step .copy-btn,.cmd-block.cmd-step .edit-btn,.cmd-block.cmd-step .reset-btn,.cmd-block.cmd-step .out-btn{display:none}
+.cmd-block.cmd-step .cmd-explain{font-weight:600;color:var(--tx-1,inherit)}
