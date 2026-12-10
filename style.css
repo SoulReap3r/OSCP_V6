@@ -2362,6 +2362,11 @@ html,body{overflow-x:clip} /* not hidden: that makes body a scroll container and
 .loot-spray-panel>summary::before{content:'▸ '}
 .loot-spray-panel[open]>summary::before{content:'▾ '}
 .spray-dl{margin-top:var(--s3)}
+.loot-hint-row td{padding:0 var(--s4) var(--s3);border-bottom:1px solid var(--line)}
+.loot-hint{background:var(--warn-bg);border-left:2px solid var(--warn-line);border-radius:var(--r-sm);padding:var(--s3)}
+.loot-hint-lab{font-size:var(--fs-xs);font-weight:700;color:var(--tx-2);margin-bottom:var(--s2)}
+.loot-hint-cmd{margin:2px 0}
+.loot-hint-note{margin-top:var(--s2);font-size:var(--fs-xs)}
 .spray-panel{margin-top:var(--s4);padding-top:var(--s3);border-top:1px solid var(--line)}
 .spray-cmd{margin:var(--s2) 0}
 .spray-cmd-lab{font-size:var(--fs-xs);font-weight:700;color:var(--tx-2);margin-bottom:2px}

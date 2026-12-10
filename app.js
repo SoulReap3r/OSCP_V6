@@ -5401,6 +5401,7 @@ function lootCredTable(rows,g){
 function lootCredRow(items){
   const L=loot();
   const c0=items[0].c;
+  const isAutologon=/^\? \(autologon\)/.test(c0.user||'');
   // the representative cred for works/via editing: the one with a known host
   const cw=(items.map(x=>x.c).find(c=>c.works&&c.works!=='unknown'))||c0;
   const tr=el('tr');
@@ -5485,8 +5486,9 @@ function lootCredRow(items){
     const saveBtn=el('button','✓','loot-save');saveBtn.title='Save';
     saveBtn.onclick=()=>{
       const nu=uIn.value.trim();
-      // renaming the user applies to every secret merged into this row
-      if(nu&&nu!==cw.user)items.forEach(({c})=>c.user=nu);
+      // renaming the user applies to every secret merged into this row;
+      // naming the autologon owner clears its "find the owner" note and ⚠
+      if(nu&&nu!==cw.user)items.forEach(({c})=>{c.user=nu;if(isAutologon)delete c.note});
       cw.works=wIn.value.trim();cw.via=vIn.value.trim();save();renderAll();
     };
     const cancel=el('button','✕','loot-del');cancel.title='Cancel';cancel.onclick=()=>renderAll();
@@ -5494,7 +5496,23 @@ function lootCredRow(items){
     uIn.focus();
   };
   dtd.append(editBtn);tr.append(dtd);
-  return tr;
+  if(!isAutologon)return tr;
+  // "Find the owner" hint under an autologon row: two reg queries to run on the
+  // box the dump came from, so you can name the account behind DefaultPassword.
+  const hintTr=el('tr',null,'loot-hint-row');
+  const htd=el('td');htd.colSpan=6;
+  const box=el('div',null,'loot-hint');
+  box.append(el('div','Find the owner — run on the box the dump came from:','loot-hint-lab'));
+  for(const cmd of ['reg query "HKLM\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Winlogon" /v DefaultUserName',
+                    'reg query "HKLM\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Winlogon" /v DefaultDomainName']){
+    const row=el('div',null,'cmd-row loot-hint-cmd');
+    const code=el('code',null,'cmd-code');code.append(highlightCmd(cmd));
+    const copy=el('button','Copy','copy-btn');copy.onclick=()=>copyText(cmd,copy);
+    row.append(code,copy);box.append(row);
+  }
+  box.append(el('div','DefaultDomainName = the domain → set scope Domain; = the hostname → Local. Empty → leave as is.','muted loot-hint-note'));
+  htd.append(box);hintTr.append(htd);
+  const frag=document.createDocumentFragment();frag.append(tr,hintTr);return frag;
 }
 
 /* Spray lists for one group, and a filled nxc spray panel. Lists build

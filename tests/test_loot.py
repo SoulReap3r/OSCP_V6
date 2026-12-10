@@ -199,6 +199,16 @@ with atlas(960, 1500) as (page, js, qsa, texts, attrs, errors):
     chk('the old/text password is kept and flagged old',
         js("return state.loot.creds.some(c=>c.secret==='SvcDomOldPass'&&/old/i.test(c.note||''))"))
     chk('a clean import yields roughly ten rows, no service rows', 7 <= len(rows) <= 12, str(len(rows)) + ' rows: ' + str([r[0] for r in rows]))
+    # autologon "Find the owner" hint
+    hint = js("""const rows=[...document.querySelectorAll('#loot-body .loot-cred-table tbody tr')];
+        const ar=rows.find(r=>r.querySelector&&r.querySelector('.loot-user')&&/autologon/.test(r.querySelector('.loot-user').textContent));
+        const hr=ar&&ar.nextElementSibling;
+        return hr&&hr.classList.contains('loot-hint-row')?[...hr.querySelectorAll('code.cmd-code')].map(c=>c.textContent):null""")
+    chk('autologon row shows a Find-the-owner hint with the two Winlogon reg queries',
+        hint and len(hint) == 2 and all('Winlogon' in c and 'reg query' in c for c in hint)
+        and any('DefaultUserName' in c for c in hint) and any('DefaultDomainName' in c for c in hint), str(hint))
+    chk('only autologon rows get the hint (one hint row on this import)',
+        js("return document.querySelectorAll('#loot-body .loot-hint-row').length") == 1)
     real = [e for e in errors if 'fonts.g' not in e]
     chk('no JS errors after the MS01 import', not real, str(real[:3]))
 
