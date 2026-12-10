@@ -76,13 +76,36 @@ with atlas(960, 1200) as (page, js, qsa, texts, attrs, errors):
     sa_steps = js("phase=arguments[0];renderAll();return [...document.querySelectorAll('" + '.task-card[data-id^="v3-sa-postwin-standalone"] .wf-cmd' + "')].length", 'Standalone: Windows Post-Exploitation')
     chk('the standalone post-ex card is a workflow as well', sa_steps >= 5, str(sa_steps))
     chk('and has the same two pickers', js("return !!document.querySelector('.task-card[data-id=\"v3-sa-postwin-standalone\"] .access-bar:not(.shell-bar)')&&!!document.querySelector('.task-card[data-id=\"v3-sa-postwin-standalone\"] .shell-bar')"))
-    lx = js("phase=arguments[0];renderAll();const c=document.querySelector('.task-card[data-id^=\"v3-sa-postlinux\"]');"
-            "return {first:c.querySelector('.cmd-code').textContent,steps:[...c.querySelectorAll('.wf-cmd code.cmd-code')].map(s=>s.textContent)}",
-            'Standalone: Linux Post-Exploitation')
-    chk('linux post-ex leads with the flag', lx['first'].startswith('cat /root/proof.txt'), lx['first'])
-    lorder = ['unshadow', 'authorized_keys', "grep -ri 'password", 'krb5', 'ss -tlnp', 'nxc ssh 10.0.0.5', 'ssh -i']
-    chk('linux: crack > keys > loot > domain check > position > spray > keys out, in that order',
-        all(k in c for k, c in zip(lorder, lx['steps'])) and len(lx['steps']) == 7, str([c[:30] for c in lx['steps']]))
+    L = '.task-card[data-id="v3-sa-postlinux"]'
+    def lview(route):
+        js("phase=arguments[0][0];setAccessChoice('v3-sa-postlinux',arguments[0][1]);rememberCollapse('v3-sa-postlinux',false);renderAll()",
+           ['Standalone: Linux Post-Exploitation', route]); page.wait_for_timeout(600)
+        return js("""const c=document.querySelector(arguments[0]);
+            return {chips:[...c.querySelectorAll('.access-bar .access-chip')].map(e=>e.textContent),
+                    shellbar:!!c.querySelector('.shell-bar'),
+                    secs:[...c.querySelectorAll('.wf-section')].map(e=>e.textContent),
+                    steps:[...c.querySelectorAll('.cmd-list > .cmd-block')].filter(b=>!b.classList.contains('access-hide')).map(b=>[(b.querySelector('.step-no')||{}).textContent,b.querySelector('code.cmd-code').textContent]),
+                    all:[...c.querySelectorAll('.cmd-block')].filter(b=>!b.classList.contains('access-hide')).map(b=>b.querySelector('code.cmd-code').textContent)}""", L)
+    lx = lview('')
+    chk('linux post-ex asks how you are root here', lx['chips'] == ['show all', 'SSH creds / key (from Kali)', 'User shell + sudo', 'Root shell on the box'], str(lx['chips']))
+    chk('and has no shell picker - one syntax on Linux', not lx['shellbar'])
+    lx = lview('SSH creds / key (from Kali)')
+    chk('linux creds route: shell, proof, dump, loot, network, spray', lx['secs'] == ['SHELL', 'PROOF', 'DUMP', 'LOOT', 'NETWORK', 'SPRAY'], str(lx['secs']))
+    chk('linux creds route: ssh, sudo -i, then the flag, numbered 1..N',
+        [c for _, c in lx['steps'][:3]] == ["ssh '<USER>'@10.0.0.5", 'sudo -i', 'cat /root/proof.txt; id; hostname; ip a']
+        and [n for n, _ in lx['steps']] == [str(n) for n in range(1, len(lx['steps']) + 1)], str(lx['steps'][:4]))
+    chk('the key login is a fallback under ssh', any(c.startswith('chmod 600 id_rsa') for c in lx['all']) and not any(c.startswith('chmod 600') for _, c in lx['steps']))
+    lx = lview('User shell + sudo')
+    chk('linux sudo route: a TTY before sudo, no ssh login',
+        lx['steps'][0][1].startswith("python3 -c 'import pty") and lx['steps'][1][1] == 'sudo -i' and not any(c.startswith("ssh '<USER>'@10.0.0.5") for c in lx['all']), str(lx['steps'][:3]))
+    lx = lview('Root shell on the box')
+    chk('linux root-shell route: TTY, then the flag, no sudo',
+        lx['steps'][0][1].startswith("python3 -c 'import pty") and lx['steps'][1][1].startswith('cat /root/proof.txt') and 'sudo -i' not in lx['all'], str(lx['steps'][:3]))
+    lorder = ['john shadow', 'id_rsa', 'bash_history', 'authorized_keys', "grep -ri 'password", 'krb5', 'ss -tlnp', 'nxc ssh 10.0.0.5', 'ssh -i']
+    after = [c for _, c in lx['steps'][3:]]
+    chk('linux: crack > keys > history > loot > domain check > position > spray > keys out, in that order',
+        all(k in c for k, c in zip(lorder, after)) and len(after) == len(lorder), str([c[:30] for c in after]))
+    js("localStorage.removeItem('oscp-atlas-access')")
     js("phase=arguments[0];renderAll()", PH); page.wait_for_timeout(600)
 
     # ── the domain takeover tell ───────────────────────────────────────────
