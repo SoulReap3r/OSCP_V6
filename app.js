@@ -908,6 +908,16 @@ const GROUP_META={exam:'Exam Rules',standalone:'Standalone Machine',ad:'AD Set',
    takeover. Old phase names are migrated in applyUserLayout so a saved
    layout, a moved card or the remembered tab keep working. */
 const PHASE_RENAMES={
+  /* 2026-12-10 (v9, later): the AD group follows the OSCP assumed-breach
+     flow - 1 Breach, 2 Escalate, 3 Post-Exploitation, 4 Pivot (new: the
+     tunnel cards out of Find next host), 5 Find next host, 6 Spray & Paths,
+     7 "If spray fails" (Service enum / Web app / Service exploit drawn as one
+     branch), 8 Move to next host (loop banner back to 2), 9 Domain Takeover.
+     Every older name maps straight to its current one (one lookup, no chain). */
+  'AD Set: 4 Find next host':'AD Set: 5 Find next host',
+  'AD Set: 5 Spray & Paths':'AD Set: 6 Spray & Paths',
+  'AD Set: 6 Move to next host':'AD Set: 8 Move to next host',
+  'AD Set: 7 Domain Takeover':'AD Set: 9 Domain Takeover',
   /* 2026-12-10 (v9): "Loot & State" became "Post-Exploitation". The "Which
      state am I in?" cards decide how you escalate, so they moved to the top of
      the Escalate tabs; Post-Exploitation holds what you do once you are admin
@@ -921,19 +931,18 @@ const PHASE_RENAMES={
   'Standalone: Loot & Proof (Linux)':'Standalone: Linux Post-Exploitation',
   'AD Set: 3 Loot & State':'AD Set: 3 Post-Exploitation',
   'AD Set: 3 Loot & Proof':'AD Set: 3 Post-Exploitation',
-  'AD Set: 5 Move to next host':'AD Set: 6 Move to next host',
-  'AD Set: 6 Spray & Paths':'AD Set: 5 Spray & Paths',
+  'AD Set: 5 Move to next host':'AD Set: 8 Move to next host',
   'AD Set: Assume-Breach Workflow':'AD Set: 1 Breach',
   'AD Set: Unauthenticated Fallback':'AD Set: 1 Breach',
   'AD Set: Initial Foothold':'AD Set: 1 Breach',
   'AD Set: 2 Foothold':'AD Set: 1 Breach',
   'AD Set: Windows Post-Exploitation':'AD Set: 3 Post-Exploitation',
   'AD Set: 5 Loot & State':'AD Set: 3 Post-Exploitation',
-  'AD Set: Credential Attacks':'AD Set: 5 Spray & Paths',
-  'AD Set: Lateral Movement':'AD Set: 6 Move to next host',
-  'AD Set: 7 Pivot & Move':'AD Set: 6 Move to next host',
-  'AD Set: Domain Escalation':'AD Set: 7 Domain Takeover',
-  'AD Set: 8 Domain Takeover':'AD Set: 7 Domain Takeover',
+  'AD Set: Credential Attacks':'AD Set: 6 Spray & Paths',
+  'AD Set: Lateral Movement':'AD Set: 8 Move to next host',
+  'AD Set: 7 Pivot & Move':'AD Set: 8 Move to next host',
+  'AD Set: Domain Escalation':'AD Set: 9 Domain Takeover',
+  'AD Set: 8 Domain Takeover':'AD Set: 9 Domain Takeover',
 };
 function migratePhase(ph){return PHASE_RENAMES[ph]||ph}
 /* Tab order comes from the curriculum's order, not from wherever a moved
@@ -949,21 +958,54 @@ function phaseOrderList(){
 /* Labels for the standalone tabs when they sit inside the AD loop. */
 const AD_TAB_LABELS={
   'Standalone: Windows Privilege Escalation':'2 Escalate',
-  'Standalone: Service Enumeration':'4 Service enum',
-  'Standalone: Web Attacks':'4 Web app',
-  'Standalone: Service Exploitation':'6 Service exploit',
+  'Standalone: Service Enumeration':'Service enum',
+  'Standalone: Web Attacks':'Web app',
+  'Standalone: Service Exploitation':'Service exploit',
 };
+/* The three service tabs are one branch of the AD loop, taken when the spray
+   finds nothing that opens the next host - drawn as one numbered group. */
+const AD_BRANCH={label:'7 If spray fails',phases:['Standalone: Service Enumeration','Standalone: Web Attacks','Standalone: Service Exploitation']};
+/* A one-line banner over a tab's cards. go: a tab to switch to; links: cards
+   (in any tab) to open. adOnly: only when this box is in the AD set. */
+const PHASE_BANNERS={
+  'AD Set: 4 Pivot':{text:'Dual-homed host? Tunnel before you look for the next one. The full references live in Reference:',
+    links:[['v3-pivot-0','Ligolo-ng — the pivot to reach for first'],['v3-ref-3d','Double pivoting (multi-hop)']]},
+  'AD Set: 6 Spray & Paths':{text:'Spray every dumped credential and hash across every internal host first - then BloodHound paths.'},
+  'AD Set: 8 Move to next host':{text:'Loop: once you are on the new host, switch the workbook to it and go back to 2 Escalate.',
+    go:['Standalone: Windows Privilege Escalation','↻ Back to 2 Escalate'],cls:'loop'},
+  'Standalone: Service Enumeration':{text:'7 If spray fails: nothing you hold opens the next host, so attack its services directly.',adOnly:true},
+  'Standalone: Web Attacks':{text:'7 If spray fails: nothing you hold opens the next host, so attack its web app directly.',adOnly:true},
+  'Standalone: Service Exploitation':{text:'7 If spray fails: exploit the service you enumerated. A shell here goes to 8 Move to next host, then back to 2 Escalate.',adOnly:true},
+};
+function jumpToCard(id){
+  const hit=data.find(i=>i.id===id);if(!hit)return;
+  if(typeof rememberCollapse==='function')rememberCollapse(id,false);
+  setPhase(hit.phase);if(page!=='checklist')setPage('checklist');else renderAll();
+  setTimeout(()=>{const card=document.querySelector('.task-card[data-id="'+CSS.escape(id)+'"]');
+    if(card){card.scrollIntoView({behavior:'smooth',block:'start'});card.classList.add('jump-flash');setTimeout(()=>card.classList.remove('jump-flash'),1300)}},60);
+}
+function renderPhaseBanner(checks,w){
+  let pb=$('phase-banner');
+  if(!pb){pb=el('div',null,'phase-banner');pb.id='phase-banner';(checks.closest('.content-wrap')||checks).before(pb)}
+  const b=PHASE_BANNERS[phase];
+  const ad=!!w&&(w.role==='member'||w.role==='dc');
+  if(!b||(b.adOnly&&!ad)){pb.hidden=true;pb.replaceChildren();return}
+  pb.hidden=false;pb.className='phase-banner'+(b.cls?' pb-'+b.cls:'');
+  const kids=[el('span',b.text,'pb-text')];
+  if(b.go){const g=el('button',b.go[1],'pb-btn');g.type='button';g.onclick=()=>{setPhase(b.go[0]);renderAll();window.scrollTo(0,0)};kids.push(g)}
+  for(const [id,lab] of (b.links||[])){const l=el('button',lab,'pb-btn pb-link');l.type='button';l.onclick=()=>jumpToCard(id);kids.push(l)}
+  pb.replaceChildren(...kids);
+}
 const AD_SHARED_PHASES=[
-  /* The exam loop, Windows only for now: 1 Breach (the given credential to a
-     shell on MS01 and local.txt), 2 Escalate, 3 Post-Exploitation, 4 Find next
-     host (domain enumeration, the internal network, the tunnel, and the next
-     host's services and web app), 5 Move to next host (the door, or exploit
-     a service) - then back to 2 on the new workspace - 6 Spray & Paths,
-     7 Domain Takeover. */
+  /* The exam loop (see PHASE_RENAMES, 2026-12-10): 1 Breach, 2 Escalate (the
+     shared Windows PE tab), 3 Post-Exploitation, 4 Pivot, 5 Find next host,
+     6 Spray & Paths, 7 If spray fails (the three shared service tabs, drawn
+     as one branch - AD_BRANCH), 8 Move to next host - back to 2 on the new
+     workspace - and 9 Domain Takeover. */
   {phase:'Standalone: Windows Privilege Escalation',after:'AD Set: 1 Breach'},
-  {phase:'Standalone: Service Enumeration',after:'AD Set: 4 Find next host'},
+  {phase:'Standalone: Service Enumeration',after:'AD Set: 6 Spray & Paths'},
   {phase:'Standalone: Web Attacks',after:'Standalone: Service Enumeration'},
-  {phase:'Standalone: Service Exploitation',after:'AD Set: 6 Move to next host'},
+  {phase:'Standalone: Service Exploitation',after:'Standalone: Web Attacks'},
 ];
 
 /* Merge anything the user defined in custom-methodology.js into the curriculum.
@@ -1431,7 +1473,7 @@ function renderTabsAndProgress(){
       const pct=total?Math.round(done/total*100):0;
       const full=done===total&&total>0;
       const b=el('button',null,'tab-btn'+(p===phase?' active':'')+(full?' complete':''));
-      b.title=p;
+      b.title=p;b.dataset.phase=p;
       const lab=(key==='ad'&&AD_TAB_LABELS[p])||shortLabel(p);
       b.append(el('span',lab,'tab-label'));
       b.append(el('span',abbrev(lab),'tab-abbr'));
@@ -1450,6 +1492,16 @@ function renderTabsAndProgress(){
       const less=el('button','Hide what does not apply','tab-btn tab-ghost');
       less.onclick=()=>{showAllTabs=false;renderAll()};
       tabBtns.push(less);
+    }
+    if(key==='ad'){
+      const inBr=tabBtns.filter(b=>AD_BRANCH.phases.includes(b.dataset.phase));
+      if(inBr.length){
+        const br=el('div',null,'tab-branch');br.append(el('span',AD_BRANCH.label,'tab-branch-lab'));
+        const at=tabBtns.indexOf(inBr[0]);
+        br.append(...inBr);
+        const rest=tabBtns.filter(b=>!inBr.includes(b));rest.splice(at,0,br);
+        tabBtns.length=0;tabBtns.push(...rest);
+      }
     }
     body.replaceChildren(...tabBtns);
   }
@@ -1980,6 +2032,7 @@ function renderChecklist(){
   const naCards=showAllTabs?[]:shown.filter(i=>!portApplies(i));
   if(naCards.length)shown=shown.filter(i=>portApplies(i));
 
+  renderPhaseBanner(checks,w);
   checks.replaceChildren(...shown.map(i=>{
     const c=chk(w,i.id);
     const group=classifyPhase(i.phase);

@@ -216,9 +216,9 @@ with atlas(960, 1200) as (page, js, qsa, texts, attrs, errors):
     chk('returning it removes the empty tab again', js("return ![...document.querySelectorAll('.tab-btn')].find(b=>b.title==='AD Set: Loot Run')"))
 
     # ── a moved card must not drag its new tab out of order ────────────────
-    js("""state.layout.phase['v3-sa-26']='AD Set: 6 Move to next host';applyUserLayout();save();renderAll()"""); page.wait_for_timeout(600)
+    js("""state.layout.phase['v3-sa-26']='AD Set: 8 Move to next host';applyUserLayout();save();renderAll()"""); page.wait_for_timeout(600)
     adl = [t.split('\n')[0] for t in texts('#tab-group-ad .tab-btn') if 'hidden' not in t]
-    chk('tab order follows the curriculum, not the moved card', adl[0].startswith('1 Breach') and adl[-1].startswith('7 Domain Takeover'), str(adl))
+    chk('tab order follows the curriculum, not the moved card', adl[0].startswith('1 Breach') and adl[-1].startswith('9 Domain Takeover'), str(adl))
     js("moveCardToPhase('v3-sa-26',data.find(i=>i.id==='v3-sa-26')._orig.phase)"); page.wait_for_timeout(400)
 
     # ── dragging near the window edge scrolls the page ─────────────────────

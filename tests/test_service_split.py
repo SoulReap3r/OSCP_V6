@@ -61,7 +61,7 @@ with atlas() as (page, js, qsa, texts, attrs, errors):
     chk('both tabs are under Standalone Machines', ENUM in sa and EXPL in sa, str(sa))
     chk('both are shared into the AD set', ENUM in ad and EXPL in ad, str(ad))
     chk('and still sit before Domain Escalation',
-        ad.index(EXPL) < ad.index('AD Set: 7 Domain Takeover'),
+        ad.index(EXPL) < ad.index('AD Set: 9 Domain Takeover'),
         str([t.split(': ')[-1] for t in ad]))
     chk('no JS errors', not errors, str(errors))
 
