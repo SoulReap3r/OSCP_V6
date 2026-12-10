@@ -228,8 +228,8 @@ with atlas(960, 1200) as (page, js, qsa, texts, attrs, errors):
               indexTaskScope();save();fields();setPhase('Standalone: Windows Privilege Escalation');setPage('checklist');renderAll();
               return [...document.querySelectorAll('#checks .task-card')].map(c=>c.dataset.id)""", role)
     sa, ad = state_cards('standalone'), state_cards('member')
-    chk('standalone box: Escalate leads with the standalone state card, then situational awareness', sa[:2] == ['v8-sa-state-win', 'v3-wpe-0'] and 'v4-ad-state' not in sa, str(sa[:3]))
-    chk('AD member: AD state card, situational awareness, low-priv loot - no standalone twin', ad[:3] == ['v4-ad-state', 'v3-wpe-0', 'v4-ad-lowpriv'] and 'v8-sa-state-win' not in ad, str(ad[:4]))
+    chk('standalone box: Escalate leads with situational awareness, then the standalone state card', sa[:2] == ['v3-wpe-0', 'v8-sa-state-win'] and 'v4-ad-state' not in sa, str(sa[:3]))
+    chk('AD member: situational awareness, AD state card, spray/Kerberoast - no standalone twin', ad[:3] == ['v3-wpe-0', 'v4-ad-state', 'v4-ad-lowpriv'] and 'v8-sa-state-win' not in ad, str(ad[:4]))
     nums = js("""const out={};for(const ph of ['AD Set: 1 Breach','Standalone: Windows Privilege Escalation','AD Set: 3 Post-Exploitation']){
           setPhase(ph);renderAll();out[ph]=[...document.querySelectorAll('#checks .task-card .tn-digits')].map(e=>+e.textContent)}
           setPhase('Standalone: Windows Privilege Escalation');renderAll();return out""")

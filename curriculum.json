@@ -15074,6 +15074,174 @@
   "seeAlso": null
  },
  {
+  "id": "v3-wpe-0",
+  "phase": "Standalone: Windows Privilege Escalation",
+  "title": "Windows situational awareness",
+  "description": "First commands on any Windows foothold. Understand who you are, what the system is, what's running, and what network connections exist. This guides your entire privesc strategy.",
+  "commands": [
+   {
+    "cmd": "whoami /all",
+    "explanation": "Who you are, your groups AND your privileges in one command - SeImpersonatePrivilege is the one to spot. SeImpersonate → card 5, SeBackup → 6, SeDebug → 7, Backup Operators/DnsAdmins/Server Operators etc → 8"
+   },
+   {
+    "cmd": "systeminfo",
+    "explanation": "OS version, build and architecture, plus the installed hotfixes - the basis for any kernel path"
+   },
+   {
+    "cmd": "net user && net localgroup administrators",
+    "explanation": "Local users and who is in the Administrators group"
+   },
+   {
+    "cmd": "tasklist /svc && netstat -ano",
+    "explanation": "Running processes with their services, and active connections with PIDs"
+   }
+  ],
+  "links": [
+   {
+    "label": "HackTricks – Windows PrivEsc",
+    "url": "https://book.hacktricks.wiki/en/windows-hardening/windows-local-privilege-escalation/index.html"
+   },
+   {
+    "label": "LOLBAS",
+    "url": "https://lolbas-project.github.io/"
+   }
+  ],
+  "tools": [
+   {
+    "label": "Seatbelt",
+    "url": "https://github.com/GhostPack/Seatbelt"
+   },
+   {
+    "label": "PEASS-ng (LinPEAS/WinPEAS)",
+    "url": "https://github.com/peass-ng/PEASS-ng"
+   },
+   {
+    "label": "PrivescCheck",
+    "url": "https://github.com/itm4n/PrivescCheck"
+   }
+  ],
+  "guides": [
+   {
+    "label": "Windows PrivEsc for OSCP (Cheat Sheet)",
+    "url": "https://medium.com/@saintlafi/windows-privilege-escalation-for-oscp-and-beyond-cheat-sheet-b2c4a025dc6c"
+   },
+   {
+    "label": "OSCP Notes: Windows PrivEsc",
+    "url": "https://medium.com/@TheHuskyHacker/oscp-notes-windows-privesc-cheatsheet-1c71a792f545"
+   },
+   {
+    "label": "Windows PrivEsc: Automated Script",
+    "url": "https://www.hackingarticles.in/window-privilege-escalation-automated-script/"
+   }
+  ],
+  "kind": "check",
+  "objective": "Build the baseline picture of a fresh Windows foothold - who you are, what the host is, what runs - to choose a privesc direction.",
+  "env": "windows",
+  "prereqs": [
+   {
+    "text": "A shell on the target",
+    "need": "shell"
+   }
+  ],
+  "expected": "whoami /all shows your SID, group memberships and the privilege table. systeminfo shows the build and hotfix list. net user / net localgroup administrators list the local accounts and admins. tasklist /svc and netstat map processes and connections. Nothing here should error on a normal shell.",
+  "interpretation": "This is orientation, not exploitation: its job is to point you at the right follow-up card, so read it for direction rather than expecting a win. The highest-value line is the privilege table - SeImpersonate, SeBackup, SeDebug or SeLoadDriver each select a specific exploitation card. Membership in Administrators but running at medium integrity is a UAC situation, not a dead end. Antivirus and third-party services in tasklist tell you what may eat your payloads later. The one trap is reading absence as safety: a quiet enumeration only means the easy signals are not here, not that the host is unescalatable - work the specific vectors next.\n\nRead your own token before trying anything: whoami /priv decides the route, and two of the nine challenge-lab standalones had no SeImpersonatePrivilege at all, which rules out the whole potato family before you start. Note also that a privilege listed as Disabled is still yours - the exploit enables it - so only a privilege that is absent from the list is genuinely unavailable.\n\nRead the account list for pairs. A user called dave alongside daveadmin is the course’s own example: the second account is the privileged one, and the password you already have is often reused on it. Note also that runas needs a GUI - from a bind, reverse or WinRM shell it will not give you a session, so spend a found credential through RDP or evil-winrm instead. The three questions from the services intro apply here too: a missing patch is a known vulnerability, a service path, AlwaysInstallElevated setting or token privilege is a misconfiguration, a password in a file or the registry is a credential - and on the exam the misconfiguration and credential routes land far more often than the kernel one.",
+  "decision": [
+   {
+    "set": "done_find",
+    "when": "A specific lead surfaced (a notable privilege, group, process or service) - jump to the matching card. Record it in Evidence, then: SeBackupPrivilege exploitation."
+   },
+   {
+    "set": "done_none",
+    "when": "Baseline captured and nothing jumps out - normal, proceed to the systematic vector cards and the automated tools. COMPLETE.",
+    "next": "v3-wpe-1"
+   },
+   {
+    "set": "review",
+    "when": "Output is partial or a command was blocked - gather the missing pieces before planning. Come back after a foothold, a credential or a tunnel."
+   },
+   {
+    "set": "blocked",
+    "when": "Most commands are denied in this shell - you likely have a very restricted context, work on a better shell first."
+   }
+  ],
+  "alternatives": [
+   {
+    "cmd": "Get-LocalGroupMember Administrators; Get-LocalGroup",
+    "explanation": "Who is already an administrator here, and which local groups exist - helpdesk, Backup Operators and Remote Management Users all matter"
+   },
+   {
+    "cmd": "Get-ItemProperty \"HKLM:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\*\" | select displayname",
+    "explanation": "Installed software from the registry. Add the Wow6432Node path for 32-bit entries"
+   },
+   {
+    "cmd": "ipconfig /all && route print && arp -a",
+    "explanation": "Network config, routing table and ARP cache - other subnets to pivot into later"
+   },
+   {
+    "cmd": "wmic qfe list brief | findstr /i \"KB\"",
+    "explanation": "Installed hotfixes filtered to KB numbers - a quick patch-gap read"
+   }
+  ],
+  "seeAlso": [
+   {
+    "id": "v6-exp-intro",
+    "label": "The three questions - known vulnerability, misconfiguration, credential"
+   }
+  ],
+  "leads": [
+   {
+    "see": "SeImpersonatePrivilege or SeAssignPrimaryTokenPrivilege in whoami /priv",
+    "then": "Potato. GodPotato / PrintSpoofer with nc.exe from ~/evil - SYSTEM in one command on most service accounts",
+    "next": "v3-sa-39"
+   },
+   {
+    "see": "SeBackupPrivilege",
+    "then": "Copy SAM and SYSTEM with the backup semantics, dump the local admin hash, pass it",
+    "next": "v3-wpe-1"
+   },
+   {
+    "see": "SeDebugPrivilege / SeLoadDriverPrivilege / SeManageVolumePrivilege",
+    "then": "Dump LSASS or load a driver - privilege-specific card",
+    "next": "v3-wpe-2"
+   },
+   {
+    "see": "You are in Administrators but the shell is Medium integrity",
+    "then": "Not a dead end: UAC bypass, or spend the credential over RDP / WinRM for a High-integrity session",
+    "next": "v3-sa-42"
+   },
+   {
+    "see": "A second account like daveadmin / svc_* / backup_* in net user",
+    "then": "Try your password on it first (reuse), then hunt its password in files, registry and history",
+    "next": "v3-sa-41"
+   },
+   {
+    "see": "Old build in systeminfo (2016/2019 with few hotfixes, Win7/8, 2008/2012)",
+    "then": "Kernel is a last resort, but note the build now - wes-ng against systeminfo later",
+    "next": "v3-sa-42c"
+   },
+   {
+    "see": "Third-party services in tasklist /svc (backup agents, Jenkins, FileZilla, XAMPP, custom .exe)",
+    "then": "Service misconfigs: unquoted path, writable binary or folder, weak service ACL",
+    "next": "v3-sa-38"
+   },
+   {
+    "see": "A port in netstat -ano bound to 127.0.0.1 only (3306, 8080, 5985, 1433, custom)",
+    "then": "Forward it to Kali and work it as a new service - it was hidden from the scan",
+    "next": "v3-sa-42d"
+   },
+   {
+    "see": "Backup Operators, Server Operators, DnsAdmins, Print Operators, Hyper-V Admins in whoami /groups",
+    "then": "Group-specific abuse - each is a known path to SYSTEM or DA",
+    "next": "v3-sa-42b"
+   },
+   {
+    "see": "Nothing jumps out",
+    "then": "Normal. Run winPEAS and read it with the reading card, then the vector cards in order",
+    "next": "v3-sa-37"
+   }
+  ]
+ },
+ {
   "id": "v8-sa-state-win",
   "phase": "Standalone: Windows Privilege Escalation",
   "env": "windows",
@@ -15563,7 +15731,7 @@
   "seeAlso": [
    {
     "id": "v4-ad-lowpriv",
-    "title": "Low-privilege user — loot what you can, then escalate",
+    "title": "Before privesc: spray these creds across the network? Kerberoastable?",
     "why": "local or domain user"
    },
    {
@@ -15596,181 +15764,13 @@
   "forRole": "ad"
  },
  {
-  "id": "v3-wpe-0",
-  "phase": "Standalone: Windows Privilege Escalation",
-  "title": "Windows situational awareness",
-  "description": "First commands on any Windows foothold. Understand who you are, what the system is, what's running, and what network connections exist. This guides your entire privesc strategy.",
-  "commands": [
-   {
-    "cmd": "whoami /all",
-    "explanation": "Who you are, your groups AND your privileges in one command - SeImpersonatePrivilege is the one to spot. SeImpersonate → card 5, SeBackup → 6, SeDebug → 7, Backup Operators/DnsAdmins/Server Operators etc → 8"
-   },
-   {
-    "cmd": "systeminfo",
-    "explanation": "OS version, build and architecture, plus the installed hotfixes - the basis for any kernel path"
-   },
-   {
-    "cmd": "net user && net localgroup administrators",
-    "explanation": "Local users and who is in the Administrators group"
-   },
-   {
-    "cmd": "tasklist /svc && netstat -ano",
-    "explanation": "Running processes with their services, and active connections with PIDs"
-   }
-  ],
-  "links": [
-   {
-    "label": "HackTricks – Windows PrivEsc",
-    "url": "https://book.hacktricks.wiki/en/windows-hardening/windows-local-privilege-escalation/index.html"
-   },
-   {
-    "label": "LOLBAS",
-    "url": "https://lolbas-project.github.io/"
-   }
-  ],
-  "tools": [
-   {
-    "label": "Seatbelt",
-    "url": "https://github.com/GhostPack/Seatbelt"
-   },
-   {
-    "label": "PEASS-ng (LinPEAS/WinPEAS)",
-    "url": "https://github.com/peass-ng/PEASS-ng"
-   },
-   {
-    "label": "PrivescCheck",
-    "url": "https://github.com/itm4n/PrivescCheck"
-   }
-  ],
-  "guides": [
-   {
-    "label": "Windows PrivEsc for OSCP (Cheat Sheet)",
-    "url": "https://medium.com/@saintlafi/windows-privilege-escalation-for-oscp-and-beyond-cheat-sheet-b2c4a025dc6c"
-   },
-   {
-    "label": "OSCP Notes: Windows PrivEsc",
-    "url": "https://medium.com/@TheHuskyHacker/oscp-notes-windows-privesc-cheatsheet-1c71a792f545"
-   },
-   {
-    "label": "Windows PrivEsc: Automated Script",
-    "url": "https://www.hackingarticles.in/window-privilege-escalation-automated-script/"
-   }
-  ],
-  "kind": "check",
-  "objective": "Build the baseline picture of a fresh Windows foothold - who you are, what the host is, what runs - to choose a privesc direction.",
-  "env": "windows",
-  "prereqs": [
-   {
-    "text": "A shell on the target",
-    "need": "shell"
-   }
-  ],
-  "expected": "whoami /all shows your SID, group memberships and the privilege table. systeminfo shows the build and hotfix list. net user / net localgroup administrators list the local accounts and admins. tasklist /svc and netstat map processes and connections. Nothing here should error on a normal shell.",
-  "interpretation": "This is orientation, not exploitation: its job is to point you at the right follow-up card, so read it for direction rather than expecting a win. The highest-value line is the privilege table - SeImpersonate, SeBackup, SeDebug or SeLoadDriver each select a specific exploitation card. Membership in Administrators but running at medium integrity is a UAC situation, not a dead end. Antivirus and third-party services in tasklist tell you what may eat your payloads later. The one trap is reading absence as safety: a quiet enumeration only means the easy signals are not here, not that the host is unescalatable - work the specific vectors next.\n\nRead your own token before trying anything: whoami /priv decides the route, and two of the nine challenge-lab standalones had no SeImpersonatePrivilege at all, which rules out the whole potato family before you start. Note also that a privilege listed as Disabled is still yours - the exploit enables it - so only a privilege that is absent from the list is genuinely unavailable.\n\nRead the account list for pairs. A user called dave alongside daveadmin is the course’s own example: the second account is the privileged one, and the password you already have is often reused on it. Note also that runas needs a GUI - from a bind, reverse or WinRM shell it will not give you a session, so spend a found credential through RDP or evil-winrm instead. The three questions from the services intro apply here too: a missing patch is a known vulnerability, a service path, AlwaysInstallElevated setting or token privilege is a misconfiguration, a password in a file or the registry is a credential - and on the exam the misconfiguration and credential routes land far more often than the kernel one.",
-  "decision": [
-   {
-    "set": "done_find",
-    "when": "A specific lead surfaced (a notable privilege, group, process or service) - jump to the matching card. Record it in Evidence, then: SeBackupPrivilege exploitation."
-   },
-   {
-    "set": "done_none",
-    "when": "Baseline captured and nothing jumps out - normal, proceed to the systematic vector cards and the automated tools. COMPLETE.",
-    "next": "v3-wpe-1"
-   },
-   {
-    "set": "review",
-    "when": "Output is partial or a command was blocked - gather the missing pieces before planning. Come back after a foothold, a credential or a tunnel."
-   },
-   {
-    "set": "blocked",
-    "when": "Most commands are denied in this shell - you likely have a very restricted context, work on a better shell first."
-   }
-  ],
-  "alternatives": [
-   {
-    "cmd": "Get-LocalGroupMember Administrators; Get-LocalGroup",
-    "explanation": "Who is already an administrator here, and which local groups exist - helpdesk, Backup Operators and Remote Management Users all matter"
-   },
-   {
-    "cmd": "Get-ItemProperty \"HKLM:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\*\" | select displayname",
-    "explanation": "Installed software from the registry. Add the Wow6432Node path for 32-bit entries"
-   },
-   {
-    "cmd": "ipconfig /all && route print && arp -a",
-    "explanation": "Network config, routing table and ARP cache - other subnets to pivot into later"
-   },
-   {
-    "cmd": "wmic qfe list brief | findstr /i \"KB\"",
-    "explanation": "Installed hotfixes filtered to KB numbers - a quick patch-gap read"
-   }
-  ],
-  "seeAlso": [
-   {
-    "id": "v6-exp-intro",
-    "label": "The three questions - known vulnerability, misconfiguration, credential"
-   }
-  ],
-  "leads": [
-   {
-    "see": "SeImpersonatePrivilege or SeAssignPrimaryTokenPrivilege in whoami /priv",
-    "then": "Potato. GodPotato / PrintSpoofer with nc.exe from ~/evil - SYSTEM in one command on most service accounts",
-    "next": "v3-sa-39"
-   },
-   {
-    "see": "SeBackupPrivilege",
-    "then": "Copy SAM and SYSTEM with the backup semantics, dump the local admin hash, pass it",
-    "next": "v3-wpe-1"
-   },
-   {
-    "see": "SeDebugPrivilege / SeLoadDriverPrivilege / SeManageVolumePrivilege",
-    "then": "Dump LSASS or load a driver - privilege-specific card",
-    "next": "v3-wpe-2"
-   },
-   {
-    "see": "You are in Administrators but the shell is Medium integrity",
-    "then": "Not a dead end: UAC bypass, or spend the credential over RDP / WinRM for a High-integrity session",
-    "next": "v3-sa-42"
-   },
-   {
-    "see": "A second account like daveadmin / svc_* / backup_* in net user",
-    "then": "Try your password on it first (reuse), then hunt its password in files, registry and history",
-    "next": "v3-sa-41"
-   },
-   {
-    "see": "Old build in systeminfo (2016/2019 with few hotfixes, Win7/8, 2008/2012)",
-    "then": "Kernel is a last resort, but note the build now - wes-ng against systeminfo later",
-    "next": "v3-sa-42c"
-   },
-   {
-    "see": "Third-party services in tasklist /svc (backup agents, Jenkins, FileZilla, XAMPP, custom .exe)",
-    "then": "Service misconfigs: unquoted path, writable binary or folder, weak service ACL",
-    "next": "v3-sa-38"
-   },
-   {
-    "see": "A port in netstat -ano bound to 127.0.0.1 only (3306, 8080, 5985, 1433, custom)",
-    "then": "Forward it to Kali and work it as a new service - it was hidden from the scan",
-    "next": "v3-sa-42d"
-   },
-   {
-    "see": "Backup Operators, Server Operators, DnsAdmins, Print Operators, Hyper-V Admins in whoami /groups",
-    "then": "Group-specific abuse - each is a known path to SYSTEM or DA",
-    "next": "v3-sa-42b"
-   },
-   {
-    "see": "Nothing jumps out",
-    "then": "Normal. Run winPEAS and read it with the reading card, then the vector cards in order",
-    "next": "v3-sa-37"
-   }
-  ]
- },
- {
   "id": "v4-ad-lowpriv",
   "phase": "Standalone: Windows Privilege Escalation",
   "priority": 3,
   "kind": "check",
   "env": "either",
   "workflow": true,
-  "title": "Low-privilege user — loot what you can, then escalate",
+  "title": "Before privesc: spray these creds across the network? Kerberoastable?",
   "description": "A plain user, local or domain. Two halves: what a user can read on this box right now, and - for a DOMAIN user - what the account reaches across the domain before you spend time escalating here. A domain user's value is usually in the domain, not on this box.",
   "objective": "Take everything a user can take from this host and, if the account is a domain account, from the domain, then escalate on this host with the leads that produced.",
   "commands": [
