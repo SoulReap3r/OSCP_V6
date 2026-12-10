@@ -198,6 +198,9 @@ with atlas(960, 1200) as (page, js, qsa, texts, attrs, errors):
     sa, ad = state_cards('standalone'), state_cards('member')
     chk('standalone box: Escalate leads with the standalone state card only', sa[:1] == ['v8-sa-state-win'] and 'v4-ad-state' not in sa, str(sa))
     chk('AD member: Escalate leads with the AD state card, no standalone twin', ad[:2] == ['v4-ad-state', 'v4-ad-lowpriv'] and 'v8-sa-state-win' not in ad, str(ad))
+    nums = js("""const out=[];for(const ph of ['AD Set: 1 Breach','Standalone: Windows Privilege Escalation','AD Set: 3 Loot & Proof']){
+          setPhase(ph);renderAll();out.push(...[...document.querySelectorAll('#checks .task-card .tn-digits')].map(e=>+e.textContent))}setPhase('Standalone: Windows Privilege Escalation');return out""")
+    chk('AD box: 1 Breach, 2 Escalate, 3 Loot & Proof number 1..N with no gaps', nums == list(range(1, len(nums) + 1)), str(nums))
     chk('Loot & Proof no longer holds a state card', not js("return data.some(i=>/Loot & Proof/.test(i.phase)&&/state-/.test(i.id))"))
     js("""localStorage.removeItem('oscp-atlas-access');renderAll();
           document.querySelector('.task-card[data-id="v4-ad-state"]').classList.remove('collapsed')""")

@@ -1507,14 +1507,36 @@ function indexTaskNumbers(){
      there, and the tab it left closes the gap. */
   TASK_NO={};
   const seen={};
+  /* 2026-12-10 (v9): cards this box never shows - the other role's twin
+     (forRole) or the other OS's tabs - take no number, so the numbers you
+     see run in sequence with no gaps. Re-indexed on every checklist render,
+     because switching workspace can change role and OS. */
+  const w=(typeof current==='function'&&state&&state.workspaces)?current():null;
+  const skip=it=>!!w&&(roleExcludes(w,it)||osExcludes(w,it.phase));
   const phases=(typeof phaseOrderList==='function')?phaseOrderList():[...new Set(data.map(i=>i.phase))];
-  for(const ph of phases){
-    const g=classifyPhase(ph);
+  /* On an AD box the shared tabs (2 Escalate, 4 Enumerate host...) are
+     numbered inside the AD loop, so 1 Breach, 2 Escalate, 3 Loot & Proof
+     read 1..N straight through. A standalone box numbers them in the
+     Standalone group as before. */
+  const isAd=!!w&&(w.role==='member'||w.role==='dc');
+  let order=phases.map(ph=>[ph,classifyPhase(ph)]);
+  if(isAd){
+    const ad=phases.filter(ph=>classifyPhase(ph)==='ad');
+    for(const {phase:p,after} of AD_SHARED_PHASES){
+      if(!phases.includes(p)||ad.includes(p))continue;
+      const at=ad.indexOf(after);
+      if(at===-1)ad.push(p); else ad.splice(at+1,0,p);
+    }
+    order=ad.map(ph=>[ph,'ad']).concat(order.filter(([ph])=>!ad.includes(ph)));
+  }
+  for(const [ph,g] of order){
     let list=data.filter(i=>i.phase===ph);
     if(typeof applyUserOrder==='function'&&typeof layout==='function'&&state&&state.layout)list=applyUserOrder(list,ph);
-    for(const it of list){seen[g]=(seen[g]||0)+1;TASK_NO[it.id]=seen[g]}
+    // Service tabs display strictly by port; number them in that order too.
+    if(isServicePhase(ph)){const r=new Map(list.map((i,n)=>[i.id,n]));list=list.slice().sort((a,b)=>firstPort(a)-firstPort(b)||r.get(a.id)-r.get(b.id))}
+    for(const it of list){if(skip(it))continue;seen[g]=(seen[g]||0)+1;TASK_NO[it.id]=seen[g]}
   }
-  for(const it of data)if(TASK_NO[it.id]===undefined){const g=classifyPhase(it.phase);seen[g]=(seen[g]||0)+1;TASK_NO[it.id]=seen[g]}
+  for(const it of data)if(TASK_NO[it.id]===undefined&&!skip(it)){const g=classifyPhase(it.phase);seen[g]=(seen[g]||0)+1;TASK_NO[it.id]=seen[g]}
 }
 function taskNo(it){
   // Instances share their card's number; the port beside the title tells them
@@ -1865,6 +1887,7 @@ function armTabDrop(btn,ph){
 }
 
 function renderChecklist(){
+  indexTaskNumbers();
   const checks=$('checks');if(!checks)return;
   renderServiceNav();
   const w=current(),q=($('search')?.value||'').toLowerCase(),filter=$('filter')?.value||'all';

@@ -18752,7 +18752,7 @@
  {
   "id": "v3-ade-1",
   "phase": "AD Set: 1 Breach",
-  "step": 8,
+  "step": 7,
   "env": "kali",
   "title": "Unauthenticated enumeration — fallback only",
   "objective": "Extract domain information without a working credential.",
