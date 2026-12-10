@@ -789,7 +789,7 @@ function sub(text,cred,item){
       if(/^impacket-/.test(tool))
         // DOM/<USER>:<PASS>@HOST  ->  DOM/<USER>@HOST -hashes :NT
         out=out.replace(new RegExp(":'?"+PW+"'?@(\\S+)",'g'),(m,host)=>'@'+host+' -hashes :'+nt);
-      if(tool==='evil-winrm'
+      if(tool==='evil-winrm'||tool==='nxc_plus'
          ||((tool==='nxc'||tool==='netexec')&&/^\S+\s+(smb|winrm|wmi|mssql|ldap|rdp)\b/.test(out)))
         out=out.replace(new RegExp("-p '?"+PW+"'?",'g'),()=>"-H '"+nt+"'");
       if(/^xfreerdp/.test(tool))
@@ -5620,7 +5620,7 @@ function lootSprayPanel(g){
   sum.textContent='Spray these lists at the Target IP';d.append(sum);
   const sp=sprayPair();
   d.append(el('p',sp?('Spraying '+sp.users+' + '+sp.secrets+' (change it in Active cred). Target is the header Target IP.')
-    :'Pick a list pair in Active cred (top) to fill these; the target is the header Target IP — set it to what you want to sweep.','muted'));
+    :'Showing a single cred. Pick a list pair in Active cred to spray the lists.','muted'));
   const lines=[['nxc_plus',"nxc_plus -t $IP -u user -p '<PASS>'"],
                ['nxc (fallback)',"nxc smb $IP -u user -p '<PASS>'"]];
   for(const [lab,raw] of lines){

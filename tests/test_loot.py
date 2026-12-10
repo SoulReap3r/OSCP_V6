@@ -250,6 +250,16 @@ with atlas(960, 1500) as (page, js, qsa, texts, attrs, errors):
         and js("return !!document.querySelector('.loot-spray-panel .spray-dl')"), str(labs))
     js("const s=$('cfg-cred');s.value='';s.onchange()"); page.wait_for_timeout(200)
     chk('switching Active cred away from a list clears the spray pair', js("return state.loot.spray") == '')
+    # a single hash cred: nxc_plus uses -H like nxc, not -p
+    js("""state.loot.spray='';state.loot.creds=[{user:'celia',secret:arguments[0],kind:'ntlm',active:true,machine:'MS01'}];save();renderAll()""", NT)
+    nxp = js(r"""return sub("nxc_plus -t $IP -u user -p '<PASS>'")""")
+    chk('nxc_plus pass-the-hash: -H with the hash, no -p, for a single ntlm cred',
+        '-H ' in nxp and '31d6cfe0d16ae931b73c59d7e0c089c0' in nxp and '-p ' not in nxp, nxp)
+    nxc = js(r"""return sub("nxc smb $IP -u user -p '<PASS>'")""")
+    chk('nxc and nxc_plus use the same hash flag', ('-H ' in nxc) and ('-H ' in nxp))
+    js("setPage('loot');renderAll()"); page.wait_for_timeout(200)
+    chk('with no list pair, the panel shows the single-cred hint',
+        'Showing a single cred' in js("return document.querySelector('.loot-spray-panel p').textContent"))
     real = [e for e in errors if 'fonts.g' not in e]
     chk('no JS errors in the spray-list section', not real, str(real[:3]))
 chk.finish()
