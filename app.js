@@ -1628,6 +1628,7 @@ function applyUserLayout(){
   // phase: it keeps its tab. One that lost its last card loses its tab, and
   // the card's own "return to original tab" is the way back.
   indexTaskScope();
+  try{reconcileLootScopes()}catch(e){}
 }
 function cardMoved(i){return !!(i._orig&&i._orig.phase!==i.phase)}
 function cardEdited(i){return !!edits()[baseId(i.id)]}
@@ -4997,6 +4998,40 @@ function autoScope(c){
   return doms.has(cd)?'domain':'local';
 }
 function lootScope(c){return LOOT_SCOPES.includes(c.scope)?c.scope:autoScope(c)}
+/* Re-evaluate scope across the whole vault - on load and after an import -
+   and fold same-user rows together. Machine accounts are machine; any user
+   seen as a domain account anywhere (parsed domain matches a box domain, or
+   an explicit domain row) wins, so a manual "local" row for a user the import
+   found on the domain flips to domain; everything else keeps its scope or gets
+   the auto one. Then exact duplicate rows (same user+scope+secret) are dropped,
+   as are secrets equal to their username. */
+const lootBareUser=u=>(u||'').trim().replace(/^[^\\/]+[\\/]/,'').replace(/\$$/,'');
+function reconcileLootScopes(){
+  const L=loot();const creds=L.creds;
+  // drop secrets that are just the username
+  for(let i=creds.length-1;i>=0;i--){
+    const c=creds[i];const bu=lootBareUser(c.user).toLowerCase();
+    if((c.kind==='password'||!c.kind)&&bu&&(c.secret||'').toLowerCase()===bu)creds.splice(i,1);
+  }
+  // users known to be domain accounts
+  const domainUsers=new Set();
+  for(const c of creds){
+    if((c.user||'').trim().endsWith('$'))continue;
+    if(c.scope==='domain'||autoScope(c)==='domain')domainUsers.add(lootBareUser(c.user).toLowerCase());
+  }
+  for(const c of creds){
+    if((c.user||'').trim().endsWith('$')){c.scope='machine';continue}
+    if(domainUsers.has(lootBareUser(c.user).toLowerCase())){c.scope='domain';continue}
+    if(!LOOT_SCOPES.includes(c.scope))c.scope=autoScope(c);
+  }
+  // dedupe exact rows
+  const seen=new Set();
+  for(let i=creds.length-1;i>=0;i--){
+    const c=creds[i];
+    const k=lootBareUser(c.user).toLowerCase()+'|'+(c.scope||'')+'|'+(lootShownSecret(c)||'').toLowerCase();
+    if(seen.has(k)){creds.splice(i,1);continue}seen.add(k);
+  }
+}
 
 /* ───────── Dump importer ─────────
    Parse a credential dump into {user, secret, kind, domain} records. Accepts
@@ -5007,20 +5042,26 @@ const LOOT_DUMP_SKIP=/^(DWM-\d+|UMFD-\d+|LOCAL SERVICE|NETWORK SERVICE|Guest|Def
 const LOOT_EMPTY_NT='31d6cfe0d16ae931b73c59d7e0c089c0';
 function lootParseDump(text){
   const out=[];
+  // A kerberos key printed as hex bytes ("0a 53 d4 ..") is not a password.
+  const isHexBlob=s=>/^(?:[0-9a-f]{2} ){6,}[0-9a-f]{2}$/i.test((s||'').trim())||/^[0-9a-f]{32,}$/i.test((s||'').trim());
   const add=(user,secret,kind,domain,note)=>{
     user=(user||'').trim();secret=(secret||'').trim();domain=(domain||'').trim();
     if(!user||!secret)return;
     if(/^\(null\)$/i.test(secret))return;
+    const bare=user.replace(/^\.\\/,'').replace(/\$$/,'');
+    if(kind==='password'||!kind){
+      if(secret.toLowerCase()===bare.toLowerCase())return;   // secret == username is noise (cloudbase-init)
+      if(isHexBlob(secret))return;                            // kerberos hex key, not a password
+      if(user.endsWith('$'))return;                           // machine accounts keep NTLM only
+    }
     if(kind==='ntlm'){
       const parts=secret.split(':');
       const nt=parts.length>1?parts[parts.length-1]:parts[0];
       if(new RegExp('^'+LOOT_EMPTY_NT+'$','i').test(nt))return; // empty-password account
     }
-    const bare=user.replace(/\$$/,'');
     if(!user.endsWith('$')&&LOOT_DUMP_SKIP.test(bare))return;
     if(!note&&/^\? \(autologon\)/.test(user))note='autologon secret - check Winlogon DefaultUserName for the account name';
-    if(!note&&/\(service\)$/.test(user))note='service-account secret from LSA (_SC_)';
-    out.push({user,secret,kind,domain,note});
+    out.push({user:user.replace(/^\.\\/,''),secret,kind,domain,note});
   };
   const strip=l=>l.replace(/^(?:SMB|LDAP|WINRM|MSSQL|RDP|SSH)\s+\S+\s+\d+\s+\S+\s+/,'')
                   .replace(/^\[[+*\-!]\]\s*/,'').trim();
@@ -5045,20 +5086,29 @@ function lootParseDump(text){
     if((m=l.match(/^\*?\s*Username\s*:\s*(.+)$/i))){mu=/^\(null\)$/i.test(m[1].trim())?'':m[1].trim();continue}
     if((m=l.match(/^\*?\s*Domain\s*:\s*(.+)$/i))){md=/^\(null\)$/i.test(m[1].trim())?'':m[1].trim();continue}
     if((m=l.match(/^\*?\s*NTLM\s*:\s*([a-f0-9]{32})$/i))){add(mu,m[1],'ntlm',md);continue}
+    if((m=l.match(/^\*?\s*old\/text\s*:\s*(.+)$/i))){add(mu,m[1].trim(),'password',md,'former password (mimikatz old/text)');continue}
     if((m=l.match(/^\*?\s*(?:Password|cur\/text|text)\s*:\s*(.+)$/i))){add(mu,m[1].trim(),'password',md);continue}
-    // mimikatz lsadump::sam
-    if((m=l.match(/^User\s*:\s*(.+)$/i))){mu=m[1].trim();continue}
+    // mimikatz lsadump::sam - SAM accounts are local to the box, so clear domain
+    if((m=l.match(/^User\s*:\s*(.+)$/i))){mu=m[1].trim();md='';continue}
     if((m=l.match(/^Hash NTLM\s*:\s*([a-f0-9]{32})$/i))){add(mu,m[1],'ntlm',md);continue}
-    // mimikatz lsadump::secrets  ("Secret : _SC_svc" / "Secret : DefaultPassword" then cur/text)
+    // "with username : .\acct" (service secret) - attach the next secret to that
+    // account, not to a row named after the service. .\user -> local, DOMAIN\user -> domain.
+    const setFromAcct=acct=>{
+      acct=(acct||'').trim();
+      if(/^\.\\/.test(acct)){mu=acct.replace(/^\.\\/,'');md=''}
+      else if(/[\\/]/.test(acct)){const[u,dom]=splitQual(acct);mu=u;md=dom}
+      else{mu=acct;md=''}
+    };
+    // mimikatz lsadump::secrets  ("Secret : _SC_svc / service '..' with username : .\acct")
     if((m=l.match(/^Secret\s*:\s*(.+)$/i))){
-      const s=m[1].trim();
-      if(/^_SC_/.test(s)){mu=s.replace(/^_SC_/,'')+' (service)';md=''}
+      const s=m[1].trim();const wu=s.match(/with username\s*:\s*(.+)$/i);
+      if(wu)setFromAcct(wu[1]);                 // attach to the service account
       else if(/^DefaultPassword$/i.test(s)){mu='? (autologon)';md=''}
-      else mu='';
+      else{mu='';md=''}                         // _SC_ with no usable account -> skip its secret
       continue;
     }
-    // nxc --lsa inline service secret: _SC_svc:password
-    if((m=l.match(/^_SC_(\S+?)\s*:\s*(.+)$/))){add(m[1]+' (service)',m[2].trim(),'password','');continue}
+    if((m=l.match(/^\s*with username\s*:\s*(.+)$/i))){setFromAcct(m[1]);continue}
+    // nxc --lsa inline service secret with the account: _SC_svc:.\acct:password (rare)
     // inline autologon: DefaultPassword:value  or  DefaultPassword  value
     if((m=l.match(/^DefaultPassword[:\s]+(.+)$/i))){add('? (autologon)',m[1].trim(),'password','');continue}
     // nxc --lsa cleartext: DOMAIN\user:plaintext (not a hash line, no :::)
@@ -5093,6 +5143,7 @@ function lootApplyDump(text,boxName){
     if(have.has(keyOf(c)))continue;
     have.add(keyOf(c));L.creds.push(c);n++;
   }
+  reconcileLootScopes();
   save();renderAll();
   notify('Added '+n+' credential'+(n===1?'':'s')+' from the dump'
     +(found.length-n?' ('+(found.length-n)+' already present)':''));

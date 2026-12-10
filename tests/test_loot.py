@@ -95,7 +95,7 @@ with atlas(960, 1500) as (page, js, qsa, texts, attrs, errors):
         "\t * Username : jdoe",
         "\t * Domain   : CORP",
         "\t * Password : Summer2024!",
-        "Secret  : _SC_SQLSvc",
+        r"Secret  : _SC_SQLSvc / service 'SQLSvc' with username : .\sqlsvc",
         "cur/text: P@ssSvc1",
         "Secret  : DefaultPassword",
         "cur/text: AutoLogon99",
@@ -108,7 +108,7 @@ with atlas(960, 1500) as (page, js, qsa, texts, attrs, errors):
     chk('Guest, DWM-* and other noise accounts are skipped', not any(p[0] in ('Guest', 'DWM-1') for p in parsed), str(parsed))
     chk('mimikatz NTLM is parsed with its domain', ['jdoe', 'ntlm', 'CORP'] in parsed)
     chk('mimikatz cleartext password is parsed', ['jdoe', 'password', 'CORP'] in parsed)
-    chk('a _SC_ service secret becomes a cleartext cred', any(p[0] == 'SQLSvc (service)' and p[1] == 'password' for p in parsed), str(parsed))
+    chk('a _SC_ service secret attaches to its account, never a service-named row', any(p[0] == 'sqlsvc' and p[1] == 'password' for p in parsed) and not any('(service)' in p[0] for p in parsed), str(parsed))
     chk('DefaultPassword becomes the autologon cred', any(p[0] == '? (autologon)' for p in parsed))
     chk('DCC2 line is parsed', ['jim', 'dcc2', 'CORP'] in parsed)
 
@@ -133,4 +133,74 @@ with atlas(960, 1500) as (page, js, qsa, texts, attrs, errors):
     chk('page fits 960px without sideways scroll', js("return document.documentElement.scrollWidth<=document.documentElement.clientWidth"))
     real = [e for e in errors if 'fonts.g' not in e]
     chk('no JS errors', not real, str(real[:3]))
+
+    # ── v9 fix pass: real MS01 mimikatz output into a clean Loot ────────────────
+    MS01 = "\n".join([
+        "\t * Username : Eric.Wallows",
+        "\t * Domain   : CORP",
+        "\t * NTLM     : 1111111111111111aaaaaaaaaaaaaaaa",
+        "\t * Username : Eric.Wallows",
+        "\t * Domain   : CORP",
+        "\t * Password : EricAutumn2025!",
+        "\t * Username : celia.almeda",
+        "\t * Domain   : CORP",
+        "\t * NTLM     : 2222222222222222bbbbbbbbbbbbbbbb",
+        "\t * Username : cloudbase-init",
+        "\t * Domain   : MS01",
+        "\t * Password : cloudbase-init",
+        "\t * Username : MS01$",
+        "\t * Domain   : CORP",
+        "\t * NTLM     : 3333333333333333cccccccccccccccc",
+        "\t kerberos :",
+        "\t * Username : ms01$",
+        "\t * Domain   : CORP.LOCAL",
+        "\t * Password : 0a 53 d4 1f ab cd ef 01 23 45 67 89 ab cd ef 01 23 45 67 89",
+        "RID  : 000001f4 (500)",
+        "User : Administrator",
+        "  Hash NTLM: 4444444444444444dddddddddddddddd",
+        "RID  : 000003e8 (1000)",
+        "User : cloudbase-init",
+        "  Hash NTLM: 5555555555555555eeeeeeeeeeeeeeee",
+        r"Secret  : _SC_SvcLocal / service 'SvcLocal' with username : .\svc_local",
+        "cur/text: SvcLocalP@ss1",
+        r"Secret  : _SC_SvcDom / service 'SvcDom' with username : CORP\svc_dom",
+        "cur/text: SvcDomP@ss2",
+        "old/text: SvcDomOldPass",
+        "Secret  : _SC_NoAcct",
+        "cur/text: ShouldBeSkipped",
+        "Secret  : DefaultPassword",
+        "cur/text: AutoLogonPw",
+    ])
+    js("""state={version:2,active:0,workspaces:[{...fresh('MS01'),target:'10.10.80.22',role:'member',domain:'corp.local'}],
+          loot:{creds:[{user:'celia.almeda',secret:'CeliaManualPw',kind:'password',machine:'MS01',scope:'local'}],flags:[]},
+          domainChecks:{},credVal:{}};save();fields();setPage('loot');renderAll()""")
+    page.wait_for_timeout(300)
+    n = js("return lootApplyDump(arguments[0],'MS01')", MS01)
+    page.wait_for_timeout(300)
+    rows = js("""const c=state.loot.creds;const by={};c.forEach(x=>{const k=x.user.toLowerCase().replace(/\\$$/,'')+'|'+lootScope(x);(by[k]=by[k]||[]).push(x)});
+                 return Object.entries(by).map(([k,v])=>[k,v.map(x=>[x.kind,x.secret,x.scope,x.note||''])])""")
+    users = js("return state.loot.creds.map(c=>c.user)")
+    chk('no row is named after a service or _SC_', not any('(service)' in u or '_SC_' in u for u in users), str(users))
+    def scope_of(user):
+        return js("const c=state.loot.creds.find(c=>c.user.toLowerCase()===arguments[0]);return c?lootScope(c):null", user.lower())
+    chk('Eric.Wallows is domain', scope_of('Eric.Wallows') == 'domain')
+    chk('celia.almeda is domain and appears once (manual local merged up)',
+        scope_of('celia.almeda') == 'domain' and len([r for r in rows if r[0].startswith('celia')]) == 1, str([r for r in rows if 'celia' in r[0]]))
+    chk('MS01$ is machine with NTLM only (kerberos hex dropped)',
+        scope_of('MS01$') == 'machine' and js("return state.loot.creds.filter(c=>c.user==='MS01$').every(c=>c.kind==='ntlm')")
+        and not js("return state.loot.creds.some(c=>/^(?:[0-9a-f]{2} ){6,}/i.test(c.secret))"))
+    chk('cloudbase-init keeps its NTLM but the secret==username cleartext is gone',
+        js("return state.loot.creds.some(c=>c.user==='cloudbase-init'&&c.kind==='ntlm')")
+        and not js("return state.loot.creds.some(c=>c.secret==='cloudbase-init')"))
+    chk('svc_local attached as a local account, svc_dom as domain',
+        scope_of('svc_local') == 'local' and scope_of('svc_dom') == 'domain', str([u for u in users if 'svc' in u]))
+    chk('SAM accounts stay local even after a domain block (Administrator, cloudbase-init)',
+        scope_of('Administrator') == 'local' and scope_of('cloudbase-init') == 'local')
+    chk('the _SC_ with no usable account is skipped (ShouldBeSkipped not imported)',
+        not js("return state.loot.creds.some(c=>c.secret==='ShouldBeSkipped')"))
+    chk('the old/text password is kept and flagged old',
+        js("return state.loot.creds.some(c=>c.secret==='SvcDomOldPass'&&/old/i.test(c.note||''))"))
+    chk('a clean import yields roughly ten rows, no service rows', 7 <= len(rows) <= 12, str(len(rows)) + ' rows: ' + str([r[0] for r in rows]))
+    real = [e for e in errors if 'fonts.g' not in e]
+    chk('no JS errors after the MS01 import', not real, str(real[:3]))
 chk.finish()

@@ -6,39 +6,47 @@ from pw import atlas
 
 MIMI = r"""
 Authentication Id : 0 ; 515698 (00000000:0007deb2)
-Session           : Interactive from 2
-User Name         : jdoe
+User Name         : Eric.Wallows
 Domain            : CORP
 	msv :
-	 [00000003] Primary
-	 * Username : jdoe
+	 * Username : Eric.Wallows
 	 * Domain   : CORP
 	 * NTLM     : 11112222333344445555666677778888
 	wdigest :
-	 * Username : jdoe
+	 * Username : Eric.Wallows
 	 * Domain   : CORP
-	 * Password : Autumn2025!
-	kerberos :
-	 * Username : jdoe
-	 * Domain   : CORP.LOCAL
-	 * Password : (null)
-Authentication Id : 0 ; 999 (00000000:000003e7)
+	 * Password : EricAutumn2025!
+Authentication Id : 0 ; 412233
+User Name         : celia.almeda
+Domain            : CORP
+	msv :
+	 * Username : celia.almeda
+	 * Domain   : CORP
+	 * NTLM     : 22223333444455556666777788889999
+Authentication Id : 0 ; 999
 User Name         : MS01$
 Domain            : CORP
 	msv :
 	 * Username : MS01$
 	 * Domain   : CORP
 	 * NTLM     : fedcba9876543210fedcba9876543210
+	kerberos :
+	 * Username : ms01$
+	 * Domain   : CORP.LOCAL
+	 * Password : 0a 53 d4 1f ab cd ef 01 23 45 67 89 ab cd ef 01 23 45 67 89
 
-Domain : MS01
-SysKey : 1f2e3d4c...
-Local SID : S-1-5-21-...
   RID  : 000001f4 (500)
   User : Administrator
     Hash NTLM: 5f4dcc3b5aa765d61d8327deb882cf99
+  RID  : 000003e8 (1000)
+  User : cloudbase-init
+    Hash NTLM: aaaabbbbccccddddeeeeffff0000aaaa
 
-Secret  : _SC_SQLSERVERAGENT
+Secret  : _SC_SQLSvc / service 'SQLSvc' with username : .\svc_sql
 cur/text: Sql$vc_P4ss
+old/text: Sql$vc_Old
+Secret  : _SC_Backup / service 'Backup' with username : CORP\svc_backup
+cur/text: B@ckup2025
 Secret  : DefaultPassword
 cur/text: Spring2024
 """
@@ -49,7 +57,7 @@ with atlas(960, 1700) as (page, js, qsa, texts, attrs, errors):
           {...fresh('DC01'),target:'10.10.80.10',role:'dc',domain:'corp.local'},
           {...fresh('MS01'),target:'10.10.80.22',role:'member',domain:'corp.local',
            subnets:[{cidr:'10.10.80.0/24',via:'ligolo',note:''}]}],
-        loot:{creds:[],flags:[],enumUsers:['Alice.Hart','Bob.Lang','svc_web']},
+        loot:{creds:[{user:'celia.almeda',secret:'CeliaManualPw',kind:'password',machine:'MS01',scope:'local'}],flags:[],enumUsers:['Alice.Hart','Bob.Lang','svc_web']},
         domainChecks:{},credVal:{}};save();fields();setPage('loot');renderAll()""")
     page.wait_for_timeout(500)
     js("lootApplyDump(arguments[0],'MS01')", MIMI)
