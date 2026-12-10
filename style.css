@@ -2337,6 +2337,25 @@ html,body{overflow-x:clip} /* not hidden: that makes body a scroll container and
 .loot-host{font-family:var(--font-mono);font-size:var(--fs-xs);padding:0 var(--s2);border-radius:var(--r-sm);background:var(--ok-bg);color:var(--ok);white-space:nowrap}
 .loot-acts{white-space:nowrap}
 .loot-acts button{margin-right:2px;padding:var(--s1) var(--s2)}
+/* 2026-12-10 (v9): dump importer, merged rows, scope dropdown, spray panel */
+.loot-import .muted{max-width:82ch}
+.loot-dump-ta{width:100%;box-sizing:border-box;min-height:120px;padding:var(--s3);font-family:var(--font-mono);font-size:var(--fs-xs);background:var(--s-1);border:1px solid var(--line);border-radius:var(--r-sm);color:var(--tx-1);resize:vertical}
+.loot-dump-row{display:flex;gap:var(--s3);align-items:center;flex-wrap:wrap;margin-top:var(--s3)}
+.loot-dump-file{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}
+.loot-dump-pick{display:inline-flex;align-items:center;cursor:pointer;font-size:var(--fs-xs);font-weight:700;color:var(--brand);border:1px solid var(--brand);border-radius:var(--r-sm);padding:var(--s2) var(--s3);background:var(--s-1)}
+.loot-dump-pick:hover{background:var(--brand);color:var(--on-accent)}
+.loot-drop-hint{margin-top:var(--s2);font-size:var(--fs-xs);font-style:italic}
+.loot-import.loot-drop-hot{outline:2px dashed var(--brand);outline-offset:-4px;background:var(--brand-soft,var(--s-1))}
+.loot-sline{display:flex;align-items:center;gap:var(--s1);margin:1px 0}
+.loot-tline{margin:1px 0;min-height:1.5em}
+.loot-scope-sel,.loot-via-add{font-size:var(--fs-xs);padding:var(--s1) var(--s2);background:var(--s-1);border:1px solid var(--line);border-radius:var(--r-sm);color:var(--tx-1)}
+.loot-note{color:var(--warn);cursor:help;font-weight:700}
+.loot-secret-cell .loot-del{opacity:.5}
+.loot-secret-cell .loot-sline:hover .loot-del{opacity:1}
+.spray-panel{margin-top:var(--s4);padding-top:var(--s3);border-top:1px solid var(--line)}
+.spray-cmd{margin:var(--s2) 0}
+.spray-cmd-lab{font-size:var(--fs-xs);font-weight:700;color:var(--tx-2);margin-bottom:2px}
+.spray-cmd-code{display:block}
 .loot-spray{margin:var(--s3) 0}
 .loot-spray-head{cursor:pointer;list-style:none}
 .loot-spray-head::-webkit-details-marker{display:none}

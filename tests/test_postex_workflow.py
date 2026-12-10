@@ -73,6 +73,17 @@ with atlas(960, 1200) as (page, js, qsa, texts, attrs, errors):
     v = view('A shell on the box', 'cmd')
     chk('shell route + cmd: certutil, and the hives go back over an authenticated SMB share',
         any(c.startswith('certutil') for c in v['all']) and any(c.startswith('impacket-smbserver') and '-username' in c for c in v['all']) and not any(c.startswith('download ') for c in v['all']))
+    # ── v9: mimikatz logs to mk.txt, each route takes the file back, upload to Loot ──
+    chk('mimikatz logs the run to mk.txt so you can take the file', any('mk.exe' in c and 'log C:' in c and 'mk.txt' in c for c in v['all']), str([c for c in v['all'] if 'mk.exe' in c]))
+    chk('cmd route takes mk.txt back over the SMB share', any('mk.txt' in c and c.startswith('net use') for c in v['all']))
+    v_ps = view('A shell on the box', 'ps')
+    chk('ps route takes mk.txt back with evil-winrm download', any(c == 'download C:/Windows/Temp/mk.txt' for c in v_ps['all']))
+    v_rdp = view('RDP session on the box', 'cmd')
+    chk('RDP route copies mk.txt to the shared drive', any('mk.txt' in c and 'tsclient' in c for c in v_rdp['all']), str([c for c in v_rdp['all'] if 'mk.txt' in c]))
+    chk('every mimikatz route ends with an Upload mk.txt to Loot step',
+        js("return [...document.querySelectorAll('" + P + " .cmd-step')].some(e=>/Upload mk.txt to Loot/.test(e.textContent))"))
+    chk('remote secretsdump writes -outputfile dump for the importer',
+        js("return data.find(x=>x.id==='v3-sa-postwin').alternatives.some(a=>/^impacket-secretsdump/.test(a.cmd||'')&&/-outputfile dump/.test(a.cmd))"))
     js("localStorage.removeItem('oscp-atlas-access')")
     sa_steps = js("phase=arguments[0];renderAll();return [...document.querySelectorAll('" + '.task-card[data-id^="v3-sa-postwin-standalone"] .wf-cmd' + "')].length", 'Standalone: Windows Post-Exploitation')
     chk('the standalone post-ex card is a workflow as well', sa_steps >= 5, str(sa_steps))

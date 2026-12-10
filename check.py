@@ -252,6 +252,11 @@ def check_arrow_tab_names(data):
     m = re.search(r"const AD_BRANCH=\{label:'([^']+)'", app)
     if m:
         names.add(m.group(1).lower())
+    # The top page-nav buttons (Checklist / Findings / Summary / Workbook /
+    # Loot) are navigation tabs too, so "→ Loot tab" is a real pointer.
+    names |= {re.sub(r'^[^A-Za-z]+', '', lbl).strip().lower()
+              for lbl in re.findall(r'data-page="[^"]*">([^<]+)</button>',
+                                    io.open(os.path.join(HERE, 'index.html'), encoding='utf-8').read())}
     texts = [(i['id'], json.dumps({k: v for k, v in i.items() if k != 'phase'}, ensure_ascii=False)) for i in data]
     texts.append(('custom-methodology.js', io.open(os.path.join(HERE, 'custom-methodology.js'), encoding='utf-8').read()))
     stale = []

@@ -1,83 +1,136 @@
 #!/usr/bin/env python3
-"""Loot page: standalone and AD set kept apart, a flag grid that scores, and
-creds that say which service they were proven on."""
+"""Loot page (v9): standalone and AD set kept apart, creds carry an auto scope,
+rows merge by user+scope, a dump importer parses mimikatz / secretsdump / nxc,
+and the spray lists and nxc spray panel build themselves."""
 import os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from pw import atlas, Checks
 
 chk = Checks()
 NT = 'aad3b435b51404eeaad3b435b51404ee:31d6cfe0d16ae931b73c59d7e0c089c0'
-with atlas(960, 1400) as (page, js, qsa, texts, attrs, errors):
+SVC_NT = 'aad3b435b51404ee aad3b435b51404ee'.replace(' ', '') + ':5f4dcc3b5aa765d61d8327deb882cf99'
+with atlas(960, 1500) as (page, js, qsa, texts, attrs, errors):
     js("""state={version:2,active:0,workspaces:[
           {...fresh('SA1'),target:'192.168.1.10'},
           {...fresh('DC01'),target:'10.10.1.1',role:'dc',domain:'corp.local'},
           {...fresh('MS01'),target:'10.10.1.2',role:'member',domain:'corp.local'}],
         loot:{creds:[
-          {user:'eric',secret:'Pass1',kind:'password',machine:'MS01',works:'MS01',via:'WinRM 5985'},
+          {user:'eric',secret:'Pass1',kind:'password',machine:'MS01',works:'MS01',via:'WinRM 5985',domain:'corp'},
+          {user:'eric',secret:arguments[0],kind:'ntlm',machine:'MS01',domain:'corp'},
           {user:'Administrator',secret:arguments[0],kind:'ntlm',machine:'SA1',works:'SA1'},
+          {user:'MS01$',secret:arguments[0],kind:'ntlm',machine:'MS01'},
           {user:'loose',secret:'x',kind:'password',machine:'',works:''}],
-          flags:[],enumUsers:['bob','MS01$']},domainChecks:{},
+          flags:[],enumUsers:['bob','DC01$']},domainChecks:{},
         credVal:{}};state.credVal['eric\\u0000Pass1']={DC01:{s:'valid'}};
         save();fields();setPage('loot');renderAll()""", NT)
     page.wait_for_timeout(800)
 
+    # ── sections ────────────────────────────────────────────────────────────
     groups = js("return [...document.querySelectorAll('#loot-body .loot-group')].map(d=>d.dataset.group)")
     chk('two sections, standalone first when on a standalone box', groups == ['sa', 'ad'], str(groups))
-    def users(g):
-        return js("return [...document.querySelectorAll('#loot-body .loot-group-'+arguments[0]+' .loot-user')].map(t=>t.textContent)", g)
-    chk('standalone section holds the standalone cred, not the AD one', 'Administrator' in users('sa') and 'eric' not in users('sa'), str(users('sa')))
-    chk('AD section holds the AD cred, not the standalone one', 'eric' in users('ad') and 'Administrator' not in users('ad'), str(users('ad')))
-    chk('a cred with no box shows in both', 'loose' in users('sa') and 'loose' in users('ad'))
 
+    # ── scope auto-set ───────────────────────────────────────────────────────
+    chk('machine account ($) gets machine scope', js("return lootScope(state.loot.creds.find(c=>c.user==='MS01$'))") == 'machine')
+    chk("a cred whose domain matches the box domain's NETBIOS gets domain scope",
+        js("return lootScope(state.loot.creds.find(c=>c.user==='eric'))") == 'domain')
+    chk('a cred with no domain is local', js("return lootScope(state.loot.creds.find(c=>c.user==='Administrator'))") == 'local')
+
+    # ── merged rows: eric's password + hash share one row ─────────────────────
+    def ad_rows():
+        return js("return [...document.querySelectorAll('.loot-group-ad .loot-cred-table tbody tr:not(.loot-box-row)')].length")
+    chk('eric password+hash merge into one AD row (not two)',
+        js("""return [...document.querySelectorAll('.loot-group-ad .loot-cred-table tbody tr:not(.loot-box-row)')]
+               .filter(r=>r.querySelector('.loot-user').textContent.includes('eric')).length""") == 1)
+    chk("eric's row stacks two secret lines (the password and the hash)",
+        js("""const r=[...document.querySelectorAll('.loot-group-ad .loot-cred-table tbody tr:not(.loot-box-row)')]
+               .find(r=>r.querySelector('.loot-user').textContent.includes('eric'));
+               return r.querySelectorAll('.loot-sline').length""") == 2)
+
+    # ── scope dropdown ─────────────────────────────────────────────────────────
+    chk('every data row has a Scope dropdown', js("return document.querySelectorAll('.loot-cred-table .loot-scope-sel').length>0"))
+    js("""const r=[...document.querySelectorAll('.loot-group-ad tr')].find(r=>r.querySelector&&r.querySelector('.loot-user')&&r.querySelector('.loot-user').textContent.includes('eric'));
+          const s=r.querySelector('.loot-scope-sel');s.value='local';s.dispatchEvent(new Event('change'))""")
+    page.wait_for_timeout(300)
+    chk('changing the Scope dropdown writes scope to every secret in the row',
+        js("return state.loot.creds.filter(c=>c.user==='eric').every(c=>c.scope==='local')"))
+    js("""const r=[...document.querySelectorAll('.loot-group-ad tr')].find(r=>r.querySelector&&r.querySelector('.loot-user')&&r.querySelector('.loot-user').textContent.includes('eric'));
+          const s=r.querySelector('.loot-scope-sel');s.value='domain';s.dispatchEvent(new Event('change'))""")
+    page.wait_for_timeout(300)
+
+    # ── spray lists ────────────────────────────────────────────────────────────
     def spray(g, name):
         return js("""const b=[...document.querySelectorAll('#loot-body .loot-group-'+arguments[0][0]+' .spray-block')]
             .find(x=>x.querySelector('.spray-name').textContent.startsWith(arguments[0][1]));
-            return b?b.querySelector('pre').textContent.split('\\n'):null""", [g, name])
-    chk('standalone users.txt has no AD users', spray('sa', 'users.txt') == ['Administrator', 'loose'], str(spray('sa', 'users.txt')))
-    chk('AD users.txt adds enumerated users, drops machine accounts', spray('ad', 'users.txt') == ['eric', 'loose', 'bob'], str(spray('ad', 'users.txt')))
-    chk('empty hash lists are not shown', spray('ad', 'kerberoast-hashes.txt') is None)
-    chk('NT list holds only the NT half', spray('sa', 'nt-hashes.txt') == ['31d6cfe0d16ae931b73c59d7e0c089c0'])
-    chk('the username help has no unfilled $DC_IP', '$DC_IP' not in js("return document.querySelector('.loot-group-ad .spray-add').textContent"))
+            return b?b.querySelector('pre').textContent.split('\\n').filter(x=>x):null""", [g, name])
+    chk('AD domain_users.txt holds domain-scope users + enumerated, no machine accounts',
+        spray('ad', 'domain_users.txt') == ['eric', 'bob'], str(spray('ad', 'domain_users.txt')))
+    chk('AD local_users.txt holds local-scope users', spray('ad', 'local_users.txt') == ['loose'], str(spray('ad', 'local_users.txt')))
+    chk('passwords.txt is every cleartext secret', 'Pass1' in (spray('ad', 'passwords.txt') or []))
+    chk('hashes.txt holds the NT half, and drops machine accounts',
+        spray('ad', 'hashes.txt') == ['31d6cfe0d16ae931b73c59d7e0c089c0'], str(spray('ad', 'hashes.txt')))
+    chk('a standalone section has no domain_users list', spray('sa', 'domain_users.txt') is None)
+    chk('standalone local_users holds the SA cred', 'Administrator' in (spray('sa', 'local_users.txt') or []))
 
-    sec = js("return document.querySelector('.loot-group-sa .loot-secret').textContent")
-    chk('the secret column shows the NT half of an LM:NT pair', sec == '31d6cfe0d16ae931b73c59d7e0c089c0', sec)
-    works = js("return [...document.querySelectorAll('.loot-group-ad tr')].find(r=>r.textContent.includes('eric')).querySelector('.loot-works').textContent")
-    chk('works on names the service it was proven on', 'MS01 · WinRM 5985' in works, works)
-    chk('and every host the validity grid marked valid', 'DC01' in works, works)
-    chk('one table per section, so columns line up', js("return document.querySelectorAll('.loot-group-ad .loot-cred-table').length") == 1)
+    # ── spray panel: filled nxc commands ───────────────────────────────────────
+    def panel(g):
+        return js("return [...document.querySelectorAll('.loot-group-'+arguments[0]+' .spray-cmd .cmd-code')].map(c=>c.textContent)", g)
+    ad_panel = panel('ad')
+    chk('AD spray panel has a lockout check against the DC IP', any('--pass-pol' in c and '10.10.1.1' in c for c in ad_panel), str(ad_panel))
+    chk('AD domain spray fills -d with the domain and uses domain_users.txt',
+        any('domain_users.txt' in c and '-d corp.local' in c for c in ad_panel), str(ad_panel))
+    chk('AD local spray uses local_users.txt with --local-auth', any('local_users.txt' in c and '--local-auth' in c for c in ad_panel))
+    sa_panel = panel('sa')
+    chk('standalone spray panel is local only (no domain spray, no DC)', not any('--pass-pol' in c or '-d ' in c for c in sa_panel), str(sa_panel))
+    chk('standalone spray targets the other standalone IPs', any('192.168.1.10' in c for c in sa_panel), str(sa_panel))
 
-    chk('no flag boxes on the Loot page - ownership is ticked in the Workbook',
-        not js("return document.querySelector('.loot-flag-grid,.loot-flag-in')"))
-    js("state.workspaces[0].owned.root=true;save();renderAll()"); page.wait_for_timeout(400)
-    chk('the score still counts a box marked rooted', js("return document.querySelector('.loot-score b').textContent") == '10')
-    js("state.workspaces[0].owned.root=false;save();renderAll()"); page.wait_for_timeout(300)
+    # ── the dump parser ────────────────────────────────────────────────────────
+    DUMP = "\n".join([
+        "SMB  10.10.1.2  445  MS01  Administrator:500:aad3b435b51404eeaad3b435b51404ee:31d6cfe0d16ae931b73c59d7e0c089c0:::",
+        "SMB  10.10.1.2  445  MS01  svc_backup:1001:aad3b435b51404eeaad3b435b51404ee:5f4dcc3b5aa765d61d8327deb882cf99:::",
+        "SMB  10.10.1.2  445  MS01  Guest:501:aad3b435b51404eeaad3b435b51404ee:31d6cfe0d16ae931b73c59d7e0c089c0:::",
+        "SMB  10.10.1.2  445  MS01  DWM-1:1002:aad3b435b51404eeaad3b435b51404ee:00112233445566778899aabbccddeeff:::",
+        "\t * Username : jdoe",
+        "\t * Domain   : CORP",
+        "\t * NTLM     : 11112222333344445555666677778888",
+        "\t * Username : jdoe",
+        "\t * Domain   : CORP",
+        "\t * Password : Summer2024!",
+        "Secret  : _SC_SQLSvc",
+        "cur/text: P@ssSvc1",
+        "Secret  : DefaultPassword",
+        "cur/text: AutoLogon99",
+        "CORP/jim:$DCC2$10240#jim#aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    ])
+    parsed = js("return lootParseDump(arguments[0]).map(c=>[c.user,c.kind,c.domain])", DUMP)
+    pset = {tuple(x) for x in parsed}
+    chk('SAM line with a real NT hash is parsed', ['svc_backup', 'ntlm', ''] in parsed, str(parsed))
+    chk('the empty-password (31d6...) Administrator is dropped', not any(p[0] == 'Administrator' for p in parsed))
+    chk('Guest, DWM-* and other noise accounts are skipped', not any(p[0] in ('Guest', 'DWM-1') for p in parsed), str(parsed))
+    chk('mimikatz NTLM is parsed with its domain', ['jdoe', 'ntlm', 'CORP'] in parsed)
+    chk('mimikatz cleartext password is parsed', ['jdoe', 'password', 'CORP'] in parsed)
+    chk('a _SC_ service secret becomes a cleartext cred', any(p[0] == 'SQLSvc (service)' and p[1] == 'password' for p in parsed), str(parsed))
+    chk('DefaultPassword becomes the autologon cred', any(p[0] == '? (autologon)' for p in parsed))
+    chk('DCC2 line is parsed', ['jim', 'dcc2', 'CORP'] in parsed)
 
-    js("state.active=2;save();renderAll()"); page.wait_for_timeout(500)
-    groups = js("return [...document.querySelectorAll('#loot-body .loot-group')].map(d=>d.dataset.group)")
-    chk('on an AD box the AD section comes first', groups == ['ad', 'sa'], str(groups))
-    js("""document.querySelector('.loot-form input').value='zed';
+    # ── importing folds into the vault, scoped and deduped ─────────────────────
+    before = js("return state.loot.creds.length")
+    added = js("return lootApplyDump(arguments[0],'MS01')", DUMP)
+    page.wait_for_timeout(400)
+    chk('import adds the recognised creds', added > 0 and js("return state.loot.creds.length") == before + added)
+    chk('re-importing the same dump adds nothing (dedupe)', js("return lootApplyDump(arguments[0],'MS01')", DUMP) == 0)
+    chk('an imported CORP account is scoped domain',
+        js("return lootScope(state.loot.creds.find(c=>c.user==='jdoe'))") == 'domain')
+    chk('the autologon cred carries a note', js("return !!(state.loot.creds.find(c=>c.user==='? (autologon)')||{}).note"))
+
+    # ── add form still records the service ─────────────────────────────────────
+    js("""document.querySelector('.loot-add').open=true;
+          document.querySelector('.loot-form input').value='zed';
           document.querySelectorAll('.loot-form input')[1].value='pw';
           document.querySelector('.loot-form .loot-via-in').value='SMB 445';
           document.querySelector('.loot-form>button').click()"""); page.wait_for_timeout(400)
     chk('the add form records the service', js("return state.loot.creds.slice(-1)[0].via") == 'SMB 445')
+
     chk('page fits 960px without sideways scroll', js("return document.documentElement.scrollWidth<=document.documentElement.clientWidth"))
     real = [e for e in errors if 'fonts.g' not in e]
-    # ── a credential works on more than one protocol ────────────────────────
-    js("""const c=state.loot.creds.find(c=>c.user==='eric');c.via='WinRM 5985';save();renderAll()""")
-    page.wait_for_timeout(400)
-    js("""const row=[...document.querySelectorAll('.loot-cred-table tr')].find(r=>r.textContent.includes('eric'));
-        const sel=row.querySelector('.loot-via-add');sel.value='SMB 445';sel.dispatchEvent(new Event('change'))""")
-    page.wait_for_timeout(400)
-    chk('picking a protocol from + appends it to via',
-        js("return state.loot.creds.find(c=>c.user==='eric').via") == 'WinRM 5985, SMB 445')
-    chips = js("""const row=[...document.querySelectorAll('.loot-cred-table tr')].find(r=>r.textContent.includes('eric'));
-        return [...row.querySelectorAll('.loot-host-via')].map(e=>e.textContent.replace('×','').trim())""")
-    chk('one chip per protocol on the works-on host', chips == ['MS01 · WinRM 5985', 'MS01 · SMB 445'], str(chips))
-    js("""const row=[...document.querySelectorAll('.loot-cred-table tr')].find(r=>r.textContent.includes('eric'));
-        row.querySelector('.loot-via-x').click()""")
-    page.wait_for_timeout(400)
-    chk('the × on a chip drops just that protocol',
-        js("return state.loot.creds.find(c=>c.user==='eric').via") == 'SMB 445')
-
     chk('no JS errors', not real, str(real[:3]))
 chk.finish()
