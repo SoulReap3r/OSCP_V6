@@ -217,7 +217,7 @@ with atlas(960, 1200) as (page, js, qsa, texts, attrs, errors):
         and not any('tuntap' in c or 'ip route add' in c or 'start --tun' in c for c in cmds))
     chk('the fallback says when to use it', 'Use when: no HTTP route back to Kali' in js("return document.querySelector('" + C + " .fallback-wrap .fallback-when').textContent"))
     chk('route tags are gone from the visible text', not js("return [...document.querySelectorAll('" + C + " .cmd-explain')].some(e=>/\\[WIN|\\[LINUX/.test(e.textContent))"))
-    chk('the choice is remembered per card', js("return JSON.parse(localStorage.getItem('oscp-atlas-access'))['v3-pivot-0']") == 'WIN · evil-winrm')
+    chk('the choice is remembered per card', js("return JSON.parse(localStorage.getItem('oscp-atlas-access'))['v3-pivot-0@WIN']") == 'WIN · evil-winrm')
     js("localStorage.removeItem('oscp-atlas-access')")
 
     # ── Post-Exploitation: access-level picker on the AD state card ─────────────
@@ -252,6 +252,75 @@ with atlas(960, 1200) as (page, js, qsa, texts, attrs, errors):
     chk('no other level leaks into Local admin',
         not any(('mk.exe' in c or 'winPEAS' in c or 'local.txt' in c or '-just-dc' in c or c == 'whoami /all') for _, c in la), str([c[:25] for _, c in la]))
     js("localStorage.removeItem('oscp-atlas-access')")
+
+    # ── per-box Access setting (real run on MS01 over evil-winrm) ───────────
+    js("""localStorage.removeItem('oscp-atlas-access');localStorage.removeItem('oscp-atlas-shell');
+          state={version:2,active:0,workspaces:[{...fresh('MS01'),target:'10.0.0.5',attacker:'10.0.0.1',domain:'corp.local',role:'member',os:'windows',
+            ports:[{port:'5985',open:true}]},{...fresh('LX'),target:'10.0.0.7',os:'linux'}],loot:{creds:[],flags:[]},domainChecks:{},credVal:{}};
+          indexTaskScope();save();fields();setPhase('Standalone: Windows Privilege Escalation');setPage('checklist');renderAll();""")
+    page.wait_for_timeout(800)
+    opts = js("return [...document.querySelectorAll('#cfg-access option')].map(o=>o.textContent)")
+    chk('the config bar has an Access selector beside Active cred', 'evil-winrm' in opts and 'SSH creds (Linux)' in opts
+        and js("return document.getElementById('cfg-access').closest('label').previousElementSibling.textContent.startsWith('Active cred')"), str(opts))
+    js("const s=document.getElementById('cfg-access');s.value='winrm';s.onchange()"); page.wait_for_timeout(700)
+    chk('Access is stored on the box', js("return state.workspaces[0].access") == 'winrm')
+    A = '.task-card[data-id="v3-wpe-0"]'
+    js("document.querySelector(arguments[0]).classList.remove('collapsed')", A)
+    def aware():
+        return js("""const c=document.querySelector(arguments[0]);
+            return {secs:[...c.querySelectorAll('.wf-section')].map(e=>e.textContent),
+              steps:[...c.querySelectorAll('.cmd-list > .cmd-block')].filter(b=>!b.classList.contains('access-hide')).map(b=>[(b.querySelector('.step-no')||{}).textContent,b.querySelector('code.cmd-code').textContent]),
+              fold:[...c.querySelectorAll('.fallback-wrap .cmd-block')].filter(b=>!b.classList.contains('access-hide')).map(b=>[b.querySelector('code.cmd-code').textContent,(b.querySelector('.fallback-when')||{}).textContent||'']),
+              all:[...c.querySelectorAll('.cmd-block')].filter(b=>!b.classList.contains('access-hide')).map(b=>b.querySelector('code.cmd-code').textContent),
+              shell:(c.querySelector('.shell-bar .access-chip.on')||{}).textContent,
+              callout:(c.querySelector('.cmd-callout')||{}).textContent||''}""", A)
+    a = aware()
+    chk('awareness is sectioned: who, system, users, processes, software, network', a['secs'] == ['WHO', 'SYSTEM', 'USERS', 'PROCESSES', 'SOFTWARE', 'NETWORK'], str(a['secs']))
+    chk('no && chaining on the awareness card', not any('&&' in c for c in a['all']), str([c for c in a['all'] if '&&' in c]))
+    chk('evil-winrm box: WinRM-safe version lines lead SYSTEM, numbered',
+        [c for _, c in a['steps'][1:4]] == ['cmd /c ver', 'reg query "HKLM\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion" /v ProductName',
+        'reg query "HKLM\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion" /v CurrentBuild'] and a['steps'][1][0] == '2', str(a['steps'][:5]))
+    chk('and systeminfo drops into the fold marked "often denied over WinRM"',
+        any(c == 'systeminfo' and 'often denied over WinRM' in w for c, w in a['fold']) and 'systeminfo' not in [c for _, c in a['steps']], str(a['fold']))
+    chk('the shell picker defaults to PowerShell on evil-winrm', (a['shell'] or '').startswith('PowerShell') and 'Get-LocalGroup' in a['all'] and 'net localgroup' not in a['all'], str(a['shell']))
+    chk('whoami /all carries the highlighted SeImpersonate pointer by card name',
+        a['callout'] == 'SeImpersonatePrivilege Enabled → Token & privilege abuse (Potatoes): GodPotato / PrintSpoofer', a['callout'])
+    js("const s=document.getElementById('cfg-access');s.value='rdp';s.onchange()"); page.wait_for_timeout(700)
+    js("document.querySelector(arguments[0]).classList.remove('collapsed')", A)
+    a = aware()
+    chk('RDP box: systeminfo is the primary again, version lines are its fallbacks',
+        a['steps'][1][1] == 'systeminfo' and any(c == 'cmd /c ver' for c, _ in a['fold']), str(a['steps'][:3]))
+    js("const s=document.getElementById('cfg-access');s.value='winrm';s.onchange()"); page.wait_for_timeout(700)
+    # low-priv card: local.txt search, no chaining, Kali lines grouped and badged
+    LP = '.task-card[data-id="v4-ad-lowpriv"]'
+    js("document.querySelector(arguments[0]).classList.remove('collapsed')", LP)
+    lp = js("""const c=document.querySelector(arguments[0]);
+        return [...c.querySelectorAll('.cmd-list .cmd-block')].filter(b=>!b.classList.contains('access-hide')).map(b=>[b.querySelector('code.cmd-code').textContent,b.classList.contains('cmd-kali'),(b.querySelector('.kali-badge')||{}).textContent||''])""", LP)
+    chk('low-priv card searches for local.txt first instead of assuming the Desktop',
+        lp[0][0] == 'cmd /c "dir /s /b C:\\Users\\local.txt C:\\Users\\proof.txt 2>nul"' and lp[1][0].startswith('type "<PATH>";') and not any('Desktop\\local.txt' in c for c, _, _ in lp), str(lp[:2]))
+    flags = [k for _, k, _ in lp]
+    first = flags.index(True)
+    chk('its Kali lines sit together after the on-box lines, none interleaved', first > 0 and all(flags[first:]) and not any(flags[:first]), str(flags))
+    chk('each Kali line carries the RUN ON KALI badge', all(b == 'RUN ON KALI — not in your shell' for _, k, b in lp if k), str([b for _, k, b in lp if k][:2]))
+    chk('no && chaining on the low-priv card', not any('&&' in c for c, _, _ in lp))
+    chk('a Kali-only card shows no badges', js("phase='AD Set: 5 Spray & Paths';renderAll();return document.querySelectorAll('#checks .kali-badge').length") == 0)
+    # route pickers default to the box's Access
+    js("""phase='Reference: Pivoting & Tunneling';renderAll();document.querySelector('.task-card[data-id="v3-pivot-0"]').classList.remove('collapsed')""")
+    page.wait_for_timeout(600)
+    on = js("""return [...document.querySelectorAll('.task-card[data-id="v3-pivot-0"] .access-chip.on')].map(c=>c.textContent+(c.classList.contains('from-box')?'*':''))""")
+    chk('Ligolo defaults to the evil-winrm route from the box', on == ['WIN · evil-winrm*'], str(on))
+    js("[...document.querySelectorAll('.task-card[data-id=\"v3-pivot-0\"] .access-chip')].find(c=>c.textContent==='all routes').click()"); page.wait_for_timeout(600)
+    on = js("""return [...document.querySelectorAll('.task-card[data-id="v3-pivot-0"] .access-chip.on')].map(c=>c.textContent)""")
+    chk('"all routes" still overrides the box default', on == ['all routes'], str(on))
+    js("""state.active=1;save();fields();const s=document.getElementById('cfg-access');s.value='ssh';s.onchange();
+          phase='Standalone: Linux Post-Exploitation';renderAll();rememberCollapse('v3-sa-postlinux',false);renderAll()""")
+    page.wait_for_timeout(700)
+    on = js("""return [...document.querySelectorAll('.task-card[data-id="v3-sa-postlinux"] .access-chip.on')].map(c=>c.textContent)""")
+    chk('the Linux root card defaults to SSH creds on a box set to SSH', on == ['SSH creds / key (from Kali)'], str(on))
+    js("state.active=0;save();fields()")
+    on = js("""phase='Reference: Pivoting & Tunneling';renderAll();return [...document.querySelectorAll('.task-card[data-id="v3-pivot-0"] .access-chip.on')].map(c=>c.textContent)""")
+    chk('picks are per box: MS01 keeps its own "all routes"', on == ['all routes'], str(on))
+    js("localStorage.removeItem('oscp-atlas-access');localStorage.removeItem('oscp-atlas-shell')")
 
     chk('no JS errors', not errors, str(errors))
 

@@ -8,6 +8,7 @@ function fresh(name){return {name,target:'',attacker:'',domain:'',scope:'',check
 function ensureMachineFields(w){
   if(typeof w.role!=='string')w.role='standalone';
   if(typeof w.os!=='string')w.os='unknown';
+  if(typeof w.access!=='string')w.access='';
   // One spelling of the domain across every box. Kerberos does not care about
   // case but substitution does: SECURA.YZX on one machine and secura.yzx on
   // the next produced two different command lines for the same domain.
@@ -1160,6 +1161,7 @@ function fields(){
   }
   const sc=$('scope');if(sc)sc.value=w.scope;
   const cr=$('cfg-role');if(cr)cr.value=w.role||'standalone';
+  const ca=$('cfg-access');if(ca){if(!ca.options.length)for(const [v,l] of ACCESS_OPTS){const o=el('option',l);o.value=v;ca.append(o)}ca.value=w.access||''}
   const cc=$('cfg-color');if(cc)cc.value=w.color||'#4cc6d8';
   const nb=$('notebook-name');if(nb)nb.value=state.notebookName||'';
   populateCredSelect();
@@ -1769,12 +1771,28 @@ document.addEventListener('dragover',ev=>{
   else if(y>h-edge)dy=Math.ceil(max*(y-(h-edge))/edge);
   if(dy)window.scrollBy(0,dy);
 });
+/* 2026-12-10 (v9): one Access setting per box. A real run on MS01 through
+   evil-winrm showed every route picker had to be set by hand on every card,
+   and the awareness card led with systeminfo, which WinRM's network logon
+   refuses. The box now carries w.access (evil-winrm / RDP / reverse shell /
+   creds only / SSH creds / Linux shell), picked in the config bar beside
+   Active cred. Route pickers default to the matching route, the shell picker
+   to PowerShell on evil-winrm, and lines tagged preferOn:[access] are lifted
+   above the primary they normally fall back from. Picks are now kept per box
+   ('*' = show all, chosen on purpose). */
+const ACCESS_OPTS=[['','— not set'],['winrm','evil-winrm'],['rdp','RDP'],['revshell','Reverse shell'],['creds','Creds only (from Kali)'],['ssh','SSH creds (Linux)'],['shell','Shell (Linux)']];
+const ACCESS_ROUTES={winrm:[/evil-winrm/i,/shell on the box/i],rdp:[/RDP/i,/shell on the box/i],revshell:[/rev shell/i,/shell on the box/i],
+  creds:[/creds only/i],ssh:[/SSH creds/i],shell:[/LINUX · shell/i,/Root shell/i]};
+function boxAccess(){try{const w=current();return (w&&w.access)||''}catch(e){return ''}}
+function boxTag(){try{const w=current();return (w&&w.name)||''}catch(e){return ''}}
+function boxRoute(methods){const res=ACCESS_ROUTES[boxAccess()]||[];for(const r of res){const m=methods.find(x=>r.test(x));if(m)return m}return ''}
 const ACCESS_KEY='oscp-atlas-access';
-function accessChoice(id){try{return (JSON.parse(localStorage.getItem(ACCESS_KEY)||'{}'))[baseId(id)]||''}catch(e){return ''}}
-function setAccessChoice(id,v){try{const o=JSON.parse(localStorage.getItem(ACCESS_KEY)||'{}');if(v)o[baseId(id)]=v;else delete o[baseId(id)];localStorage.setItem(ACCESS_KEY,JSON.stringify(o))}catch(e){}}
+function accessChoice(id){try{return (JSON.parse(localStorage.getItem(ACCESS_KEY)||'{}'))[baseId(id)+'@'+boxTag()]||''}catch(e){return ''}}
+function setAccessChoice(id,v){try{const o=JSON.parse(localStorage.getItem(ACCESS_KEY)||'{}');const k=baseId(id)+'@'+boxTag();if(v)o[k]=v;else delete o[k];localStorage.setItem(ACCESS_KEY,JSON.stringify(o))}catch(e){}}
+function clearBoxPicks(){try{const t='@'+boxTag();const o=JSON.parse(localStorage.getItem(ACCESS_KEY)||'{}');for(const k of Object.keys(o))if(k.endsWith(t))delete o[k];localStorage.setItem(ACCESS_KEY,JSON.stringify(o));localStorage.removeItem(SHELL_KEY+t)}catch(e){}}
 const SHELL_KEY='oscp-atlas-shell';
-function shellChoice(){try{return localStorage.getItem(SHELL_KEY)||''}catch(e){return ''}}
-function setShellChoice(v){try{localStorage.setItem(SHELL_KEY,v)}catch(e){}}
+function shellChoice(){try{return localStorage.getItem(SHELL_KEY+'@'+boxTag())||(boxAccess()==='winrm'?'ps':'')||localStorage.getItem(SHELL_KEY)||''}catch(e){return ''}}
+function setShellChoice(v){try{localStorage.setItem(SHELL_KEY+'@'+boxTag(),v);localStorage.setItem(SHELL_KEY,v)}catch(e){}}
 function cmdObjForKey(i,key){
   if(/^w/.test(key))return (i.alternatives||[])[+key.slice(1)];
   if(/^\d+$/.test(key))return (i.commands||[])[+key];
@@ -1789,7 +1807,8 @@ const routeOS=r=>/^WIN/i.test(r)?'WIN':/^LINUX/i.test(r)?'LINUX':'';
 function armWorkflowLayout(list,i,w){
   const meta=[...list.querySelectorAll('.cmd-block')].map(b=>{
     const o=cmdObjForKey(i,b.dataset.key)||{};
-    return {b,route:o.route||'',section:o.section||'',fallback:!!o.fallback,useWhen:o.useWhen||'',shell:o.shell||''};
+    return {b,route:o.route||'',section:o.section||'',fallback:!!o.fallback,useWhen:o.useWhen||'',shell:o.shell||'',
+      preferOn:Array.isArray(o.preferOn)?o.preferOn:[],accessNote:o.accessNote||null,warn:''};
   });
   const bars=[];
   const sectioned=meta.some(m=>m.section);
@@ -1798,15 +1817,19 @@ function armWorkflowLayout(list,i,w){
   const routed=meta.filter(m=>m.route);
   if(routed.length>=2&&[...new Set(routed.map(m=>m.route))].length>=2){
     const methods=[...new Set(routed.map(m=>m.route))];
-    const chosen=accessChoice(i.id);
+    const shown=methods.filter(m=>{const mos=routeOS(m);return !((os==='windows'&&mos==='LINUX')||(os==='linux'&&mos==='WIN'))});
+    let chosen=accessChoice(i.id),fromBox=false;
+    if(chosen&&chosen!=='*'&&!shown.includes(chosen))chosen='';
+    if(!chosen){chosen=boxRoute(shown);fromBox=!!chosen}
+    if(chosen==='*')chosen='';
     const bar=el('div',null,'access-bar');
     bar.append(el('span',i.pickerLabel||'I reach the box by','access-lab'));
-    const mk=(label,val)=>{const chip=el('button',label,'access-chip'+((val===chosen)?' on':''));chip.type='button';
-      chip.onclick=e=>{e.stopPropagation();setAccessChoice(i.id,val===chosen?'':val);renderChecklist()};return chip};
-    bar.append(mk(i.pickerAll||'all routes',''));
-    for(const m of methods){const mos=routeOS(m);
-      if((os==='windows'&&mos==='LINUX')||(os==='linux'&&mos==='WIN'))continue;
-      bar.append(mk(m,m));}
+    const mk=(label,val)=>{const on=val==='*'?chosen==='':val===chosen;
+      const chip=el('button',label,'access-chip'+(on?' on':'')+(on&&fromBox?' from-box':''));chip.type='button';
+      if(on&&fromBox)chip.title='Set by this box\'s Access ('+boxAccess()+') in the config bar';
+      chip.onclick=e=>{e.stopPropagation();setAccessChoice(i.id,on?'*':val);renderChecklist()};return chip};
+    bar.append(mk(i.pickerAll||'all routes','*'));
+    for(const m of shown)bar.append(mk(m,m));
     for(const mt of meta){
       if(!mt.route)continue;const mos=routeOS(mt.route);
       const osHide=(os==='windows'&&mos==='LINUX')||(os==='linux'&&mos==='WIN');
@@ -1834,6 +1857,25 @@ function armWorkflowLayout(list,i,w){
   }
   if(bars.length)list.prepend(...bars);
   if(!sectioned)return;
+  /* Access-preferred lines: on a box whose Access is listed in a fallback's
+     preferOn, that fallback becomes the primary and the usual primary drops
+     into the fold, carrying its accessNote ("often denied over WinRM"). */
+  const acc=boxAccess();
+  if(acc){
+    const v0=meta.filter(m=>!m.b.classList.contains('access-hide'));
+    for(let x=0;x<v0.length;x++){
+      if(v0[x].fallback)continue;
+      let y=x+1;while(y<v0.length&&v0[y].fallback)y++;
+      const grp=v0.slice(x,y),pref=grp.filter(m=>m.fallback&&m.preferOn.includes(acc));
+      if(pref.length){
+        const prim=grp[0];
+        for(const p of pref){prim.b.before(p.b);p.fallback=false;p.useWhen=''}
+        prim.fallback=true;prim.warn=(prim.accessNote&&prim.accessNote[acc])||'';if(prim.warn)prim.useWhen='';
+      }
+      x=y-1;
+    }
+    meta.sort((a,b)=>(a.b.compareDocumentPosition(b.b)&Node.DOCUMENT_POSITION_FOLLOWING)?-1:1);
+  }
   const vis=meta.filter(m=>!m.b.classList.contains('access-hide'));
   // ---- section headings + numbering of primaries ----
   let num=0,lastSection=null;
@@ -1857,6 +1899,7 @@ function armWorkflowLayout(list,i,w){
       for(const f of run){
         f.b.classList.add('fallback-cmd');
         if(f.useWhen){const uw=el('div',null,'fallback-when');uw.append(el('span','FALLBACK','fallback-badge'),document.createTextNode(' Use when: '+f.useWhen));f.b.prepend(uw)}
+        if(f.warn){const uw=el('div',null,'fallback-when access-warn');uw.append(el('span',acc==='winrm'?'WINRM':acc.toUpperCase(),'fallback-badge'),document.createTextNode(' '+f.warn));f.b.prepend(uw)}
         det.append(f.b);
       }
       vis[p].b.after(det);
@@ -2291,6 +2334,9 @@ function renderChecklist(){
        its commands the same way - same edit, copy, output and verdict controls,
        same per-command state. The stage passes a string index prefix so its
        commands do not collide with the enumeration ones in that state. */
+    const allCmds0=(i.commands||[]).concat(i.alternatives||[]);
+    const nKali0=allCmds0.filter(c=>c&&c.env==='kali').length;
+    const kaliMinority=i.env!=='kali'&&nKali0>0&&nKali0<=allCmds0.length-nKali0;
     const renderCmd=(cmd,ci,isCustom,cred,suppressExplain)=>{
       const cmdBlock=el('div',null,'cmd-block'
         +(((chk(w,i.id).res||{})[ci]==='good')?' res-good':(((chk(w,i.id).res||{})[ci]==='bad')?' res-bad':''))
@@ -2500,7 +2546,11 @@ function renderChecklist(){
       };
       paintMark(verdict);
       cmdRow.append(code,vMark);
+      /* 2026-12-10 (v9): a Kali line on a card you mostly work from the target
+         looks different, so it is not typed into the evil-winrm prompt. */
+      if(cmd.env==='kali'&&kaliMinority){cmdBlock.classList.add('cmd-kali');cmdBlock.append(el('div','RUN ON KALI — not in your shell','kali-badge'))}
       cmdBlock.append(cmdRow);
+      if(cmd.callout)cmdBlock.append(el('div',cmd.callout,'cmd-callout'));
       const actions=el('div',null,'cmd-actions');
       actions.append(marks,btns);
       cmdBlock.append(actions);
@@ -5332,6 +5382,7 @@ $('target').oninput=()=>{
   save();renderAll();
 };
 $('notebook-name').oninput=()=>{state.notebookName=$('notebook-name').value;save()};
+$('cfg-access').onchange=()=>{current().access=$('cfg-access').value;clearBoxPicks();save();renderAll()};
 $('cfg-role').onchange=()=>{current().role=$('cfg-role').value;propagateDomain(current());save();fields()};
 $('cfg-color').oninput=()=>{current().color=$('cfg-color').value;save();renderAll()};
 $('cfg-cred').onchange=()=>{
