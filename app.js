@@ -2701,6 +2701,10 @@ function renderChecklist(){
       // the baked-in "Step N:" prefix are left off here.
       const sectioned=(i.commands||[]).concat(i.alternatives||[]).some(c=>c&&c.section);
       let dividerDone=false,stepNo=0;
+      /* 2026-12-10 (v9): a sectioned card has no "Then, in this order" divider,
+         which is where the install warning used to sit - show it at the top. */
+      if(sectioned&&i.install){const ins=el('p',null,'sec-text install-note');
+        ins.append(el('strong','Not in stock Kali: '),document.createTextNode(i.install));list.append(ins)}
       for(const en of entries){
         if(en.wf&&!dividerDone&&!sectioned){
           dividerDone=true;
