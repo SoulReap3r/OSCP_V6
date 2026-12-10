@@ -103,7 +103,7 @@ with atlas(960, 1200) as (page, js, qsa, texts, attrs, errors):
     chk('Reset text restores the original', js("const i=data.find(i=>i.id===arguments[0]);return i.title===i._orig.title&&!(arguments[0] in state.edits)", a))
 
     # ── commands inside a card: reorder, edit the text above, edit the warning ──
-    WF = 'v3-sa-39'   # a plain (unsectioned) workflow card with an install line
+    WF = 'v4-wpe-read'   # a plain (unsectioned) workflow card with an install line
     WPH = 'Standalone: Windows Privilege Escalation'
     js("phase=arguments[0];renderAll()", WPH); page.wait_for_timeout(600)
     js("rememberCollapse(arguments[0],false);renderAll()", WF); page.wait_for_timeout(600)
@@ -175,7 +175,7 @@ with atlas(960, 1200) as (page, js, qsa, texts, attrs, errors):
     js("setCmdOrder(arguments[0],[])", WF); page.wait_for_timeout(400)
 
     # ── move a command to another card ─────────────────────────────────────
-    OTHER = 'v4-wpe-read'; OPH = 'Standalone: Windows Privilege Escalation'
+    OTHER = 'v3-sa-37'; OPH = 'Standalone: Windows Privilege Escalation'
     w0txt = js("return data.find(i=>i.id===arguments[0]).alternatives[0].cmd", WF)
     js("moveCmdToCard(arguments[0][0],'w0',arguments[0][1])", [WF, OTHER]); page.wait_for_timeout(700)
     chk('the step left its own card', 'w0' not in keys())

@@ -338,6 +338,37 @@ with atlas(960, 1200) as (page, js, qsa, texts, attrs, errors):
     chk('picks are per box: MS01 keeps its own "all routes"', on == ['all routes'], str(on))
     js("localStorage.removeItem('oscp-atlas-access');localStorage.removeItem('oscp-atlas-shell')")
 
+    # ── Potato card: route picker defaults from the box's Access ──────────
+    js("""localStorage.removeItem('oscp-atlas-access');state.active=0;state.workspaces[0].access='winrm';save();fields();
+          setPhase('Standalone: Windows Privilege Escalation');rememberCollapse('v3-sa-39',false);renderAll()""")
+    page.wait_for_timeout(700)
+    PT = '.task-card[data-id="v3-sa-39"]'
+    def pview():
+        return js("""const c=document.querySelector(arguments[0]);
+          return {on:[...c.querySelectorAll('.access-chip.on')].map(e=>e.textContent),
+            steps:[...c.querySelectorAll('.cmd-list > .cmd-block')].filter(b=>!b.classList.contains('access-hide')).map(b=>b.querySelector('code.cmd-code').textContent),
+            all:[...c.querySelectorAll('.cmd-block')].filter(b=>!b.classList.contains('access-hide')).map(b=>b.querySelector('code.cmd-code').textContent),
+            secs:[...c.querySelectorAll('.wf-section')].map(e=>e.textContent)}""", PT)
+    v = pview()
+    chk('Potato card defaults to evil-winrm from the box', v['on'] == ['evil-winrm'], str(v['on']))
+    chk('evil-winrm: check spooler, Kali, certutil downloads, PrintSpoofer -c callback',
+        v['secs'] == ['CHECK', 'KALI', 'DOWNLOAD', 'RUN', 'NO SHELL BACK'] and 'sc.exe query spooler' in v['steps']
+        and 'sudo rlwrap nc -lvnp 443' in v['steps'] and any(c.startswith('certutil') and 'PrintSpoofer' in c for c in v['steps'])
+        and any('ps.exe -c "' in c for c in v['steps']), str(v['secs']) + str(v['steps']))
+    chk('evil-winrm: iwr is the fallback, no -i step, no tsclient copies',
+        any(c.startswith('iwr ') for c in v['all']) and not any(c.startswith('iwr ') for c in v['steps'])
+        and not any(' -i -c ' in c or 'tsclient' in c for c in v['all']), str([c[:30] for c in v['all']]))
+    chk('no && chaining in the run steps and the whoami proof is two lines', 'type C:\\Windows\\Temp\\sys.txt' in v['steps']
+        and not any('&&' in c and 'net user' not in c and 'http.server' not in c for c in v['all']))
+    js("setAccessChoice('v3-sa-39','RDP');renderAll()"); page.wait_for_timeout(600)
+    v = pview()
+    chk('RDP: tsclient copies replace the downloads, ps.exe -i -c cmd is the run step, no listener',
+        any('tsclient' in c for c in v['steps']) and not any(c.startswith('certutil') for c in v['all'])
+        and 'C:\\Windows\\Temp\\ps.exe -i -c cmd' in v['steps'] and not any('nc -lvnp' in c for c in v['all']), str(v['steps']))
+    chk('no bare "nc -lvnp 443" left anywhere - every 443 listener runs as root with rlwrap',
+        not js("return JSON.stringify(data).match(/(^|[^ a-z])nc -lvnp 443/)"))
+    js("localStorage.removeItem('oscp-atlas-access');state.workspaces[0].access='';save();fields()")
+
     chk('no JS errors', not errors, str(errors))
 
 chk.finish()
