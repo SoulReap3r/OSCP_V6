@@ -264,6 +264,28 @@ def check_arrow_tab_names(data):
      if stale else ok('every "→ ... tab" pointer names a current tab'))
 
 
+# sub() in app.js fills the legacy "dom/user:" impacket form with the active
+# user name. Unanchored, it also ate Windows switches after a space -
+# "net use \\\\x\\s /user:k k", "runas /user:", "lsadump::dcsync /user:" -
+# and rendered the user name in their place. Take the regex straight from
+# app.js and prove it leaves every space-preceded "/user:" in the curriculum
+# alone.
+def check_user_switch(data):
+    app = io.open(os.path.join(HERE, 'app.js'), encoding='utf-8').read()
+    m = re.search(r"\.replace\(/((?:[^/\\\n]|\\.)*\\/user:\(\?!password\\b\))/g", app)
+    if not m:
+        bad('the "/user:" substitution regex was not found in app.js'); return
+    rx = re.compile(m.group(1))
+    hit = []
+    for i, c in all_cmds(data):
+        cmd = c['cmd'] if isinstance(c, dict) else str(c)
+        for mm in rx.finditer(cmd):
+            if mm.start() == 0 or cmd[mm.start() - 1].isspace():
+                hit.append(f"{i['id']}: {cmd[:70]}")
+    (bad(f'{len(hit)} Windows "/user:" switches would be replaced by the user name', hit)
+     if hit else ok('the "/user:" substitution leaves Windows switches (net use, runas, dcsync) alone'))
+
+
 def main():
     quick = '--quick' in sys.argv
     data = json.load(io.open(CURR_JSON, encoding='utf-8'))
@@ -277,6 +299,7 @@ def main():
     check_served(data)
     check_ad_tab_names(data)
     check_arrow_tab_names(data)
+    check_user_switch(data)
     if quick:
         print('  skip  per-command shell parsing (--quick)')
     else:

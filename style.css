@@ -2444,3 +2444,5 @@ html.dark .kali-badge{background:var(--cat);color:var(--on-accent)}
 /* 2026-12-10 (v9): an instruction step - the text is the step, nothing to copy. */
 .cmd-block.cmd-step .cmd-row,.cmd-block.cmd-step .copy-btn,.cmd-block.cmd-step .edit-btn,.cmd-block.cmd-step .reset-btn,.cmd-block.cmd-step .out-btn{display:none}
 .cmd-block.cmd-step .cmd-explain{font-weight:600;color:var(--tx-1,inherit)}
+/* 2026-12-10 (v9): link buttons on a plain step (next tab, the open-it-wide card). */
+.step-links{display:flex;flex-wrap:wrap;gap:var(--s2);margin:var(--s1) 0}

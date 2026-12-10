@@ -58,7 +58,7 @@ with atlas(960, 1200) as (page, js, qsa, texts, attrs, errors):
                     steps:[...c.querySelectorAll('.cmd-list > .cmd-block')].filter(b=>!b.classList.contains('access-hide')).map(b=>[(b.querySelector('.step-no')||{}).textContent,b.querySelector('code.cmd-code').textContent]),
                     all:[...c.querySelectorAll('.cmd-block')].filter(b=>!b.classList.contains('access-hide')).map(b=>b.querySelector('code.cmd-code').textContent)}""", P)
     v = view('Creds only (from Kali)', 'cmd')
-    chk('creds route: shell, proof, dump, loot, network, spray - in that order', v['secs'] == ['SHELL', 'PROOF', 'DUMP', 'LOOT', 'NETWORK', 'SPRAY'], str(v['secs']))
+    chk('creds route: shell, proof, dump, loot, network, next - in that order (spraying is 6 Spray & Paths)', v['secs'] == ['SHELL', 'PROOF', 'DUMP', 'LOOT', 'NETWORK', 'NEXT'], str(v['secs']))
     chk('creds route: steps number 1..N, starting with psexec then proof', [n for n, _ in v['steps']] == [str(n) for n in range(1, len(v['steps']) + 1)]
         and v['steps'][0][1].startswith('impacket-psexec') and 'proof.txt &' in v['steps'][1][1], str(v['steps'][:3]))
     chk('creds route: the dump is remote secretsdump, no mimikatz', any(c.startswith('impacket-secretsdump') for _, c in v['steps']) and not any('mk.exe' in c for c in v['all']))
@@ -124,8 +124,8 @@ with atlas(960, 1200) as (page, js, qsa, texts, attrs, errors):
     chk('a credential that works on the DC is the takeover tell', 'Domain takeover credential' in t and 'svc_sql works on DC01' in t, t)
     chk('the tell is green', js("return !!" + card('v3-sa-postwin') + ".querySelector('.dc-tell-go')"))
     js(card('v3-sa-postwin') + ".querySelector('.dc-tell-btn').click()"); page.wait_for_timeout(900)
-    chk('its button switches to the DC and opens the proof card',
-        js("return current().name==='DC01' && !!document.querySelector('.task-card[data-id^=\"v3-sa-43\"]:not(.collapsed)')"))
+    chk('its button switches to the DC and opens the Domain Takeover card',
+        js("return current().name==='DC01' && !!document.querySelector('.task-card[data-id^=\"v4-ad-takeover\"]:not(.collapsed)')"))
     setup(DC, "[{user:'svc_sql',secret:'Pass1',kind:'password',machine:'MS01',works:'MS01'}]",
           "{['svc_sql\\u0000Pass1']:{DC01:{s:'valid',t:'x'}}}")
     chk('a tick in the validity grid on the DC counts as well', 'Domain takeover credential' in tell(), tell())
@@ -426,6 +426,24 @@ with atlas(960, 1200) as (page, js, qsa, texts, attrs, errors):
         any(c.startswith('curl ') and ' -o C:' in c and '-OutFile' not in c for c in pc['fold'])
         and any(c.startswith('powershell -c "iwr') for c in pc['fold']) and not any(c.startswith('iwr ') for c in pc['fold']), str(pc['fold'][:6]))
     js("localStorage.removeItem('oscp-atlas-access');localStorage.removeItem('oscp-atlas-shell');state.workspaces[0].access='';save();fields()")
+
+    # ── post-ex tab fixes: link steps, no spray on the AD card, /user: switch survives substitution ──
+    js("""localStorage.removeItem('oscp-atlas-access');state.active=0;
+          state.loot={creds:[{user:'Eric.Example',secret:'S3cret!',kind:'password',active:true}],flags:[]};save();fields();
+          setPhase('AD Set: 3 Post-Exploitation');setAccessChoice('v3-sa-postwin','A shell on the box');setShellChoice('cmd');rememberCollapse('v3-sa-postwin',false);renderAll()""")
+    page.wait_for_timeout(700)
+    pe = js("""const c=document.querySelector('.task-card[data-id="v3-sa-postwin"]');
+      return {links:[...c.querySelectorAll('.cmd-block:not(.access-hide) .step-links .rl-btn')].map(b=>b.textContent),
+        all:[...c.querySelectorAll('.cmd-block')].filter(b=>!b.classList.contains('access-hide')).map(b=>b.querySelector('code.cmd-code').textContent)}""")
+    chk('AD post-ex: open-it-wide, 4 Pivot and 6 Spray & Paths link steps; dump links folded',
+        {'Open it wide →', '4 Pivot →', '6 Spray & Paths →', 'Mimikatz reference commands →'} <= set(pe['links']), str(pe['links']))
+    chk('AD post-ex: no spray or bloodhound commands left', not any(c.startswith('nxc smb') and '$ALL_IPS' in c or c.startswith('nxc smb 10.') and 'continue-on-success' in c or c.startswith('bloodhound-python') for c in pe['all']), str([c for c in pe['all'] if c.startswith(('nxc','bloodhound'))]))
+    nu = [c for c in pe['all'] if c.startswith('net use')]
+    chk('"net use ... /user:k k" keeps /user: with an active credential set', nu and '/user:k k' in nu[0] and 'Eric.Example' not in nu[0], str(nu))
+    moved = js("return ['v3-ad-6b','v3-adx-6','v3-adx-7'].map(i=>data.find(x=>x.id===i).phase)")
+    chk('the three dump reference cards live in Reference: Credential Dumping', moved == ['Reference: Credential Dumping'] * 3, str(moved))
+    chk('the AD proof card is gone and nothing points at it', not js("return data.some(i=>i.id==='v3-sa-43'||(i.seeAlso||[]).some(s=>s.id==='v3-sa-43'))"))
+    js("state.loot={creds:[],flags:[]};localStorage.removeItem('oscp-atlas-access');save();fields()")
 
     chk('no JS errors', not errors, str(errors))
 

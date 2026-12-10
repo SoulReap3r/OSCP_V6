@@ -756,7 +756,10 @@ function sub(text,cred,item){
            .replace(/\buser@/g,()=>u+'@')
            // Skip user:password (bare) so the full-cred replace below handles it —
            // otherwise this would eat 'user:' and orphan the password.
-           .replace(/\/user:(?!password\b)/g,()=>'/'+u+':')
+           /* 2026-12-10 (v9): only dom/user: (the impacket form, glued to the
+              domain) - never a Windows switch after a space: "net use \\x\s
+              /user:k k" rendered the user name in place of /user. check.py guards it. */
+           .replace(/(?<=[\w.'\-])\/user:(?!password\b)/g,()=>'/'+u+':')
            .replace(/\.\/user:(?!password\b)/g,()=>'./'+u+':');
     if(isHash){
       // Strip LM half — only the NT hash matters
@@ -1286,7 +1289,7 @@ function takeoverTell(w){
     const c=reach[0];
     return {kind:'go',lead:'Domain takeover credential:',
       text:(c.user||'?')+' works on '+dcName+'. Stop looting here - go and take proof.txt on '+dcName+'.',
-      btn:'Go to '+dcName,act:()=>{state.active=dcIdx;save();fields();rememberCollapse('v3-sa-43',false);setPage('checklist');gotoTaskById('v3-sa-43')}};
+      btn:'Go to '+dcName,act:()=>{state.active=dcIdx;save();fields();rememberCollapse('v4-ad-takeover',false);setPage('checklist');gotoTaskById('v4-ad-takeover')}};
   }
   const untried=creds.filter(c=>getCredVal(c,dc.name||dc.target)==='untested'&&(c.works||'')!==dc.name);
   if(untried.length)return {kind:'try',lead:'Not the takeover yet.',
@@ -2620,6 +2623,11 @@ function renderChecklist(){
       /* 2026-12-10 (v9): step:true is an instruction with nothing to run (connect
          with your Remmina profile): the text is the step, no code box or copy. */
       if(cmd.step)cmdBlock.classList.add('cmd-step');
+      /* links on a step: [[cardId,label],...] - buttons that open that card. */
+      if(Array.isArray(cmd.links)&&cmd.links.length){const lr=el('div',null,'step-links');
+        for(const [id,lab] of cmd.links){const b=el('button',lab+' →','pb-btn rl-btn');b.type='button';
+          b.onclick=e=>{e.stopPropagation();jumpToCard(id)};lr.append(b)}
+        cmdBlock.append(lr)}
       /* 2026-12-10 (v9): a Kali line on a card you mostly work from the target
          looks different, so it is not typed into the evil-winrm prompt. */
       if(cmd.env==='kali'&&kaliMinority){cmdBlock.classList.add('cmd-kali');cmdBlock.append(el('div','RUN ON KALI','kali-badge'))}
