@@ -1744,6 +1744,9 @@ document.addEventListener('dragover',ev=>{
 const ACCESS_KEY='oscp-atlas-access';
 function accessChoice(id){try{return (JSON.parse(localStorage.getItem(ACCESS_KEY)||'{}'))[baseId(id)]||''}catch(e){return ''}}
 function setAccessChoice(id,v){try{const o=JSON.parse(localStorage.getItem(ACCESS_KEY)||'{}');if(v)o[baseId(id)]=v;else delete o[baseId(id)];localStorage.setItem(ACCESS_KEY,JSON.stringify(o))}catch(e){}}
+const SHELL_KEY='oscp-atlas-shell';
+function shellChoice(){try{return localStorage.getItem(SHELL_KEY)||''}catch(e){return ''}}
+function setShellChoice(v){try{localStorage.setItem(SHELL_KEY,v)}catch(e){}}
 function cmdObjForKey(i,key){
   if(/^w/.test(key))return (i.alternatives||[])[+key.slice(1)];
   if(/^\d+$/.test(key))return (i.commands||[])[+key];
@@ -1758,8 +1761,9 @@ const routeOS=r=>/^WIN/i.test(r)?'WIN':/^LINUX/i.test(r)?'LINUX':'';
 function armWorkflowLayout(list,i,w){
   const meta=[...list.querySelectorAll('.cmd-block')].map(b=>{
     const o=cmdObjForKey(i,b.dataset.key)||{};
-    return {b,route:o.route||'',section:o.section||'',fallback:!!o.fallback,useWhen:o.useWhen||''};
+    return {b,route:o.route||'',section:o.section||'',fallback:!!o.fallback,useWhen:o.useWhen||'',shell:o.shell||''};
   });
+  const bars=[];
   const sectioned=meta.some(m=>m.section);
   const os=(w&&w.os)||'unknown';
   // ---- access-method picker ----
@@ -1781,8 +1785,26 @@ function armWorkflowLayout(list,i,w){
       const mHide=chosen&&mt.route!==chosen;
       if(osHide||mHide)mt.b.classList.add('access-hide');
     }
-    list.prepend(bar);
+    bars.push(bar);
   }
+  /* Shell picker: the same on-box command in cmd and PowerShell syntax (cmd
+     chains with &, PowerShell rejects & and uses ;). A card lists its shells in
+     i.shells and tags each variant with shell:'<id>'. The choice is global -
+     pick PowerShell once in evil-winrm and every card follows. */
+  const shellOpts=Array.isArray(i.shells)&&i.shells.length?i.shells:null;
+  if(shellOpts&&meta.some(m=>m.shell)){
+    let cur=shellChoice();if(!shellOpts.some(o=>o.id===cur))cur=shellOpts[0].id;
+    const sb=el('div',null,'access-bar shell-bar');
+    sb.append(el('span','My shell is','access-lab'));
+    for(const o of shellOpts){
+      const chip=el('button',o.label,'access-chip'+(o.id===cur?' on':''));chip.type='button';
+      chip.onclick=e=>{e.stopPropagation();setShellChoice(o.id);renderChecklist()};
+      sb.append(chip);
+    }
+    for(const m of meta)if(m.shell&&m.shell!==cur)m.b.classList.add('access-hide');
+    bars.push(sb);
+  }
+  if(bars.length)list.prepend(...bars);
   if(!sectioned)return;
   const vis=meta.filter(m=>!m.b.classList.contains('access-hide'));
   // ---- section headings + numbering of primaries ----

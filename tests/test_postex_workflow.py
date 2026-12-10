@@ -194,7 +194,7 @@ with atlas(960, 1200) as (page, js, qsa, texts, attrs, errors):
     page.wait_for_timeout(700)
     S = '.task-card[data-id="v4-ad-state"]'
     lab = js("return document.querySelector('" + S + " .access-lab').textContent")
-    chips = js("return [...document.querySelectorAll('" + S + " .access-chip')].map(c=>c.textContent)")
+    chips = js("return [...document.querySelectorAll('" + S + " .access-bar:not(.shell-bar) .access-chip')].map(c=>c.textContent)")
     chk('the state card asks for your access level', lab == 'My access on this box is'
         and chips == ['show every level', 'Not sure', 'Low-priv user', 'Local admin', 'SYSTEM', 'Domain admin'], f'{lab} {chips}')
     js("[...document.querySelectorAll('" + S + " .access-chip')].find(c=>c.textContent==='Local admin').click()")
