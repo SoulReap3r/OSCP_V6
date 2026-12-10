@@ -8,7 +8,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from pw import atlas, Checks
 
 chk = Checks()
-PH = 'AD Set: 3 Loot & State'
+PH = 'AD Set: 3 Loot & Proof'
 
 with atlas(960, 1200) as (page, js, qsa, texts, attrs, errors):
     def setup(extra_ws, creds, credval='{}'):
@@ -65,11 +65,11 @@ with atlas(960, 1200) as (page, js, qsa, texts, attrs, errors):
     chk('exam mode keeps the workflow steps',
         js("return " + card('v3-sa-postwin') + ".querySelectorAll('.wf-cmd').length") == 7)
     js("document.getElementById('mode-toggle').click()"); page.wait_for_timeout(1200)
-    sa_steps = js("phase=arguments[0];renderAll();return [...document.querySelectorAll('" + '.task-card[data-id^="v3-sa-postwin-standalone"] .wf-cmd' + "')].length", 'Standalone: Loot & State (Windows)')
+    sa_steps = js("phase=arguments[0];renderAll();return [...document.querySelectorAll('" + '.task-card[data-id^="v3-sa-postwin-standalone"] .wf-cmd' + "')].length", 'Standalone: Loot & Proof (Windows)')
     chk('the standalone post-ex card is a workflow as well', sa_steps >= 5, str(sa_steps))
     lx = js("phase=arguments[0];renderAll();const c=document.querySelector('.task-card[data-id^=\"v3-sa-postlinux\"]');"
             "return {first:c.querySelector('.cmd-code').textContent,steps:[...c.querySelectorAll('.wf-cmd code.cmd-code')].map(s=>s.textContent)}",
-            'Standalone: Loot & State (Linux)')
+            'Standalone: Loot & Proof (Linux)')
     chk('linux post-ex leads with the flag', lx['first'].startswith('cat /root/proof.txt'), lx['first'])
     lorder = ['unshadow', 'authorized_keys', "grep -ri 'password", 'krb5', 'ss -tlnp', 'nxc ssh 10.0.0.5', 'ssh -i']
     chk('linux: crack > keys > loot > domain check > position > spray > keys out, in that order',
@@ -92,7 +92,7 @@ with atlas(960, 1200) as (page, js, qsa, texts, attrs, errors):
     chk('the tell is green', js("return !!" + card('v3-sa-postwin') + ".querySelector('.dc-tell-go')"))
     js(card('v3-sa-postwin') + ".querySelector('.dc-tell-btn').click()"); page.wait_for_timeout(900)
     chk('its button switches to the DC and opens the proof card',
-        js("return current().name==='DC01' && !!document.querySelector('.task-card[data-id^=\"v4-ad-14-proof\"]:not(.collapsed)')"))
+        js("return current().name==='DC01' && !!document.querySelector('.task-card[data-id^=\"v3-sa-43\"]:not(.collapsed)')"))
     setup(DC, "[{user:'svc_sql',secret:'Pass1',kind:'password',machine:'MS01',works:'MS01'}]",
           "{['svc_sql\\u0000Pass1']:{DC01:{s:'valid',t:'x'}}}")
     chk('a tick in the validity grid on the DC counts as well', 'Domain takeover credential' in tell(), tell())
@@ -101,12 +101,12 @@ with atlas(960, 1200) as (page, js, qsa, texts, attrs, errors):
     chk('a rejected credential is not asked for again', 'Nothing reaches DC01 yet' in tell() and 'rejected' in tell(), tell())
     js("state.active=1;save();fields();phase=arguments[0];renderAll()", PH); page.wait_for_timeout(700)
     chk('on the DC itself the tell says so', 'This is the Domain Controller' in tell(), tell())
-    js("state.active=0;save();fields();phase=arguments[0];renderAll()", 'Standalone: Loot & State (Windows)'); page.wait_for_timeout(700)
+    js("state.active=0;save();fields();phase=arguments[0];renderAll()", 'Standalone: Loot & Proof (Windows)'); page.wait_for_timeout(700)
     sa_t = js("const c=document.querySelector('.task-card[data-id^=\"v3-sa-postwin-standalone\"]');const t=c&&c.querySelector('.dc-tell');return t?t.textContent:''")
     chk('the standalone post-ex card carries the tell when the set has a domain', 'DC01' in sa_t, sa_t)
     js("""state={version:2,active:0,workspaces:[{...fresh('BOX'),target:'10.0.0.5',ports:[{port:'445',open:true}]}],
           loot:{creds:[],flags:[]},domainChecks:{},credVal:{}};indexTaskScope();save();fields();phase=arguments[0];renderAll()""",
-       'Standalone: Loot & State (Windows)'); page.wait_for_timeout(700)
+       'Standalone: Loot & Proof (Windows)'); page.wait_for_timeout(700)
     chk('a pure standalone box shows no tell', js("return document.querySelectorAll('#checks .dc-tell').length") == 0)
 
     # ── an open port expands its cards ─────────────────────────────────────
@@ -129,8 +129,8 @@ with atlas(960, 1200) as (page, js, qsa, texts, attrs, errors):
 
     # ── orientation cards carry an "if you see / then" routing table ───────
     n = js("return data.filter(i=>Array.isArray(i.leads)&&i.leads.length).map(i=>i.id)")
-    chk('the three situational-awareness cards carry leads',
-        set(n) >= {'v3-wpe-0', 'v3-lpe-0', 'v4-ad-14-localpriv'}, str(n))
+    chk('the situational-awareness cards carry leads',
+        set(n) >= {'v3-wpe-0', 'v3-lpe-0'}, str(n))
     bad = js("""return data.flatMap(i=>(i.leads||[]).filter(L=>L.next&&!data.some(x=>x.id===L.next)).map(L=>i.id+':'+L.next))""")
     chk('every lead points at a card that exists', not bad, str(bad))
     js("""state={version:2,active:0,workspaces:[{...fresh('WIN'),target:'10.0.0.9',os:'windows',
@@ -188,8 +188,18 @@ with atlas(960, 1200) as (page, js, qsa, texts, attrs, errors):
     chk('the choice is remembered per card', js("return JSON.parse(localStorage.getItem('oscp-atlas-access'))['v3-pivot-0']") == 'WIN · evil-winrm')
     js("localStorage.removeItem('oscp-atlas-access')")
 
-    # ── Loot & State: access-level picker on the AD state card ─────────────
-    js("""localStorage.removeItem('oscp-atlas-access');phase='AD Set: 3 Loot & State';renderAll();
+    # ── Loot & Proof: access-level picker on the AD state card ─────────────
+    # role gate: the Escalate tab is shared, each box sees one state card
+    def state_cards(role):
+        return js("""state={version:2,active:0,workspaces:[{...fresh('BOX'),target:'10.0.0.5',os:'windows',role:arguments[0],domain:'corp.local',
+              ports:[{port:'445',open:true}],checks:{}}],loot:{creds:[],flags:[]},domainChecks:{},credVal:{}};
+              indexTaskScope();save();fields();setPhase('Standalone: Windows Privilege Escalation');setPage('checklist');renderAll();
+              return [...document.querySelectorAll('#checks .task-card')].map(c=>c.dataset.id).filter(i=>/state|lowpriv/.test(i))""", role)
+    sa, ad = state_cards('standalone'), state_cards('member')
+    chk('standalone box: Escalate leads with the standalone state card only', sa[:1] == ['v8-sa-state-win'] and 'v4-ad-state' not in sa, str(sa))
+    chk('AD member: Escalate leads with the AD state card, no standalone twin', ad[:2] == ['v4-ad-state', 'v4-ad-lowpriv'] and 'v8-sa-state-win' not in ad, str(ad))
+    chk('Loot & Proof no longer holds a state card', not js("return data.some(i=>/Loot & Proof/.test(i.phase)&&/state-/.test(i.id))"))
+    js("""localStorage.removeItem('oscp-atlas-access');renderAll();
           document.querySelector('.task-card[data-id="v4-ad-state"]').classList.remove('collapsed')""")
     page.wait_for_timeout(700)
     S = '.task-card[data-id="v4-ad-state"]'

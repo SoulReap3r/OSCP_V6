@@ -132,9 +132,20 @@ function isServicePhase(ph){return /Service (Enumeration|Exploitation)$/.test(ph
    it - so it is a statement you made, not something inferred behind your
    back. 'unknown' keeps everything visible. */
 const OS_PHASES={
-  linux:['Standalone: Linux Privilege Escalation','Standalone: Loot & State (Linux)'],
-  windows:['Standalone: Windows Privilege Escalation','Standalone: Loot & State (Windows)'],
+  linux:['Standalone: Linux Privilege Escalation','Standalone: Loot & Proof (Linux)'],
+  windows:['Standalone: Windows Privilege Escalation','Standalone: Loot & Proof (Windows)'],
 };
+/* 2026-12-10 (v9): role gate. The Escalate tab is shared by the Standalone and
+   AD groups, so an AD-only card (the AD "Which state am I in?", the AD
+   low-priv card) used to show on standalone boxes too, beside the standalone
+   twin. A card with forRole:'ad' shows only when this workspace's Role in the
+   workbook is AD member or DC; forRole:'standalone' only when it is
+   standalone. Same gate as the OS one: it reads a statement you made. */
+function roleExcludes(w,i){
+  const f=i&&i.forRole;if(!f)return false;
+  const ad=!!w&&(w.role==='member'||w.role==='dc');
+  return f==='ad'?!ad:f==='standalone'?ad:false;
+}
 function osExcludes(w,phase){
   const os=(w&&w.os)||'unknown';
   if(os!=='linux'&&os!=='windows')return false;
@@ -896,14 +907,22 @@ const GROUP_META={exam:'Exam Rules',standalone:'Standalone Machine',ad:'AD Set',
    takeover. Old phase names are migrated in applyUserLayout so a saved
    layout, a moved card or the remembered tab keep working. */
 const PHASE_RENAMES={
-  'Standalone: Windows Post-Exploitation':'Standalone: Loot & State (Windows)',
-  'Standalone: Linux Post-Exploitation':'Standalone: Loot & State (Linux)',
+  /* 2026-12-10 (v9): "Loot & State" became "Loot & Proof". The "Which state
+     am I in?" cards decide how you escalate, so they moved to the top of the
+     Escalate tabs; Loot now holds only what you take once you have the access
+     (proof, post-ex, credential dumps). Old names map here so a saved layout
+     or a remembered tab keeps working. */
+  'Standalone: Loot & State (Windows)':'Standalone: Loot & Proof (Windows)',
+  'Standalone: Loot & State (Linux)':'Standalone: Loot & Proof (Linux)',
+  'AD Set: 3 Loot & State':'AD Set: 3 Loot & Proof',
+  'Standalone: Windows Post-Exploitation':'Standalone: Loot & Proof (Windows)',
+  'Standalone: Linux Post-Exploitation':'Standalone: Loot & Proof (Linux)',
   'AD Set: Assume-Breach Workflow':'AD Set: 1 Breach',
   'AD Set: Unauthenticated Fallback':'AD Set: 1 Breach',
   'AD Set: Initial Foothold':'AD Set: 1 Breach',
   'AD Set: 2 Foothold':'AD Set: 1 Breach',
-  'AD Set: Windows Post-Exploitation':'AD Set: 3 Loot & State',
-  'AD Set: 5 Loot & State':'AD Set: 3 Loot & State',
+  'AD Set: Windows Post-Exploitation':'AD Set: 3 Loot & Proof',
+  'AD Set: 5 Loot & State':'AD Set: 3 Loot & Proof',
   'AD Set: Credential Attacks':'AD Set: 6 Spray & Paths',
   'AD Set: Lateral Movement':'AD Set: 5 Move to next host',
   'AD Set: 7 Pivot & Move':'AD Set: 5 Move to next host',
@@ -930,7 +949,7 @@ const AD_TAB_LABELS={
 };
 const AD_SHARED_PHASES=[
   /* The exam loop, Windows only for now: 1 Breach (the given credential to a
-     shell on MS01 and local.txt), 2 Escalate, 3 Loot & State, 4 Find next
+     shell on MS01 and local.txt), 2 Escalate, 3 Loot & Proof, 4 Find next
      host (domain enumeration, the internal network, the tunnel, and the next
      host's services and web app), 5 Move to next host (the door, or exploit
      a service) - then back to 2 on the new workspace - 6 Spray & Paths,
@@ -1218,7 +1237,7 @@ function takeoverTell(w){
     const c=reach[0];
     return {kind:'go',lead:'Domain takeover credential:',
       text:(c.user||'?')+' works on '+dcName+'. Stop looting here - go and take proof.txt on '+dcName+'.',
-      btn:'Go to '+dcName,act:()=>{state.active=dcIdx;save();fields();rememberCollapse('v4-ad-14-proof',false);setPage('checklist');gotoTaskById('v4-ad-14-proof')}};
+      btn:'Go to '+dcName,act:()=>{state.active=dcIdx;save();fields();rememberCollapse('v3-sa-43',false);setPage('checklist');gotoTaskById('v3-sa-43')}};
   }
   const untried=creds.filter(c=>getCredVal(c,dc.name||dc.target)==='untested'&&(c.works||'')!==dc.name);
   if(untried.length)return {kind:'try',lead:'Not the takeover yet.',
@@ -1231,7 +1250,7 @@ function takeoverTell(w){
 }
 function tellApplies(i,w){
   if(/^AD Set: \d /.test(i.phase))return true;
-  return /Post-Exploitation$|Loot & State/.test(i.phase)&&((state.workspaces||[]).some(m=>m.role&&m.role!=='standalone')||!!(w.domain||'').trim());
+  return /Post-Exploitation$|Loot & (State|Proof)/.test(i.phase)&&((state.workspaces||[]).some(m=>m.role&&m.role!=='standalone')||!!(w.domain||'').trim());
 }
 function looseEnds(){
   const out=[];
@@ -1359,7 +1378,7 @@ function renderTabsAndProgress(){
   const scanned=openPorts.size>0;
   const webOK=webConfirmed(w);
   const applies=i=>{
-    if(osExcludes(w,i.phase))return false;
+    if(osExcludes(w,i.phase)||roleExcludes(w,i))return false;
     if(!scanned)return true;
     // Same gate as the checklist, so the tab percentage describes the list.
     if(i.phase==='Standalone: Web Attacks')return webOK;
@@ -1855,7 +1874,7 @@ function renderChecklist(){
   const scanned=openPorts.size>0;
   const webOK=webConfirmed(w);
   const portApplies=i=>{
-    if(osExcludes(w,i.phase))return false;
+    if(osExcludes(w,i.phase)||roleExcludes(w,i))return false;
     if(!scanned)return true;
     // Web guides need a web application, not a port in the web range.
     if(i.phase==='Standalone: Web Attacks')return webOK;
@@ -2753,7 +2772,7 @@ function renderChecklist(){
       section('Decision',dl);
     }
     };
-    const lootPhase=/Post-Exploitation$|Loot & State/.test(i.phase);
+    const lootPhase=/Post-Exploitation$|Loot & (State|Proof)/.test(i.phase);
     /* workflow:true turns the fallback list into the card's ordered method:
        numbered steps, open in both modes, headed as a workflow rather than as
        alternatives. The post-exploitation cards use it - there the list is

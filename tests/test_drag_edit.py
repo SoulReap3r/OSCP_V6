@@ -48,7 +48,7 @@ with atlas(960, 1200) as (page, js, qsa, texts, attrs, errors):
     chk('the order survives a reload', order()[-1] == a, str(order()))
 
     # ── move across tabs ───────────────────────────────────────────────────
-    TARGET = 'Standalone: Loot & State (Windows)'
+    TARGET = 'Standalone: Loot & Proof (Windows)'
     js("moveCardToPhase(arguments[0][0],arguments[0][1])", [a, TARGET]); page.wait_for_timeout(800)
     chk('the card left this tab', a not in order())
     chk('and the item itself now carries the new phase',
@@ -104,7 +104,7 @@ with atlas(960, 1200) as (page, js, qsa, texts, attrs, errors):
 
     # ── commands inside a card: reorder, edit the text above, edit the warning ──
     WF = 'v3-sa-postwin'
-    js("phase=arguments[0];renderAll()", 'AD Set: 3 Loot & State'); page.wait_for_timeout(600)
+    js("phase=arguments[0];renderAll()", 'AD Set: 3 Loot & Proof'); page.wait_for_timeout(600)
     js("rememberCollapse(arguments[0],false);renderAll()", WF); page.wait_for_timeout(600)
     CARD = '.task-card[data-id^="' + WF + '"]'
     def keys():
@@ -140,7 +140,7 @@ with atlas(960, 1200) as (page, js, qsa, texts, attrs, errors):
     chk('the textarea for a step opens with the full line, Step prefix included',
         js("document.querySelector('" + CARD + " .cmd-block[data-key=\"w2\"] .cmd-explain').click();return document.querySelector('" + CARD + " .cmd-block[data-key=\"w2\"] .expl-input').value.startsWith('Step 7: ')"))
     page.reload(); page.wait_for_timeout(1800)
-    js("phase=arguments[0];renderAll()", 'AD Set: 3 Loot & State'); page.wait_for_timeout(700)
+    js("phase=arguments[0];renderAll()", 'AD Set: 3 Loot & Proof'); page.wait_for_timeout(700)
     chk('command text edits survive a reload', js("return document.querySelector('" + CARD + " .cmd-block[data-key=\"0\"] .cmd-explain').textContent") == 'My note above the first command')
     js("setCmdEdit(arguments[0],'0','');setCmdEdit(arguments[0],'w0','')", WF); page.wait_for_timeout(500)
     chk('reset text clears the override', js("return !state.edits[arguments[0]]", WF))
@@ -167,14 +167,14 @@ with atlas(960, 1200) as (page, js, qsa, texts, attrs, errors):
     chk('the tab select moves a card to another tab', js("return state.layout.phase[arguments[0]]", first) == TARGET)
     chk('the tab select lists every group', js("return document.querySelectorAll('.card-edit-move optgroup').length") >= 3)
     js("moveCardToPhase(arguments[0][0],data.find(i=>i.id===arguments[0][0])._orig.phase);resetCardOrder(arguments[0][1])", [first, PH]); page.wait_for_timeout(500)
-    js("phase=arguments[0];renderAll()", 'AD Set: 3 Loot & State'); page.wait_for_timeout(600)
+    js("phase=arguments[0];renderAll()", 'AD Set: 3 Loot & Proof'); page.wait_for_timeout(600)
     js("rememberCollapse(arguments[0],false);renderAll()", WF); page.wait_for_timeout(600)
     js("const s=document.querySelector('" + CARD + " .cmd-block[data-key=\"w3\"] .cmd-move');s.value='p:0';s.dispatchEvent(new Event('change'))"); page.wait_for_timeout(600)
     chk('the command position select moves a step to the top', keys()[0] == 'w3', str(keys()[:3]))
     js("setCmdOrder(arguments[0],[])", WF); page.wait_for_timeout(400)
 
     # ── move a command to another card ─────────────────────────────────────
-    OTHER = 'v3-sa-postwin-standalone'; OPH = 'Standalone: Loot & State (Windows)'
+    OTHER = 'v3-sa-postwin-standalone'; OPH = 'Standalone: Loot & Proof (Windows)'
     js("moveCmdToCard(arguments[0][0],'w0',arguments[0][1])", [WF, OTHER]); page.wait_for_timeout(700)
     chk('the step left its own card', 'w0' not in keys())
     OC = '.task-card[data-id^="' + OTHER + '"]'
@@ -192,7 +192,7 @@ with atlas(960, 1200) as (page, js, qsa, texts, attrs, errors):
     js("phase=arguments[0];renderAll()", OPH); page.wait_for_timeout(600)
     chk('the move survives a reload', js("return !!document.querySelector('" + OC + " .cmd-block[data-key^=\"m:\"]')"))
     js("moveCmdToCard(arguments[0][0],'w0',arguments[0][0]);setCmdEdit(arguments[0][0],'w0','')", [WF, OTHER]); page.wait_for_timeout(600)
-    js("phase=arguments[0];renderAll()", 'AD Set: 3 Loot & State'); page.wait_for_timeout(500)
+    js("phase=arguments[0];renderAll()", 'AD Set: 3 Loot & Proof'); page.wait_for_timeout(500)
     js("rememberCollapse(arguments[0],false);renderAll()", WF); page.wait_for_timeout(500)
     chk('returning it puts it back and clears the record', 'w0' in keys() and js("return !state.edits[arguments[0]]", WF))
 
