@@ -1866,9 +1866,24 @@ function armWorkflowLayout(list,i,w){
   const sectioned=meta.some(m=>m.section);
   const os=(w&&w.os)||'unknown';
   // ---- access-method picker ----
+  /* 2026-12-10 (v9): a router card ("Which state am I in?") can carry routes
+     with no commands at all - i.routeLinks {route:[[cardId,label],...]} - so
+     picking "Local admin" shows a link to the card that does that work
+     instead of a copy of its commands. Those routes join the picker after
+     the routes that do have lines. */
+  const rLinks=(i.routeLinks&&typeof i.routeLinks==='object')?i.routeLinks:{};
+  const linkBlocks=Object.entries(rLinks).map(([route,links])=>{
+    const d=el('div',null,'route-links');d.dataset.route=route;
+    d.append(el('span',route+' →','rl-lab'));
+    for(const [id,lab] of links){const b=el('button',lab,'pb-btn rl-btn');b.type='button';
+      b.onclick=e=>{e.stopPropagation();jumpToCard(id)};d.append(b)}
+    return d;
+  });
+  if(linkBlocks.length){const anchor=list.querySelector(':scope > .cmd-ghost-btn');for(const d of linkBlocks)anchor?anchor.before(d):list.append(d)}
   const routed=meta.filter(m=>m.route);
-  if(routed.length>=2&&[...new Set(routed.map(m=>m.route))].length>=2){
-    const methods=[...new Set(routed.map(m=>m.route))];
+  const allRoutes=[...new Set(routed.map(m=>m.route).concat(Object.keys(rLinks)))];
+  if(allRoutes.length>=2&&(routed.length+linkBlocks.length)>=2){
+    const methods=allRoutes;
     const shown=methods.filter(m=>{const mos=routeOS(m);return !((os==='windows'&&mos==='LINUX')||(os==='linux'&&mos==='WIN'))});
     let chosen=accessChoice(i.id),fromBox=false;
     if(chosen&&chosen!=='*'&&!shown.includes(chosen))chosen='';
@@ -1888,6 +1903,7 @@ function armWorkflowLayout(list,i,w){
       const mHide=chosen&&mt.route!==chosen;
       if(osHide||mHide)mt.b.classList.add('access-hide');
     }
+    for(const d of linkBlocks)if(chosen&&d.dataset.route!==chosen)d.classList.add('access-hide');
     bars.push(bar);
   }
   /* Shell picker: the same on-box command in cmd and PowerShell syntax (cmd

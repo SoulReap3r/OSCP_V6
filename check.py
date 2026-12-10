@@ -201,6 +201,39 @@ def check_served(data):
      if missing else ok('every file a card serves from Kali is staged in ~/evil'))
 
 
+# Card text that names an AD tab must name one that exists. The AD group was
+# renumbered twice (v8, v9) and stale "AD Set: Credential Attacks" style
+# pointers survived in the user's custom items. Any "AD Set: " in card text
+# (curriculum.json, phase fields aside, and custom-methodology.js) must start
+# with a current AD tab name.
+def check_ad_tab_names(data):
+    tabs = sorted({i['phase'] for i in data if i['phase'].startswith('AD Set: ')}, key=len, reverse=True)
+    stale = []
+    def scan(text, where):
+        for m in re.finditer(r'AD Set: ', text):
+            rest = text[m.start():]
+            if not any(rest.startswith(t) for t in tabs):
+                stale.append(f'{where}: {rest[:45]!r}')
+    def walk(o, where):
+        if isinstance(o, dict):
+            for k, v in o.items():
+                if k != 'phase':
+                    walk(v, where)
+        elif isinstance(o, list):
+            for v in o:
+                walk(v, where)
+        elif isinstance(o, str):
+            scan(o, where)
+    for i in data:
+        walk(i, i['id'])
+    custom = io.open(os.path.join(HERE, 'custom-methodology.js'), encoding='utf-8').read()
+    for n, line in enumerate(custom.splitlines(), 1):
+        if not line.lstrip().startswith('//'):
+            scan(line, f'custom-methodology.js:{n}')
+    (bad(f'{len(stale)} pointers to AD tabs that no longer exist', stale)
+     if stale else ok('every "AD Set: ..." in card text names a current AD tab'))
+
+
 def main():
     quick = '--quick' in sys.argv
     data = json.load(io.open(CURR_JSON, encoding='utf-8'))
@@ -212,6 +245,7 @@ def main():
     check_tokens(data)
     check_links(data)
     check_served(data)
+    check_ad_tab_names(data)
     if quick:
         print('  skip  per-command shell parsing (--quick)')
     else:

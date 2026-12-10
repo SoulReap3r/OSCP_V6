@@ -14,7 +14,7 @@ window.CUSTOM_PHASES = [
         label: "AD set",
         items: [
           { text: "AD · The chain", p: "HIGH", flow: {"title": "AD attack chain", "sub": "Generic PEN-200 exam-style flow, not a guaranteed sequence", "steps": [{"t": "1. Start with low-privilege AD credentials", "s": "Domain user: username + password"}, {"t": "2. Enumerate the domain", "s": "Users, groups, shares, permissions, accessible machines"}, {"t": "3. Gain access to Box 1", "s": "Use credentials, permissions or a vulnerability"}, {"t": "4. Privilege escalation on Box 1", "s": "Low privilege → Local Administrator / SYSTEM, if needed"}, {"t": "5. Loot Box 1", "s": "Credentials, hashes, scripts, configuration files, access rights"}, {"t": "6. Move to Box 2", "s": "Validate new credentials → Gain access → Enumerate"}, {"t": "7. Privilege escalation and loot Box 2", "s": "Escalate if needed → Discover new credentials or AD privileges"}, {"t": "8. Pivot or move to Box 3", "s": "Set up a network pivot only if the next host is unreachable directly"}, {"t": "9. Repeat: Enumerate → Escalate → Loot → Move", "s": "Follow the next available machine or domain-permission attack path"}, {"t": "10. Domain objective", "s": "Obtain the required domain-level access and capture exam proof"}], "memorise": "Low-priv AD creds → Enumerate → Box 1 → PrivEsc → Loot → New creds → Box 2 → PrivEsc → Loot → Pivot if required → Box 3 → Domain compromise"} },
-          { text: "AD 1 · Start with low-privilege AD credentials", p: "HIGH", note: "Domain user: username + password", commands: [{"cmd": "nxc smb $SUBNET -u 'user' -p 'password'", "explanation": "Which hosts accept the cred. Dead everywhere → Unauthenticated Fallback tab"}] },
+          { text: "AD 1 · Start with low-privilege AD credentials", p: "HIGH", note: "Domain user: username + password", commands: [{"cmd": "nxc smb $SUBNET -u 'user' -p 'password'", "explanation": "Which hosts accept the cred. Dead everywhere → the \"Unauthenticated enumeration — fallback only\" card on AD Set: 1 Breach"}] },
           { text: "AD 2 · Enumerate the domain", p: "HIGH", note: "Users, groups, shares, permissions, accessible machines", commands: [{"cmd": "bloodhound-python -d domain.local -u 'user' -p 'password' -ns $DC_IP -c All --zip", "explanation": "Collect once, mark the user owned, read the shortest paths"}] },
           { text: "AD 3 · Gain access to Box 1", p: "HIGH", note: "Use credentials, permissions or a vulnerability" },
           { text: "AD 4 · Privilege escalation on Box 1", p: "HIGH", note: "Low privilege → Local Administrator / SYSTEM, if needed" },
@@ -152,7 +152,7 @@ window.CUSTOM_PHASES = [
             ]
           },
           {
-            text: "Spray across all domain machines → AD Set: Credential Attacks",
+            text: "Spray across all domain machines → AD Set: 6 Spray & Paths",
             p: "HIGH"
           },
           {
@@ -172,7 +172,7 @@ window.CUSTOM_PHASES = [
             ]
           },
           {
-            text: "Check BloodHound for shortest path to DA → AD Set: Domain Escalation",
+            text: "Check BloodHound for shortest path to DA → AD Set: 9 Domain Takeover",
             p: "HIGH"
           },
           {
