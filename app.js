@@ -650,8 +650,61 @@ function cardPort(item,w){
   const open=new Set((w.ports||[]).filter(p=>p.open).map(p=>String(p.port)));
   return need.find(p=>open.has(String(p)))||need[0];
 }
+/* 2026-12-10 (v9): spray-list mode. The Active-cred dropdown can hold a list
+   PAIR instead of one credential; while one is active every nxc / nxc_plus
+   line sprays those ~/loot/ files. */
+const SPRAY_PAIRS=[
+  {id:'du-pw',users:'domain_users.txt',secrets:'passwords.txt',hash:false,dom:true},
+  {id:'du-h', users:'domain_users.txt',secrets:'hashes.txt',   hash:true, dom:true},
+  {id:'lu-h', users:'local_users.txt', secrets:'hashes.txt',   hash:true, dom:false},
+  {id:'lu-pw',users:'local_users.txt', secrets:'passwords.txt',hash:false,dom:false}];
+function sprayPair(){const id=(state.loot&&state.loot.spray)||'';return SPRAY_PAIRS.find(p=>p.id===id)||null}
+function setSprayPair(id){loot().spray=id||''}
+/* Rewrite one nxc / nxc_plus credential line to spray the chosen list pair:
+   -u ~/loot/<users> -p|-H ~/loot/<secrets> --continue-on-success, plus
+   --local-auth (local) or -d <DOMAIN> (domain). Enumeration lines (-u ''/guest,
+   empty secret) are left alone. */
+function sprayListSub(cmd,p){
+  if(!/\bnxc(?:_plus)?\b/.test(cmd))return cmd;
+  if(/-u\s+guest\b/.test(cmd)||/-u\s+''/.test(cmd))return cmd;
+  if(!/-[pH]\s+\S/.test(cmd)||/-p\s+''/.test(cmd))return cmd;   // no usable secret -> enum line
+  const U='~/loot/'+p.users,S='~/loot/'+p.secrets;
+  let out=cmd
+    .replace(/-u\s+(?:'[^']*'|"[^"]*"|\S+)/,'-u '+U)
+    .replace(/-[pH]\s+(?:'[^']*'|"[^"]*"|\S+)/,(p.hash?'-H ':'-p ')+S);
+  if(p.dom){out=out.replace(/\s--local-auth\b/,'');if(!/\s-d\s/.test(out))out+=" -d '<DOMAIN>'"}
+  else{out=out.replace(/\s-d\s+(?:'[^']*'|"[^"]*"|\S+)/,'');if(!/--local-auth\b/.test(out))out+=' --local-auth'}
+  if(!/--continue-on-success\b/.test(out))out+=' --continue-on-success';
+  return out;
+}
+/* The four spray lists, built from the whole vault, for ~/loot/. */
+function buildSprayLists(){
+  const creds=((state.loot&&state.loot.creds)||[]);
+  const uniq=a=>[...new Set(a.filter(Boolean))];
+  const bare=u=>(u||'').trim().replace(/\$$/,'').replace(/^[^\\/]+[\\/]/,'');
+  const notMachine=u=>u&&!(''+u).trim().endsWith('$');
+  const kind=c=>c.kind||c.type||'';
+  return {
+    'domain_users.txt':uniq([...creds.filter(c=>lootScope(c)==='domain'&&notMachine(c.user)).map(c=>bare(c.user)),
+                             ...enumUsers().filter(notMachine).map(bare)].filter(Boolean)),
+    'local_users.txt':uniq(creds.filter(c=>lootScope(c)==='local').map(c=>bare(c.user)).filter(Boolean)),
+    'passwords.txt':uniq(creds.filter(c=>!LOOT_HASH_KINDS.has(kind(c))).map(c=>(c.secret||'').trim())),
+    'hashes.txt':uniq(creds.filter(c=>(kind(c)==='ntlm'||kind(c)==='hash')&&notMachine(c.user)).map(c=>lootShownSecret(c)))};
+}
+function downloadSprayLists(){
+  const lists=buildSprayLists();
+  for(const [name,arr] of Object.entries(lists)){
+    const blob=new Blob([arr.join('\n')+(arr.length?'\n':'')],{type:'text/plain'});
+    const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;
+    document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),1500);
+  }
+  notify('Saved domain_users / local_users / passwords / hashes .txt — move them to ~/loot/');
+}
+
 function sub(text,cred,item){
   const w=current();
+  const sp=sprayPair();
+  if(sp)text=sprayListSub(text,sp);
   const target=(w.target||'').trim()||'$IP';
   const attacker=(w.attacker||'').trim()||'ATTACKER_IP';
   const domain=(w.domain||'').trim()||'domain.local';
@@ -796,6 +849,7 @@ function machineCreds(w){
 // The cred you're currently operating as. Star one in Loot; otherwise falls back
 // to a cred tied to the current box, else the first in the vault.
 function activeCred(){
+  if(sprayPair())return null;   // a spray list pair is active, not a single credential
   const creds=(state.loot&&state.loot.creds)||[];
   const starred=creds.find(c=>c.active);
   if(starred)return starred;
@@ -1205,8 +1259,6 @@ function fields(){
     if(domVal&&!w.domain){w.domain=domVal;save();}
   }
   const sc=$('scope');if(sc)sc.value=w.scope;
-  const cr=$('cfg-role');if(cr)cr.value=w.role||'standalone';
-  const ca=$('cfg-access');if(ca){if(!ca.options.length)for(const [v,l] of ACCESS_OPTS){const o=el('option',l);o.value=v;ca.append(o)}ca.value=w.access||''}
   const cc=$('cfg-color');if(cc)cc.value=w.color||'#4cc6d8';
   const nb=$('notebook-name');if(nb)nb.value=state.notebookName||'';
   populateCredSelect();
@@ -1223,9 +1275,17 @@ function populateCredSelect(){
     const isH=c.kind==='hash'||c.type==='hash';
     const o=el('option',(idx+1)+' · '+(c.user||'cred')+(isH?' · hash':'')+(c.works&&c.works!=='unknown'?' → '+c.works:''));
     o.value=String(idx);
-    if(c===act)o.selected=true;
+    if(!act?false:c===act)o.selected=true;
     sel.append(o);
   });
+  // Spray list pairs - picking one sprays the ~/loot/ files on every nxc line
+  const sp=sprayPair();
+  const og=document.createElement('optgroup');og.label='Lists (spray)';
+  for(const p of SPRAY_PAIRS){
+    const o=el('option',p.users+' + '+p.secrets);o.value='L:'+p.id;
+    if(sp&&sp.id===p.id)o.selected=true;og.append(o);
+  }
+  sel.append(og);
 }
 
 function renderAll(){
@@ -1836,20 +1896,42 @@ document.addEventListener('dragover',ev=>{
    to PowerShell on evil-winrm, and lines tagged preferOn:[access] are lifted
    above the primary they normally fall back from. Picks are now kept per box
    ('*' = show all, chosen on purpose). */
-const ACCESS_OPTS=[['','— not set'],['winrm','evil-winrm'],['rdp','RDP'],['revshell','Reverse shell'],['creds','Creds only (from Kali)'],['ssh','SSH creds (Linux)'],['shell','Shell (Linux)']];
+/* 2026-12-10 (v9): the header ACCESS field is gone. Instead, every route/shell
+   picker defaults to the LAST route you picked on any card for this box. The
+   category of that route (winrm / rdp / revshell / ...) still drives the shell
+   default and the preferOn fallback swaps - derived from the route name, not a
+   separate Access setting. */
 const ACCESS_ROUTES={winrm:[/evil-winrm/i,/shell on the box/i],rdp:[/RDP/i,/shell on the box/i],revshell:[/rev shell/i,/shell on the box/i],
   creds:[/creds only/i],ssh:[/SSH creds/i],shell:[/LINUX · shell/i,/Root shell/i]};
-function boxAccess(){try{const w=current();return (w&&w.access)||''}catch(e){return ''}}
+// route name -> category (specific first; a bare "shell on the box" is generic)
+const ROUTE_CATEGORY=[[/evil-winrm/i,'winrm'],[/\brev(?:erse)? shell\b/i,'revshell'],[/\bRDP\b/i,'rdp'],
+  [/creds only/i,'creds'],[/SSH creds/i,'ssh'],[/LINUX · shell|Root shell|shell on the box/i,'shell']];
+function routeCategory(route){for(const [re,id] of ROUTE_CATEGORY)if(re.test(route||''))return id;return ''}
 function boxTag(){try{const w=current();return (w&&w.name)||''}catch(e){return ''}}
-function boxRoute(methods){const res=ACCESS_ROUTES[boxAccess()]||[];for(const r of res){const m=methods.find(x=>r.test(x));if(m)return m}return ''}
+const LASTROUTE_KEY='oscp-atlas-lastroute';
+function boxLastRoute(){try{return (JSON.parse(localStorage.getItem(LASTROUTE_KEY)||'{}'))[boxTag()]||''}catch(e){return ''}}
+function setLastRoute(route){try{const o=JSON.parse(localStorage.getItem(LASTROUTE_KEY)||'{}');if(route)o[boxTag()]=route;else delete o[boxTag()];localStorage.setItem(LASTROUTE_KEY,JSON.stringify(o))}catch(e){}}
+// Default a card's route from the last one picked on this box: the same route
+// name if the card offers it, else a route in the same category.
+function boxRoute(methods){
+  const last=boxLastRoute();if(!last)return '';
+  if(methods.includes(last))return last;
+  const res=ACCESS_ROUTES[routeCategory(last)]||[];
+  for(const r of res){const m=methods.find(x=>r.test(x));if(m)return m}
+  return '';
+}
 const ACCESS_KEY='oscp-atlas-access';
 function accessChoice(id){try{return (JSON.parse(localStorage.getItem(ACCESS_KEY)||'{}'))[baseId(id)+'@'+boxTag()]||''}catch(e){return ''}}
 function setAccessChoice(id,v){try{const o=JSON.parse(localStorage.getItem(ACCESS_KEY)||'{}');const k=baseId(id)+'@'+boxTag();if(v)o[k]=v;else delete o[k];localStorage.setItem(ACCESS_KEY,JSON.stringify(o))}catch(e){}}
-function clearBoxPicks(){try{const t='@'+boxTag();const o=JSON.parse(localStorage.getItem(ACCESS_KEY)||'{}');for(const k of Object.keys(o))if(k.endsWith(t))delete o[k];localStorage.setItem(ACCESS_KEY,JSON.stringify(o));localStorage.removeItem(SHELL_KEY+t)}catch(e){}}
 const SHELL_KEY='oscp-atlas-shell';
-/* 2026-12-10 (v9): a reverse shell or RDP session lands in cmd (after a potato
-   too), so those Access settings default the shell picker to cmd. */
-function shellChoice(){try{const acc=boxAccess();return localStorage.getItem(SHELL_KEY+'@'+boxTag())||(acc==='winrm'?'ps':(acc==='revshell'||acc==='rdp')?'cmd':'')||localStorage.getItem(SHELL_KEY)||''}catch(e){return ''}}
+/* The shell default follows the last route's category: evil-winrm -> ps, a
+   reverse shell / RDP / on-box shell -> cmd (a potato lands in cmd too). */
+function shellChoice(){try{
+  const stored=localStorage.getItem(SHELL_KEY+'@'+boxTag());if(stored)return stored;
+  const cat=routeCategory(boxLastRoute());
+  const def=cat==='winrm'?'ps':(cat==='revshell'||cat==='rdp'||cat==='shell')?'cmd':'';
+  return def||localStorage.getItem(SHELL_KEY)||'';
+}catch(e){return ''}}
 function setShellChoice(v){try{localStorage.setItem(SHELL_KEY+'@'+boxTag(),v);localStorage.setItem(SHELL_KEY,v)}catch(e){}}
 function cmdObjForKey(i,key){
   if(/^w/.test(key))return (i.alternatives||[])[+key.slice(1)];
@@ -1899,8 +1981,8 @@ function armWorkflowLayout(list,i,w){
     bar.append(el('span',i.pickerLabel||'I reach the box by','access-lab'));
     const mk=(label,val)=>{const on=val==='*'?chosen==='':val===chosen;
       const chip=el('button',label,'access-chip'+(on?' on':'')+(on&&fromBox?' from-box':''));chip.type='button';
-      if(on&&fromBox)chip.title='Set by this box\'s Access ('+boxAccess()+') in the config bar';
-      chip.onclick=e=>{e.stopPropagation();setAccessChoice(i.id,on?'*':val);renderChecklist()};return chip};
+      if(on&&fromBox)chip.title='Defaults to the last route you picked on this box';
+      chip.onclick=e=>{e.stopPropagation();const nv=on?'*':val;setAccessChoice(i.id,nv);if(nv&&nv!=='*')setLastRoute(nv);renderChecklist()};return chip};
     bar.append(mk(i.pickerAll||'all routes','*'));
     for(const m of shown)bar.append(mk(m,m));
     for(const mt of meta){
@@ -1934,7 +2016,7 @@ function armWorkflowLayout(list,i,w){
   /* Access-preferred lines: on a box whose Access is listed in a fallback's
      preferOn, that fallback becomes the primary and the usual primary drops
      into the fold, carrying its accessNote ("often denied over WinRM"). */
-  const acc=boxAccess();
+  const acc=routeCategory(boxLastRoute());
   if(acc){
     const v0=meta.filter(m=>!m.b.classList.contains('access-hide'));
     for(let x=0;x<v0.length;x++){
@@ -4671,11 +4753,11 @@ function renderWorkbook(){
     const s=el('select');
     for(const [v,t] of Object.entries(opts)){const o=el('option',t);o.value=v;s.append(o)}
     s.value=w0[key];
-    s.onchange=()=>{w0[key]=s.value;save();renderWorkbook()};
+    s.onchange=()=>{w0[key]=s.value;if(key==='role')propagateDomain(w0);save();renderWorkbook()};
     l.append(s);
     cls.append(l);
   };
-  mkSel('Role','role',ROLES);
+  mkSel('Role (the set this box is in)','role',ROLES);
   mkSel('Operating system','os',OSES);
   const ownWrap=el('label',null,'target-field');
   ownWrap.append(el('span','Ownership','tf-label'));
@@ -5293,7 +5375,7 @@ function lootCredTable(rows,g){
   for(const r of rows){const k=(r.c.machine||r.c.source||'').trim()||'No box';if(!groups.has(k))groups.set(k,[]);groups.get(k).push(r)}
   const tbl=el('table','','loot-table loot-cred-table');
   const cg=document.createElement('colgroup');
-  for(const w of ['16%','','6.5em','6.2em','22%','3.2em']){const c=document.createElement('col');if(w)c.style.width=w;cg.append(c)}
+  for(const w of ['14%','','5.2em','8.5em','14%','3em']){const c=document.createElement('col');if(w)c.style.width=w;cg.append(c)}
   tbl.append(cg);
   const thead=el('thead');const htr=el('tr');
   for(const h of ['User','Secret','Type','Scope','Works on',''])htr.append(el('th',h));
@@ -5507,50 +5589,36 @@ function lootSpray(creds,g){
   return d;
 }
 
-/* The internal AD subnet to sweep: the first CIDR recorded on an AD box (the
-   Pivot step) wins, else the /24 of the DC (or any AD box). Resolved from the
-   set itself, not current(), so the AD panel is right while you sit on a
-   standalone box. */
-function adSubnet(){
-  for(const w of state.workspaces.filter(lootIsAd)){
-    const s=(w.subnets||[]).map(x=>(x.cidr||'').trim()).find(Boolean);
-    if(s)return s;
-  }
-  const m=state.workspaces.find(w=>lootIsAd(w)&&(w.target||'').trim());
-  const mm=m&&m.target.trim().match(/^(\d{1,3}\.\d{1,3}\.\d{1,3})\.\d{1,3}$/);
-  return mm?mm[1]+'.0/24':'$SUBNET';
-}
-/* The AD set's domain, from a DC/member Domain field - again not current(). */
-function adDomain(){
-  const m=state.workspaces.find(w=>lootIsAd(w)&&(w.domain||'').trim());
-  return m?m.domain.trim():'';
-}
-/* nxc spray commands filled from the current box/set. The AD set sprays the
-   internal subnet; standalones spray only locally, against the other box IPs. */
+/* The spray panel: an nxc_plus line (primary) and a plain nxc line (fallback),
+   both aimed at the header Target IP - set it yourself to the host or address
+   you want to sweep. Pick a list pair as the Active cred up top and both lines
+   fill with ~/loot/ files; the button saves those four files. */
 function lootSprayPanel(g){
-  const wrap=el('div',null,'spray-panel');
-  wrap.append(el('div',g==='ad'?'Spray — fill from this set':'Spray — local, against the other standalones','loot-h'));
-  const net=g==='ad'?adSubnet():'$ALL_IPS';
-  const dom=g==='ad'?(adDomain()||'<DOMAIN>'):'<DOMAIN>';
-  const cmds=[];
-  if(g==='ad'){
-    cmds.push(['Check lockout first',"nxc smb $DC_IP -u '<USER>' -p '<PASS>' --pass-pol"]);
-    cmds.push(['Domain accounts','nxc smb '+net+' -u domain_users.txt -p passwords.txt -d '+dom+' --continue-on-success']);
-    cmds.push(['Domain, pass-the-hash','nxc smb '+net+' -u domain_users.txt -H hashes.txt -d '+dom+' --continue-on-success']);
-  }
-  cmds.push(['Local accounts','nxc smb '+net+' -u local_users.txt -H hashes.txt --local-auth --continue-on-success']);
-  cmds.push(['Local, with passwords','nxc smb '+net+' -u local_users.txt -p passwords.txt --local-auth --continue-on-success']);
-  for(const [lab,raw] of cmds){
+  const d=document.createElement('details');d.className='loot-spray-panel';
+  const SK='oscp-atlas-spraypanel-'+g;
+  try{d.open=localStorage.getItem(SK)==='1'}catch(e){}
+  d.ontoggle=()=>{try{localStorage.setItem(SK,d.open?'1':'0')}catch(e){}};
+  const sum=document.createElement('summary');sum.className='loot-h loot-spray-head';
+  sum.textContent='Spray these lists at the Target IP';d.append(sum);
+  const sp=sprayPair();
+  d.append(el('p',sp?('Spraying '+sp.users+' + '+sp.secrets+' (change it in Active cred). Target is the header Target IP.')
+    :'Pick a list pair in Active cred (top) to fill these; the target is the header Target IP — set it to what you want to sweep.','muted'));
+  const lines=[['nxc_plus',"nxc_plus -t $IP -u user -p '<PASS>'"],
+               ['nxc (fallback)',"nxc smb $IP -u user -p '<PASS>'"]];
+  for(const [lab,raw] of lines){
     const resolved=sub(raw);
     const r=el('div',null,'spray-cmd');
     r.append(el('div',lab,'spray-cmd-lab'));
     const code=el('code',null,'cmd-code spray-cmd-code');code.append(highlightCmd(resolved));
     const copy=el('button','Copy','copy-btn');copy.onclick=()=>copyText(resolved,copy);
     const rowc=el('div',null,'cmd-row');rowc.append(code,copy);
-    r.append(rowc);wrap.append(r);
+    r.append(rowc);d.append(r);
   }
-  wrap.append(el('p','Hit? Repeat the same line with smb swapped for winrm and rdp.','muted'));
-  return wrap;
+  const dl=el('button','Download lists (~/loot/)','copy-btn spray-dl');
+  dl.title='Save domain_users / local_users / passwords / hashes .txt';
+  dl.onclick=()=>downloadSprayLists();
+  d.append(dl);
+  return d;
 }
 
 /* ---------- Theme ---------- */
@@ -5773,13 +5841,12 @@ $('target').oninput=()=>{
   save();renderAll();
 };
 $('notebook-name').oninput=()=>{state.notebookName=$('notebook-name').value;save()};
-$('cfg-access').onchange=()=>{current().access=$('cfg-access').value;clearBoxPicks();save();renderAll()};
-$('cfg-role').onchange=()=>{current().role=$('cfg-role').value;propagateDomain(current());save();fields()};
 $('cfg-color').oninput=()=>{current().color=$('cfg-color').value;save();renderAll()};
 $('cfg-cred').onchange=()=>{
   const v=$('cfg-cred').value;const creds=(state.loot&&state.loot.creds)||[];
   creds.forEach(c=>c.active=false);
-  if(v!==''&&creds[+v])creds[+v].active=true;
+  if(v.startsWith('L:')){setSprayPair(v.slice(2));}       // a spray list pair
+  else{setSprayPair('');if(v!==''&&creds[+v])creds[+v].active=true;}
   save();renderAll();
 };
 $('search').oninput=renderChecklist;$('filter').onchange=renderChecklist;

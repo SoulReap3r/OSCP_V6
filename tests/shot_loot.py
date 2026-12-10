@@ -62,8 +62,10 @@ with atlas(960, 1700) as (page, js, qsa, texts, attrs, errors):
     page.wait_for_timeout(500)
     js("lootApplyDump(arguments[0],'MS01')", MIMI)
     page.wait_for_timeout(500)
-    # open the AD spray list so the built lists + panel are visible
-    js("""document.querySelectorAll('.loot-group-ad .loot-spray').forEach(d=>d.open=true);
+    # pick a spray list pair as the Active cred, and open the spray list + panel
+    js("""const s=$('cfg-cred');s.value='L:du-pw';s.onchange();
+          document.querySelectorAll('.loot-group-ad .loot-spray').forEach(d=>d.open=true);
+          document.querySelectorAll('.loot-group-ad .loot-spray-panel').forEach(d=>d.open=true);
           document.querySelectorAll('.loot-import').forEach(d=>d.open=false);""")
     page.wait_for_timeout(400)
     out = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'loot_ms01.png')

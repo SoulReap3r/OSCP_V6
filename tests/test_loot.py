@@ -71,17 +71,15 @@ with atlas(960, 1500) as (page, js, qsa, texts, attrs, errors):
     chk('a standalone section has no domain_users list', spray('sa', 'domain_users.txt') is None)
     chk('standalone local_users holds the SA cred', 'Administrator' in (spray('sa', 'local_users.txt') or []))
 
-    # ── spray panel: filled nxc commands ───────────────────────────────────────
+    # ── spray panel: nxc_plus + nxc fallback, aimed at the header Target IP ──────
     def panel(g):
-        return js("return [...document.querySelectorAll('.loot-group-'+arguments[0]+' .spray-cmd .cmd-code')].map(c=>c.textContent)", g)
+        return js("return [...document.querySelectorAll('.loot-group-'+arguments[0]+' .loot-spray-panel .spray-cmd .cmd-code')].map(c=>c.textContent)", g)
     ad_panel = panel('ad')
-    chk('AD spray panel has a lockout check against the DC IP', any('--pass-pol' in c and '10.10.1.1' in c for c in ad_panel), str(ad_panel))
-    chk('AD domain spray fills -d with the domain and uses domain_users.txt',
-        any('domain_users.txt' in c and '-d corp.local' in c for c in ad_panel), str(ad_panel))
-    chk('AD local spray uses local_users.txt with --local-auth', any('local_users.txt' in c and '--local-auth' in c for c in ad_panel))
-    sa_panel = panel('sa')
-    chk('standalone spray panel is local only (no domain spray, no DC)', not any('--pass-pol' in c or '-d ' in c for c in sa_panel), str(sa_panel))
-    chk('standalone spray targets the other standalone IPs', any('192.168.1.10' in c for c in sa_panel), str(sa_panel))
+    chk('spray panel has an nxc_plus line and a plain nxc fallback',
+        any(c.startswith('nxc_plus') for c in ad_panel) and any(c.startswith('nxc smb') for c in ad_panel), str(ad_panel))
+    chk('spray panel aims at the Target IP (current box), not a subnet',
+        all('/24' not in c for c in ad_panel) and any('192.168.1.10' in c for c in ad_panel), str(ad_panel))
+    chk('the spray panel offers a Download lists button', js("return document.querySelectorAll('.loot-spray-panel .spray-dl').length>=1"))
 
     # ── the dump parser ────────────────────────────────────────────────────────
     DUMP = "\n".join([
@@ -203,4 +201,45 @@ with atlas(960, 1500) as (page, js, qsa, texts, attrs, errors):
     chk('a clean import yields roughly ten rows, no service rows', 7 <= len(rows) <= 12, str(len(rows)) + ' rows: ' + str([r[0] for r in rows]))
     real = [e for e in errors if 'fonts.g' not in e]
     chk('no JS errors after the MS01 import', not real, str(real[:3]))
+
+    # ── v9: spray list pairs as the Active cred drive nxc/nxc_plus substitution ──
+    js("""state={version:2,active:0,workspaces:[{...fresh('MS01'),target:'10.10.80.22',role:'member',domain:'corp.local'}],
+          loot:{creds:[
+            {user:'jdoe',secret:'Pw1',kind:'password',scope:'domain',machine:'MS01'},
+            {user:'Administrator',secret:arguments[0],kind:'ntlm',scope:'local',machine:'MS01'},
+            {user:'MS01$',secret:'ffffffffffffffffffffffffffffffff',kind:'ntlm',scope:'machine',machine:'MS01'}],
+            flags:[],enumUsers:[]},domainChecks:{},credVal:{}};save();fields();renderAll()""", NT)
+    page.wait_for_timeout(300)
+    opts = js("return [...document.querySelectorAll('#cfg-cred optgroup[label^=\"Lists\"] option')].map(o=>o.value)")
+    chk('Active cred has a Lists group with the four pairs', opts == ['L:du-pw', 'L:du-h', 'L:lu-h', 'L:lu-pw'], str(opts))
+    js("const s=$('cfg-cred');s.value='L:du-pw';s.onchange()"); page.wait_for_timeout(200)
+    chk('choosing a Lists pair stores it and clears the single active cred',
+        js("return state.loot.spray") == 'du-pw' and js("return activeCred()") is None)
+    out = js(r"""return sub("nxc smb $IP -u user -p '<PASS>'")""")
+    chk('domain pair sprays the list files with -d <domain> and --continue-on-success',
+        '~/loot/domain_users.txt' in out and '~/loot/passwords.txt' in out and 'corp.local' in out
+        and '--continue-on-success' in out and '--local-auth' not in out, out)
+    outp = js(r"""return sub("nxc_plus -t $IP -u user -p '<PASS>'")""")
+    chk('nxc_plus lines are sprayed too', '~/loot/domain_users.txt' in outp and outp.startswith('nxc_plus'), outp)
+    js("const s=$('cfg-cred');s.value='L:lu-h';s.onchange()"); page.wait_for_timeout(200)
+    outh = js(r"""return sub("nxc smb $IP -u user -p '<PASS>'")""")
+    chk('local+hashes pair uses -H, local_users and --local-auth, no -d',
+        '~/loot/local_users.txt' in outh and '-H ~/loot/hashes.txt' in outh and '--local-auth' in outh and ' -d ' not in outh, outh)
+    oute = js(r"""return sub("nxc smb $IP -u '' -p '' --shares")""")
+    chk('a null-session enum line is left alone', '~/loot/' not in oute, oute)
+    outx = js(r"""return sub("evil-winrm -i $IP -u '<USER>' -p '<PASS>'")""")
+    chk('a non-nxc line is never sprayed', '~/loot/' not in outx, outx)
+    lists = js("return buildSprayLists()")
+    chk('Download lists builds the four files, machine account excluded from hashes',
+        'jdoe' in lists['domain_users.txt'] and 'Administrator' in lists['local_users.txt']
+        and 'Pw1' in lists['passwords.txt'] and not any('ffff' in h for h in lists['hashes.txt']), str(lists))
+    js("setPage('loot');renderAll()"); page.wait_for_timeout(300)
+    labs = js("return [...document.querySelectorAll('.loot-spray-panel .spray-cmd-lab')].map(e=>e.textContent)")
+    chk('the spray panel is a collapsible with nxc_plus, an nxc fallback and a download button',
+        js("return !!document.querySelector('.loot-spray-panel')") and 'nxc_plus' in labs
+        and js("return !!document.querySelector('.loot-spray-panel .spray-dl')"), str(labs))
+    js("const s=$('cfg-cred');s.value='';s.onchange()"); page.wait_for_timeout(200)
+    chk('switching Active cred away from a list clears the spray pair', js("return state.loot.spray") == '')
+    real = [e for e in errors if 'fonts.g' not in e]
+    chk('no JS errors in the spray-list section', not real, str(real[:3]))
 chk.finish()

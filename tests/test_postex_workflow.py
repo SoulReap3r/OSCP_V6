@@ -46,7 +46,7 @@ with atlas(960, 1200) as (page, js, qsa, texts, attrs, errors):
 
     # ── the post-ex card: pick how you are admin, and your shell ───────────
     setup('', '[]')
-    js("localStorage.removeItem('oscp-atlas-access');rememberCollapse('v3-sa-postwin',false);renderAll()"); page.wait_for_timeout(600)
+    js("localStorage.removeItem('oscp-atlas-access');localStorage.removeItem('oscp-atlas-lastroute');rememberCollapse('v3-sa-postwin',false);renderAll()"); page.wait_for_timeout(600)
     P = '.task-card[data-id="v3-sa-postwin"]'
     chips = js("return [...document.querySelectorAll('" + P + " .access-bar:not(.shell-bar) .access-chip')].map(c=>c.textContent)")
     chk('the post-ex card asks how you are admin here', chips == ['show all', 'Creds only (from Kali)', 'RDP session on the box', 'A shell on the box'], str(chips))
@@ -84,7 +84,7 @@ with atlas(960, 1200) as (page, js, qsa, texts, attrs, errors):
         js("return [...document.querySelectorAll('" + P + " .cmd-step')].some(e=>/Upload mk.txt to Loot/.test(e.textContent))"))
     chk('remote secretsdump writes -outputfile dump for the importer',
         js("return data.find(x=>x.id==='v3-sa-postwin').alternatives.some(a=>/^impacket-secretsdump/.test(a.cmd||'')&&/-outputfile dump/.test(a.cmd))"))
-    js("localStorage.removeItem('oscp-atlas-access')")
+    js("localStorage.removeItem('oscp-atlas-access');localStorage.removeItem('oscp-atlas-lastroute')")
     sa_steps = js("phase=arguments[0];renderAll();return [...document.querySelectorAll('" + '.task-card[data-id^="v3-sa-postwin-standalone"] .wf-cmd' + "')].length", 'Standalone: Windows Post-Exploitation')
     chk('the standalone post-ex card is a workflow as well', sa_steps >= 5, str(sa_steps))
     chk('and has the same two pickers', js("return !!document.querySelector('.task-card[data-id=\"v3-sa-postwin-standalone\"] .access-bar:not(.shell-bar)')&&!!document.querySelector('.task-card[data-id=\"v3-sa-postwin-standalone\"] .shell-bar')"))
@@ -117,7 +117,7 @@ with atlas(960, 1200) as (page, js, qsa, texts, attrs, errors):
     after = [c for _, c in lx['steps'][3:]]
     chk('linux: crack > keys > history > loot > domain check > position > spray > keys out, in that order',
         all(k in c for k, c in zip(lorder, after)) and len(after) == len(lorder), str([c[:30] for c in after]))
-    js("localStorage.removeItem('oscp-atlas-access')")
+    js("localStorage.removeItem('oscp-atlas-access');localStorage.removeItem('oscp-atlas-lastroute')")
     js("phase=arguments[0];renderAll()", PH); page.wait_for_timeout(600)
 
     # ── the domain takeover tell ───────────────────────────────────────────
@@ -197,7 +197,7 @@ with atlas(960, 1200) as (page, js, qsa, texts, attrs, errors):
     js("applyMode('reference');renderAll()")
 
     # ── sectioned card: route picker, headings, numbering, folded fallbacks ──
-    js("""localStorage.removeItem('oscp-atlas-access');state.workspaces[0].os='windows';save();fields();
+    js("""localStorage.removeItem('oscp-atlas-access');localStorage.removeItem('oscp-atlas-lastroute');state.workspaces[0].os='windows';save();fields();
           phase='Reference: Pivoting & Tunneling';renderAll();
           document.querySelector('.task-card[data-id="v3-pivot-0"]').classList.remove('collapsed')""")
     page.wait_for_timeout(700)
@@ -230,7 +230,7 @@ with atlas(960, 1200) as (page, js, qsa, texts, attrs, errors):
     chk('the fallback says when to use it', 'Use when: no HTTP route back to Kali' in js("return document.querySelector('" + C + " .fallback-wrap .fallback-when').textContent"))
     chk('route tags are gone from the visible text', not js("return [...document.querySelectorAll('" + C + " .cmd-explain')].some(e=>/\\[WIN|\\[LINUX/.test(e.textContent))"))
     chk('the choice is remembered per card', js("return JSON.parse(localStorage.getItem('oscp-atlas-access'))['v3-pivot-0@WIN']") == 'WIN · evil-winrm')
-    js("localStorage.removeItem('oscp-atlas-access')")
+    js("localStorage.removeItem('oscp-atlas-access');localStorage.removeItem('oscp-atlas-lastroute')")
 
     # ── Post-Exploitation: access-level picker on the AD state card ─────────────
     # role gate: the Escalate tab is shared, each box sees one state card
@@ -247,7 +247,7 @@ with atlas(960, 1200) as (page, js, qsa, texts, attrs, errors):
           setPhase('Standalone: Windows Privilege Escalation');renderAll();return out""")
     chk('every tab numbers its cards 1..N, no gaps', all(v == list(range(1, len(v) + 1)) and v for v in nums.values()), str(nums))
     chk('Post-Exploitation no longer holds a state card', not js("return data.some(i=>/Post-Exploitation/.test(i.phase)&&/state-/.test(i.id))"))
-    js("""localStorage.removeItem('oscp-atlas-access');renderAll();
+    js("""localStorage.removeItem('oscp-atlas-access');localStorage.removeItem('oscp-atlas-lastroute');renderAll();
           document.querySelector('.task-card[data-id="v4-ad-state"]').classList.remove('collapsed')""")
     page.wait_for_timeout(700)
     S = '.task-card[data-id="v4-ad-state"]'
@@ -273,19 +273,19 @@ with atlas(960, 1200) as (page, js, qsa, texts, attrs, errors):
         not any(c == 'whoami /all' or 'local.txt' in c or 'proof.txt' in c or c.startswith('impacket-GetUserSPNs') or c.startswith('bloodhound-python') for c in gone), str([c for c in gone if 'txt' in c]))
     chk('no other level leaks into Local admin',
         not any(('mk.exe' in c or 'winPEAS' in c or 'local.txt' in c or '-just-dc' in c or c == 'whoami /all') for _, c in la), str([c[:25] for _, c in la]))
-    js("localStorage.removeItem('oscp-atlas-access')")
+    js("localStorage.removeItem('oscp-atlas-access');localStorage.removeItem('oscp-atlas-lastroute')")
 
     # ── per-box Access setting (real run on MS01 over evil-winrm) ───────────
-    js("""localStorage.removeItem('oscp-atlas-access');localStorage.removeItem('oscp-atlas-shell');
+    js("""localStorage.removeItem('oscp-atlas-access');localStorage.removeItem('oscp-atlas-lastroute');localStorage.removeItem('oscp-atlas-shell');
           state={version:2,active:0,workspaces:[{...fresh('MS01'),target:'10.0.0.5',attacker:'10.0.0.1',domain:'corp.local',role:'member',os:'windows',
             ports:[{port:'5985',open:true}]},{...fresh('LX'),target:'10.0.0.7',os:'linux'}],loot:{creds:[],flags:[]},domainChecks:{},credVal:{}};
           indexTaskScope();save();fields();setPhase('Standalone: Windows Privilege Escalation');setPage('checklist');renderAll();""")
     page.wait_for_timeout(800)
-    opts = js("return [...document.querySelectorAll('#cfg-access option')].map(o=>o.textContent)")
-    chk('the config bar has an Access selector beside Active cred', 'evil-winrm' in opts and 'SSH creds (Linux)' in opts
-        and js("return document.getElementById('cfg-access').closest('label').previousElementSibling.textContent.startsWith('Active cred')"), str(opts))
-    js("const s=document.getElementById('cfg-access');s.value='winrm';s.onchange()"); page.wait_for_timeout(700)
-    chk('Access is stored on the box', js("return state.workspaces[0].access") == 'winrm')
+    chk('the header dropped Access and Role, keeping Active cred',
+        not js("return !!document.getElementById('cfg-access')") and not js("return !!document.getElementById('cfg-role')")
+        and js("return !!document.getElementById('cfg-cred')"))
+    js("Object.keys(localStorage).filter(k=>k.startsWith('oscp-atlas-shell')).forEach(k=>localStorage.removeItem(k));setLastRoute('evil-winrm');renderAll()"); page.wait_for_timeout(700)
+    chk('the route picked on a box is stored as its last route', js("return boxLastRoute()") == 'evil-winrm')
     A = '.task-card[data-id="v3-wpe-0"]'
     js("document.querySelector(arguments[0]).classList.remove('collapsed')", A)
     def aware():
@@ -309,12 +309,12 @@ with atlas(960, 1200) as (page, js, qsa, texts, attrs, errors):
     chk('the shell picker defaults to PowerShell on evil-winrm', (a['shell'] or '').startswith('PowerShell') and 'Get-LocalGroup' in a['all'] and 'net localgroup' not in a['all'], str(a['shell']))
     chk('whoami /all carries the highlighted SeImpersonate pointer by card name',
         a['callout'] == 'SeImpersonatePrivilege Enabled → Token & privilege abuse (Potatoes): GodPotato / PrintSpoofer', a['callout'])
-    js("const s=document.getElementById('cfg-access');s.value='rdp';s.onchange()"); page.wait_for_timeout(700)
+    js("setLastRoute('RDP');renderAll()"); page.wait_for_timeout(700)
     js("document.querySelector(arguments[0]).classList.remove('collapsed')", A)
     a = aware()
     chk('RDP box: systeminfo is the primary again, version lines are its fallbacks',
         a['steps'][3][1] == 'systeminfo' and any(c == 'cmd /c ver' for c, _ in a['fold']), str(a['steps'][:5]))
-    js("const s=document.getElementById('cfg-access');s.value='winrm';s.onchange()"); page.wait_for_timeout(700)
+    js("setLastRoute('evil-winrm');renderAll()"); page.wait_for_timeout(700)
     # low-priv card: local.txt search, no chaining, Kali lines grouped and badged
     LP = '.task-card[data-id="v4-ad-lowpriv"]'
     js("document.querySelector(arguments[0]).classList.remove('collapsed')", LP)
@@ -339,7 +339,7 @@ with atlas(960, 1200) as (page, js, qsa, texts, attrs, errors):
     js("[...document.querySelectorAll('.task-card[data-id=\"v3-pivot-0\"] .access-chip')].find(c=>c.textContent==='all routes').click()"); page.wait_for_timeout(600)
     on = js("""return [...document.querySelectorAll('.task-card[data-id="v3-pivot-0"] .access-chip.on')].map(c=>c.textContent)""")
     chk('"all routes" still overrides the box default', on == ['all routes'], str(on))
-    js("""state.active=1;save();fields();const s=document.getElementById('cfg-access');s.value='ssh';s.onchange();
+    js("""state.active=1;save();fields();setLastRoute('SSH creds / key (from Kali)');
           phase='Standalone: Linux Post-Exploitation';renderAll();rememberCollapse('v3-sa-postlinux',false);renderAll()""")
     page.wait_for_timeout(700)
     on = js("""return [...document.querySelectorAll('.task-card[data-id="v3-sa-postlinux"] .access-chip.on')].map(c=>c.textContent)""")
@@ -347,10 +347,10 @@ with atlas(960, 1200) as (page, js, qsa, texts, attrs, errors):
     js("state.active=0;save();fields()")
     on = js("""phase='Reference: Pivoting & Tunneling';renderAll();return [...document.querySelectorAll('.task-card[data-id="v3-pivot-0"] .access-chip.on')].map(c=>c.textContent)""")
     chk('picks are per box: MS01 keeps its own "all routes"', on == ['all routes'], str(on))
-    js("localStorage.removeItem('oscp-atlas-access');localStorage.removeItem('oscp-atlas-shell')")
+    js("localStorage.removeItem('oscp-atlas-access');localStorage.removeItem('oscp-atlas-lastroute');localStorage.removeItem('oscp-atlas-shell')")
 
     # ── Potato card: route picker defaults from the box's Access ──────────
-    js("""localStorage.removeItem('oscp-atlas-access');state.active=0;state.workspaces[0].access='winrm';save();fields();
+    js("""localStorage.removeItem('oscp-atlas-access');localStorage.removeItem('oscp-atlas-lastroute');state.active=0;setLastRoute('evil-winrm');save();fields();
           setPhase('Standalone: Windows Privilege Escalation');rememberCollapse('v3-sa-39',false);renderAll()""")
     page.wait_for_timeout(700)
     PT = '.task-card[data-id="v3-sa-39"]'
@@ -378,10 +378,10 @@ with atlas(960, 1200) as (page, js, qsa, texts, attrs, errors):
         and 'C:\\Windows\\Temp\\ps.exe -i -c cmd' in v['steps'] and not any('nc -lvnp' in c for c in v['all']), str(v['steps']))
     chk('no bare "nc -lvnp 443" left anywhere - every 443 listener runs as root with rlwrap',
         not js("return JSON.stringify(data).match(/(^|[^ a-z])nc -lvnp 443/)"))
-    js("localStorage.removeItem('oscp-atlas-access');state.workspaces[0].access='';save();fields()")
+    js("localStorage.removeItem('oscp-atlas-access');localStorage.removeItem('oscp-atlas-lastroute');setLastRoute('');save();fields()")
 
     # ── RDP upload pass: Remmina first, xfreerdp and HTTP as fallbacks, file check before running ──
-    js("""localStorage.removeItem('oscp-atlas-access');state.active=0;state.workspaces[0].access='rdp';save();fields();
+    js("""localStorage.removeItem('oscp-atlas-access');localStorage.removeItem('oscp-atlas-lastroute');state.active=0;setLastRoute('RDP');save();fields();
           setPhase('Standalone: Windows Privilege Escalation');rememberCollapse('v3-sa-37',false);rememberCollapse('v3-sa-39',false);renderAll()""")
     page.wait_for_timeout(700)
     def rv(cid):
@@ -423,10 +423,10 @@ with atlas(960, 1200) as (page, js, qsa, texts, attrs, errors):
           const rdp=L.filter(c=>/RDP/.test(c.route||''));
           return !(rdp.some(c=>c.step&&/Remmina profile/.test(c.explanation))&&rdp.some(c=>c.cmd.startsWith('xfreerdp3'))&&rdp.some(c=>c.cmd.startsWith('copy \\\\\\\\tsclient'))&&rdp.some(c=>c.cmd.startsWith('certutil'))&&L.some(c=>c.cmd.startsWith('cmd /c "dir C:')))}).map(i=>i.id)""")
     chk('every tool-transfer card has the full RDP route and a file check', bad == [], str(bad))
-    js("localStorage.removeItem('oscp-atlas-access');state.workspaces[0].access='';save();fields()")
+    js("localStorage.removeItem('oscp-atlas-access');localStorage.removeItem('oscp-atlas-lastroute');setLastRoute('');save();fields()")
 
     # ── post-ex in cmd after a potato: certutil, then curl -o, then powershell -c iwr ──
-    js("""localStorage.removeItem('oscp-atlas-access');localStorage.removeItem('oscp-atlas-shell');state.active=0;state.workspaces[0].access='revshell';save();fields();
+    js("""localStorage.removeItem('oscp-atlas-access');localStorage.removeItem('oscp-atlas-lastroute');localStorage.removeItem('oscp-atlas-shell');state.active=0;setLastRoute('A shell on the box');save();fields();
           setPhase('AD Set: 3 Post-Exploitation');setAccessChoice('v3-sa-postwin','A shell on the box');rememberCollapse('v3-sa-postwin',false);renderAll()""")
     page.wait_for_timeout(700)
     pc = js("""const c=document.querySelector('.task-card[data-id="v3-sa-postwin"]');
@@ -436,10 +436,10 @@ with atlas(960, 1200) as (page, js, qsa, texts, attrs, errors):
     chk('cmd download fallbacks: curl -o (never -OutFile) and powershell -c iwr, no bare iwr',
         any(c.startswith('curl ') and ' -o C:' in c and '-OutFile' not in c for c in pc['fold'])
         and any(c.startswith('powershell -c "iwr') for c in pc['fold']) and not any(c.startswith('iwr ') for c in pc['fold']), str(pc['fold'][:6]))
-    js("localStorage.removeItem('oscp-atlas-access');localStorage.removeItem('oscp-atlas-shell');state.workspaces[0].access='';save();fields()")
+    js("localStorage.removeItem('oscp-atlas-access');localStorage.removeItem('oscp-atlas-lastroute');localStorage.removeItem('oscp-atlas-shell');setLastRoute('');save();fields()")
 
     # ── post-ex tab fixes: link steps, no spray on the AD card, /user: switch survives substitution ──
-    js("""localStorage.removeItem('oscp-atlas-access');state.active=0;
+    js("""localStorage.removeItem('oscp-atlas-access');localStorage.removeItem('oscp-atlas-lastroute');state.active=0;
           state.loot={creds:[{user:'Eric.Example',secret:'S3cret!',kind:'password',active:true}],flags:[]};save();fields();
           setPhase('AD Set: 3 Post-Exploitation');setAccessChoice('v3-sa-postwin','A shell on the box');setShellChoice('cmd');rememberCollapse('v3-sa-postwin',false);renderAll()""")
     page.wait_for_timeout(700)
@@ -454,7 +454,7 @@ with atlas(960, 1200) as (page, js, qsa, texts, attrs, errors):
     moved = js("return ['v3-ad-6b','v3-adx-6','v3-adx-7'].map(i=>data.find(x=>x.id===i).phase)")
     chk('the three dump reference cards live in Reference: Credential Dumping', moved == ['Reference: Credential Dumping'] * 3, str(moved))
     chk('the AD proof card is gone and nothing points at it', not js("return data.some(i=>i.id==='v3-sa-43'||(i.seeAlso||[]).some(s=>s.id==='v3-sa-43'))"))
-    js("state.loot={creds:[],flags:[]};localStorage.removeItem('oscp-atlas-access');save();fields()")
+    js("state.loot={creds:[],flags:[]};localStorage.removeItem('oscp-atlas-access');localStorage.removeItem('oscp-atlas-lastroute');save();fields()")
 
     chk('no JS errors', not errors, str(errors))
 
