@@ -65,7 +65,8 @@ with atlas(960, 1200) as (page, js, qsa, texts, attrs, errors):
     chk('spray steps target the assigned IPs, never a /24 - exam scope',
         any('nxc' in c and '10.0.0.5' in c for c in v['all']) and not any('/24' in c for c in v['all']), str([c for c in v['all'] if 'nxc' in c]))
     v = view('A shell on the box', 'ps')
-    chk('shell route: no SHELL step, proof first', v['secs'][:2] == ['PROOF', 'DUMP'] and 'proof.txt;' in v['steps'][0][1], str(v['secs']) + str(v['steps'][:1]))
+    chk('shell route: no SHELL step, proof first, one cmd /c line for either shell', v['secs'][:2] == ['PROOF', 'DUMP'] and v['steps'][0][1].startswith('cmd /c "type C:') and 'proof.txt &' in v['steps'][0][1]
+        and sum('proof.txt &' in c for c in v['all']) == 1, str(v['secs']) + str(v['steps'][:1]))
     chk('shell route + PowerShell: mimikatz via iwr, no certutil, no cmd & chains on the box',
         any(c.startswith('iwr ') and 'mimikatz' in c for c in v['all']) and not any('certutil' in c for c in v['all']), str([c[:30] for c in v['all']]))
     chk('PowerShell pulls the hives with evil-winrm download', any(c.startswith('download ') for c in v['all']))
@@ -246,9 +247,12 @@ with atlas(960, 1200) as (page, js, qsa, texts, attrs, errors):
     js("[...document.querySelectorAll('" + S + " .access-chip')].find(c=>c.textContent==='Local admin').click()")
     page.wait_for_timeout(700)
     la = js("return [...document.querySelectorAll('" + S + " .cmd-list > .cmd-block')].filter(b=>!b.classList.contains('access-hide')).map(b=>[b.querySelector('.step-no').textContent,b.querySelector('code.cmd-code').textContent])")
-    chk('Local admin shows shell, proof, dump, spray - numbered 1..4',
-        [n for n, _ in la] == ['1', '2', '3', '4'] and la[0][1].startswith('impacket-psexec')
-        and 'proof.txt' in la[1][1] and la[2][1].startswith('impacket-secretsdump') and '--local-auth' in la[3][1], str(la))
+    chk('Local admin (router): shell, dump, spray - numbered 1..3, proof lives on the post-ex card',
+        [n for n, _ in la] == ['1', '2', '3'] and la[0][1].startswith('impacket-psexec')
+        and la[1][1].startswith('impacket-secretsdump') and '--local-auth' in la[2][1], str(la))
+    gone = js("return data.filter(i=>/state-win|ad-state/.test(i.id)).flatMap(i=>(i.commands||[]).concat(i.alternatives||[])).map(c=>c.cmd)")
+    chk('the state cards are routers: no whoami /all, flag searches, proof, GetUserSPNs or bloodhound copies',
+        not any(c == 'whoami /all' or 'local.txt' in c or 'proof.txt' in c or c.startswith('impacket-GetUserSPNs') or c.startswith('bloodhound-python') for c in gone), str([c for c in gone if 'txt' in c]))
     chk('no other level leaks into Local admin',
         not any(('mk.exe' in c or 'winPEAS' in c or 'local.txt' in c or '-just-dc' in c or c == 'whoami /all') for _, c in la), str([c[:25] for _, c in la]))
     js("localStorage.removeItem('oscp-atlas-access')")
@@ -275,11 +279,13 @@ with atlas(960, 1200) as (page, js, qsa, texts, attrs, errors):
               shell:(c.querySelector('.shell-bar .access-chip.on')||{}).textContent,
               callout:(c.querySelector('.cmd-callout')||{}).textContent||''}""", A)
     a = aware()
-    chk('awareness is sectioned: who, system, users, processes, software, network', a['secs'] == ['WHO', 'SYSTEM', 'USERS', 'PROCESSES', 'SOFTWARE', 'NETWORK'], str(a['secs']))
+    chk('awareness is sectioned: flag, who, system, users, processes, software, network', a['secs'] == ['FLAG', 'WHO', 'SYSTEM', 'USERS', 'PROCESSES', 'SOFTWARE', 'NETWORK'], str(a['secs']))
+    chk('awareness: no wmic qfe (it lives on the kernel card, with Get-HotFix)', not any(c.startswith('wmic qfe') for c in a['all'])
+        and js("const k=data.find(i=>i.id==='v3-sa-42c');return (k.commands||[]).concat(k.alternatives||[]).some(c=>c.cmd.startsWith('Get-HotFix'))"))
     chk('no && chaining on the awareness card', not any('&&' in c for c in a['all']), str([c for c in a['all'] if '&&' in c]))
     chk('evil-winrm box: WinRM-safe version lines lead SYSTEM, numbered',
-        [c for _, c in a['steps'][1:4]] == ['cmd /c ver', 'reg query "HKLM\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion" /v ProductName',
-        'reg query "HKLM\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion" /v CurrentBuild'] and a['steps'][1][0] == '2', str(a['steps'][:5]))
+        [c for _, c in a['steps'][3:6]] == ['cmd /c ver', 'reg query "HKLM\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion" /v ProductName',
+        'reg query "HKLM\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion" /v CurrentBuild'] and a['steps'][3][0] == '4', str(a['steps'][:7]))
     chk('and systeminfo drops into the fold marked "often denied over WinRM"',
         any(c == 'systeminfo' and 'often denied over WinRM' in w for c, w in a['fold']) and 'systeminfo' not in [c for _, c in a['steps']], str(a['fold']))
     chk('the shell picker defaults to PowerShell on evil-winrm', (a['shell'] or '').startswith('PowerShell') and 'Get-LocalGroup' in a['all'] and 'net localgroup' not in a['all'], str(a['shell']))
@@ -289,7 +295,7 @@ with atlas(960, 1200) as (page, js, qsa, texts, attrs, errors):
     js("document.querySelector(arguments[0]).classList.remove('collapsed')", A)
     a = aware()
     chk('RDP box: systeminfo is the primary again, version lines are its fallbacks',
-        a['steps'][1][1] == 'systeminfo' and any(c == 'cmd /c ver' for c, _ in a['fold']), str(a['steps'][:3]))
+        a['steps'][3][1] == 'systeminfo' and any(c == 'cmd /c ver' for c, _ in a['fold']), str(a['steps'][:5]))
     js("const s=document.getElementById('cfg-access');s.value='winrm';s.onchange()"); page.wait_for_timeout(700)
     # low-priv card: local.txt search, no chaining, Kali lines grouped and badged
     LP = '.task-card[data-id="v4-ad-lowpriv"]'
@@ -297,7 +303,7 @@ with atlas(960, 1200) as (page, js, qsa, texts, attrs, errors):
     lp = js("""const c=document.querySelector(arguments[0]);
         return [...c.querySelectorAll('.cmd-list .cmd-block')].filter(b=>!b.classList.contains('access-hide')).map(b=>[b.querySelector('code.cmd-code').textContent,b.classList.contains('cmd-kali'),(b.querySelector('.kali-badge')||{}).textContent||''])""", LP)
     chk('low-priv card searches for local.txt first instead of assuming the Desktop',
-        lp[0][0] == 'cmd /c "dir /s /b C:\\Users\\local.txt C:\\Users\\proof.txt 2>nul"' and lp[1][0].startswith('type "<PATH>";') and not any('Desktop\\local.txt' in c for c, _, _ in lp), str(lp[:2]))
+        lp[0][0] == 'cmd /c "dir /s /b C:\\Users\\local.txt C:\\Users\\proof.txt 2>nul"' and lp[1][0] == 'cmd /c "type <PATH> & whoami & hostname & ipconfig"' and 'whoami /priv' not in [c for c, _, _ in lp] and not any('Desktop\\local.txt' in c for c, _, _ in lp), str(lp[:2]))
     flags = [k for _, k, _ in lp]
     first = flags.index(True)
     chk('its Kali lines sit together after the on-box lines, none interleaved', first > 0 and all(flags[first:]) and not any(flags[:first]), str(flags))

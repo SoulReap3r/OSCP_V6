@@ -2336,7 +2336,7 @@ function renderChecklist(){
        commands do not collide with the enumeration ones in that state. */
     const allCmds0=(i.commands||[]).concat(i.alternatives||[]);
     const nKali0=allCmds0.filter(c=>c&&c.env==='kali').length;
-    const kaliMinority=i.env!=='kali'&&nKali0>0&&nKali0<=allCmds0.length-nKali0;
+    const kaliMinority=i.env!=='kali'&&nKali0>0; // tags are only set on target-side cards
     const renderCmd=(cmd,ci,isCustom,cred,suppressExplain)=>{
       const cmdBlock=el('div',null,'cmd-block'
         +(((chk(w,i.id).res||{})[ci]==='good')?' res-good':(((chk(w,i.id).res||{})[ci]==='bad')?' res-bad':''))
