@@ -221,8 +221,8 @@ with atlas(960, 1200) as (page, js, qsa, texts, attrs, errors):
         page.wait_for_timeout(900)
         return (len(qsa('#checks .alt-section[open]')), len(qsa('#checks .alt-section')))
 
-    setup([{'port': '445', 'open': True}], 'Standalone: Loot & Proof (Windows)')
-    op, tot = alt_state('Standalone: Loot & Proof (Windows)')
+    setup([{'port': '445', 'open': True}], 'Standalone: Windows Post-Exploitation')
+    op, tot = alt_state('Standalone: Windows Post-Exploitation')
     chk('post-exploitation shows every fallback list', tot > 0 and op == tot, f'{op} of {tot}')
     op, tot = alt_state('Standalone: Windows Privilege Escalation')
     chk('privilege escalation keeps them folded', op == 0 and tot > 0, f'{op} of {tot}')

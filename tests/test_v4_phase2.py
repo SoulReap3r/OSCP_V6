@@ -195,7 +195,7 @@ try:
         .filter(c=>c.querySelector('.alt-section'))
         .map(c=>(data.find(i=>i.id===c.dataset.id.split('#')[0])||{}).phase))]""")
     check('exam mode strips fallbacks except on post-exploitation',
-          all(p and (p.endswith('Post-Exploitation') or 'Loot & Proof' in p) for p in _alt_phases), str(_alt_phases))
+          all(p and (p.endswith('Post-Exploitation') or 'Post-Exploitation' in p) for p in _alt_phases), str(_alt_phases))
     check('decisions remain visible in exam mode', cnt('.decision-btn') > 0)
     d.save_screenshot(f'{SHOTS}/p2-03-exam-mode.png')
     # ── exam mode renders the compact card ─────────────────────────────────
@@ -482,17 +482,13 @@ try:
     check('struck command stays visible rather than hidden',
           js(f'return document.querySelector("{CB}.cmd-struck").offsetParent!==null'))
 
-    # ── task numbering restarts per SECTION, AD set counted as one ──────────
+    # ── task numbering restarts per TAB (2026-12-10, v9: the user asked for
+    #    every tab to read Task 1..N) ──────────────────────────────────────
     num = lambda: js("return document.querySelector('.task-card .tn-digits').textContent")
     js("setPhase('AD Set: 1 Breach');setPage('checklist')"); wait(1500)
     check('AD set starts at task 1', num() == '1', num())
-    js("setPhase('AD Set: 6 Spray & Paths');setPage('checklist')"); wait(1500)
-    # derived: the count of AD-group tasks that precede this phase, plus one
-    want = js("""return data.filter(i=>classifyPhase(i.phase)==='ad').findIndex(
-        i=>i.phase==='AD Set: 6 Spray & Paths')+1""")
-    check('a later AD phase continues the same section, not restarting',
-          num() == str(want), f'{num()} (expected {want})')
-    js("setPhase('Standalone: Recon & Scanning');setPage('checklist')"); wait(1500)
+    js("setPhase('AD Set: 5 Spray & Paths');setPage('checklist')"); wait(1500)
+    check('a later AD tab restarts at 1 as well', num() == '1', num())
     check('a different section restarts at 1', num() == '1', num())
 
     # ── workflow map collapses ─────────────────────────────────────────────

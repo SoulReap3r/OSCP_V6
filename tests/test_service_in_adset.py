@@ -22,7 +22,7 @@ with atlas(1500, 1600) as (page, js, qsa, texts, attrs, errors):
     heads = lambda sel: [t.split('\n')[0] for t in texts(sel)]
     ad = heads('#tab-group-ad .tab-btn')
     sa = heads('#tab-group-standalone .tab-btn')
-    chk('Service Enumeration appears under AD Set, labelled as step 4 of the loop', '4 Enumerate host' in ad, str(ad))
+    chk('Service Enumeration appears under AD Set, labelled as step 4 of the loop', '4 Service enum' in ad, str(ad))
     chk('it is still under Standalone Machines too', 'Service Enumeration' in sa)
     chk('the AD loop reads 1 Breach .. 8 Domain Takeover in order',
         (lambda L: L == sorted(L) and len(L) >= 7)([x[0] for x in ad if x[:1].isdigit() and 'hidden' not in x])
@@ -57,8 +57,8 @@ with atlas(1500, 1600) as (page, js, qsa, texts, attrs, errors):
     chk('tab completes once the applicable cards are done, not the whole phase',
         badge and ('Done' in badge[0] or '100%' in badge[0]), str(badge))
     chk('the same tab under AD Set reports the same state',
-        [t.replace('4 Enumerate host','Service Enumeration',1) for t in texts('#tab-group-ad .tab-btn')
-         if t.startswith('4 Enumerate host')] == badge)
+        [t.replace('4 Service enum','Service Enumeration',1) for t in texts('#tab-group-ad .tab-btn')
+         if t.startswith('4 Service enum')] == badge)
     chk('headline counter reports what was folded out',
         'not applicable to this box' in page.inner_text('#progress'),
         page.inner_text('#progress'))

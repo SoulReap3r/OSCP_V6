@@ -48,7 +48,7 @@ with atlas(960, 1200) as (page, js, qsa, texts, attrs, errors):
     chk('the order survives a reload', order()[-1] == a, str(order()))
 
     # ── move across tabs ───────────────────────────────────────────────────
-    TARGET = 'Standalone: Loot & Proof (Windows)'
+    TARGET = 'Standalone: Windows Post-Exploitation'
     js("moveCardToPhase(arguments[0][0],arguments[0][1])", [a, TARGET]); page.wait_for_timeout(800)
     chk('the card left this tab', a not in order())
     chk('and the item itself now carries the new phase',
@@ -103,8 +103,9 @@ with atlas(960, 1200) as (page, js, qsa, texts, attrs, errors):
     chk('Reset text restores the original', js("const i=data.find(i=>i.id===arguments[0]);return i.title===i._orig.title&&!(arguments[0] in state.edits)", a))
 
     # ── commands inside a card: reorder, edit the text above, edit the warning ──
-    WF = 'v3-sa-postwin'
-    js("phase=arguments[0];renderAll()", 'AD Set: 3 Loot & Proof'); page.wait_for_timeout(600)
+    WF = 'v3-sa-39'   # a plain (unsectioned) workflow card with an install line
+    WPH = 'Standalone: Windows Privilege Escalation'
+    js("phase=arguments[0];renderAll()", WPH); page.wait_for_timeout(600)
     js("rememberCollapse(arguments[0],false);renderAll()", WF); page.wait_for_timeout(600)
     CARD = '.task-card[data-id^="' + WF + '"]'
     def keys():
@@ -140,7 +141,7 @@ with atlas(960, 1200) as (page, js, qsa, texts, attrs, errors):
     chk('the textarea for a step opens with the full line, Step prefix included',
         js("document.querySelector('" + CARD + " .cmd-block[data-key=\"w2\"] .cmd-explain').click();return document.querySelector('" + CARD + " .cmd-block[data-key=\"w2\"] .expl-input').value.startsWith('Step 7: ')"))
     page.reload(); page.wait_for_timeout(1800)
-    js("phase=arguments[0];renderAll()", 'AD Set: 3 Loot & Proof'); page.wait_for_timeout(700)
+    js("phase=arguments[0];renderAll()", WPH); page.wait_for_timeout(700)
     chk('command text edits survive a reload', js("return document.querySelector('" + CARD + " .cmd-block[data-key=\"0\"] .cmd-explain').textContent") == 'My note above the first command')
     js("setCmdEdit(arguments[0],'0','');setCmdEdit(arguments[0],'w0','')", WF); page.wait_for_timeout(500)
     chk('reset text clears the override', js("return !state.edits[arguments[0]]", WF))
@@ -167,14 +168,15 @@ with atlas(960, 1200) as (page, js, qsa, texts, attrs, errors):
     chk('the tab select moves a card to another tab', js("return state.layout.phase[arguments[0]]", first) == TARGET)
     chk('the tab select lists every group', js("return document.querySelectorAll('.card-edit-move optgroup').length") >= 3)
     js("moveCardToPhase(arguments[0][0],data.find(i=>i.id===arguments[0][0])._orig.phase);resetCardOrder(arguments[0][1])", [first, PH]); page.wait_for_timeout(500)
-    js("phase=arguments[0];renderAll()", 'AD Set: 3 Loot & Proof'); page.wait_for_timeout(600)
+    js("phase=arguments[0];renderAll()", WPH); page.wait_for_timeout(600)
     js("rememberCollapse(arguments[0],false);renderAll()", WF); page.wait_for_timeout(600)
     js("const s=document.querySelector('" + CARD + " .cmd-block[data-key=\"w3\"] .cmd-move');s.value='p:0';s.dispatchEvent(new Event('change'))"); page.wait_for_timeout(600)
     chk('the command position select moves a step to the top', keys()[0] == 'w3', str(keys()[:3]))
     js("setCmdOrder(arguments[0],[])", WF); page.wait_for_timeout(400)
 
     # ── move a command to another card ─────────────────────────────────────
-    OTHER = 'v3-sa-postwin-standalone'; OPH = 'Standalone: Loot & Proof (Windows)'
+    OTHER = 'v4-wpe-read'; OPH = 'Standalone: Windows Privilege Escalation'
+    w0txt = js("return data.find(i=>i.id===arguments[0]).alternatives[0].cmd", WF)
     js("moveCmdToCard(arguments[0][0],'w0',arguments[0][1])", [WF, OTHER]); page.wait_for_timeout(700)
     chk('the step left its own card', 'w0' not in keys())
     OC = '.task-card[data-id^="' + OTHER + '"]'
@@ -183,7 +185,7 @@ with atlas(960, 1200) as (page, js, qsa, texts, attrs, errors):
     okeys = js("return [...document.querySelectorAll('" + OC + " .cmd-list .cmd-block')].map(b=>b.dataset.key)")
     chk('and appears on the other card with a moved key', any(k.startswith('m:' + WF + ':w0') for k in okeys), str(okeys))
     chk('with a "from" tag naming the source card', any(t.startswith('from: ') for t in texts(OC + ' .cmd-from')))
-    chk('its command text came with it', 'wmiexec' in js("return document.querySelector('" + OC + " .cmd-block[data-key^=\"m:\"] code.cmd-code').textContent"))
+    chk('its command text came with it', w0txt == js("return document.querySelector('" + OC + " .cmd-block[data-key^=\"m:\"] code.cmd-code').textContent"))
     chk('its select offers a return to the source', js("return [...document.querySelector('" + OC + " .cmd-block[data-key^=\"m:\"] .cmd-move').options].some(o=>o.textContent.includes('Return to'))"))
     chk('every select lists other cards grouped by tab', js("return [...document.querySelector('" + OC + " .cmd-block .cmd-move').querySelectorAll('optgroup')].some(g=>g.label.startsWith('To card in:'))"))
     js("setCmdEdit(arguments[0],'w0','Edited while away')", WF); page.wait_for_timeout(600)
@@ -192,7 +194,7 @@ with atlas(960, 1200) as (page, js, qsa, texts, attrs, errors):
     js("phase=arguments[0];renderAll()", OPH); page.wait_for_timeout(600)
     chk('the move survives a reload', js("return !!document.querySelector('" + OC + " .cmd-block[data-key^=\"m:\"]')"))
     js("moveCmdToCard(arguments[0][0],'w0',arguments[0][0]);setCmdEdit(arguments[0][0],'w0','')", [WF, OTHER]); page.wait_for_timeout(600)
-    js("phase=arguments[0];renderAll()", 'AD Set: 3 Loot & Proof'); page.wait_for_timeout(500)
+    js("phase=arguments[0];renderAll()", WPH); page.wait_for_timeout(500)
     js("rememberCollapse(arguments[0],false);renderAll()", WF); page.wait_for_timeout(500)
     chk('returning it puts it back and clears the record', 'w0' in keys() and js("return !state.edits[arguments[0]]", WF))
 
@@ -214,7 +216,7 @@ with atlas(960, 1200) as (page, js, qsa, texts, attrs, errors):
     chk('returning it removes the empty tab again', js("return ![...document.querySelectorAll('.tab-btn')].find(b=>b.title==='AD Set: Loot Run')"))
 
     # ── a moved card must not drag its new tab out of order ────────────────
-    js("""state.layout.phase['v3-sa-26']='AD Set: 5 Move to next host';applyUserLayout();save();renderAll()"""); page.wait_for_timeout(600)
+    js("""state.layout.phase['v3-sa-26']='AD Set: 6 Move to next host';applyUserLayout();save();renderAll()"""); page.wait_for_timeout(600)
     adl = [t.split('\n')[0] for t in texts('#tab-group-ad .tab-btn') if 'hidden' not in t]
     chk('tab order follows the curriculum, not the moved card', adl[0].startswith('1 Breach') and adl[-1].startswith('7 Domain Takeover'), str(adl))
     js("moveCardToPhase('v3-sa-26',data.find(i=>i.id==='v3-sa-26')._orig.phase)"); page.wait_for_timeout(400)

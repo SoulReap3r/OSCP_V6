@@ -115,7 +115,7 @@ with atlas(1500, 1400) as (page, js, qsa, texts, attrs, errors):
     chk('and authenticates a domain user as DOMAIN/user, not ./user',
         first.startswith("impacket-psexec 'corp.local'/'eric'") or first.startswith('impacket-psexec corp.local/eric'), first)
     chk('the ./ local form is kept as the stated fallback, not the default',
-        any("./'<USER>'" in (a.get('explanation', '') + a['cmd']) for a in card['alternatives']))
+        any("./'<USER>'" in (a.get('explanation', '') + a['cmd']) for a in card['commands'][1:] + card['alternatives']))
     rdp = js("return sub(\"xfreerdp /v:$IP /u:user /p:'password' /cert-ignore\", window.__c)")
     chk('/u:user substitutes like every other legacy form',
         rdp == "xfreerdp /v:192.0.2.10 /u:eric /p:'Pass1' /cert-ignore", rdp)

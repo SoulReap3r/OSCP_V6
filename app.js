@@ -132,8 +132,8 @@ function isServicePhase(ph){return /Service (Enumeration|Exploitation)$/.test(ph
    it - so it is a statement you made, not something inferred behind your
    back. 'unknown' keeps everything visible. */
 const OS_PHASES={
-  linux:['Standalone: Linux Privilege Escalation','Standalone: Loot & Proof (Linux)'],
-  windows:['Standalone: Windows Privilege Escalation','Standalone: Loot & Proof (Windows)'],
+  linux:['Standalone: Linux Privilege Escalation','Standalone: Linux Post-Exploitation'],
+  windows:['Standalone: Windows Privilege Escalation','Standalone: Windows Post-Exploitation'],
 };
 /* 2026-12-10 (v9): role gate. The Escalate tab is shared by the Standalone and
    AD groups, so an AD-only card (the AD "Which state am I in?", the AD
@@ -907,25 +907,30 @@ const GROUP_META={exam:'Exam Rules',standalone:'Standalone Machine',ad:'AD Set',
    takeover. Old phase names are migrated in applyUserLayout so a saved
    layout, a moved card or the remembered tab keep working. */
 const PHASE_RENAMES={
-  /* 2026-12-10 (v9): "Loot & State" became "Loot & Proof". The "Which state
-     am I in?" cards decide how you escalate, so they moved to the top of the
-     Escalate tabs; Loot now holds only what you take once you have the access
-     (proof, post-ex, credential dumps). Old names map here so a saved layout
-     or a remembered tab keeps working. */
-  'Standalone: Loot & State (Windows)':'Standalone: Loot & Proof (Windows)',
-  'Standalone: Loot & State (Linux)':'Standalone: Loot & Proof (Linux)',
-  'AD Set: 3 Loot & State':'AD Set: 3 Loot & Proof',
-  'Standalone: Windows Post-Exploitation':'Standalone: Loot & Proof (Windows)',
-  'Standalone: Linux Post-Exploitation':'Standalone: Loot & Proof (Linux)',
+  /* 2026-12-10 (v9): "Loot & State" became "Post-Exploitation". The "Which
+     state am I in?" cards decide how you escalate, so they moved to the top of
+     the Escalate tabs; Post-Exploitation holds what you do once you are admin
+     (dump, loot, spray) and ends with the proof check. In the AD loop Spray &
+     Paths now comes before Move to next host (5 and 6 swapped): you find the
+     credential that works on the next box, then you move. Old names map here
+     so a saved layout or a remembered tab keeps working. */
+  'Standalone: Loot & State (Windows)':'Standalone: Windows Post-Exploitation',
+  'Standalone: Loot & State (Linux)':'Standalone: Linux Post-Exploitation',
+  'Standalone: Loot & Proof (Windows)':'Standalone: Windows Post-Exploitation',
+  'Standalone: Loot & Proof (Linux)':'Standalone: Linux Post-Exploitation',
+  'AD Set: 3 Loot & State':'AD Set: 3 Post-Exploitation',
+  'AD Set: 3 Loot & Proof':'AD Set: 3 Post-Exploitation',
+  'AD Set: 5 Move to next host':'AD Set: 6 Move to next host',
+  'AD Set: 6 Spray & Paths':'AD Set: 5 Spray & Paths',
   'AD Set: Assume-Breach Workflow':'AD Set: 1 Breach',
   'AD Set: Unauthenticated Fallback':'AD Set: 1 Breach',
   'AD Set: Initial Foothold':'AD Set: 1 Breach',
   'AD Set: 2 Foothold':'AD Set: 1 Breach',
-  'AD Set: Windows Post-Exploitation':'AD Set: 3 Loot & Proof',
-  'AD Set: 5 Loot & State':'AD Set: 3 Loot & Proof',
-  'AD Set: Credential Attacks':'AD Set: 6 Spray & Paths',
-  'AD Set: Lateral Movement':'AD Set: 5 Move to next host',
-  'AD Set: 7 Pivot & Move':'AD Set: 5 Move to next host',
+  'AD Set: Windows Post-Exploitation':'AD Set: 3 Post-Exploitation',
+  'AD Set: 5 Loot & State':'AD Set: 3 Post-Exploitation',
+  'AD Set: Credential Attacks':'AD Set: 5 Spray & Paths',
+  'AD Set: Lateral Movement':'AD Set: 6 Move to next host',
+  'AD Set: 7 Pivot & Move':'AD Set: 6 Move to next host',
   'AD Set: Domain Escalation':'AD Set: 7 Domain Takeover',
   'AD Set: 8 Domain Takeover':'AD Set: 7 Domain Takeover',
 };
@@ -943,13 +948,13 @@ function phaseOrderList(){
 /* Labels for the standalone tabs when they sit inside the AD loop. */
 const AD_TAB_LABELS={
   'Standalone: Windows Privilege Escalation':'2 Escalate',
-  'Standalone: Service Enumeration':'4 Enumerate host',
+  'Standalone: Service Enumeration':'4 Service enum',
   'Standalone: Web Attacks':'4 Web app',
-  'Standalone: Service Exploitation':'5 Exploit host',
+  'Standalone: Service Exploitation':'6 Service exploit',
 };
 const AD_SHARED_PHASES=[
   /* The exam loop, Windows only for now: 1 Breach (the given credential to a
-     shell on MS01 and local.txt), 2 Escalate, 3 Loot & Proof, 4 Find next
+     shell on MS01 and local.txt), 2 Escalate, 3 Post-Exploitation, 4 Find next
      host (domain enumeration, the internal network, the tunnel, and the next
      host's services and web app), 5 Move to next host (the door, or exploit
      a service) - then back to 2 on the new workspace - 6 Spray & Paths,
@@ -957,7 +962,7 @@ const AD_SHARED_PHASES=[
   {phase:'Standalone: Windows Privilege Escalation',after:'AD Set: 1 Breach'},
   {phase:'Standalone: Service Enumeration',after:'AD Set: 4 Find next host'},
   {phase:'Standalone: Web Attacks',after:'Standalone: Service Enumeration'},
-  {phase:'Standalone: Service Exploitation',after:'AD Set: 5 Move to next host'},
+  {phase:'Standalone: Service Exploitation',after:'AD Set: 6 Move to next host'},
 ];
 
 /* Merge anything the user defined in custom-methodology.js into the curriculum.
@@ -1502,41 +1507,23 @@ function hlText(text,q){
    flat "Task 179" never appears. */
 let TASK_NO={};
 function indexTaskNumbers(){
-  /* Numbered the way the tabs show them: tab by tab, in the order you put the
-     cards in. A card moved to another tab takes the number of its new slot
-     there, and the tab it left closes the gap. */
+  /* 2026-12-10 (v9): numbered per tab - every tab starts at Task 1 and runs
+     1..N in the order the tab shows its cards (your drag order; port order on
+     the service tabs). Cards this box never shows - the other role's twin
+     (forRole) or the other OS's tabs - take no number, so there are no gaps.
+     Re-indexed on every checklist render, because switching workspace can
+     change role and OS. */
   TASK_NO={};
-  const seen={};
-  /* 2026-12-10 (v9): cards this box never shows - the other role's twin
-     (forRole) or the other OS's tabs - take no number, so the numbers you
-     see run in sequence with no gaps. Re-indexed on every checklist render,
-     because switching workspace can change role and OS. */
   const w=(typeof current==='function'&&state&&state.workspaces)?current():null;
   const skip=it=>!!w&&(roleExcludes(w,it)||osExcludes(w,it.phase));
   const phases=(typeof phaseOrderList==='function')?phaseOrderList():[...new Set(data.map(i=>i.phase))];
-  /* On an AD box the shared tabs (2 Escalate, 4 Enumerate host...) are
-     numbered inside the AD loop, so 1 Breach, 2 Escalate, 3 Loot & Proof
-     read 1..N straight through. A standalone box numbers them in the
-     Standalone group as before. */
-  const isAd=!!w&&(w.role==='member'||w.role==='dc');
-  let order=phases.map(ph=>[ph,classifyPhase(ph)]);
-  if(isAd){
-    const ad=phases.filter(ph=>classifyPhase(ph)==='ad');
-    for(const {phase:p,after} of AD_SHARED_PHASES){
-      if(!phases.includes(p)||ad.includes(p))continue;
-      const at=ad.indexOf(after);
-      if(at===-1)ad.push(p); else ad.splice(at+1,0,p);
-    }
-    order=ad.map(ph=>[ph,'ad']).concat(order.filter(([ph])=>!ad.includes(ph)));
-  }
-  for(const [ph,g] of order){
+  for(const ph of phases){
     let list=data.filter(i=>i.phase===ph);
     if(typeof applyUserOrder==='function'&&typeof layout==='function'&&state&&state.layout)list=applyUserOrder(list,ph);
-    // Service tabs display strictly by port; number them in that order too.
     if(isServicePhase(ph)){const r=new Map(list.map((i,n)=>[i.id,n]));list=list.slice().sort((a,b)=>firstPort(a)-firstPort(b)||r.get(a.id)-r.get(b.id))}
-    for(const it of list){if(skip(it))continue;seen[g]=(seen[g]||0)+1;TASK_NO[it.id]=seen[g]}
+    let n=0;
+    for(const it of list)TASK_NO[it.id]=skip(it)?0:++n;
   }
-  for(const it of data)if(TASK_NO[it.id]===undefined&&!skip(it)){const g=classifyPhase(it.phase);seen[g]=(seen[g]||0)+1;TASK_NO[it.id]=seen[g]}
 }
 function taskNo(it){
   // Instances share their card's number; the port beside the title tells them
