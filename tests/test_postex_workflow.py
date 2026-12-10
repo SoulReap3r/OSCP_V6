@@ -302,8 +302,11 @@ with atlas(960, 1200) as (page, js, qsa, texts, attrs, errors):
     js("document.querySelector(arguments[0]).classList.remove('collapsed')", LP)
     lp = js("""const c=document.querySelector(arguments[0]);
         return [...c.querySelectorAll('.cmd-list .cmd-block')].filter(b=>!b.classList.contains('access-hide')).map(b=>[b.querySelector('code.cmd-code').textContent,b.classList.contains('cmd-kali'),(b.querySelector('.kali-badge')||{}).textContent||''])""", LP)
-    chk('low-priv card searches for local.txt first instead of assuming the Desktop',
-        lp[0][0] == 'cmd /c "dir /s /b C:\\Users\\local.txt C:\\Users\\proof.txt 2>nul"' and lp[1][0] == 'cmd /c "type <PATH> & whoami & hostname & ipconfig"' and 'whoami /priv' not in [c for c, _, _ in lp] and not any('Desktop\\local.txt' in c for c, _, _ in lp), str(lp[:2]))
+    chk('low-priv card: no flag step (awareness has it), no whoami /priv - loot first',
+        lp[0][0].startswith('cmd /c "cmdkey') and not any('local.txt' in c or '<PATH>' in c or c == 'whoami /priv' for c, _, _ in lp), str(lp[:2]))
+    st = js("return data.filter(i=>/state-win|ad-state/.test(i.id)).map(i=>[i.id,(i.commands||[]).concat(i.alternatives||[]).map(c=>c.cmd),(i.seeAlso||[]).map(s=>s.id)])")
+    chk('state cards: no winPEAS / PrintSpoofer / nc download-and-run lines, links to both cards instead',
+        all(not any(('winPEAS' in c or 'PrintSpoofer' in c or 'nc.exe' in c or c.endswith('quiet')) for c in cmds) and {'v3-sa-37', 'v3-sa-39'} <= set(sa) for _, cmds, sa in st), str([(i, sa) for i, _, sa in st]))
     flags = [k for _, k, _ in lp]
     first = flags.index(True)
     chk('its Kali lines sit together after the on-box lines, none interleaved', first > 0 and all(flags[first:]) and not any(flags[:first]), str(flags))
