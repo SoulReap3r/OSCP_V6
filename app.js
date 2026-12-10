@@ -1843,7 +1843,9 @@ function accessChoice(id){try{return (JSON.parse(localStorage.getItem(ACCESS_KEY
 function setAccessChoice(id,v){try{const o=JSON.parse(localStorage.getItem(ACCESS_KEY)||'{}');const k=baseId(id)+'@'+boxTag();if(v)o[k]=v;else delete o[k];localStorage.setItem(ACCESS_KEY,JSON.stringify(o))}catch(e){}}
 function clearBoxPicks(){try{const t='@'+boxTag();const o=JSON.parse(localStorage.getItem(ACCESS_KEY)||'{}');for(const k of Object.keys(o))if(k.endsWith(t))delete o[k];localStorage.setItem(ACCESS_KEY,JSON.stringify(o));localStorage.removeItem(SHELL_KEY+t)}catch(e){}}
 const SHELL_KEY='oscp-atlas-shell';
-function shellChoice(){try{return localStorage.getItem(SHELL_KEY+'@'+boxTag())||(boxAccess()==='winrm'?'ps':'')||localStorage.getItem(SHELL_KEY)||''}catch(e){return ''}}
+/* 2026-12-10 (v9): a reverse shell or RDP session lands in cmd (after a potato
+   too), so those Access settings default the shell picker to cmd. */
+function shellChoice(){try{const acc=boxAccess();return localStorage.getItem(SHELL_KEY+'@'+boxTag())||(acc==='winrm'?'ps':(acc==='revshell'||acc==='rdp')?'cmd':'')||localStorage.getItem(SHELL_KEY)||''}catch(e){return ''}}
 function setShellChoice(v){try{localStorage.setItem(SHELL_KEY+'@'+boxTag(),v);localStorage.setItem(SHELL_KEY,v)}catch(e){}}
 function cmdObjForKey(i,key){
   if(/^w/.test(key))return (i.alternatives||[])[+key.slice(1)];

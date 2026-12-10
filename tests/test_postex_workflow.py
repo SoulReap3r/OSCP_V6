@@ -414,6 +414,19 @@ with atlas(960, 1200) as (page, js, qsa, texts, attrs, errors):
     chk('every tool-transfer card has the full RDP route and a file check', bad == [], str(bad))
     js("localStorage.removeItem('oscp-atlas-access');state.workspaces[0].access='';save();fields()")
 
+    # ── post-ex in cmd after a potato: certutil, then curl -o, then powershell -c iwr ──
+    js("""localStorage.removeItem('oscp-atlas-access');localStorage.removeItem('oscp-atlas-shell');state.active=0;state.workspaces[0].access='revshell';save();fields();
+          setPhase('AD Set: 3 Post-Exploitation');setAccessChoice('v3-sa-postwin','A shell on the box');rememberCollapse('v3-sa-postwin',false);renderAll()""")
+    page.wait_for_timeout(700)
+    pc = js("""const c=document.querySelector('.task-card[data-id="v3-sa-postwin"]');
+        return {shell:(c.querySelector('.shell-bar .access-chip.on')||{}).textContent,
+          fold:[...c.querySelectorAll('.fallback-wrap .cmd-block')].filter(b=>!b.classList.contains('access-hide')).map(b=>b.querySelector('code.cmd-code').textContent)}""")
+    chk('reverse-shell box: post-ex defaults to the cmd shell', (pc['shell'] or '').startswith('cmd'), str(pc['shell']))
+    chk('cmd download fallbacks: curl -o (never -OutFile) and powershell -c iwr, no bare iwr',
+        any(c.startswith('curl ') and ' -o C:' in c and '-OutFile' not in c for c in pc['fold'])
+        and any(c.startswith('powershell -c "iwr') for c in pc['fold']) and not any(c.startswith('iwr ') for c in pc['fold']), str(pc['fold'][:6]))
+    js("localStorage.removeItem('oscp-atlas-access');localStorage.removeItem('oscp-atlas-shell');state.workspaces[0].access='';save();fields()")
+
     chk('no JS errors', not errors, str(errors))
 
 chk.finish()
