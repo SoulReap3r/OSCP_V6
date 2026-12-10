@@ -15081,7 +15081,7 @@
   "commands": [
    {
     "cmd": "whoami /all",
-    "explanation": "Who you are, your groups AND your privileges in one command - SeImpersonatePrivilege is the one to spot. SeImpersonate → card 5, SeBackup → 6, SeDebug → 7, Backup Operators/DnsAdmins/Server Operators etc → 8"
+    "explanation": "Who you are, your groups AND your privileges in one command - SeImpersonatePrivilege is the one to spot. SeImpersonate → \"Token & privilege abuse (Potatoes)\", SeBackup → \"SeBackupPrivilege exploitation\", SeDebug → \"SeDebugPrivilege exploitation\", Backup Operators/DnsAdmins/Server Operators etc → \"Privileged group abuse\""
    },
    {
     "cmd": "systeminfo",
@@ -15731,7 +15731,7 @@
   "seeAlso": [
    {
     "id": "v4-ad-lowpriv",
-    "title": "Before privesc: spray these creds across the network? Kerberoastable?",
+    "title": "Low-priv domain user: local.txt, loot, then spray & Kerberoast",
     "why": "local or domain user"
    },
    {
@@ -15770,7 +15770,7 @@
   "kind": "check",
   "env": "either",
   "workflow": true,
-  "title": "Before privesc: spray these creds across the network? Kerberoastable?",
+  "title": "Low-priv domain user: local.txt, loot, then spray & Kerberoast",
   "description": "A plain user, local or domain. Two halves: what a user can read on this box right now, and - for a DOMAIN user - what the account reaches across the domain before you spend time escalating here. A domain user's value is usually in the domain, not on this box.",
   "objective": "Take everything a user can take from this host and, if the account is a domain account, from the domain, then escalate on this host with the leads that produced.",
   "commands": [
