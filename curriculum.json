@@ -16902,12 +16902,6 @@
     "section": "READ"
    },
    {
-    "cmd": "# PowerUp output: every finding ends with an \"AbuseFunction\" one-liner you can run as-is.\n# Seatbelt: look for KeePass files, PuTTY/WinSCP sessions, PSReadline history, RDP-saved creds.",
-    "sample": true,
-    "section": "READ",
-    "explanation": "What the winPEAS output looks like for this finding - real lines, redacted. The notes mark common false positives."
-   },
-   {
     "cmd": "cmd /c \"type %TEMP%\\wp.txt | findstr /i /c:\\\"SeImpersonate\\\" /c:\\\"SeAssignPrimary\\\" /c:\\\"SeBackup\\\" /c:\\\"SeRestore\\\" /c:\\\"SeDebug\\\" /c:\\\"SeLoadDriver\\\"\"",
     "explanation": "Token privileges first - the fastest wins. SeImpersonate / SeAssignPrimary -> Potatoes. SeBackup / SeRestore -> SeBackup exploitation. SeDebug -> LSASS. SeLoadDriver -> driver card",
     "section": "READ",
@@ -16945,13 +16939,9 @@
       "v3-sa-39",
       "Token & privilege abuse (Potatoes)"
      ]
-    ]
-   },
-   {
-    "cmd": "SeImpersonatePrivilege: SE_PRIVILEGE_ENABLED_BY_DEFAULT, SE_PRIVILEGE_ENABLED\n# \"Token-manipulation context\" also lists what you DO NOT have - SeDebug / SeAssignPrimary / SeTcb \"not present\".",
-    "sample": true,
-    "section": "READ",
-    "explanation": "What the winPEAS output looks like for this finding - real lines, redacted. The notes mark common false positives."
+    ],
+    "sample": "SeImpersonatePrivilege: SE_PRIVILEGE_ENABLED_BY_DEFAULT, SE_PRIVILEGE_ENABLED",
+    "sampleNote": "Token-manipulation context also lists what is not present (SeDebug, SeAssignPrimary, SeTcb). Either SeImpersonate or SeAssignPrimary is enough for a Potato."
    },
    {
     "cmd": "",
@@ -16963,39 +16953,51 @@
       "v3-wpe-1",
       "SeBackupPrivilege exploitation"
      ]
-    ]
-   },
-   {
-    "cmd": "SeBackupPrivilege: SE_PRIVILEGE_ENABLED\nSeRestorePrivilege: not present\n# Backup alone is enough - save the hives, secretsdump them on Kali.",
-    "sample": true,
-    "section": "READ",
-    "explanation": "What the winPEAS output looks like for this finding - real lines, redacted. The notes mark common false positives."
+    ],
+    "sample": "SeBackupPrivilege: SE_PRIVILEGE_ENABLED\nSeRestorePrivilege: not present",
+    "sampleNote": "Backup alone is enough: save the SAM and SYSTEM hives from the box, then secretsdump them on Kali."
    },
    {
     "cmd": "",
     "step": true,
     "section": "READ",
-    "explanation": "AlwaysInstallElevated (ONLY if both hives == 1), unquoted service path, modifiable service binary -> the privesc card for that class.",
+    "explanation": "AlwaysInstallElevated (ONLY if both hives == 1) -> its card.",
     "links": [
      [
       "v3-sa-42",
       "AlwaysInstallElevated"
-     ],
+     ]
+    ],
+    "sample": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\Installer AlwaysInstallElevated(REG_DWORD) = 1\nHKCU\\SOFTWARE\\Policies\\Microsoft\\Windows\\Installer AlwaysInstallElevated(REG_DWORD) = 1\nThe two-policy AlwaysInstallElevated condition is not confirmed.",
+    "sampleNote": "Only exploitable when BOTH hives are 1. First two lines = exploitable (install an MSI payload). Third line is what MS01 actually said - not exploitable. One hive alone is a winPEAS yellow, not a privesc."
+   },
+   {
+    "cmd": "",
+    "step": true,
+    "section": "READ",
+    "explanation": "Unquoted service path finding -> its card.",
+    "links": [
      [
       "v3-wpe-10",
       "Unquoted service path"
-     ],
+     ]
+    ],
+    "sample": "C:\\Program Files\\Something Group\\myservice.exe  (Auto)\n    icacls \"C:\\Program Files\\Something Group\": (M) BUILTIN\\Users",
+    "sampleNote": "Stock VMware Tools / Microsoft Edge unquoted paths are false positives - not exploitable unless YOUR user can write to one of the intermediate directories. Check icacls on each path segment."
+   },
+   {
+    "cmd": "",
+    "step": true,
+    "section": "READ",
+    "explanation": "Service misconfigurations finding -> its card.",
+    "links": [
      [
       "v3-sa-38",
       "Service misconfigurations"
      ]
-    ]
-   },
-   {
-    "cmd": "# HIT: HKLM/SOFTWARE/Policies/Microsoft/Windows/Installer :: AlwaysInstallElevated = 1\n#       HKCU/SOFTWARE/Policies/Microsoft/Windows/Installer :: AlwaysInstallElevated = 1\n# NEGATIVE (MS01): \"The two-policy AlwaysInstallElevated condition is not confirmed.\"\n# Only exploitable when BOTH hives say 1. One alone = winPEAS yellow, not actionable.",
-    "sample": true,
-    "section": "READ",
-    "explanation": "What the winPEAS output looks like for this finding - real lines, redacted. The notes mark common false positives."
+    ],
+    "sample": "svc_xyz  C:\\Program Files\\Vendor\\svc_xyz.exe  (Auto)\n    icacls \"C:\\Program Files\\Vendor\\svc_xyz.exe\": (M) NT AUTHORITY\\Authenticated Users",
+    "sampleNote": "What matters: (M) or (F) for Users or Authenticated Users, not Administrators. Modifiable binary OR modifiable service config - either is a win."
    },
    {
     "cmd": "",
@@ -17011,13 +17013,9 @@
       "v3-wpe-11",
       "Registry autorun"
      ]
-    ]
-   },
-   {
-    "cmd": "# Task: \\Microsoft\\Windows\\SyncCenter\\PasswordSync | Run As User: NT AUTHORITY\\SYSTEM | Action: C:\\Scripts\\sync.bat\n# icacls C:\\Scripts\\sync.bat -> you need (W) / (M) for your user on the file OR its folder. Read both.",
-    "sample": true,
-    "section": "READ",
-    "explanation": "What the winPEAS output looks like for this finding - real lines, redacted. The notes mark common false positives."
+    ],
+    "sample": "TaskName: \\Microsoft\\Windows\\SyncCenter\\PasswordSync\n  Run As User: NT AUTHORITY\\SYSTEM\n  Task To Run: C:\\Scripts\\sync.bat",
+    "sampleNote": "Check icacls on BOTH the script and its parent folder - (W)/(M) on either lets you overwrite the target or drop a replacement."
    },
    {
     "cmd": "",
@@ -17029,13 +17027,9 @@
       "v3-sa-41",
       "Password hunting on Windows"
      ]
-    ]
-   },
-   {
-    "cmd": "AutoAdminLogon=1 with no readable plaintext password; possible LSA-backed autologon storage (unverified, no secret read)\n# History may retain credential-bearing commands; no command text or password is printed\n# \"redacted = a lead, check it by hand\" - winPEAS tells you a secret is there, not what it is. For AutoLogon: dump LSA secrets (DefaultPassword). For history: read the PSReadline file.",
-    "sample": true,
-    "section": "READ",
-    "explanation": "What the winPEAS output looks like for this finding - real lines, redacted. The notes mark common false positives."
+    ],
+    "sample": "AutoAdminLogon=1 with no readable plaintext password; possible LSA-backed autologon storage (unverified, no secret read)\nHistory may retain credential-bearing commands; no command text or password is printed",
+    "sampleNote": "'redacted = a lead, check it by hand'. winPEAS tells you a secret is there, not what it is. For AutoLogon: dump LSA secrets (DefaultPassword). For history: read the PSReadline file."
    },
    {
     "cmd": "",
@@ -17047,13 +17041,9 @@
       "v3-sa-42d",
       "Internal services & port forwarding"
      ]
-    ]
-   },
-   {
-    "cmd": "TCP    0.0.0.0:445       0.0.0.0:0    LISTENING    4\nTCP    127.0.0.1:5985    0.0.0.0:0    LISTENING    4\nTCP    127.0.0.1:1433    0.0.0.0:0    LISTENING    1428\n# 127.0.0.1-only ports did not show on your port scan. Chisel / plink / ssh -L reaches them.",
-    "sample": true,
-    "section": "READ",
-    "explanation": "What the winPEAS output looks like for this finding - real lines, redacted. The notes mark common false positives."
+    ],
+    "sample": "TCP    0.0.0.0:445       0.0.0.0:0    LISTENING    4\nTCP    127.0.0.1:5985    0.0.0.0:0    LISTENING    4\nTCP    127.0.0.1:1433    0.0.0.0:0    LISTENING    1428",
+    "sampleNote": "The 127.0.0.1-only ports did not show up on your port scan - that is the whole reason this finding matters. Chisel / plink / ssh -L reaches them."
    },
    {
     "cmd": "",
@@ -17065,13 +17055,9 @@
       "v3-sa-42c",
       "Windows kernel exploits"
      ]
-    ]
-   },
-   {
-    "cmd": "[System Information]\nOS Name:        Microsoft Windows 10 Enterprise\nOS Version:     10.0.19041 N/A Build 19041\n[Installed Hotfixes]: 3 installed\n# Old build and few hotfixes - last resort. A wrong kernel exploit costs a revert. Match build to a known CVE with wesng, nothing else.",
-    "sample": true,
-    "section": "READ",
-    "explanation": "What the winPEAS output looks like for this finding - real lines, redacted. The notes mark common false positives."
+    ],
+    "sample": "[System Information]\nOS Name:        Microsoft Windows 10 Enterprise\nOS Version:     10.0.19041 N/A Build 19041\n[Installed Hotfixes]: 3 installed",
+    "sampleNote": "Old build and few hotfixes is a lead, not a conclusion. A wrong kernel exploit costs a revert - match the build to a known CVE with wesng, nothing else."
    },
    {
     "cmd": "",
@@ -17083,13 +17069,9 @@
       "v3-sa-37b",
       "PowerUp & Seatbelt — supplementary enumeration"
      ]
-    ]
-   },
-   {
-    "cmd": "# PowerUp output: every finding ends with an \"AbuseFunction\" one-liner you can run as-is.\n# Seatbelt: look for KeePass files, PuTTY/WinSCP sessions, PSReadline history, RDP-saved creds.",
-    "sample": true,
-    "section": "READ",
-    "explanation": "What the winPEAS output looks like for this finding - real lines, redacted. The notes mark common false positives."
+    ],
+    "sample": "AbuseFunction: Write-ServiceBinary -Name svc_xyz -Path <HijackPath>",
+    "sampleNote": "PowerUp prints an AbuseFunction line for each finding - it is the exact one-liner that exploits it. Seatbelt: look for KeePass files, PuTTY/WinSCP sessions, PSReadline history, RDP-saved creds."
    }
   ],
   "seeAlso": [

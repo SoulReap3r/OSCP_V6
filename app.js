@@ -2841,22 +2841,24 @@ function renderChecklist(){
       /* 2026-12-10 (v9): step:true is an instruction with nothing to run (connect
          with your Remmina profile): the text is the step, no code box or copy. */
       if(cmd.step)cmdBlock.classList.add('cmd-step');
-      /* 2026-12-12 (v9): sample:true is an EXAMPLE OUTPUT block (real lines from
-         winPEAS etc.) - greyed, labelled "Example output, don't run", no copy
-         and no verdict. Shown under a READ step so the reader knows what the
-         finding looks like. */
-      if(cmd.sample){
-        cmdBlock.classList.add('cmd-sample');
-        vMark.remove();
-        code.classList.add('cmd-sample-code');
-        /* label goes on the block before cmdRow is appended (further below). */
-        cmdBlock.append(el('div',"Example output, don't run",'sample-label'));
-      }
       /* links on a step: [[cardId,label],...] - buttons that open that card. */
       if(Array.isArray(cmd.links)&&cmd.links.length){const lr=el('div',null,'step-links');
         for(const [id,lab] of cmd.links){const b=el('button',lab+' →','pb-btn rl-btn');b.type='button';
           b.onclick=e=>{e.stopPropagation();jumpToCard(id)};lr.append(b)}
         cmdBlock.append(lr)}
+      /* 2026-12-12 (v9): a step can carry an EXAMPLE OUTPUT block (real winPEAS
+         lines etc.) - rendered as a box INSIDE the step, under the link buttons.
+         Mono font like cmd-code, lighter grey than the cmd box, thin border,
+         small label on top. No copy/verdict/move/output buttons. A sampleNote
+         field renders as a small muted prose line below the box. The box is
+         never its own numbered step (it belongs to the step above it). */
+      if(typeof cmd.sample==='string'&&cmd.sample){
+        const box=el('div',null,'sample-box');
+        box.append(el('div',"EXAMPLE OUTPUT, DON'T RUN",'sample-label'));
+        box.append(el('pre',cmd.sample,'sample-pre'));
+        cmdBlock.append(box);
+        if(cmd.sampleNote)cmdBlock.append(el('div',cmd.sampleNote,'sample-note'));
+      }
       /* 2026-12-10 (v9): a Kali line on a card you mostly work from the target
          looks different, so it is not typed into the evil-winrm prompt. */
       if(cmd.env==='kali'&&kaliMinority){cmdBlock.classList.add('cmd-kali');cmdBlock.append(el('div','RUN ON KALI','kali-badge'))}
@@ -2869,7 +2871,7 @@ function renderChecklist(){
         cmdBlock.append(n);
       }
       const actions=el('div',null,'cmd-actions');
-      if(!cmd.sample)actions.append(marks,btns);
+      actions.append(marks,btns);
       cmdBlock.append(actions);
 
       const out=el('textarea',null,'cmd-out');
@@ -2992,14 +2994,13 @@ function renderChecklist(){
         }else{
           b=renderCmd(en.cmd,en.key,en.custom,en.custom?undefined:active);
         }
-        if(!(en.cmd||{}).sample)armCmdDrag(b,b.querySelector('.cmd-grip'),en.key,list,i.id);
+        armCmdDrag(b,b.querySelector('.cmd-grip'),en.key,list,i.id);
         list.append(b);
       }
       /* The same move by name: a position select next to each grip. Filled
          after the loop so every block knows the full order. */
       const allKeys=entries.map(e=>e.key);
       entries.forEach((en,n)=>{
-        if((en.cmd||{}).sample)return;  // sample blocks have no grip / move select
         const b=list.querySelector('.cmd-block[data-key="'+CSS.escape(en.key)+'"]');if(!b)return;
         const sel=el('select',null,'move-select cmd-move');sel.title='Move this command: to a position in this card, or to another card';
         const o0=el('option','Move\u2026');o0.value='';sel.append(o0);
