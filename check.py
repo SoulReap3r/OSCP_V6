@@ -390,7 +390,7 @@ DUP_ALLOW = {
         'the "Not sure" check on the state picker - the picker decides with it',
     'sc.exe qc <ServiceName>':
         'verify step inside each service chain, on that chain\'s own service',
-    'sc.exe stop <ServiceName> && sc.exe start <ServiceName>':
+    'cmd /c "sc.exe stop <ServiceName> && sc.exe start <ServiceName>"':
         'trigger step that ends each service chain',
 }
 def dup_lines(data):

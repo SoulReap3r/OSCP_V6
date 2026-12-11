@@ -550,7 +550,7 @@ with atlas(960, 1200) as (page, js, qsa, texts, attrs, errors):
         for(const a of (i.commands||[]).concat(i.alternatives||[])){const t=a.cmd.trim();if(!t)continue;
           (seen[i.phase+'|'+t]=seen[i.phase+'|'+t]||new Set()).add(i.id)}}
         return Object.entries(seen).filter(([k,s])=>s.size>1).map(([k,s])=>k.split('|')[1]+' <- '+[...s].join(','))""")
-    allow = ["xfreerdp3 /v:", 'net localgroup administrators', 'sc.exe qc <ServiceName>', 'sc.exe stop <ServiceName> && sc.exe start <ServiceName>', 'cmdkey /list']
+    allow = ["xfreerdp3 /v:", 'net localgroup administrators', 'sc.exe qc <ServiceName>', 'cmd /c "sc.exe stop <ServiceName> && sc.exe start <ServiceName>"', 'cmdkey /list']
     chk('Windows tabs: repeated commands are only the allowlisted / role-twin ones',
         all(any(d.startswith(a) for a in allow) for d in dup), str(dup))
     links = js("""const L=id=>data.find(i=>i.id===id).commands.concat(data.find(i=>i.id===id).alternatives).filter(a=>a.step&&a.links).flatMap(a=>a.links.map(l=>l[0]));

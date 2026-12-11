@@ -129,6 +129,10 @@ def run_winrm(inner, ps, a):
     return cmd, feed
 
 
+ANSI = re.compile(r'\033\[[0-9;]*m')
+WINRM_NOISE = re.compile(r'^(Evil-WinRM|Info:|Warning:|\s*$)')
+
+
 def execute(cmd, a, feed=None):
     try:
         p = subprocess.run(cmd, input=feed, capture_output=True, text=True, timeout=a.timeout)
@@ -138,6 +142,25 @@ def execute(cmd, a, feed=None):
         return 124, '(timeout)'
     except FileNotFoundError:
         return 127, f'(tool not found: {cmd[0]})'
+
+
+def clean_winrm(out, inner):
+    """strip ANSI, the banner, and the *Evil-WinRM* PS ...> command-echo prompts"""
+    out = ANSI.sub('', out)
+    lines = []
+    for ln in out.splitlines():
+        if WINRM_NOISE.match(ln):
+            continue
+        ln = re.sub(r'^\*Evil-WinRM\* PS \S+>\s?', '', ln)
+        if ln.strip() in ('', inner.strip(), 'exit'):
+            continue
+        lines.append(ln)
+    return '\n'.join(lines).strip()
+
+
+WINRM_ERR = re.compile(r'is not recognized|FullyQualifiedErrorId|ParserError|'
+                       r'CommandNotFoundException|ObjectNotFound|Access is denied|'
+                       r'Cannot find|does not exist|Unauthorized|is denied', re.I)
 
 
 FAIL_SIGNS = re.compile(r'STATUS_LOGON_FAILURE|STATUS_ACCESS_DENIED|ACCESS_DENIED|'
@@ -220,10 +243,22 @@ def main():
                 continue
             if a.channel == 'nxc':
                 rc, out = execute(run_nxc(inner_s, ps, a), a)
+                verd, note = classify(rc, out, a.channel)
             else:
                 c, feed = run_winrm(inner_s, ps, a)
                 rc, out = execute(c, a, feed)
-            verd, note = classify(rc, out, a.channel)
+                if rc in (124, 127):
+                    verd, note = classify(rc, out, a.channel)
+                elif 'Connection failure' in out or 'authorization' in out.lower() or 'Connection refused' in out:
+                    verd, note = 'AUTH', 'evil-winrm could not connect / authenticate'
+                else:
+                    body = clean_winrm(out, inner_s)
+                    if WINRM_ERR.search(body):
+                        verd, note = 'FAIL', body.splitlines()[0][:160] if body else 'error'
+                    elif body:
+                        verd, note = 'OK', body
+                    else:
+                        verd, note = 'EMPTY', ''
             tally[verd] = tally.get(verd, 0) + 1
             col = {'OK': GRN, 'EMPTY': YEL, 'DENIED': YEL, 'AUTH': RED,
                    'FAIL': RED, 'TIMEOUT': RED, 'TOOL': RED}.get(verd, '')

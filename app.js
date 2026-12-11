@@ -5257,7 +5257,10 @@ function lootParseDump(text){
     if((m=l.match(/^\*?\s*old\/text\s*:\s*(.+)$/i))){add(mu,m[1].trim(),'password',md,'former password (mimikatz old/text)');continue}
     if((m=l.match(/^\*?\s*(?:Password|cur\/text|text)\s*:\s*(.+)$/i))){add(mu,m[1].trim(),'password',md);continue}
     // mimikatz lsadump::sam - SAM accounts are local to the box, so clear domain
-    if((m=l.match(/^User\s*:\s*(.+)$/i))){mu=m[1].trim();md='';continue}
+    // lsadump::sam "User : name" is local; lsadump::cache "User : DOMAIN\\name" carries its domain
+    if((m=l.match(/^User\s*:\s*(.+)$/i))){const v=m[1].trim();if(/[\\/]/.test(v)){const[u,dom]=splitQual(v);mu=u;md=dom}else{mu=v;md=''}continue}
+    // lsadump::cache "MsCacheV2 : <32 hex>" -> DCC2 in hashcat -m 2100 form (crack only, never passable)
+    if((m=l.match(/^MsCacheV2\s*:\s*([a-f0-9]{32})$/i))){add(mu,'$DCC2$10240#'+mu+'#'+m[1],'dcc2',md);continue}
     if((m=l.match(/^Hash NTLM\s*:\s*([a-f0-9]{32})$/i))){add(mu,m[1],'ntlm',md);continue}
     // "with username : .\acct" (service secret) - attach the next secret to that
     // account, not to a row named after the service. .\user -> local, DOMAIN\user -> domain.

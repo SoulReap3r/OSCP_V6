@@ -98,6 +98,10 @@ with atlas(960, 1500) as (page, js, qsa, texts, attrs, errors):
         "Secret  : DefaultPassword",
         "cur/text: AutoLogon99",
         "CORP/jim:$DCC2$10240#jim#aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "[NL$1 - 12/1/2026 10:00:00 AM]",
+        "RID       : 000004a1 (1185)",
+        "User      : CORP\\amy",
+        "MsCacheV2 : bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
     ])
     parsed = js("return lootParseDump(arguments[0]).map(c=>[c.user,c.kind,c.domain])", DUMP)
     pset = {tuple(x) for x in parsed}
@@ -109,6 +113,8 @@ with atlas(960, 1500) as (page, js, qsa, texts, attrs, errors):
     chk('a _SC_ service secret attaches to its account, never a service-named row', any(p[0] == 'sqlsvc' and p[1] == 'password' for p in parsed) and not any('(service)' in p[0] for p in parsed), str(parsed))
     chk('DefaultPassword becomes the autologon cred', any(p[0] == '? (autologon)' for p in parsed))
     chk('DCC2 line is parsed', ['jim', 'dcc2', 'CORP'] in parsed)
+    chk('mimikatz lsadump::cache MsCacheV2 becomes a DCC2 cred with its domain', ['amy', 'dcc2', 'CORP'] in parsed, str(parsed))
+    chk('the cache hash is stored in hashcat -m 2100 form', js("return lootParseDump(arguments[0]).find(c=>c.user==='amy').secret", DUMP) == '$DCC2$10240#amy#bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb')
 
     # ── importing folds into the vault, scoped and deduped ─────────────────────
     before = js("return state.loot.creds.length")
