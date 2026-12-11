@@ -19,7 +19,7 @@ SUB = {'$SUBNET': '10.10.10.0/24', '$ALL_IPS': '10.10.10.5 10.10.10.6', '$DC_IP'
 WIN = re.compile(
     r'^\s*(reg|powershell|cmd|certutil|copy|type|clip|net |netsh|wmic|dir |schtasks|'
     r'sc |sc\.exe |icacls|systeminfo|tasklist|nltest|dsquery|setspn|vssadmin|Get-|Set-|Invoke-|'
-    r'New-|Add-|Find-|Import-|\.\\|[A-Za-z]:\\|IEX|\$env:|msiexec|mshta|regsvr32|'
+    r'New-|Add-|Find-|Import-|Start-|\d+\.\.\d+ \| |\.\\|[A-Za-z]:\\|IEX|\$env:|msiexec|mshta|regsvr32|'
     r'rundll32|bitsadmin|cmdkey|findstr|ipconfig|diskshadow|ntdsutil|dnscmd|gpupdate|'
     r'lsadump|privilege|token|sekurlsa|kerberos|crypto|misc|for /f|echo Set |'
     r'MATCH |SELECT |SET )', re.I)
@@ -365,6 +365,53 @@ def check_ps_amp(data):
      if hit else ok('no unquoted & chaining on a PowerShell / evil-winrm route'))
 
 
+# 2026-12-11 (v9): evil-winrm's download/upload strip backslashes and fail
+# ("Download failed. Check filenames or paths"). The remote path must use
+# forward slashes: download C:/Windows/Temp/wp.txt wp.txt.
+def check_evilwinrm_slash(data):
+    hit = [f"{i['id']}: {c['cmd'][:80]}" for i, c in all_cmds(data)
+           if re.match(r'^(download|upload) ', c.get('cmd') or '') and '\\' in c['cmd']]
+    (bad(f'{len(hit)} evil-winrm download/upload lines use a backslash path (use forward slashes)', hit)
+     if hit else ok('every evil-winrm download/upload path uses forward slashes'))
+
+
+# 2026-12-11 (v9): one command, one home card per Windows tab. The same command
+# text on two cards of a Windows tab fails - keep it on its home card and link
+# from the others (a step with links). Cards for different roles (forRole ad /
+# standalone) never show together, so twins across roles are fine. DUP_ALLOW
+# holds the deliberate repeats, each with its reason.
+DUP_TAB = re.compile(r'Windows')
+DUP_ALLOW = {
+    "xfreerdp3 /v:$IP /u:'<USER>' /p:'<PASS>' /cert:ignore /dynamic-resolution /drive:evil,/home/mark/evil":
+        'the RDP route block every transfer section opens with',
+    'net localgroup administrators':
+        'the "Not sure" check on the state picker - the picker decides with it',
+    'sc.exe qc <ServiceName>':
+        'verify step inside each service chain, on that chain\'s own service',
+    'sc.exe stop <ServiceName> && sc.exe start <ServiceName>':
+        'trigger step that ends each service chain',
+}
+def dup_lines(data):
+    seen = {}
+    for i in data:
+        if not DUP_TAB.search(i.get('phase', '')):
+            continue
+        for c in (i.get('commands') or []) + (i.get('alternatives') or []):
+            t = (c.get('cmd') or '').strip()
+            if t and t not in DUP_ALLOW:
+                seen.setdefault((i['phase'], t), {}).setdefault(i['id'], i.get('forRole'))
+    hit = []
+    for (ph, t), cards in seen.items():
+        roles = set(cards.values())
+        if len(cards) > 1 and not (None not in roles and len(roles) == len(cards)):
+            hit.append(f"{ph}: {t[:70]}  <- {', '.join(cards)}")
+    return hit
+def check_dup_lines(data):
+    hit = dup_lines(data)
+    (bad(f'{len(hit)} commands repeated on two cards of one Windows tab (keep one home, link the rest)', hit)
+     if hit else ok('every command on a Windows tab has one home card'))
+
+
 def main():
     quick = '--quick' in sys.argv
     data = json.load(io.open(CURR_JSON, encoding='utf-8'))
@@ -382,6 +429,8 @@ def main():
     check_pth(data)
     check_nxcplus(data)
     check_ps_amp(data)
+    check_dup_lines(data)
+    check_evilwinrm_slash(data)
     if quick:
         print('  skip  per-command shell parsing (--quick)')
     else:
