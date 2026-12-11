@@ -358,4 +358,39 @@ with atlas(960, 1500) as (page, js, qsa, texts, attrs, errors):
     chk('$ALL_IPS_CSV gives nxc_plus one comma-separated -t', '-t 10.0.0.1,10.0.0.2 ' in csv, csv)
     real = [e for e in errors if 'fonts.g' not in e]
     chk('no JS errors in the spray-block section', not real, str(real[:3]))
+    # ── v9: Kerberoasting covers the whole technique ─────────────────────────────
+    KR = '.task-card[data-id="v3-ad-3"]'
+    js("""state={version:2,active:0,workspaces:[{...fresh('DC01'),target:'10.0.0.1',domain:'corp.local',role:'dc'}],
+          loot:{creds:[{user:'eric',secret:'Pw1!',kind:'password',scope:'domain',machine:'DC01',active:true}],flags:[]},
+          domainChecks:{},credVal:{}};save();fields();phase='AD Set: 6 Spray & Paths';setPage('checklist');renderAll();
+          document.querySelector('""" + KR + """').classList.remove('collapsed');renderAll()""")
+    page.wait_for_timeout(400)
+    kr = js("""const c=document.querySelector('""" + KR + """');
+        return {secs:[...c.querySelectorAll('.wf-section')].map(e=>e.textContent),
+          all:[...c.querySelectorAll('.cmd-block')].map(b=>(b.querySelector('code.cmd-code')||{}).textContent||b.textContent),
+          links:[...c.querySelectorAll('.step-links .rl-btn')].map(b=>b.textContent),
+          callout:(c.querySelector('.cmd-callout')||{}).textContent||'', text:c.textContent}""")
+    chk('Kerberoasting: REQUEST, CRACK, ONCE CRACKED, SERVICE ACCOUNT TYPES in order',
+        kr['secs'] == ['REQUEST', 'CRACK', 'ONCE CRACKED', 'SERVICE ACCOUNT TYPES'], str(kr['secs']))
+    ladder = [c for c in kr['all'] if c.startswith('hashcat -m 13100 kerberoast.txt /usr/share/wordlists/rockyou.txt')]
+    chk('crack ladder: plain, best66, rockyou-30000, OneRuleToRuleThemAll - each its own line, in order',
+        len(ladder) == 4 and '-r' not in ladder[0] and 'best66.rule' in ladder[1] and 'rockyou-30000.rule' in ladder[2]
+        and 'OneRuleToRuleThemAll.rule' in ladder[3], str(ladder))
+    import re as _re, os as _os
+    rules = [m for c in ladder for m in _re.findall(r'-r (\S+)', c)]
+    chk('every rule file on the card exists on this Kali', rules and all(_os.path.exists(r) for r in rules), str(rules))
+    chk('the Exhausted + Recovered 1/2 note sits on the crack line', 'Recovered: 1/2' in kr['callout'], kr['callout'])
+    chk('the request keeps the CCache-not-found and clock-skew notes',
+        'CCache file is not found' in kr['text'] and 'KRB_AP_ERR_SKEW' in kr['text'])
+    chk('once cracked: Loot, then an nxc_plus spray, then BloodHound',
+        'add it to Loot as a domain cred' in kr['text'] and any(c.startswith('nxc_plus') for c in kr['all'])
+        and 'BloodHound collection →' in kr['links'], str(kr['links']))
+    chk('service-account types link to MSSQL exploitation and SeBackup, not a copy of their commands',
+        'MSSQL exploitation (xp_cmdshell) →' in kr['links'] and 'SeBackupPrivilege exploitation →' in kr['links']
+        and not any('xp_cmdshell' in c and c.startswith(('EXEC','enable_')) for c in kr['all']), str(kr['links']))
+    js("""[...document.querySelectorAll('""" + KR + """ .step-links .rl-btn')].find(b=>b.textContent.startsWith('MSSQL exploitation')).click()""")
+    page.wait_for_timeout(600)
+    chk('the MSSQL link opens the MSSQL exploitation card', js("return phase") == 'Standalone: Service Exploitation', js("return phase"))
+    real = [e for e in errors if 'fonts.g' not in e]
+    chk('no JS errors on the Kerberoasting card', not real, str(real[:3]))
 chk.finish()
