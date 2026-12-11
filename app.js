@@ -700,6 +700,12 @@ function downloadSprayLists(){
   }
   notify('Saved domain_users / local_users / passwords / hashes .txt — move them to ~/loot/');
 }
+/* The first NTLM credential for a scope - what a single-target line (psexec,
+   wmiexec, evil-winrm, secretsdump, xfreerdp) falls back to while a spray list
+   pair is the Active cred, since those commands cannot take a list file. */
+function firstNtlmForScope(scope){
+  return ((state.loot&&state.loot.creds)||[]).find(c=>(c.kind||c.type)==='ntlm'&&!(c.user||'').trim().endsWith('$')&&lootScope(c)===scope)||null;
+}
 
 function sub(text,cred,item){
   const w=current();
@@ -735,8 +741,15 @@ function sub(text,cred,item){
     .map(m=>(m.target||'').trim()).filter(Boolean);
   const allIpsStr=allIps.length?[...new Set(allIps)].join(' '):(target!=='$IP'?target:'$ALL_IPS');
   // Default to the active cred (the one you're currently operating as) when a
-  // specific cred isn't passed for this render.
+  // specific cred isn't passed for this render. While a spray list pair is the
+  // Active cred, a single-target line (not nxc/nxc_plus) can't take a list file,
+  // so it falls back to the first NTLM cred for the pair's scope - else null, so
+  // it shows visible <USER> / <NTHASH> placeholders instead of a stale password.
   if(cred===undefined)cred=activeCred();
+  // Spray pair active + a single-target line (not nxc/nxc_plus) + no usable cred
+  // (activeCred is null while a pair is selected, and renderCmd passes that): fall
+  // back to the first NTLM cred for the pair's scope, else leave null -> placeholders.
+  if(sp&&!cred&&!/\bnxc(?:_plus)?\b/.test(text))cred=firstNtlmForScope(sp.dom?'domain':'local');
   let out=text
     .replace(/\$DC_HOST\b/g,dcHost)
     .replace(/\$DC_IP\b/g,dcIp)

@@ -291,6 +291,27 @@ def check_user_switch(data):
      if hit else ok('the "/user:" substitution leaves Windows switches (net use, runas, dcsync) alone'))
 
 
+# A command whose explanation sells it as pass-the-hash must actually pass a
+# hash: impacket -hashes, nxc/evil-winrm -H, or xfreerdp /pth:. Otherwise it
+# renders a password (or a literal user:password) and quietly fails the one
+# thing it promised.
+PTH_DESC = re.compile(r'authenticate with (?:a|the) hash', re.I)
+PTH_FLAG = re.compile(r'(?:^|\s)-hashes\b|(?:^|\s)-H\b|/pth:')
+# identify / crack tools describe the hash, they do not pass it
+PTH_SKIP = re.compile(r'^(?:hashid|hashid2|hashcat|john)\b')
+def check_pth(data):
+    bad_lines = []
+    for i, c in all_cmds(data):
+        cmd = c['cmd'] if isinstance(c, dict) else str(c)
+        exp = (c.get('explanation', '') if isinstance(c, dict) else '')
+        if not cmd or PTH_SKIP.match(cmd.strip()):
+            continue
+        if PTH_DESC.search(exp) and not PTH_FLAG.search(cmd):
+            bad_lines.append(f"{i['id']}: {cmd[:70]}")
+    (bad(f'{len(bad_lines)} pass-the-hash lines render without a hash flag', bad_lines)
+     if bad_lines else ok('every pass-the-hash line passes a hash (-hashes / -H / /pth:)'))
+
+
 def main():
     quick = '--quick' in sys.argv
     data = json.load(io.open(CURR_JSON, encoding='utf-8'))
@@ -305,6 +326,7 @@ def main():
     check_ad_tab_names(data)
     check_arrow_tab_names(data)
     check_user_switch(data)
+    check_pth(data)
     if quick:
         print('  skip  per-command shell parsing (--quick)')
     else:

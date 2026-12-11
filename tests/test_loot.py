@@ -262,4 +262,47 @@ with atlas(960, 1500) as (page, js, qsa, texts, attrs, errors):
         'Showing a single cred' in js("return document.querySelector('.loot-spray-panel p').textContent"))
     real = [e for e in errors if 'fonts.g' not in e]
     chk('no JS errors in the spray-list section', not real, str(real[:3]))
+
+    # ── v9: Hash Formats pass-the-hash line never renders a password ─────────────
+    HF = '.task-card[data-id="v3-ref-hashformats"]'
+    def px():
+        return js("""return [...document.querySelectorAll('""" + HF + """ code.cmd-code')].map(c=>c.textContent).find(t=>t.includes('impacket-psexec'))||''""")
+    js("""state={version:2,active:0,workspaces:[{...fresh('MS01'),target:'10.0.0.9',domain:'corp.local',role:'member'}],
+          loot:{creds:[{user:'celia',secret:arguments[0],kind:'ntlm',scope:'domain',machine:'MS01',active:true}],flags:[]},
+          domainChecks:{},credVal:{}};save();fields();phase='Reference: Hash Formats';setPage('checklist');renderAll();
+          document.querySelector('""" + HF + """').classList.remove('collapsed');renderAll()""", NT)
+    page.wait_for_timeout(400)
+    p = px()
+    chk('psexec is the -hashes pass-the-hash form, no password', '-hashes :' in p and '31d6cfe0d16ae931b73c59d7e0c089c0' in p and 'password' not in p, p)
+    cnt = js("""return [...document.querySelectorAll('""" + HF + """ summary')].map(s=>s.textContent).find(t=>t.startsWith('Commands'))""")
+    chk('the Commands count is 3 (single-target psexec is not fanned out per cred)', cnt == 'Commands (3)', cnt)
+    js("""state.loot.creds=[{user:'celia',secret:'Summer2025',kind:'password',scope:'domain',machine:'MS01',active:true}];save();renderAll();
+          document.querySelector('""" + HF + """').classList.remove('collapsed');renderAll()""")
+    page.wait_for_timeout(300)
+    chk('a password cred leaves <NTHASH> visible, never a password', '<NTHASH>' in px() and 'Summer2025' not in px())
+    js("""state.loot.creds=[{user:'celia',secret:arguments[0],kind:'ntlm',scope:'domain',machine:'MS01'}];state.loot.spray='du-h';save();renderAll();
+          document.querySelector('""" + HF + """').classList.remove('collapsed');renderAll()""", NT)
+    page.wait_for_timeout(300)
+    chk('list pair active: psexec takes the first ntlm cred for the scope', '31d6cfe0d16ae931b73c59d7e0c089c0' in px() and 'celia' in px())
+    js("""state.loot.creds=[];save();renderAll();document.querySelector('""" + HF + """').classList.remove('collapsed');renderAll()""")
+    page.wait_for_timeout(300)
+    chk('list pair, no matching cred: visible <USER>/<NTHASH> placeholders, never user:password', '<NTHASH>' in px() and '<USER>' in px() and 'user:password' not in px())
+    # Exam mode hides the alternatives, keeps the 3 commands
+    js("localStorage.setItem('oscp-atlas-mode','exam')"); page.reload(); page.wait_for_timeout(1200)
+    js("""state={version:2,active:0,workspaces:[fresh('MS01')],loot:{creds:[],flags:[]}};save();
+          phase='Reference: Hash Formats';setPage('checklist');renderAll();
+          document.querySelector('""" + HF + """').classList.remove('collapsed');renderAll()""")
+    page.wait_for_timeout(400)
+    exam = js("""const c=document.querySelector('""" + HF + """');
+        return {codes:c.querySelectorAll('code.cmd-code').length,
+                alts:[...c.querySelectorAll('summary')].some(s=>/Alternative tools/.test(s.textContent))}""")
+    chk('Exam mode: the 3 commands render and the alternatives are hidden (not lost)', exam['codes'] == 3 and not exam['alts'], str(exam))
+    js("localStorage.setItem('oscp-atlas-mode','reference')"); page.reload(); page.wait_for_timeout(1000)
+    ref = js("""state={version:2,active:0,workspaces:[fresh('MS01')],loot:{creds:[],flags:[]}};save();
+        phase='Reference: Hash Formats';setPage('checklist');renderAll();
+        const c=document.querySelector('""" + HF + """');c.classList.remove('collapsed');renderAll();
+        return [...c.querySelectorAll('summary')].some(s=>/Alternative tools & fallbacks \\(17\\)/.test(s.textContent))""")
+    chk('Reference mode brings the 17 alternatives back', ref)
+    real = [e for e in errors if 'fonts.g' not in e]
+    chk('no JS errors in the hash-formats section', not real, str(real[:3]))
 chk.finish()
