@@ -18,7 +18,7 @@ SUB = {'$SUBNET': '10.10.10.0/24', '$ALL_IPS': '10.10.10.5 10.10.10.6', '$DC_IP'
        'ATTACKER_IP': '10.10.14.2'}
 WIN = re.compile(
     r'^\s*(reg|powershell|cmd|certutil|copy|type|clip|net |netsh|wmic|dir |schtasks|'
-    r'sc |icacls|systeminfo|tasklist|nltest|dsquery|setspn|vssadmin|Get-|Set-|Invoke-|'
+    r'sc |sc\.exe |icacls|systeminfo|tasklist|nltest|dsquery|setspn|vssadmin|Get-|Set-|Invoke-|'
     r'New-|Add-|Find-|Import-|\.\\|[A-Za-z]:\\|IEX|\$env:|msiexec|mshta|regsvr32|'
     r'rundll32|bitsadmin|cmdkey|findstr|ipconfig|diskshadow|ntdsutil|dnscmd|gpupdate|'
     r'lsadump|privilege|token|sekurlsa|kerberos|crypto|misc|for /f|echo Set |'
@@ -130,6 +130,9 @@ def check_tokens(data):
             issues.append(f"{i['id']}: bare 'certipy' (Kali ships certipy-ad)")
         if re.search(r'(?<![-\w])nxc\b.*--spider_plus', c['cmd']):
             issues.append(f"{i['id']}: --spider_plus is a module (-M spider_plus), not a flag")
+        # a low-priv dir on C:\Windows\Temp can say File Not Found for a file that is there
+        if re.match(r'cmd /c "dir [A-Za-z]:\\', c['cmd']):
+            issues.append(f"{i['id']}: file check uses dir - use if exist <path> (echo OK) else (echo MISSING)")
     bad(f'{len(issues)} executable/token defects', issues) if issues else ok('tokens and executables clean')
 
 
@@ -327,6 +330,41 @@ def check_nxcplus(data):
      if hit else ok('nxc_plus lines use only its own flags (no --local-auth / --continue-on-success / --full, -t as CSV)'))
 
 
+# PowerShell 5.1 (evil-winrm) rejects & as a separator: "The ampersand (&)
+# character is not allowed". A line shown on a PowerShell route - its route
+# names evil-winrm/PowerShell, or it is untagged on a card that has such a route
+# or a ps shell option - may not chain with an unquoted & or &&. Wrap it in
+# cmd /c "..." or split it. shell:'cmd' and Kali lines are exempt.
+PS_ROUTE = re.compile(r'evil-winrm|powershell', re.I)
+def _routes(c):
+    r = c.get('route')
+    return r if isinstance(r, list) else ([r] if r else [])
+def ps_amp_lines(data):
+    hit = []
+    for i in data:
+        L = (i.get('commands') or []) + (i.get('alternatives') or [])
+        has_ps = any(PS_ROUTE.search(r) for c in L for r in _routes(c)) or \
+                 any(s.get('id') == 'ps' for s in (i.get('shells') or []))
+        if not has_ps:
+            continue
+        for c in L:
+            cmd = c.get('cmd') or ''
+            if not cmd or c.get('shell') == 'cmd' or (c.get('env') or i.get('env')) == 'kali' or c.get('step'):
+                continue
+            rs = _routes(c)
+            if rs and not any(PS_ROUTE.search(r) for r in rs):
+                continue
+            bare = re.sub(r"'[^']*'|\"[^\"]*\"", '', cmd)
+            bare = re.sub(r'\d?>&\d', '', bare)
+            if '&' in bare:
+                hit.append(f"{i['id']}: {cmd[:80]}")
+    return hit
+def check_ps_amp(data):
+    hit = ps_amp_lines(data)
+    (bad(f'{len(hit)} lines shown on a PowerShell route chain with an unquoted &', hit)
+     if hit else ok('no unquoted & chaining on a PowerShell / evil-winrm route'))
+
+
 def main():
     quick = '--quick' in sys.argv
     data = json.load(io.open(CURR_JSON, encoding='utf-8'))
@@ -343,6 +381,7 @@ def main():
     check_user_switch(data)
     check_pth(data)
     check_nxcplus(data)
+    check_ps_amp(data)
     if quick:
         print('  skip  per-command shell parsing (--quick)')
     else:
