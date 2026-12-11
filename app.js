@@ -813,7 +813,9 @@ function sub(text,cred,item){
          pasted into `mysql -p`, `curl -u` or `psql` is a command that fails
          for a reason you cannot see on screen - which is worse than a command
          that is visibly not ready. */
-      const tool=(out.trim().split(/\s+/)[0]||'').split('/').pop();
+      /* The tool is the first real word: skip a leading "cd ~/evil &&", sudo,
+         proxychains4 [-q] - the pivot and tunnel lines all start that way. */
+      const tool=(out.trim().replace(/^cd\s+\S+\s*&&\s*/,'').replace(/^(sudo|proxychains4(\s+-q)?)\s+/,'').split(/\s+/)[0]||'').split('/').pop();
       if(/^impacket-/.test(tool)){
         // DOM/<USER>:<PASS>@HOST  ->  DOM/<USER>@HOST -hashes :NT
         out=out.replace(new RegExp(":'?"+PW+"'?@(\\S+)",'g'),(m,host)=>'@'+host+' -hashes :'+nt);
@@ -821,9 +823,17 @@ function sub(text,cred,item){
            credential without @host: DOM/<USER>:<PASS> -dc-ip -> DOM/<USER> -hashes :NT */
         out=out.replace(new RegExp(":'?"+PW+"'?(?=\\s|$)",'g'),()=>' -hashes :'+nt);
       }
-      // bloodhound-python authenticates with --hashes LM:NT; empty LM half.
-      if(tool==='bloodhound-python')
+      // bloodhound-python / bloodhound-ce-python authenticate with --hashes LM:NT; empty LM half.
+      if(tool==='bloodhound-python'||tool==='bloodhound-ce-python')
         out=out.replace(new RegExp("-p '?"+PW+"'?",'g'),()=>"--hashes ':"+nt+"'");
+      // certipy-ad: -hashes LM:NT
+      if(tool==='certipy-ad')
+        out=out.replace(new RegExp("-p '?"+PW+"'?",'g'),()=>"-hashes ':"+nt+"'");
+      // smbclient / rpcclient: -U 'user%NT' --pw-nt-hash (the flag says the "password" is the NT hash)
+      if((tool==='smbclient'||tool==='rpcclient')&&new RegExp('%'+PW).test(out)){
+        out=out.replace(new RegExp('%'+PW,'g'),()=>'%'+nt);
+        if(!/--pw-nt-hash/.test(out))out=out.replace(/^(.*?\s-U\s+\S+)/,'$1 --pw-nt-hash');
+      }
       if(tool==='evil-winrm'||tool==='nxc_plus'
          ||((tool==='nxc'||tool==='netexec')&&/^\S+\s+(smb|winrm|wmi|mssql|ldap|rdp)\b/.test(out)))
         out=out.replace(new RegExp("-p '?"+PW+"'?",'g'),()=>"-H '"+nt+"'");
@@ -854,6 +864,14 @@ function sub(text,cred,item){
       const ntOnly=sec.includes(':')?sec.split(':').pop():sec;
       // impacket -hashes wants LM:NT format (empty LM = :NT)
       const hashes=':'+ntOnly;
+      /* Tools whose hash flag is not -H must be rewritten BEFORE the generic
+         "-p 'password' -> -H" rule below eats the line: bloodhound(-ce)-python
+         takes --hashes LM:NT, certipy-ad takes -hashes LM:NT. */
+      const tool0=(out.trim().replace(/^cd\s+\S+\s*&&\s*/,'').replace(/^(sudo|proxychains4(\s+-q)?)\s+/,'').split(/\s+/)[0]||'').split('/').pop();
+      if(tool0==='bloodhound-python'||tool0==='bloodhound-ce-python')
+        out=out.replace(/-p\s+'?password'?(?=\s|$)/g,()=>"--hashes '"+hashes+"'");
+      if(tool0==='certipy-ad')
+        out=out.replace(/-p\s+'?password'?(?=\s|$)/g,()=>"-hashes '"+hashes+"'");
       out=out
         // impacket: dom/user:password@HOST  ->  dom/user@HOST -hashes :NT
         .replace(/\buser:password@(\S+)/g,(m,host)=>u+'@'+host+' -hashes '+hashes)
@@ -868,6 +886,8 @@ function sub(text,cred,item){
         .replace(/\buser%password\b/g,()=>u+'%'+ntOnly)
         // any leftover 'password' token -> the NT hash
         .replace(/'password'/g,()=>"'"+ntOnly+"'");
+      if(/^\s*(sudo\s+|proxychains4\s+(-q\s+)?)?(smbclient|rpcclient)\b/.test(out)&&/%[a-f0-9]{32}\b/i.test(out)&&!/--pw-nt-hash/.test(out))
+        out=out.replace(/^(.*?\s-U\s+\S+)/,'$1 --pw-nt-hash');
     }else{
       out=out
         .replace(/\buser:password\b/g,()=>u+':'+p)   // impacket: dom/user:password
@@ -883,6 +903,14 @@ function machineCreds(w){
 }
 // The cred you're currently operating as. Star one in Loot; otherwise falls back
 // to a cred tied to the current box, else the first in the vault.
+/* 'hash' when the Active cred is an NT(LM) hash, 'password' for a cleartext
+   secret, '' when there is no single active credential. */
+function activeCredKind(){
+  const c=activeCred();if(!c)return '';
+  const sec=(c.secret||'').trim();if(!sec)return '';
+  const k=c.kind||c.type||'';
+  return (k==='ntlm'||k==='hash'||/^[a-f0-9]{32}(:[a-f0-9]{32})?$/i.test(sec))?'hash':'password';
+}
 function activeCred(){
   if(sprayPair())return null;   // a spray list pair is active, not a single credential
   const creds=(state.loot&&state.loot.creds)||[];
@@ -2025,7 +2053,7 @@ function armWorkflowLayout(list,i,w){
        cmd-syntax line that is right for both a reverse shell and an RDP session. */
     const routes=Array.isArray(o.route)?o.route.filter(Boolean):(o.route?[o.route]:[]);
     return {b,route:routes[0]||'',routes,section:o.section||'',fallback:!!o.fallback,useWhen:o.useWhen||'',shell:o.shell||'',
-      preferOn:Array.isArray(o.preferOn)?o.preferOn:[],accessNote:o.accessNote||null,warn:''};
+      preferOn:Array.isArray(o.preferOn)?o.preferOn:[],preferCred:o.preferCred||'',accessNote:o.accessNote||null,warn:''};
   });
   const bars=[];
   const sectioned=meta.some(m=>m.section);
@@ -2106,6 +2134,26 @@ function armWorkflowLayout(list,i,w){
         const prim=grp[0];
         for(const p of pref){prim.b.before(p.b);p.fallback=false;p.useWhen=''}
         prim.fallback=true;prim.warn=(prim.accessNote&&prim.accessNote[acc])||'';if(prim.warn)prim.useWhen='';
+      }
+      x=y-1;
+    }
+    meta.sort((a,b)=>(a.b.compareDocumentPosition(b.b)&Node.DOCUMENT_POSITION_FOLLOWING)?-1:1);
+  }
+  /* 2026-12-11 (v9): credential-preferred lines. A fallback tagged
+     preferCred:'hash' becomes the primary while the Active cred is an NT hash
+     (net rpc cannot take a hash; nxc ldap can), and the password-only line
+     folds under it. preferCred:'password' is the reverse. */
+  const ck=activeCredKind();
+  if(ck){
+    const v1=meta.filter(m=>!m.b.classList.contains('access-hide'));
+    for(let x=0;x<v1.length;x++){
+      if(v1[x].fallback)continue;
+      let y=x+1;while(y<v1.length&&v1[y].fallback)y++;
+      const grp=v1.slice(x,y),pref=grp.filter(m=>m.fallback&&m.preferCred===ck);
+      if(pref.length){
+        const prim=grp[0];
+        for(const p of pref){prim.b.before(p.b);p.fallback=false;p.useWhen=''}
+        prim.fallback=true;if(!prim.useWhen)prim.useWhen=ck==='hash'?'you hold a password, not a hash':'you hold a hash';
       }
       x=y-1;
     }

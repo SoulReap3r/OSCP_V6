@@ -36,7 +36,7 @@ DC_HOST = os.environ.get('ATLAS_DC_HOST', 'DC01')
 ATTACKER = os.environ.get('ATLAS_ATTACKER', '')
 SUBNET = os.environ.get('ATLAS_SUBNET', '')
 HOSTS = dict(p.split('=', 1) for p in os.environ.get('ATLAS_HOSTS', '').split(',') if '=' in p)
-SKIP_IDS = set(filter(None, os.environ.get('ATLAS_SKIP', 'v3-ad-1,v4-ad-13-reenum').split(',')))
+SKIP_IDS = set(filter(None, os.environ.get('ATLAS_SKIP', 'v3-ad-1,v3-ad-newcred-loop').split(',')))
 SKIP_ENV = {'windows'}
 TIMEOUT = int(os.environ.get('ATLAS_TIMEOUT', '150'))
 

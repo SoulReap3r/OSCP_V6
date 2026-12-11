@@ -461,6 +461,22 @@ def check_empty_cmd(data):
      if hit else ok('every empty cmd entry is a step:true instruction'))
 
 
+# A command box that holds prose ("# BloodHound GUI: right-click...", "Open the
+# Findings page...") gets a copy button and a shell parse for a sentence. Prose
+# is a step:true instruction. A line starting with "# " or reading like an
+# English sentence (Capitalised word, then two lowercase words) must be a step;
+# Windows cmdlets (Get-...), SQL and the report template (##) are not prose.
+PROSE = re.compile(r'^(#\s|[A-Z][a-z]+ [a-z]+ [a-z]+)')
+def check_prose_cmd(data):
+    hit = []
+    for i, c in all_cmds(data):
+        cmd = c['cmd'] if isinstance(c, dict) else str(c)
+        if isinstance(c, dict) and not c.get('step') and PROSE.match(cmd) and not WIN.match(cmd):
+            hit.append(f"{i['id']}: {cmd[:70]}")
+    (bad(f'{len(hit)} command boxes hold prose - make them step:true', hit)
+     if hit else ok('no prose in a command box (instructions are step:true)'))
+
+
 def main():
     quick = '--quick' in sys.argv
     data = json.load(io.open(CURR_JSON, encoding='utf-8'))

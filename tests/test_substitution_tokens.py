@@ -65,6 +65,21 @@ with atlas(1500, 1400) as (page, js, qsa, texts, attrs, errors):
     chk('bloodhound-python -p <PASS> becomes --hashes :NT',
         out == "bloodhound-python -u 'Administrator' --hashes ':31d6cfe0d16ae931b73c59d7e0c089c0' -d 'corp.local' -ns 192.0.2.1 -c All --zip", out)
     chk('net rpc leaves <PASS> unfilled for a hash cred', '<PASS>' in sub("net rpc group members 'Domain Admins' -U '<DOMAIN>/<USER>%<PASS>' -S 192.0.2.1"))
+    out = sub("cd ~/evil && smbclient //<IP>/C$ -U '<USER>%<PASS>' -c 'put agent.exe Windows\\Temp\\agent.exe'")
+    chk('smbclient %<PASS> becomes %NT with --pw-nt-hash, even behind cd &&',
+        out == "cd ~/evil && smbclient //192.0.2.10/C$ -U 'Administrator%31d6cfe0d16ae931b73c59d7e0c089c0' --pw-nt-hash -c 'put agent.exe Windows\\Temp\\agent.exe'", out)
+    out = sub("smbclient //<IP>/SYSVOL -U 'domain.local/user%password' -c 'recurse;prompt;mget *'")
+    chk('legacy smbclient user%password gets --pw-nt-hash too', '--pw-nt-hash' in out and '%31d6cfe0d16ae931b73c59d7e0c089c0' in out, out)
+    out = sub("certipy-ad shadow auto -u '<USER>'@corp.local -p '<PASS>' -account 'pc$' -dc-ip 192.0.2.1")
+    chk('certipy-ad -p <PASS> becomes -hashes :NT', "-hashes ':31d6cfe0d16ae931b73c59d7e0c089c0'" in out and '<PASS>' not in out, out)
+    out = sub("bloodhound-python -u 'user' -p 'password' -d domain.local -ns 192.0.2.1 -c All --zip")
+    chk('legacy bloodhound-python -p password becomes --hashes, never -H', "--hashes ':31d6cfe0d16ae931b73c59d7e0c089c0'" in out and ' -H ' not in out, out)
+    # every curriculum line with a hash cred: no bloodhound / impacket line may render -H
+    badH = js("""const out=[];for(const i of data){for(const a of (i.commands||[]).concat(i.alternatives||[])){const c=a.cmd||'';
+        if(!/^(bloodhound|impacket-)/.test(c.trim()))continue;const r=sub(c,undefined,i);if(/\\s-H\\s/.test(r))out.push(i.id+': '+r.slice(0,80))}}return out""")
+    chk('no bloodhound or impacket line renders -H with a hash cred', badH == [], str(badH))
+    out = sub("proxychains4 -q evil-winrm -i 172.16.0.10 -u '<USER>' -p '<PASS>'")
+    chk('evil-winrm behind proxychains4 still takes -H', out.endswith("-u 'Administrator' -H '31d6cfe0d16ae931b73c59d7e0c089c0'"), out)
 
     # ── unset placeholders are marked in the rendered card ───────────────────
     setup([])

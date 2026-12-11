@@ -242,8 +242,19 @@ with atlas(960, 1200) as (page, js, qsa, texts, attrs, errors):
               indexTaskScope();save();fields();setPhase('Standalone: Windows Privilege Escalation');setPage('checklist');renderAll();
               return [...document.querySelectorAll('#checks .task-card')].map(c=>c.dataset.id)""", role)
     sa, ad = state_cards('standalone'), state_cards('member')
-    chk('standalone box: Escalate leads with situational awareness, then the standalone state card', sa[:2] == ['v3-wpe-0', 'v8-sa-state-win'] and 'v4-ad-state' not in sa, str(sa[:3]))
-    chk('AD member: situational awareness, AD state card, spray/Kerberoast - no standalone twin', ad[:3] == ['v3-wpe-0', 'v4-ad-state', 'v4-ad-lowpriv'] and 'v8-sa-state-win' not in ad, str(ad[:4]))
+    chk('standalone box: Escalate opens with the standalone state card, then situational awareness', sa[:2] == ['v8-sa-state-win', 'v3-wpe-0'] and 'v4-ad-state' not in sa, str(sa[:3]))
+    chk('AD member: AD state card first, situational awareness, then spray/Kerberoast - no standalone twin', ad[:3] == ['v4-ad-state', 'v3-wpe-0', 'v4-ad-lowpriv'] and 'v8-sa-state-win' not in ad, str(ad[:4]))
+    # hash cred: the LDAP line is lifted over net rpc on the AD state card
+    hashrows = js("""state.loot.creds=[{user:'svc',secret:'31d6cfe0d16ae931b73c59d7e0c089c0',kind:'ntlm',machine:'BOX',active:true,scope:'domain'}];save();
+      rememberCollapse('v4-ad-state',false);setAccessChoice('v4-ad-state','Not sure');renderAll();
+      const c=document.querySelector('.task-card[data-id="v4-ad-state"]');
+      return [...c.querySelectorAll('.cmd-block')].filter(b=>!b.classList.contains('access-hide')).map(b=>[(b.querySelector('code.cmd-code')||{}).textContent||'',b.classList.contains('fallback-cmd')])""")
+    names = [r[0][:8] for r in hashrows]
+    ldap = [r for r in hashrows if r[0].startswith('nxc ldap')]
+    chk('hash cred: nxc ldap --groups renders -H, is the primary, and sits above the folded net rpc',
+        bool(ldap) and " -H '31d6cfe0d16ae931b73c59d7e0c089c0'" in ldap[0][0] and ldap[0][1] is False
+        and 'net rpc ' in names and names.index('nxc ldap') < names.index('net rpc ') and hashrows[names.index('net rpc ')][1] is True, str(hashrows))
+    js("state.loot.creds=[];save();renderAll()")
     nums = js("""const out={};for(const ph of ['AD Set: 1 Breach','Standalone: Windows Privilege Escalation','AD Set: 3 Post-Exploitation']){
           setPhase(ph);renderAll();out[ph]=[...document.querySelectorAll('#checks .task-card .tn-digits')].map(e=>+e.textContent)}
           setPhase('Standalone: Windows Privilege Escalation');renderAll();return out""")
