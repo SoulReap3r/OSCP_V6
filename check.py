@@ -351,6 +351,8 @@ def ps_amp_lines(data):
             cmd = c.get('cmd') or ''
             if not cmd or c.get('shell') == 'cmd' or (c.get('env') or i.get('env')) == 'kali' or c.get('step'):
                 continue
+            if 'KALI' in (c.get('section') or '').upper():
+                continue  # a KALI section runs in bash, where && is valid
             rs = _routes(c)
             if rs and not any(PS_ROUTE.search(r) for r in rs):
                 continue
@@ -412,6 +414,44 @@ def check_dup_lines(data):
      if hit else ok('every command on a Windows tab has one home card'))
 
 
+# 2026-12-11 audit: a cracking line names a rule file that is not on this Kali
+# (best64.rule is under /usr/share/john/rules here, hashcat ships best66.rule).
+# The command then fails in a way that reads like the hash being wrong. Every
+# -r <path> on a hashcat/john line must exist on disk.
+RULE_ARG = re.compile(r'(?:^|\s)-r\s+(\S+)')
+def check_rule_files(data):
+    hit = []
+    for i, c in all_cmds(data):
+        cmd = c['cmd'] if isinstance(c, dict) else str(c)
+        if not re.match(r'\s*(sudo\s+)?(hashcat|john)\b', cmd):
+            continue
+        for r in RULE_ARG.findall(cmd):
+            r = r.strip("'\"")
+            if r.startswith('/') and not os.path.exists(r):
+                hit.append(f"{i['id']}: {r}")
+    (bad(f'{len(hit)} cracking lines name a rule file that is not on this Kali', hit)
+     if hit else ok('every hashcat/john -r rule file exists on this Kali'))
+
+
+# Two cards with the same title in one phase render as a duplicate - unless
+# they are role twins (forRole 'ad' vs 'standalone'), which the role gate shows
+# one at a time.
+def check_dup_titles(data):
+    seen = {}
+    hit = []
+    for i in data:
+        seen.setdefault((i['phase'], i['title']), []).append(i)
+    for (ph, t), L in seen.items():
+        if len(L) < 2:
+            continue
+        roles = [x.get('forRole') for x in L]
+        if len(L) == 2 and sorted(roles) == ['ad', 'standalone']:
+            continue
+        hit.append(f"{ph} / {t[:50]}: {[x['id'] for x in L]}")
+    (bad(f'{len(hit)} titles appear twice in one phase', hit)
+     if hit else ok('no duplicate card title in a phase (role twins excepted)'))
+
+
 def main():
     quick = '--quick' in sys.argv
     data = json.load(io.open(CURR_JSON, encoding='utf-8'))
@@ -422,6 +462,8 @@ def main():
     check_resources(data)
     check_tokens(data)
     check_links(data)
+    check_rule_files(data)
+    check_dup_titles(data)
     check_served(data)
     check_ad_tab_names(data)
     check_arrow_tab_names(data)

@@ -5430,6 +5430,11 @@
     "id": "v3-sa-12",
     "title": "MSSQL enumeration (1433)",
     "why": "what this card consumes - run it first"
+   },
+   {
+    "id": "v3-ad-3",
+    "title": "Kerberoasting",
+    "why": "where a cracked MSSQLSvc service account comes from"
    }
   ],
   "alternatives": [
@@ -22235,7 +22240,108 @@
   "conditional": {
    "when": "you hold an NT hash rather than a password - passing it and cracking it are different workflows, and this card is the first one"
   },
-  "priority": 4,
+  "priority": 2,
+  "seeAlso": null
+ },
+ {
+  "id": "v3-adx-0",
+  "phase": "AD Set: 6 Spray & Paths",
+  "title": "Overpass-the-hash / pass-the-key",
+  "description": "Convert an NTLM hash into a Kerberos TGT, then use Kerberos authentication. Useful when NTLM auth is blocked but Kerberos works, or to avoid detection.",
+  "commands": [
+   {
+    "cmd": "impacket-getTGT domain.local/user -hashes :NTLM_HASH -dc-ip $DC_IP",
+    "explanation": "Exchange the hash for a TGT at the KDC. Writes user.ccache in the current directory"
+   },
+   {
+    "cmd": "export KRB5CCNAME=user.ccache",
+    "explanation": "Point every subsequent impacket tool at that ticket. The filename must match what getTGT actually wrote"
+   },
+   {
+    "cmd": "impacket-psexec -k -no-pass domain.local/user@target.domain.local",
+    "explanation": "Use the ticket for a shell. -k -no-pass means 'use the ccache, do not ask me for a password', and the host must be named by FQDN"
+   }
+  ],
+  "links": [
+   {
+    "label": "HackTricks – AD Methodology",
+    "url": "https://book.hacktricks.wiki/en/windows-hardening/active-directory-methodology/index.html"
+   },
+   {
+    "label": "The Hacker Recipes",
+    "url": "https://www.thehacker.recipes/ad/"
+   }
+  ],
+  "tools": [
+   {
+    "label": "Impacket",
+    "url": "https://github.com/fortra/impacket"
+   },
+   {
+    "label": "PKINITtools",
+    "url": "https://github.com/dirkjanm/PKINITtools"
+   }
+  ],
+  "guides": [
+   {
+    "label": "Lateral Movement: Pass the Ticket",
+    "url": "https://www.hackingarticles.in/lateral-movement-pass-the-ticket-attack/"
+   }
+  ],
+  "kind": "check",
+  "objective": "Trade an NT hash for a real Kerberos TGT, so you can authenticate where NTLM is refused and act as the user with a ticket rather than a hash.",
+  "env": "kali",
+  "prereqs": [
+   {
+    "text": "An NT hash or AES key for a domain account",
+    "need": "cred"
+   },
+   {
+    "text": "The DC reachable for the TGT request — that step targets $DC_IP because it is a Kerberos exchange with the domain",
+    "need": "dc"
+   },
+   {
+    "text": "Clock synced to the DC and the target's FQDN resolvable; Kerberos fails on both",
+    "need": "domain"
+   }
+  ],
+  "expected": "getTGT prints 'Saving ticket in user.ccache'. psexec or wmiexec with -k -no-pass authenticates with no credential prompt and returns a shell as the user.",
+  "interpretation": "The practical reason to do this on an exam is not stealth, it is that some things only work over Kerberos: constrained delegation, S4U, and hosts configured to refuse NTLM. If NTLM pass-the-hash already gets you where you want to be, this card is a detour. Kerberos is stricter than NTLM in three specific ways, and all three show up here. It authenticates to names, so psexec must be given the FQDN and that name must resolve to the right host — an IP produces a principal-unknown error no matter how good your ticket is. It is time-sensitive, so a clock more than five minutes from the DC yields KRB_AP_ERR_SKEW. And it depends on the environment variable: if KRB5CCNAME names a file that does not exist, the tools quietly fall back to password authentication and then fail because you passed -no-pass, which reads like a credential problem and is not. Note what the ticket is and is not. A TGT acts for that user everywhere the user has rights, so it is not an escalation on its own — a low-privileged user's TGT buys you a low-privileged shell. The ticket also carries the group memberships that existed when it was issued, so if you have just changed a group membership you need a fresh TGT for it to count. Tickets expire, typically after ten hours, so a chain that worked earlier in the day may need getTGT re-run rather than debugging.\n\nThe course sequence is sekurlsa::pth to spawn a process holding the hash, then a network action such as net use \\\\<HOST> to turn it into a Kerberos ticket, then klist to confirm the ticket exists, and only then PsExec by HOSTNAME. Skipping the middle step leaves you with a process that has no ticket, and using an IP at the end forces NTLM and wastes the ticket you just built.",
+  "decision": [
+   {
+    "set": "done_find",
+    "when": "TGT obtained and Kerberos authentication works — carry the ccache into the delegation, S4U or lateral-movement step that needed it. Record it in Evidence, then: GPO abuse for domain escalation."
+   },
+   {
+    "set": "done_none",
+    "when": "The ticket works and gives exactly the access the hash already gave — no gain, which is itself a complete answer. COMPLETE.",
+    "next": "v3-adx-1"
+   },
+   {
+    "set": "review",
+    "when": "getTGT succeeded but the tools will not authenticate — check KRB5CCNAME against the file on disk, then the FQDN, then clock skew."
+   },
+   {
+    "set": "blocked",
+    "when": "The KDC refuses the hash (wrong hash, disabled account, or preauth required with a different key type) — re-verify the hash with pass-the-hash over SMB first. Note what is missing, and come back when you have it."
+   }
+  ],
+  "alternatives": [
+   {
+    "cmd": "net use \\\\<DC_HOST>\\sysvol",
+    "explanation": "The middle step people skip: a network action inside the pth process is what turns the hash into a Kerberos ticket. klist afterwards to confirm one exists"
+   },
+   {
+    "cmd": "impacket-wmiexec -k -no-pass domain.local/user@target.domain.local",
+    "explanation": "WMI instead of psexec, over the same ticket. Leaves no service behind on the target and often succeeds where psexec is blocked",
+    "note": "Gives a semi-interactive shell rather than a full one."
+   }
+  ],
+  "conditional": {
+   "when": "you hold an NT hash (or AES key) and NTLM authentication is blocked, or the next step needs a Kerberos ticket — delegation, S4U or a Kerberos-only service. If plain pass-the-hash already works, you do not need this"
+  },
+  "install": "Rubeus asktgt /rc4 /ptt does the same in one step but Rubeus is not on this box - bring it yourself or use the mimikatz sequence.",
+  "priority": 3,
   "seeAlso": null
  },
  {
@@ -22498,11 +22604,21 @@
     ]
    }
   ],
-  "priority": 2,
+  "priority": 4,
   "seeAlso": [
    {
     "id": "v4-tool-markkit",
     "label": "markroast / markad"
+   },
+   {
+    "id": "v6-exp-mssql",
+    "title": "MSSQL exploitation - xp_cmdshell",
+    "why": "a cracked MSSQLSvc account: the shell steps live there"
+   },
+   {
+    "id": "v3-ad-6",
+    "title": "Pass-the-hash & hash cracking",
+    "why": "the same crack ladder for NTLM"
    }
   ],
   "workflow": true
@@ -22606,7 +22722,7 @@
     "note": "Use this in place of the users.txt run once you hold any domain credential - it covers accounts your name list never guessed."
    }
   ],
-  "priority": 3,
+  "priority": 5,
   "seeAlso": null
  },
  {
@@ -23542,107 +23658,6 @@
   },
   "scope": "domain",
   "priority": 14,
-  "seeAlso": null
- },
- {
-  "id": "v3-adx-0",
-  "phase": "AD Set: 6 Spray & Paths",
-  "title": "Overpass-the-hash / pass-the-key",
-  "description": "Convert an NTLM hash into a Kerberos TGT, then use Kerberos authentication. Useful when NTLM auth is blocked but Kerberos works, or to avoid detection.",
-  "commands": [
-   {
-    "cmd": "impacket-getTGT domain.local/user -hashes :NTLM_HASH -dc-ip $DC_IP",
-    "explanation": "Exchange the hash for a TGT at the KDC. Writes user.ccache in the current directory"
-   },
-   {
-    "cmd": "export KRB5CCNAME=user.ccache",
-    "explanation": "Point every subsequent impacket tool at that ticket. The filename must match what getTGT actually wrote"
-   },
-   {
-    "cmd": "impacket-psexec -k -no-pass domain.local/user@target.domain.local",
-    "explanation": "Use the ticket for a shell. -k -no-pass means 'use the ccache, do not ask me for a password', and the host must be named by FQDN"
-   }
-  ],
-  "links": [
-   {
-    "label": "HackTricks – AD Methodology",
-    "url": "https://book.hacktricks.wiki/en/windows-hardening/active-directory-methodology/index.html"
-   },
-   {
-    "label": "The Hacker Recipes",
-    "url": "https://www.thehacker.recipes/ad/"
-   }
-  ],
-  "tools": [
-   {
-    "label": "Impacket",
-    "url": "https://github.com/fortra/impacket"
-   },
-   {
-    "label": "PKINITtools",
-    "url": "https://github.com/dirkjanm/PKINITtools"
-   }
-  ],
-  "guides": [
-   {
-    "label": "Lateral Movement: Pass the Ticket",
-    "url": "https://www.hackingarticles.in/lateral-movement-pass-the-ticket-attack/"
-   }
-  ],
-  "kind": "check",
-  "objective": "Trade an NT hash for a real Kerberos TGT, so you can authenticate where NTLM is refused and act as the user with a ticket rather than a hash.",
-  "env": "kali",
-  "prereqs": [
-   {
-    "text": "An NT hash or AES key for a domain account",
-    "need": "cred"
-   },
-   {
-    "text": "The DC reachable for the TGT request — that step targets $DC_IP because it is a Kerberos exchange with the domain",
-    "need": "dc"
-   },
-   {
-    "text": "Clock synced to the DC and the target's FQDN resolvable; Kerberos fails on both",
-    "need": "domain"
-   }
-  ],
-  "expected": "getTGT prints 'Saving ticket in user.ccache'. psexec or wmiexec with -k -no-pass authenticates with no credential prompt and returns a shell as the user.",
-  "interpretation": "The practical reason to do this on an exam is not stealth, it is that some things only work over Kerberos: constrained delegation, S4U, and hosts configured to refuse NTLM. If NTLM pass-the-hash already gets you where you want to be, this card is a detour. Kerberos is stricter than NTLM in three specific ways, and all three show up here. It authenticates to names, so psexec must be given the FQDN and that name must resolve to the right host — an IP produces a principal-unknown error no matter how good your ticket is. It is time-sensitive, so a clock more than five minutes from the DC yields KRB_AP_ERR_SKEW. And it depends on the environment variable: if KRB5CCNAME names a file that does not exist, the tools quietly fall back to password authentication and then fail because you passed -no-pass, which reads like a credential problem and is not. Note what the ticket is and is not. A TGT acts for that user everywhere the user has rights, so it is not an escalation on its own — a low-privileged user's TGT buys you a low-privileged shell. The ticket also carries the group memberships that existed when it was issued, so if you have just changed a group membership you need a fresh TGT for it to count. Tickets expire, typically after ten hours, so a chain that worked earlier in the day may need getTGT re-run rather than debugging.\n\nThe course sequence is sekurlsa::pth to spawn a process holding the hash, then a network action such as net use \\\\<HOST> to turn it into a Kerberos ticket, then klist to confirm the ticket exists, and only then PsExec by HOSTNAME. Skipping the middle step leaves you with a process that has no ticket, and using an IP at the end forces NTLM and wastes the ticket you just built.",
-  "decision": [
-   {
-    "set": "done_find",
-    "when": "TGT obtained and Kerberos authentication works — carry the ccache into the delegation, S4U or lateral-movement step that needed it. Record it in Evidence, then: GPO abuse for domain escalation."
-   },
-   {
-    "set": "done_none",
-    "when": "The ticket works and gives exactly the access the hash already gave — no gain, which is itself a complete answer. COMPLETE.",
-    "next": "v3-adx-1"
-   },
-   {
-    "set": "review",
-    "when": "getTGT succeeded but the tools will not authenticate — check KRB5CCNAME against the file on disk, then the FQDN, then clock skew."
-   },
-   {
-    "set": "blocked",
-    "when": "The KDC refuses the hash (wrong hash, disabled account, or preauth required with a different key type) — re-verify the hash with pass-the-hash over SMB first. Note what is missing, and come back when you have it."
-   }
-  ],
-  "alternatives": [
-   {
-    "cmd": "net use \\\\<DC_HOST>\\sysvol",
-    "explanation": "The middle step people skip: a network action inside the pth process is what turns the hash into a Kerberos ticket. klist afterwards to confirm one exists"
-   },
-   {
-    "cmd": "impacket-wmiexec -k -no-pass domain.local/user@target.domain.local",
-    "explanation": "WMI instead of psexec, over the same ticket. Leaves no service behind on the target and often succeeds where psexec is blocked",
-    "note": "Gives a semi-interactive shell rather than a full one."
-   }
-  ],
-  "conditional": {
-   "when": "you hold an NT hash (or AES key) and NTLM authentication is blocked, or the next step needs a Kerberos ticket — delegation, S4U or a Kerberos-only service. If plain pass-the-hash already works, you do not need this"
-  },
-  "install": "Rubeus asktgt /rc4 /ptt does the same in one step but Rubeus is not on this box - bring it yourself or use the mimikatz sequence.",
-  "priority": 15,
   "seeAlso": null
  },
  {
