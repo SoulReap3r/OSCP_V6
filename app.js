@@ -1951,6 +1951,45 @@ function boxRoute(methods){
 const ACCESS_KEY='oscp-atlas-access';
 function accessChoice(id){try{return (JSON.parse(localStorage.getItem(ACCESS_KEY)||'{}'))[baseId(id)+'@'+boxTag()]||''}catch(e){return ''}}
 function setAccessChoice(id,v){try{const o=JSON.parse(localStorage.getItem(ACCESS_KEY)||'{}');const k=baseId(id)+'@'+boxTag();if(v)o[k]=v;else delete o[k];localStorage.setItem(ACCESS_KEY,JSON.stringify(o))}catch(e){}}
+/* 2026-12-11 (v9): the Linux PE tab carries a shell-state bar (dumb reverse
+   shell / full TTY / SSH), per box. A dumb shell cannot answer sudo or su
+   prompts, so on that state every sudo/su line says to upgrade first. The
+   default comes from the box's last route: a reverse shell is dumb, SSH is SSH. */
+const LIN_PE_PHASE='Standalone: Linux Privilege Escalation';
+const LIN_SHELLS=[['dumb','Dumb reverse shell'],['tty','Full TTY (upgraded)'],['ssh','SSH creds / key']];
+const LINSHELL_KEY='oscp-atlas-linshell';
+function linShellState(){
+  try{const v=(JSON.parse(localStorage.getItem(LINSHELL_KEY)||'{}'))[boxTag()];if(v)return v}catch(e){}
+  const last=boxLastRoute();
+  const hit=LIN_SHELLS.find(([,lab])=>lab===last);if(hit)return hit[0];
+  const cat=routeCategory(last);
+  return cat==='revshell'?'dumb':cat==='ssh'?'ssh':'';
+}
+function setLinShell(id){
+  try{const o=JSON.parse(localStorage.getItem(LINSHELL_KEY)||'{}');if(id)o[boxTag()]=id;else delete o[boxTag()];localStorage.setItem(LINSHELL_KEY,JSON.stringify(o))}catch(e){}
+  const hit=LIN_SHELLS.find(([k])=>k===id);if(hit)setLastRoute(hit[1]);
+}
+const PTY_RE=/(^|[\s;|&(])(sudo|su)(\s|$)/;
+// A real sudo/su call, not the word inside a quoted grep pattern; sudo -n never prompts.
+function needsPty(c){const t=String(c||'').replace(/'[^']*'|"[^"]*"/g,'').replace(/\bsudo\s+-n\b[^;|&]*/g,'');return PTY_RE.test(t)}
+function renderLinShellBar(checks){
+  let bar=$('lin-shell-bar');
+  if(!bar){bar=el('div',null,'access-bar lin-shell-bar');bar.id='lin-shell-bar';
+    const pb=$('phase-banner');const host=checks.closest('.content-wrap')||checks;(pb&&pb.nextSibling?pb.after(bar):host.before(bar))}
+  if(phase!==LIN_PE_PHASE){bar.hidden=true;bar.replaceChildren();return}
+  const cur=linShellState();
+  bar.hidden=false;
+  const kids=[el('span','My shell on this box is','access-lab')];
+  for(const [k,lab] of LIN_SHELLS){
+    const chip=el('button',lab,'access-chip'+(cur===k?' on':''));chip.type='button';
+    chip.onclick=()=>{setLinShell(cur===k?'':k);renderChecklist()};kids.push(chip);
+  }
+  if(cur==='dumb'){
+    kids.push(el('span','sudo and su need a PTY - upgrade the shell first','lin-shell-warn'));
+    const b=el('button','Upgrading & stabilising shells →','pb-btn');b.type='button';b.onclick=()=>jumpToCard('v3-ref-3a');kids.push(b);
+  }
+  bar.replaceChildren(...kids);
+}
 const SHELL_KEY='oscp-atlas-shell';
 /* The shell default follows the last route's category: evil-winrm -> ps, a
    reverse shell / RDP / on-box shell -> cmd (a potato lands in cmd too). */
@@ -1975,7 +2014,10 @@ const routeOS=r=>/^WIN/i.test(r)?'WIN':/^LINUX/i.test(r)?'LINUX':'';
 function armWorkflowLayout(list,i,w){
   const meta=[...list.querySelectorAll('.cmd-block')].map(b=>{
     const o=cmdObjForKey(i,b.dataset.key)||{};
-    return {b,route:o.route||'',section:o.section||'',fallback:!!o.fallback,useWhen:o.useWhen||'',shell:o.shell||'',
+    /* 2026-12-11 (v9): route may be a list - one line on several routes, e.g. a
+       cmd-syntax line that is right for both a reverse shell and an RDP session. */
+    const routes=Array.isArray(o.route)?o.route.filter(Boolean):(o.route?[o.route]:[]);
+    return {b,route:routes[0]||'',routes,section:o.section||'',fallback:!!o.fallback,useWhen:o.useWhen||'',shell:o.shell||'',
       preferOn:Array.isArray(o.preferOn)?o.preferOn:[],accessNote:o.accessNote||null,warn:''};
   });
   const bars=[];
@@ -1996,8 +2038,10 @@ function armWorkflowLayout(list,i,w){
     return d;
   });
   if(linkBlocks.length){const anchor=list.querySelector(':scope > .cmd-ghost-btn');for(const d of linkBlocks)anchor?anchor.before(d):list.append(d)}
-  const routed=meta.filter(m=>m.route);
-  const allRoutes=[...new Set(routed.map(m=>m.route).concat(Object.keys(rLinks)))];
+  const routed=meta.filter(m=>m.routes.length);
+  let allRoutes=[...new Set(routed.flatMap(m=>m.routes).concat(Object.keys(rLinks)))];
+  // i.routeOrder fixes the chip order where first appearance would not
+  if(Array.isArray(i.routeOrder))allRoutes=[...i.routeOrder.filter(r=>allRoutes.includes(r)),...allRoutes.filter(r=>!i.routeOrder.includes(r))];
   if(allRoutes.length>=2&&(routed.length+linkBlocks.length)>=2){
     const methods=allRoutes;
     const shown=methods.filter(m=>{const mos=routeOS(m);return !((os==='windows'&&mos==='LINUX')||(os==='linux'&&mos==='WIN'))});
@@ -2014,9 +2058,9 @@ function armWorkflowLayout(list,i,w){
     bar.append(mk(i.pickerAll||'all routes','*'));
     for(const m of shown)bar.append(mk(m,m));
     for(const mt of meta){
-      if(!mt.route)continue;const mos=routeOS(mt.route);
+      if(!mt.routes.length)continue;const mos=routeOS(mt.route);
       const osHide=(os==='windows'&&mos==='LINUX')||(os==='linux'&&mos==='WIN');
-      const mHide=chosen&&mt.route!==chosen;
+      const mHide=chosen&&!mt.routes.includes(chosen);
       if(osHide||mHide)mt.b.classList.add('access-hide');
     }
     for(const d of linkBlocks)if(chosen&&d.dataset.route!==chosen)d.classList.add('access-hide');
@@ -2165,6 +2209,7 @@ function renderChecklist(){
   if(naCards.length)shown=shown.filter(i=>portApplies(i));
 
   renderPhaseBanner(checks,w);
+  renderLinShellBar(checks);
   checks.replaceChildren(...shown.map(i=>{
     const c=chk(w,i.id);
     const group=classifyPhase(i.phase);
@@ -2744,6 +2789,12 @@ function renderChecklist(){
       if(cmd.env==='kali'&&kaliMinority){cmdBlock.classList.add('cmd-kali');cmdBlock.append(el('div','RUN ON KALI','kali-badge'))}
       cmdBlock.append(cmdRow);
       if(cmd.callout)cmdBlock.append(el('div',cmd.callout,'cmd-callout'));
+      /* 2026-12-11 (v9): dumb reverse shell on the Linux PE tab - sudo/su cannot prompt. */
+      if(i.phase===LIN_PE_PHASE&&linShellState()==='dumb'&&needsPty(cmd.cmd)){
+        const n=el('div',null,'pty-note');n.append(el('span','Needs a PTY — upgrade the shell first. '));
+        const b=el('button','Upgrade →','pb-btn');b.type='button';b.onclick=e=>{e.stopPropagation();jumpToCard('v3-ref-3a')};n.append(b);
+        cmdBlock.append(n);
+      }
       const actions=el('div',null,'cmd-actions');
       actions.append(marks,btns);
       cmdBlock.append(actions);

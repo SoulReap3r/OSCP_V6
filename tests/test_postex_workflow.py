@@ -458,6 +458,29 @@ with atlas(960, 1200) as (page, js, qsa, texts, attrs, errors):
     chk('the AD proof card is gone and nothing points at it', not js("return data.some(i=>i.id==='v3-sa-43'||(i.seeAlso||[]).some(s=>s.id==='v3-sa-43'))"))
     js("state.loot={creds:[],flags:[]};localStorage.removeItem('oscp-atlas-access');localStorage.removeItem('oscp-atlas-lastroute');save();fields()")
 
+    # ── v9: Linux PE shell-state bar ─────────────────────────────────────────────
+    js("""localStorage.removeItem('oscp-atlas-linshell');localStorage.removeItem('oscp-atlas-lastroute');
+          state={version:2,active:0,workspaces:[{...fresh('LX1'),target:'10.0.0.7',os:'linux'}],loot:{creds:[],flags:[]},domainChecks:{},credVal:{}};
+          save();fields();setPhase('Standalone: Linux Privilege Escalation');setPage('checklist');rememberCollapse('v3-sa-30',false);renderAll()""")
+    page.wait_for_timeout(600)
+    lb = js("""const b=document.getElementById('lin-shell-bar');return b&&!b.hidden?[...b.querySelectorAll('.access-chip')].map(c=>c.textContent+(c.classList.contains('on')?'*':'')):null""")
+    chk('Linux PE tab shows the shell-state bar, nothing picked on a fresh box',
+        lb == ['Dumb reverse shell', 'Full TTY (upgraded)', 'SSH creds / key'], str(lb))
+    chk('no PTY notes before a state is picked', js("return document.querySelectorAll('.pty-note').length") == 0)
+    js("[...document.querySelectorAll('#lin-shell-bar .access-chip')].find(c=>c.textContent==='Dumb reverse shell').click()"); page.wait_for_timeout(500)
+    notes = js("""return [...document.querySelectorAll('.pty-note')].map(n=>n.closest('.cmd-block').querySelector('code.cmd-code').textContent)""")
+    chk('dumb shell: sudo/su lines carry the PTY note, and only those', notes and all(js("return needsPty(arguments[0])", c) for c in notes)
+        and 'sudo -l' in notes and not any('grep -iE' in c or 'sudo -n' in c for c in notes), str(notes[:4]))
+    chk('dumb shell: the bar says upgrade first and links the upgrade card',
+        'upgrade the shell first' in js("return document.getElementById('lin-shell-bar').textContent"))
+    chk('the pick is the box\'s last route', js("return boxLastRoute()") == 'Dumb reverse shell')
+    js("[...document.querySelectorAll('#lin-shell-bar .access-chip')].find(c=>c.textContent==='SSH creds / key').click()"); page.wait_for_timeout(500)
+    chk('SSH: no PTY notes', js("return document.querySelectorAll('.pty-note').length") == 0)
+    js("localStorage.removeItem('oscp-atlas-linshell');setLastRoute('Rev shell (cmd)');renderAll()"); page.wait_for_timeout(400)
+    chk('default from the last route: a reverse shell means dumb', js("return linShellState()") == 'dumb')
+    chk('the bar is not on other tabs', js("setPhase('Standalone: Windows Privilege Escalation');renderAll();const b=document.getElementById('lin-shell-bar');return !b||b.hidden"))
+    js("localStorage.removeItem('oscp-atlas-linshell');localStorage.removeItem('oscp-atlas-lastroute')")
+
     chk('no JS errors', not errors, str(errors))
 
 chk.finish()

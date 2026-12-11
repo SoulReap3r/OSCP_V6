@@ -2480,3 +2480,9 @@ html.dark .kali-badge{background:var(--cat);color:var(--on-accent)}
 .cmd-block.cmd-step .cmd-explain{font-weight:600;color:var(--tx-1,inherit)}
 /* 2026-12-10 (v9): link buttons on a plain step (next tab, the open-it-wide card). */
 .step-links{display:flex;flex-wrap:wrap;gap:var(--s2);margin:var(--s1) 0}
+
+/* 2026-12-11 (v9): Linux PE shell-state bar and the PTY note on sudo/su lines */
+.lin-shell-bar{margin:0 var(--gutter,var(--s5)) var(--s4);flex-wrap:wrap}
+.lin-shell-warn{font-size:var(--fs-xs);font-weight:700;color:var(--warn);margin-left:var(--s3)}
+.pty-note{display:flex;align-items:center;gap:var(--s2);margin:var(--s1) 0;padding:var(--s1) var(--s3);font-size:var(--fs-xs);font-weight:600;
+  color:var(--warn);background:var(--warn-bg);border-left:2px solid var(--warn-line);border-radius:var(--r-sm)}
