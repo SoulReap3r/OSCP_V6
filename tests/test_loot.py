@@ -305,4 +305,29 @@ with atlas(960, 1500) as (page, js, qsa, texts, attrs, errors):
     chk('Reference mode brings the 17 alternatives back', ref)
     real = [e for e in errors if 'fonts.g' not in e]
     chk('no JS errors in the hash-formats section', not real, str(real[:3]))
+
+    # ── v9: AD "Pass-the-hash & hash cracking" keeps user + hash from one cred ──
+    PH = '.task-card[data-id="v3-ad-6"]'
+    def ph_cmds():
+        return js("""return [...document.querySelectorAll('""" + PH + """ code.cmd-code')].map(c=>c.textContent)""")
+    js("""state={version:2,active:0,workspaces:[{...fresh('MS01'),target:'10.0.0.9',domain:'corp.local',role:'member'}],
+          loot:{creds:[{user:'Administrator',secret:'Adm1nPw!',kind:'password',scope:'local',machine:'MS01'},
+                       {user:'celia.almeda',secret:'aad3b435b51404eeaad3b435b51404ee:e728ecbadfb02f51ce8eed753f3ff3fd',kind:'ntlm',scope:'domain',machine:'MS01',active:true}],flags:[]},
+          domainChecks:{},credVal:{}};save();fields();phase='AD Set: 6 Spray & Paths';setPage('checklist');renderAll();
+          document.querySelector('""" + PH + """').classList.remove('collapsed');renderAll()""")
+    page.wait_for_timeout(400)
+    cmds = ph_cmds()
+    pth = [c for c in cmds if 'e728ecbadfb02f51ce8eed753f3ff3fd' in c]
+    chk('every line carrying celia\'s hash names celia, never Administrator',
+        pth and all('celia.almeda' in c and 'Administrator' not in c for c in pth), str(pth))
+    chk('the hashcat line reads ~/loot/hashes.txt with an installed rule file',
+        any(c.startswith('hashcat -m 1000 ~/loot/hashes.txt') and 'best66.rule' in c for c in cmds), str([c for c in cmds if c.startswith('hashcat')]))
+    js("""state.loot.creds.forEach(c=>c.active=c.user==='Administrator');save();renderAll();
+          document.querySelector('""" + PH + """').classList.remove('collapsed');renderAll()""")
+    page.wait_for_timeout(300)
+    ps = next((c for c in ph_cmds() if c.startswith('impacket-psexec -hashes')), '')
+    chk('a password cred: psexec PtH shows <NTHASH>, never another cred\'s hash',
+        '<NTHASH>' in ps and 'e728' not in ps, ps)
+    chk('the card says a local hash only works on its own box',
+        'LOCAL account hash only works on its own box' in js("""return document.querySelector('""" + PH + """').textContent"""))
 chk.finish()
