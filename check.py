@@ -527,6 +527,21 @@ def check_winpeas_home(data):
      if hit else ok('winPEAS is downloaded on its home card only'))
 
 
+# 2026-12-12: tools stage in the shell user's own %TEMP%. Confirmed on MS01:
+# C:\Windows\Temp is not writable for a low-priv user there, %TEMP% is. Any
+# on-box line (not a Kali line, not a step or sample) that names
+# C:\Windows\Temp fails - unless it carries elevated:true, which marks a line
+# that only ever runs as admin / SYSTEM (where C:\Windows\Temp is writable).
+WINTEMP = re.compile(r'C:[\\/]Windows[\\/]Temp', re.I)
+KALI_LINE = re.compile(r'^(impacket-|cd ~/evil|smbclient |nxc |evil-winrm |xfreerdp|sudo |proxychains)')
+def check_windows_temp(data):
+    hit = [f"{i['id']}: {c['cmd'][:80]}" for i, c in all_cmds(data)
+           if isinstance(c, dict) and WINTEMP.search(c.get('cmd') or '') and not c.get('step')
+           and c.get('env') != 'kali' and not KALI_LINE.match(c.get('cmd') or '') and not c.get('elevated')]
+    (bad(f'{len(hit)} on-box lines stage in C:\\Windows\\Temp - use %TEMP% (elevated:true only for admin/SYSTEM-only lines)', hit)
+     if hit else ok('every on-box download/run/check stages in %TEMP% (C:\\Windows\\Temp only on elevated:true lines)'))
+
+
 def main():
     quick = '--quick' in sys.argv
     data = json.load(io.open(CURR_JSON, encoding='utf-8'))
@@ -549,6 +564,7 @@ def main():
     check_ps_amp(data)
     check_dup_lines(data)
     check_evilwinrm_slash(data)
+    check_windows_temp(data)
     check_dangling_refs(data)
     if quick:
         print('  skip  per-command shell parsing (--quick)')

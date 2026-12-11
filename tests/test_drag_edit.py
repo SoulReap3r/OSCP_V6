@@ -103,8 +103,8 @@ with atlas(960, 1200) as (page, js, qsa, texts, attrs, errors):
     chk('Reset text restores the original', js("const i=data.find(i=>i.id===arguments[0]);return i.title===i._orig.title&&!(arguments[0] in state.edits)", a))
 
     # ── commands inside a card: reorder, edit the text above, edit the warning ──
-    WF = 'v4-wpe-read'   # a plain (unsectioned) workflow card with an install line
-    WPH = 'Standalone: Windows Privilege Escalation'
+    WF = 'v6-exp-userspray'   # a plain (unsectioned) workflow card (v4-wpe-read, the old pick, was deleted 2026-12-12)
+    WPH = 'Standalone: Service Exploitation'
     js("phase=arguments[0];renderAll()", WPH); page.wait_for_timeout(600)
     js("rememberCollapse(arguments[0],false);renderAll()", WF); page.wait_for_timeout(600)
     CARD = '.task-card[data-id^="' + WF + '"]'
@@ -146,7 +146,7 @@ with atlas(960, 1200) as (page, js, qsa, texts, attrs, errors):
     js("setCmdEdit(arguments[0],'0','');setCmdEdit(arguments[0],'w0','')", WF); page.wait_for_timeout(500)
     chk('reset text clears the override', js("return !state.edits[arguments[0]]", WF))
 
-    js("setCardEdits(arguments[0],{title:'Kept title'})", WF); page.wait_for_timeout(400)
+    js("setCardEdits(arguments[0],{title:'Kept title',install:'Seeded install line'})", WF); page.wait_for_timeout(400)   # the card has no install line of its own
     js("document.querySelector('" + CARD + " .wf-install').click()"); page.wait_for_timeout(300)
     chk('clicking the red install line opens it for editing', js("return !!document.querySelector('" + CARD + " .wf-divider .expl-input')"))
     js("setCardEdits(arguments[0],{install:'Bring mimikatz from /opt/tools instead'})", WF); page.wait_for_timeout(600)
@@ -185,7 +185,7 @@ with atlas(960, 1200) as (page, js, qsa, texts, attrs, errors):
     okeys = js("return [...document.querySelectorAll('" + OC + " .cmd-list .cmd-block')].map(b=>b.dataset.key)")
     chk('and appears on the other card with a moved key', any(k.startswith('m:' + WF + ':w0') for k in okeys), str(okeys))
     chk('with a "from" tag naming the source card', any(t.startswith('from: ') for t in texts(OC + ' .cmd-from')))
-    chk('its command text came with it', w0txt == js("return document.querySelector('" + OC + " .cmd-block[data-key^=\"m:\"] code.cmd-code').textContent"))
+    chk('its command text came with it', js("return sub(arguments[0])", w0txt) == js("return document.querySelector('" + OC + " .cmd-block[data-key^=\"m:\"] code.cmd-code').textContent"))
     chk('its select offers a return to the source', js("return [...document.querySelector('" + OC + " .cmd-block[data-key^=\"m:\"] .cmd-move').options].some(o=>o.textContent.includes('Return to'))"))
     chk('every select lists other cards grouped by tab', js("return [...document.querySelector('" + OC + " .cmd-block .cmd-move').querySelectorAll('optgroup')].some(g=>g.label.startsWith('To card in:'))"))
     js("setCmdEdit(arguments[0],'w0','Edited while away')", WF); page.wait_for_timeout(600)
