@@ -230,7 +230,15 @@ with atlas(960, 1500) as (page, js, qsa, texts, attrs, errors):
         '~/loot/domain_users.txt' in out and '~/loot/passwords.txt' in out and 'corp.local' in out
         and '--continue-on-success' in out and '--local-auth' not in out, out)
     outp = js(r"""return sub("nxc_plus -t $IP -u user -p '<PASS>'")""")
-    chk('nxc_plus lines are sprayed too', '~/loot/domain_users.txt' in outp and outp.startswith('nxc_plus'), outp)
+    chk('nxc_plus lines are sprayed too, in nxc_plus syntax (-U/-P, --spray, no nxc-only flags)',
+        outp.startswith('nxc_plus') and '-U ~/loot/domain_users.txt' in outp and '-P ~/loot/passwords.txt' in outp
+        and '--spray' in outp and '--continue-on-success' not in outp and '--local-auth' not in outp, outp)
+    js("const s=$('cfg-cred');s.value='L:lu-h';s.onchange()"); page.wait_for_timeout(150)
+    outpl = js(r"""return sub("nxc_plus -t $IP -u user -p '<PASS>' -d '<DOMAIN>'")""")
+    chk('local+hash pair on nxc_plus: -U local_users, -H hashes, no -d, no --local-auth (it runs the local pass itself)',
+        '-U ~/loot/local_users.txt' in outpl and '-H ~/loot/hashes.txt' in outpl and ' -d ' not in outpl
+        and '--local-auth' not in outpl and '--spray' in outpl, outpl)
+    js("const s=$('cfg-cred');s.value='L:du-pw';s.onchange()"); page.wait_for_timeout(150)
     js("const s=$('cfg-cred');s.value='L:lu-h';s.onchange()"); page.wait_for_timeout(200)
     outh = js(r"""return sub("nxc smb $IP -u user -p '<PASS>'")""")
     chk('local+hashes pair uses -H, local_users and --local-auth, no -d',
@@ -330,4 +338,24 @@ with atlas(960, 1500) as (page, js, qsa, texts, attrs, errors):
         '<NTHASH>' in ps and 'e728' not in ps, ps)
     chk('the card says a local hash only works on its own box',
         'LOCAL account hash only works on its own box' in js("""return document.querySelector('""" + PH + """').textContent"""))
+    # ── v9: spray blocks lead with nxc_plus, plain nxc as fallback ───────────────
+    PS = '.task-card[data-id="v3-ad-5"]'
+    js("""state={version:2,active:0,workspaces:[{...fresh('DC01'),target:'10.0.0.1',domain:'corp.local',role:'dc'},
+          {...fresh('MS01'),target:'10.0.0.2',domain:'corp.local',role:'member'}],
+          loot:{creds:[{user:'celia.almeda',secret:'Cel1aPw!',kind:'password',scope:'domain',machine:'MS01',active:true}],flags:[]},
+          domainChecks:{},credVal:{}};save();fields();phase='AD Set: 6 Spray & Paths';setPage('checklist');renderAll();
+          document.querySelector('""" + PS + """').classList.remove('collapsed');renderAll()""")
+    page.wait_for_timeout(400)
+    sp = js("""return [...document.querySelectorAll('""" + PS + """ .cmd-list > .cmd-block code.cmd-code')].map(c=>c.textContent)""")
+    chk('Password spraying: nxc_plus is the first spray line, plain nxc right after it',
+        len(sp) >= 3 and sp[1].startswith('nxc_plus') and sp[2].startswith('nxc smb'), str(sp[:3]))
+    chk('the spray pairs the Active cred password (<PASS>), not a hardcoded guess',
+        "'Cel1aPw!'" in sp[1] and "'Cel1aPw!'" in sp[2] and 'Password123!' not in sp[1] + sp[2], str(sp[1:3]))
+    chk('spray lines read ~/loot/domain_users.txt', '~/loot/domain_users.txt' in sp[1] and '~/loot/domain_users.txt' in sp[2])
+    chk('the guesses survive as alternatives',
+        js("return data.find(i=>i.id==='v3-ad-5').alternatives.some(a=>a.cmd.includes(\"'Password123!'\"))"))
+    csv = js(r"""return sub('nxc_plus -t $ALL_IPS_CSV -u x -p y')""")
+    chk('$ALL_IPS_CSV gives nxc_plus one comma-separated -t', '-t 10.0.0.1,10.0.0.2 ' in csv, csv)
+    real = [e for e in errors if 'fonts.g' not in e]
+    chk('no JS errors in the spray-block section', not real, str(real[:3]))
 chk.finish()

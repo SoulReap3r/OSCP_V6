@@ -665,15 +665,27 @@ function setSprayPair(id){loot().spray=id||''}
    --local-auth (local) or -d <DOMAIN> (domain). Enumeration lines (-u ''/guest,
    empty secret) are left alone. */
 function sprayListSub(cmd,p){
-  if(!/\bnxc(?:_plus)?\b/.test(cmd))return cmd;
-  if(/-u\s+guest\b/.test(cmd)||/-u\s+''/.test(cmd))return cmd;
-  if(!/-[pH]\s+\S/.test(cmd)||/-p\s+''/.test(cmd))return cmd;   // no usable secret -> enum line
+  const plus=/\bnxc_plus\b/.test(cmd);
+  if(!plus&&!/\bnxc\b/.test(cmd))return cmd;
+  if(/-[uU]\s+guest\b/.test(cmd)||/-[uU]\s+''/.test(cmd))return cmd;
+  if(!/-[pPH]\s+\S/.test(cmd)||/-[pP]\s+''/.test(cmd))return cmd;   // no usable secret -> enum line
   const U='~/loot/'+p.users,S='~/loot/'+p.secrets;
+  const V="(?:'[^']*'|\"[^\"]*\"|\\S+)";
   let out=cmd
-    .replace(/-u\s+(?:'[^']*'|"[^"]*"|\S+)/,'-u '+U)
-    .replace(/-[pH]\s+(?:'[^']*'|"[^"]*"|\S+)/,(p.hash?'-H ':'-p ')+S);
+    .replace(new RegExp('-[uU]\\s+'+V),(plus?'-U ':'-u ')+U)
+    .replace(new RegExp('-[pPH]\\s+'+V),(p.hash?'-H ':(plus?'-P ':'-p '))+S);
+  /* 2026-12-11 (v9): nxc_plus runs a domain AND a local pass for every Windows
+     protocol and never stops at a hit, so it takes no --local-auth and no
+     --continue-on-success (argparse rejects both). It sprays with --spray. */
+  if(plus){
+    out=out.replace(/\s--local-auth\b/g,'').replace(/\s--continue-on-success\b/g,'');
+    if(p.dom){if(!/\s-d\s/.test(out))out+=" -d '<DOMAIN>'"}
+    else out=out.replace(new RegExp('\\s-d\\s+'+V),'');
+    if(!/--spray\b/.test(out))out+=' --spray';
+    return out;
+  }
   if(p.dom){out=out.replace(/\s--local-auth\b/,'');if(!/\s-d\s/.test(out))out+=" -d '<DOMAIN>'"}
-  else{out=out.replace(/\s-d\s+(?:'[^']*'|"[^"]*"|\S+)/,'');if(!/--local-auth\b/.test(out))out+=' --local-auth'}
+  else{out=out.replace(new RegExp('\\s-d\\s+'+V),'');if(!/--local-auth\b/.test(out))out+=' --local-auth'}
   if(!/--continue-on-success\b/.test(out))out+=' --continue-on-success';
   return out;
 }
@@ -740,6 +752,8 @@ function sub(text,cred,item){
   const allIps=(state.workspaces||[]).filter(m=>isAd(m)===isAd(w))
     .map(m=>(m.target||'').trim()).filter(Boolean);
   const allIpsStr=allIps.length?[...new Set(allIps)].join(' '):(target!=='$IP'?target:'$ALL_IPS');
+  // $ALL_IPS_CSV = the same set comma-separated, for nxc_plus -t (one argument)
+  const allIpsCsv=allIps.length?[...new Set(allIps)].join(','):(target!=='$IP'?target:'$ALL_IPS_CSV');
   // Default to the active cred (the one you're currently operating as) when a
   // specific cred isn't passed for this render. While a spray list pair is the
   // Active cred, a single-target line (not nxc/nxc_plus) can't take a list file,
@@ -754,6 +768,7 @@ function sub(text,cred,item){
     .replace(/\$DC_HOST\b/g,dcHost)
     .replace(/\$DC_IP\b/g,dcIp)
     .replace(/\$SUBNET\b/g,subnet)
+    .replace(/\$ALL_IPS_CSV\b/g,allIpsCsv)
     .replace(/\$ALL_IPS\b/g,allIpsStr)
     .replace(/\$IP\b/g,target)
     .replace(/ATTACKER_IP/g,attacker)
@@ -1179,7 +1194,7 @@ function isCollapsed(id,status){
 /* Minimal dependency-free shell tokeniser. Builds DOM nodes, never innerHTML. */
 /* Unfilled placeholders inside a quoted string or a word ('<PASS>', //$IP/<SHARE>)
    still need to stand out, so they are split out of the surrounding token. */
-const UNSET_RE=/<[A-Z][A-Z0-9_]*>|\$(?:IP|DC_IP|DC_HOST|HOSTNAME|SUBNET|ALL_IPS|PORT)\b|\bATTACKER_IP\b/g;
+const UNSET_RE=/<[A-Z][A-Z0-9_]*>|\$(?:IP|DC_IP|DC_HOST|HOSTNAME|SUBNET|ALL_IPS_CSV|ALL_IPS|PORT)\b|\bATTACKER_IP\b/g;
 function unsetTok(t){const n=el('span',t,'tok-unset');n.title='Not set yet - fill it in on the machine or in Loot';return n}
 function highlightUnsetIn(text,cls){
   const wrap=el('span',null,cls||undefined);
@@ -1196,7 +1211,7 @@ function highlightCmd(text){
   text.split('\n').forEach((line,li)=>{
     if(li)frag.append(document.createTextNode('\n'));
     if(line.trim().startsWith('#')){frag.append(el('span',line,'tok-note'));return}
-    const re=/(\s+)|(<[A-Z][A-Z0-9_]*>|\$(?:IP|DC_IP|DC_HOST|HOSTNAME|SUBNET|ALL_IPS|PORT)\b|\bATTACKER_IP\b)|("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*')|(\$\{?[A-Za-z_][A-Za-z0-9_]*\}?)|(\|\||&&|[|;><]+)|(--?[A-Za-z][A-Za-z0-9_-]*)|([^\s|;><]+)/g;
+    const re=/(\s+)|(<[A-Z][A-Z0-9_]*>|\$(?:IP|DC_IP|DC_HOST|HOSTNAME|SUBNET|ALL_IPS_CSV|ALL_IPS|PORT)\b|\bATTACKER_IP\b)|("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*')|(\$\{?[A-Za-z_][A-Za-z0-9_]*\}?)|(\|\||&&|[|;><]+)|(--?[A-Za-z][A-Za-z0-9_-]*)|([^\s|;><]+)/g;
     let m,expectCmd=true;
     while((m=re.exec(line))!==null){
       if(m[1]){frag.append(document.createTextNode(m[1]));continue}

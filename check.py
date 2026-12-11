@@ -312,6 +312,21 @@ def check_pth(data):
      if bad_lines else ok('every pass-the-hash line passes a hash (-hashes / -H / /pth:)'))
 
 
+# nxc_plus is not nxc: it runs the domain and the local pass itself and never
+# stops at a hit, so --local-auth / --continue-on-success make argparse exit,
+# and there is no --full. Its -t is ONE argument (comma-separated), so the
+# space-separated $ALL_IPS splits into stray positionals - use $ALL_IPS_CSV.
+NXCPLUS_BAD = re.compile(r'--local-auth\b|--continue-on-success\b|--full\b|\$ALL_IPS\b(?!_)')
+def check_nxcplus(data):
+    hit = []
+    for i, c in all_cmds(data):
+        cmd = c['cmd'] if isinstance(c, dict) else str(c)
+        if re.match(r'\s*nxc_plus\b', cmd) and NXCPLUS_BAD.search(cmd):
+            hit.append(f"{i['id']}: {cmd[:80]}")
+    (bad(f'{len(hit)} nxc_plus lines use flags it does not take', hit)
+     if hit else ok('nxc_plus lines use only its own flags (no --local-auth / --continue-on-success / --full, -t as CSV)'))
+
+
 def main():
     quick = '--quick' in sys.argv
     data = json.load(io.open(CURR_JSON, encoding='utf-8'))
@@ -327,6 +342,7 @@ def main():
     check_arrow_tab_names(data)
     check_user_switch(data)
     check_pth(data)
+    check_nxcplus(data)
     if quick:
         print('  skip  per-command shell parsing (--quick)')
     else:

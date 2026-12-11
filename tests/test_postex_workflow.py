@@ -113,10 +113,12 @@ with atlas(960, 1200) as (page, js, qsa, texts, attrs, errors):
     lx = lview('Root shell on the box')
     chk('linux root-shell route: TTY, then the flag, no sudo',
         lx['steps'][0][1].startswith("python3 -c 'import pty") and lx['steps'][1][1].startswith('cat /root/proof.txt') and 'sudo -i' not in lx['all'], str(lx['steps'][:3]))
-    lorder = ['john shadow', 'id_rsa', 'bash_history', 'authorized_keys', "grep -ri 'password", 'krb5', 'ss -tlnp', 'nxc ssh 10.0.0.5', 'ssh -i']
+    lorder = ['john shadow', 'id_rsa', 'bash_history', 'authorized_keys', "grep -ri 'password", 'krb5', 'ss -tlnp', 'nxc_plus -t 10.0.0.5', 'ssh -i']
     after = [c for _, c in lx['steps'][3:]]
     chk('linux: crack > keys > history > loot > domain check > position > spray > keys out, in that order',
         all(k in c for k, c in zip(lorder, after)) and len(after) == len(lorder), str([c[:30] for c in after]))
+    chk('linux spray: plain nxc ssh is folded under nxc_plus as the fallback',
+        js("""return [...document.querySelectorAll(arguments[0]+' .fallback-wrap .cmd-block')].some(b=>b.querySelector('code.cmd-code').textContent.startsWith('nxc ssh'))""", L))
     js("localStorage.removeItem('oscp-atlas-access');localStorage.removeItem('oscp-atlas-lastroute')")
     js("phase=arguments[0];renderAll()", PH); page.wait_for_timeout(600)
 
