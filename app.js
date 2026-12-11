@@ -814,9 +814,16 @@ function sub(text,cred,item){
          for a reason you cannot see on screen - which is worse than a command
          that is visibly not ready. */
       const tool=(out.trim().split(/\s+/)[0]||'').split('/').pop();
-      if(/^impacket-/.test(tool))
+      if(/^impacket-/.test(tool)){
         // DOM/<USER>:<PASS>@HOST  ->  DOM/<USER>@HOST -hashes :NT
         out=out.replace(new RegExp(":'?"+PW+"'?@(\\S+)",'g'),(m,host)=>'@'+host+' -hashes :'+nt);
+        /* 2026-12-11 (v9): GetUserSPNs / GetNPUsers / secretsdump take the
+           credential without @host: DOM/<USER>:<PASS> -dc-ip -> DOM/<USER> -hashes :NT */
+        out=out.replace(new RegExp(":'?"+PW+"'?(?=\\s|$)",'g'),()=>' -hashes :'+nt);
+      }
+      // bloodhound-python authenticates with --hashes LM:NT; empty LM half.
+      if(tool==='bloodhound-python')
+        out=out.replace(new RegExp("-p '?"+PW+"'?",'g'),()=>"--hashes ':"+nt+"'");
       if(tool==='evil-winrm'||tool==='nxc_plus'
          ||((tool==='nxc'||tool==='netexec')&&/^\S+\s+(smb|winrm|wmi|mssql|ldap|rdp)\b/.test(out)))
         out=out.replace(new RegExp("-p '?"+PW+"'?",'g'),()=>"-H '"+nt+"'");

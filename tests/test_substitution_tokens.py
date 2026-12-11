@@ -58,6 +58,13 @@ with atlas(1500, 1400) as (page, js, qsa, texts, attrs, errors):
     chk('nxc -p <PASS> becomes -H NT', out == "nxc smb 192.0.2.10 -u Administrator -H '31d6cfe0d16ae931b73c59d7e0c089c0'", out)
     chk('<HASH> takes the NT half only', sub('evil-winrm -i <IP> -u <USER> -H <HASH>')
         == 'evil-winrm -i 192.0.2.10 -u Administrator -H 31d6cfe0d16ae931b73c59d7e0c089c0')
+    out = sub("impacket-GetUserSPNs '<DOMAIN>'/'<USER>':'<PASS>' -dc-ip 192.0.2.1 -request")
+    chk('impacket without @host (GetUserSPNs) takes -hashes :NT',
+        out == "impacket-GetUserSPNs 'corp.local'/'Administrator' -hashes :31d6cfe0d16ae931b73c59d7e0c089c0 -dc-ip 192.0.2.1 -request", out)
+    out = sub("bloodhound-python -u '<USER>' -p '<PASS>' -d '<DOMAIN>' -ns 192.0.2.1 -c All --zip")
+    chk('bloodhound-python -p <PASS> becomes --hashes :NT',
+        out == "bloodhound-python -u 'Administrator' --hashes ':31d6cfe0d16ae931b73c59d7e0c089c0' -d 'corp.local' -ns 192.0.2.1 -c All --zip", out)
+    chk('net rpc leaves <PASS> unfilled for a hash cred', '<PASS>' in sub("net rpc group members 'Domain Admins' -U '<DOMAIN>/<USER>%<PASS>' -S 192.0.2.1"))
 
     # ── unset placeholders are marked in the rendered card ───────────────────
     setup([])

@@ -452,6 +452,15 @@ def check_dup_titles(data):
      if hit else ok('no duplicate card title in a phase (role twins excepted)'))
 
 
+# An entry with no cmd renders an empty code box unless it is step:true, which
+# the page shows as a plain instruction line (no <pre>, no copy button).
+def check_empty_cmd(data):
+    hit = [f"{i['id']}: {(c.get('explanation') or '')[:60]}" for i, c in all_cmds(data)
+           if isinstance(c, dict) and not (c.get('cmd') or '').strip() and not c.get('step')]
+    (bad(f'{len(hit)} command entries have an empty cmd without step:true', hit)
+     if hit else ok('every empty cmd entry is a step:true instruction'))
+
+
 def main():
     quick = '--quick' in sys.argv
     data = json.load(io.open(CURR_JSON, encoding='utf-8'))
@@ -464,6 +473,7 @@ def main():
     check_links(data)
     check_rule_files(data)
     check_dup_titles(data)
+    check_empty_cmd(data)
     check_served(data)
     check_ad_tab_names(data)
     check_arrow_tab_names(data)
