@@ -541,6 +541,54 @@ def check_windows_temp(data):
      if hit else ok('every on-box download/run/check stages in %TEMP% (C:\\Windows\\Temp only on elevated:true lines)'))
 
 
+# 2026-12-12: samples (real tool output rendered as a box inside a READ step)
+# are a step field, not a numbered step of their own. Fail the three ways this
+# has gone wrong before: a leftover "What the ... output looks like" step, a
+# sample field on a non-step, or a sample rendered through the command tokenizer.
+def check_samples(data):
+    hit = []
+    for i in data:
+        for k in ('commands', 'alternatives'):
+            for o in i.get(k) or []:
+                exp = (o.get('explanation') or '')
+                if exp.startswith('What the ') and 'output looks like' in exp:
+                    hit.append(f"{i['id']}: leftover 'What the ... output looks like' step")
+                if o.get('sample'):
+                    if not o.get('step'):
+                        hit.append(f"{i['id']}: sample on a non-step (would get its own number)")
+                    if (o.get('cmd') or '').strip():
+                        hit.append(f"{i['id']}: sample alongside a real cmd (would render through the tokenizer)")
+    (bad(f'{len(hit)} sample-rendering problems', hit)
+     if hit else ok('every sample is a field on a step, never its own numbered command'))
+
+
+# 2026-12-12: flag two cards in distinct roles (e.g. standalone vs ad) whose
+# visible commands overlap by more than 50% - usually one was copied from the
+# other and will drift. check_dup_lines already covers whole-tab identical
+# lines; this is the cross-role variant.
+def check_card_overlap(data):
+    def cmds(x):
+        return {(c.get('cmd') or '').strip() for c in (x.get('commands') or []) + (x.get('alternatives') or []) if (c.get('cmd') or '').strip()}
+    pairs = []
+    for i, a in enumerate(data):
+        for b in data[i+1:]:
+            # only compare pairs likely to overlap by intent: close ids or same bare id
+            ai, bi = a['id'], b['id']
+            if not (ai.replace('-standalone','') == bi.replace('-standalone','')
+                    or ai.endswith('-standalone') and ai[:-len('-standalone')] == bi
+                    or bi.endswith('-standalone') and bi[:-len('-standalone')] == ai):
+                continue
+            ca, cb = cmds(a), cmds(b)
+            if not ca or not cb:
+                continue
+            shared = ca & cb
+            overlap = 100 * len(shared) // max(len(ca), len(cb))
+            if overlap > 50:
+                pairs.append(f"{ai} vs {bi}: {overlap}% overlap ({len(shared)} shared / {max(len(ca), len(cb))} max)")
+    (bad(f'{len(pairs)} card pairs overlap > 50% of their commands', pairs)
+     if pairs else ok('no near-duplicate card pairs (standalone vs ad twins)'))
+
+
 def main():
     quick = '--quick' in sys.argv
     data = json.load(io.open(CURR_JSON, encoding='utf-8'))
@@ -565,6 +613,8 @@ def main():
     check_evilwinrm_slash(data)
     check_windows_temp(data)
     check_dangling_refs(data)
+    check_samples(data)
+    check_card_overlap(data)
     if quick:
         print('  skip  per-command shell parsing (--quick)')
     else:

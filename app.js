@@ -2848,16 +2848,15 @@ function renderChecklist(){
         cmdBlock.append(lr)}
       /* 2026-12-12 (v9): a step can carry an EXAMPLE OUTPUT block (real winPEAS
          lines etc.) - rendered as a box INSIDE the step, under the link buttons.
-         Mono font like cmd-code, lighter grey than the cmd box, thin border,
-         small label on top. No copy/verdict/move/output buttons. A sampleNote
-         field renders as a small muted prose line below the box. The box is
-         never its own numbered step (it belongs to the step above it). */
+         Mono like .cmd-code, mid-grey background (lighter than the black cmd
+         box), thin border, label with a middot on top. The box is a <pre> with
+         the literal text as textContent - never passed through the command
+         tokenizer, never a numbered step of its own. A sampleNote field
+         renders below the box as normal small prose. */
       if(typeof cmd.sample==='string'&&cmd.sample){
-        const box=el('div',null,'sample-box');
-        box.append(el('div',"EXAMPLE OUTPUT, DON'T RUN",'sample-label'));
-        box.append(el('pre',cmd.sample,'sample-pre'));
-        cmdBlock.append(box);
-        if(cmd.sampleNote)cmdBlock.append(el('div',cmd.sampleNote,'sample-note'));
+        cmdBlock.append(el('div',"EXAMPLE OUTPUT · DON'T RUN",'cmd-sample-label'));
+        cmdBlock.append(el('pre',cmd.sample,'cmd-sample'));
+        if(cmd.sampleNote)cmdBlock.append(el('div',cmd.sampleNote,'cmd-sample-note'));
       }
       /* 2026-12-10 (v9): a Kali line on a card you mostly work from the target
          looks different, so it is not typed into the evil-winrm prompt. */
