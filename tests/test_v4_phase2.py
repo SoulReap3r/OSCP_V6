@@ -445,13 +445,10 @@ try:
     check('overlapping tasks cross-reference each other',
           js("return window.__CURRICULUM__.filter(i=>i.seeAlso&&i.seeAlso.length).length") >= 8,
           js("return window.__CURRICULUM__.filter(i=>i.seeAlso&&i.seeAlso.length).length"))
-    check('the duplicated ligolo card was slimmed, not deleted',
+    check('the duplicated ligolo stub was removed; v3-pivot-0 is now card 1 of AD Set: 4 Pivot',
           js("""return (()=>{const a=window.__CURRICULUM__.find(i=>i.id==='v3-ad-8'),
              b=window.__CURRICULUM__.find(i=>i.id==='v3-pivot-0');
-             // the reference card dropped its stray "clip " prefixes and keeps the NIC check in its description
-             const ac=(a.commands||[]).concat(a.alternatives||[]).map(c=>c.cmd.replace(/^clip /,'')).filter(c=>!/^ipconfig/.test(c));
-             const bc=new Set((b.commands||[]).concat(b.alternatives||[]).map(c=>c.cmd));
-             return ac.length<=4 && ac.every(c=>bc.has(c));})()"""))
+             return !a && b && b.phase==='AD Set: 4 Pivot' && b.priority===10;})()"""))
 
     # ── per-command marks: tick/cross glyph and strike-through ─────────────
     js("setPhase('AD Set: 5 Find next host');setPage('checklist')"); wait(1600)

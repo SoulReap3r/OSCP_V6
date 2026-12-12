@@ -163,6 +163,31 @@ def check_links(data):
      if bad_links else ok('reference links match their task topic'))
 
 
+# 2026-12-12 (v9): seeAlso / inline step links / lead-next / jumpToCard targets
+# must resolve to a card that exists. Catches dead refs after a card is deleted
+# or a tab is removed.
+def check_dangling_refs(data):
+    ids = {i['id'] for i in data}
+    bad_refs = []
+    for i in data:
+        for s in i.get('seeAlso') or []:
+            if s.get('id') and s['id'] not in ids:
+                bad_refs.append(f"{i['id']}: seeAlso -> {s['id']} (missing)")
+        for k in ('commands', 'alternatives'):
+            for o in i.get(k) or []:
+                for lid, _ in (o.get('links') or []):
+                    if lid not in ids:
+                        bad_refs.append(f"{i['id']} ({k} link): {lid} (missing)")
+        for L in i.get('leads') or []:
+            if L.get('next') and L['next'] not in ids:
+                bad_refs.append(f"{i['id']} (lead): {L['next']} (missing)")
+        for d in i.get('decision') or []:
+            if d.get('next') and d['next'] not in ids:
+                bad_refs.append(f"{i['id']} (decision): {d['next']} (missing)")
+    (bad(f'{len(bad_refs)} refs point at a card that no longer exists', bad_refs)
+     if bad_refs else ok('every seeAlso / link / lead / decision points at a card that exists'))
+
+
 def check_shell(data):
     n = 0
     broken = []
@@ -519,6 +544,7 @@ def main():
     check_ps_amp(data)
     check_dup_lines(data)
     check_evilwinrm_slash(data)
+    check_dangling_refs(data)
     if quick:
         print('  skip  per-command shell parsing (--quick)')
     else:

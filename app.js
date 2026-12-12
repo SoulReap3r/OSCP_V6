@@ -1084,8 +1084,9 @@ const AD_BRANCH={label:'7 If spray fails',phases:['Standalone: Service Enumerati
 /* A one-line banner over a tab's cards. go: a tab to switch to; links: cards
    (in any tab) to open. adOnly: only when this box is in the AD set. */
 const PHASE_BANNERS={
-  'AD Set: 4 Pivot':{text:'Dual-homed host? Tunnel before you look for the next one. The full references live in Reference:',
-    links:[['v3-pivot-0','Ligolo-ng — the pivot to reach for first'],['v3-ref-3d','Double pivoting (multi-hop)']]},
+  /* 2026-12-12 (v9): Reference: Pivoting & Tunneling merged into this tab -
+     the pivot refs are not in a separate Reference tab any more. */
+  'AD Set: 4 Pivot':{text:'Dual-homed host? Tunnel before you look for the next one. Ligolo first; chisel is the SOCKS fallback; the rest of the chains sit below.'},
   'AD Set: 6 Spray & Paths':{text:'Spray every dumped credential and hash across every internal host first - then BloodHound paths.'},
   'AD Set: 8 Move to next host':{text:'Loop: once you are on the new host, switch the workbook to it and go back to 2 Escalate.',
     go:['Standalone: Windows Privilege Escalation','↻ Back to 2 Escalate'],cls:'loop'},
@@ -1497,12 +1498,12 @@ function looseEnds(){
     act:go('v3-sa-14e')});
 
   // 5. A second subnet recorded and no tunnel started anywhere.
-  const PIVOT=['v3-ad-8','v3-ad-9','v3-pivot-0'];
+  const PIVOT=['v3-ad-9','v3-pivot-0'];  // 2026-12-12: v3-ad-8 stub removed, v3-pivot-0 lives in 4 Pivot now
   const tunnelled=ws.some(m=>PIVOT.some(id=>((m.checks||{})[id]||{}).status&&(m.checks||{})[id].status!=='todo'));
   for(const m of ws){
     const sub=(m.subnets||[]).map(x=>x.cidr).filter(Boolean);
     if(sub.length&&!tunnelled){
-      out.push({text:m.name+' sees '+sub[0]+' and no tunnel is started.',act:go('v3-ad-8')});break;
+      out.push({text:m.name+' sees '+sub[0]+' and no tunnel is started.',act:go('v3-pivot-0')});break;
     }
   }
 
