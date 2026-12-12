@@ -370,7 +370,7 @@ with atlas(960, 1200) as (page, js, qsa, texts, attrs, errors):
         chk('its Kali lines sit together after the on-box lines, none interleaved', first > 0 and all(flags[first:]) and not any(flags[:first]), str(flags))
     chk('each Kali line carries the RUN ON KALI badge', all(b == 'RUN ON KALI' for _, k, b in lp if k), str([b for _, k, b in lp if k][:2]))
     chk('no && chaining on the low-priv card', not any('&&' in c for c, _, _ in lp))
-    chk('a Kali-only card shows no badges', js("phase='AD Set: 6 Spray & Paths';renderAll();return document.querySelectorAll('#checks .kali-badge').length") == 0)
+    chk('a Kali-only card shows no badges', js("phase='AD Set: 6 Spray & Paths';renderAll();return document.querySelectorAll('.task-card[data-id=\"v3-ad-3\"] .kali-badge').length") == 0)
     # route pickers default to the box's Access
     js("""phase='AD Set: 4 Pivot';renderAll();document.querySelector('.task-card[data-id="v3-pivot-0"]').classList.remove('collapsed')""")
     page.wait_for_timeout(600)
