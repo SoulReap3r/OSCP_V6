@@ -2357,7 +2357,11 @@ html,body{overflow-x:clip} /* not hidden: that makes body a scroll container and
 .loot-acts{white-space:nowrap}
 .loot-acts button{margin-right:2px;padding:var(--s1) var(--s2)}
 /* 2026-12-10 (v9): dump importer, merged rows, scope dropdown, spray panel */
-.loot-import .muted{max-width:82ch}
+/* 2026-12-12 (v9): let the explanation text fill the full Loot column width -
+   the 82ch cap was fine on a solo monitor but with the Claude Code sidebar
+   open the content column is already narrow, and the cap made the import
+   section look squashed against the full-width section header. */
+.loot-import .muted{max-width:100%}
 .loot-dump-ta{width:100%;box-sizing:border-box;min-height:120px;padding:var(--s3);font-family:var(--font-mono);font-size:var(--fs-xs);background:var(--s-1);border:1px solid var(--line);border-radius:var(--r-sm);color:var(--tx-1);resize:vertical}
 .loot-dump-row{display:flex;gap:var(--s3);align-items:center;flex-wrap:wrap;margin-top:var(--s3)}
 .loot-dump-file{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}
@@ -2385,6 +2389,11 @@ html,body{overflow-x:clip} /* not hidden: that makes body a scroll container and
 .loot-hint{background:var(--warn-bg);border-left:2px solid var(--warn-line);border-radius:var(--r-sm);padding:var(--s3)}
 .loot-hint-lab{font-size:var(--fs-xs);font-weight:700;color:var(--tx-2);margin-bottom:var(--s2)}
 .loot-hint-cmd{margin:2px 0}
+/* 2026-12-12 (v9): hint + spray commands left-align inside their panels.
+   .cmd-code centres single-line commands by default - which looks right in
+   the task cards, but inside a narrow hint box a long one-liner wraps and
+   each visual line centres independently, which looks broken. */
+.loot-hint .cmd-code,.loot-spray-panel .cmd-code{text-align:left}
 .loot-hint-note{margin-top:var(--s2);font-size:var(--fs-xs)}
 /* 2026-12-12 (v9): spray-this-cred button and its inline panel. Toggling the
    button opens the panel directly under the cred row; opening again closes it. */

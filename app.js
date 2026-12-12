@@ -4607,8 +4607,11 @@ function renderWorkbook(){
     if(myNets.length>1)badges.append(el('span','DUAL-HOMED','wb-dual'));
     badges.append(el('span',ROLES[w.role]||ROLES.standalone,'wb-role role-'+w.role));
     if(w.os&&w.os!=='unknown')badges.append(el('span',OSES[w.os],'wb-os'));
+    /* 2026-12-12 (v9): admin label follows the OS - SYSTEM on Windows, ROOT
+       on Linux. Keeps the terminology matching what the user says when they
+       type whoami. */
     if(w.owned&&w.owned.user)badges.append(el('span','USER','wb-own user'));
-    if(w.owned&&w.owned.root)badges.append(el('span','ROOT','wb-own root'));
+    if(w.owned&&w.owned.root)badges.append(el('span',w.os==='windows'?'SYSTEM':'ROOT','wb-own root'));
     top.append(badges);
     tile.append(top);
 
@@ -4865,13 +4868,19 @@ function renderWorkbook(){
         nameT.textContent=m.name||'Machine '+(mi+1);
         g.append(nameT);
 
+        /* 2026-12-12 (v9): when the box's scoring flag for its role is
+           captured (member / DC = proof.txt), the map node turns green and
+           keeps its glow, so the AD set map reads at a glance - green boxes
+           are in the bag, coloured boxes are the remaining work. */
+        const nodeRoleDone = isDC ? hasRoot : (m.role==='member' ? hasRoot : (hasUser&&hasRoot));
+        const nodeColor = nodeRoleDone ? '#3fd98a' : color;
         const rect=document.createElementNS(ns,'rect');
         rect.setAttribute('x',cx-boxW/2);rect.setAttribute('y',BOX_Y);
         rect.setAttribute('width',boxW);rect.setAttribute('height',boxH);
         rect.setAttribute('rx','6');
-        rect.setAttribute('class','ad-node-box');
-        rect.setAttribute('fill',color);rect.setAttribute('fill-opacity','0.15');
-        rect.setAttribute('stroke',color);
+        rect.setAttribute('class','ad-node-box'+(nodeRoleDone?' ad-node-done':''));
+        rect.setAttribute('fill',nodeColor);rect.setAttribute('fill-opacity',nodeRoleDone?'0.28':'0.15');
+        rect.setAttribute('stroke',nodeColor);
         if(hasRoot)rect.setAttribute('filter','url(#glow)');
         g.append(rect);
 
@@ -4893,8 +4902,10 @@ function renderWorkbook(){
           const badge=document.createElementNS(ns,'text');
           badge.setAttribute('x',cx);badge.setAttribute('y',y);
           badge.setAttribute('class','ad-node-owned');
-          badge.textContent=hasRoot?'ROOT ✓':'USER ✓';
-          badge.setAttribute('fill',hasRoot?'#ff5d52':'#ffbe3d');
+          // Windows admin = SYSTEM; Linux admin = root. Matches whoami on the box.
+          const adminLab = m.os==='windows' ? 'SYSTEM' : 'ROOT';
+          badge.textContent=hasRoot?(adminLab+' ✓'):'USER ✓';
+          badge.setAttribute('fill',hasRoot?'#3fd98a':'#ffbe3d');
           g.append(badge);
         }
         if(openPorts.length){
@@ -5542,7 +5553,9 @@ function lootImportSection(lootSec){
   file.onchange=()=>{readFiles(file.files);file.value=''};
   const pick=el('label','Choose file(s)…','loot-dump-pick');pick.setAttribute('for','loot-dump-file');
   row.append(parse,pick);
-  sec.append(ta,row,el('p','Drop mimikatz / nxc .txt or .log, or secretsdump dump.sam / dump.secrets / dump.ntds, anywhere in this box.','muted loot-drop-hint'));
+  // 2026-12-12 (v9): drop-hint line removed - the main paragraph above already
+  // covers what the paste/drop accepts. Keeps the import section cleaner.
+  sec.append(ta,row);
   // Drag and drop over the whole section
   const stop=e=>{e.preventDefault();e.stopPropagation()};
   ['dragenter','dragover'].forEach(ev=>sec.addEventListener(ev,e=>{stop(e);sec.classList.add('loot-drop-hot')}));
