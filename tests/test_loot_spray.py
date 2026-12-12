@@ -56,9 +56,9 @@ with atlas(960, 1500) as (page, js, qsa, texts, attrs, errors):
         L['domain_users.txt'] == ['celia.almeda', 'Administrator', 'web_svc', 'sql_svc', 'bob'], str(L['domain_users.txt']))
     chk('local_users.txt holds the local rows', set(L['local_users.txt']) == {'Administrator', 'support', 'cloudbase-init', 'Mary.Williams'}, str(L['local_users.txt']))
     chk('hashes split by scope: domain NT vs local NT, no DCC2/krb5',
-        L['domain_hashes.txt'] == ['1' * 32] and set(L['local_hashes.txt']) == {'2' * 32, '5' * 32}, str(L))
-    chk('passwords split by scope (autologon secret stays in local_passwords)',
-        L['domain_passwords.txt'] == [] and 'AutoPw99' in L['local_passwords.txt'] and 'MaryPw1' in L['local_passwords.txt'], str(L))
+        L['hashes_domain.txt'] == ['1' * 32] and set(L['hashes_local.txt']) == {'2' * 32, '5' * 32}, str(L))
+    chk('passwords split by scope (autologon secret stays in passwords_local)',
+        L['passwords_domain.txt'] == [] and 'AutoPw99' in L['passwords_local.txt'] and 'MaryPw1' in L['passwords_local.txt'], str(L))
     def spray(name):
         return js("""const b=[...document.querySelectorAll('#loot-body .loot-group-ad .spray-block')]
             .find(x=>x.querySelector('.spray-name').textContent.startsWith(arguments[0]+' '));
@@ -66,7 +66,7 @@ with atlas(960, 1500) as (page, js, qsa, texts, attrs, errors):
     chk('an empty hand-edit no longer blanks domain_users.txt on the Loot page',
         'celia.almeda' in (spray('domain_users.txt') or []) and 'domain_users.txt' not in js("return state.loot.sprayLists||{}"),
         str(spray('domain_users.txt')))
-    chk('Loot page shows the scoped hash lists', spray('local_hashes.txt') is not None and spray('domain_hashes.txt') is not None)
+    chk('Loot page shows the scoped hash lists', spray('hashes_local.txt') is not None and spray('hashes_domain.txt') is not None)
 
     # ── spray panel ────────────────────────────────────────────────────────────
     def open_panel(user, scope):
@@ -106,6 +106,12 @@ with atlas(960, 1500) as (page, js, qsa, texts, attrs, errors):
     vol = js("""return [...document.querySelectorAll('.loot-cred-table tbody tr')].filter(r=>r.querySelector('.loot-volatile'))
                .map(r=>r.querySelector('.loot-user').textContent.trim())""")
     chk('cloudbase-init cleartext carries the volatile warning, and only that row', vol == ['cloudbase-init'], str(vol))
+    chk('the warning reads "may rotate on reboot"',
+        js("return (document.querySelector('.loot-volatile')||{}).textContent||''") == '⚠ may rotate on reboot')
+    opts = js("return [...document.querySelectorAll('#cfg-cred optgroup[label^=\"Lists\"] option')].map(o=>o.textContent)")
+    chk('Active cred list pairs use one naming convention (hashes_/passwords_ + scope)',
+        opts == ['domain_users.txt + passwords_domain.txt', 'domain_users.txt + hashes_domain.txt',
+                 'local_users.txt + hashes_local.txt', 'local_users.txt + passwords_local.txt'], str(opts))
 
     chk('page fits 960px without sideways scroll', js("return document.documentElement.scrollWidth<=document.documentElement.clientWidth"))
     real = [e for e in errors if 'fonts.g' not in e]

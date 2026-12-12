@@ -650,10 +650,10 @@ function cardPort(item,w){
    PAIR instead of one credential; while one is active every nxc / nxc_plus
    line sprays those ~/loot/ files. */
 const SPRAY_PAIRS=[
-  {id:'du-pw',users:'domain_users.txt',secrets:'domain_passwords.txt',hash:false,dom:true},
-  {id:'du-h', users:'domain_users.txt',secrets:'domain_hashes.txt',   hash:true, dom:true},
-  {id:'lu-h', users:'local_users.txt', secrets:'local_hashes.txt',    hash:true, dom:false},
-  {id:'lu-pw',users:'local_users.txt', secrets:'local_passwords.txt', hash:false,dom:false}];
+  {id:'du-pw',users:'domain_users.txt',secrets:'passwords_domain.txt',hash:false,dom:true},
+  {id:'du-h', users:'domain_users.txt',secrets:'hashes_domain.txt',   hash:true, dom:true},
+  {id:'lu-h', users:'local_users.txt', secrets:'hashes_local.txt',    hash:true, dom:false},
+  {id:'lu-pw',users:'local_users.txt', secrets:'passwords_local.txt', hash:false,dom:false}];
 function sprayPair(){const id=(state.loot&&state.loot.spray)||'';return SPRAY_PAIRS.find(p=>p.id===id)||null}
 function setSprayPair(id){loot().spray=id||''}
 /* Rewrite one nxc / nxc_plus credential line to spray the chosen list pair:
@@ -687,7 +687,7 @@ function sprayListSub(cmd,p){
 }
 /* The six spray lists, split by scope. A "?" user (the autologon placeholder)
    is not a username and machine accounts have random passwords, so neither goes
-   in a users list; only NT hashes go in *_hashes.txt (DCC2 / Kerberos /
+   in a users list; only NT hashes go in hashes_*.txt (DCC2 / Kerberos /
    NetNTLMv2 are crack-only). */
 function sprayListsOf(creds,withEnum){
   const uniq=a=>[...new Set(a.filter(Boolean))];
@@ -702,10 +702,10 @@ function sprayListsOf(creds,withEnum){
   return {
     'domain_users.txt':uniq([...users('domain'),...enumd]),
     'local_users.txt':uniq(users('local')),
-    'domain_passwords.txt':uniq(pws('domain')),
-    'local_passwords.txt':uniq(pws('local')),
-    'domain_hashes.txt':uniq(nts('domain')),
-    'local_hashes.txt':uniq(nts('local'))};
+    'passwords_domain.txt':uniq(pws('domain')),
+    'passwords_local.txt':uniq(pws('local')),
+    'hashes_domain.txt':uniq(nts('domain')),
+    'hashes_local.txt':uniq(nts('local'))};
 }
 function buildSprayLists(){return sprayListsOf((state.loot&&state.loot.creds)||[],true)}
 function downloadSprayLists(){
@@ -715,7 +715,7 @@ function downloadSprayLists(){
     const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;
     document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),1500);
   }
-  notify('Saved domain_ / local_ users, passwords, hashes .txt — move them to ~/loot/');
+  notify('Saved domain_users / local_users, passwords_ / hashes_ domain + local .txt — move them to ~/loot/');
 }
 /* The first NTLM credential for a scope - what a single-target line (psexec,
    wmiexec, evil-winrm, secretsdump, xfreerdp) falls back to while a spray list
@@ -5865,8 +5865,8 @@ function lootCredRow(items){
     del.onclick=()=>{L.creds.splice(idx,1);save();renderAll()};
     line.append(star,sp,del);
     if(/^cloudbase-init$/i.test(lootBareUser(c.user))&&!LOOT_HASH_KINDS.has(c.kind||c.type||'')){
-      const v=el('span','⚠ volatile','loot-volatile');
-      v.title='cloudbase-init resets this account\'s password every time its service starts (each boot or revert), so this cleartext dies on the next reboot. Use it now; do not build on it.';
+      const v=el('span','⚠ may rotate on reboot','loot-volatile');
+      v.title='cloudbase-init resets this account\'s password every time its service starts (each boot or revert), so this cleartext may stop working after the next reboot or revert. Use it now; do not build on it.';
       line.append(v);
     }
     std.append(line);
@@ -5980,8 +5980,8 @@ function lootSpray(creds,g){
   const built=sprayListsOf(creds,g==='ad');
   const machineAccts=uniq(creds.map(c=>(c.user||'').trim()).filter(u=>u.endsWith('$')));
   const names=g==='ad'
-    ?['domain_users.txt','local_users.txt','domain_passwords.txt','local_passwords.txt','domain_hashes.txt','local_hashes.txt']
-    :['local_users.txt','local_passwords.txt','local_hashes.txt'];
+    ?['domain_users.txt','local_users.txt','passwords_domain.txt','passwords_local.txt','hashes_domain.txt','hashes_local.txt']
+    :['local_users.txt','passwords_local.txt','hashes_local.txt'];
   const lists=names.map(n=>[n,built[n]]);
 
   const spAll=(L.sprayLists=L.sprayLists||{});
