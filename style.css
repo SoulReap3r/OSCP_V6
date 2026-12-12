@@ -2540,3 +2540,11 @@ html.dark .kali-badge{background:var(--cat);color:var(--on-accent)}
 .cmd-sample{margin:var(--s2) 0 0;padding:6px 10px 8px;background:#2b2b2b;border:1px solid #444;border-radius:var(--r-sm);font-family:var(--mono);font-size:var(--fs-xs);color:#b9b4aa;white-space:pre;overflow-x:auto}
 .cmd-sample-label{font-size:10px;letter-spacing:.08em;text-transform:uppercase;color:#8e8e8e;font-weight:700;margin:var(--s2) 0 2px}
 .cmd-sample-note{margin:6px 0 2px;font-size:var(--fs-xs);color:var(--tx-2,#999);line-height:1.5}
+
+/* Tabs drag and drop (2026-12-12): the bar shows where the tab lands. */
+.tab-btn[draggable="true"],.tab-branch[draggable="true"]{cursor:grab}
+.tab-btn.dragging,.tab-branch.dragging{opacity:.45}
+.tab-btn.drop-before,.tab-branch.drop-before{box-shadow:-4px 0 0 0 var(--brand)}
+.tab-btn.drop-after,.tab-branch.drop-after{box-shadow:4px 0 0 0 var(--brand)}
+body.tabs-side .tab-btn.drop-before,body.tabs-side .tab-branch.drop-before{box-shadow:0 -4px 0 0 var(--brand)}
+body.tabs-side .tab-btn.drop-after,body.tabs-side .tab-branch.drop-after{box-shadow:0 4px 0 0 var(--brand)}

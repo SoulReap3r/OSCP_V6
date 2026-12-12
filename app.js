@@ -1117,8 +1117,8 @@ function renderPhaseBanner(checks,w){
   const ad=!!w&&(w.role==='member'||w.role==='dc');
   if(!b||(b.adOnly&&!ad)){pb.hidden=true;pb.replaceChildren();return}
   pb.hidden=false;pb.className='phase-banner'+(b.cls?' pb-'+b.cls:'');
-  const kids=[el('span',b.text,'pb-text')];
-  if(b.go){const g=el('button',b.go[1],'pb-btn');g.type='button';g.onclick=()=>{setPhase(b.go[0]);renderAll();window.scrollTo(0,0)};kids.push(g)}
+  const kids=[el('span',renumberText(b.text),'pb-text')];
+  if(b.go){const g=el('button',renumberText(b.go[1]),'pb-btn');g.type='button';g.onclick=()=>{setPhase(b.go[0]);renderAll();window.scrollTo(0,0)};kids.push(g)}
   for(const [id,lab] of (b.links||[])){const l=el('button',lab,'pb-btn pb-link');l.type='button';l.onclick=()=>jumpToCard(id);kids.push(l)}
   pb.replaceChildren(...kids);
 }
@@ -1540,16 +1540,121 @@ function renderLooseEnds(){
   host.hidden=!items.length;
 }
 
-function renderTabsAndProgress(){
-  const w=current();
-  const phaseOrder=phaseOrderList();
+/* 2026-12-12: the tab buttons drag and drop like the cards and commands.
+   The order lives in state.layout.tabs[group] (a list of phases, the user's
+   layer like card order), and the numbers on a numbered group (the AD set:
+   1 Breach .. 9 Domain Takeover) follow the position, so dragging Pivot in
+   front of High priv acc makes it "3 Pivot". The "If spray fails" branch
+   counts as one tab and moves as one block; its three tabs reorder inside it.
+   Phase names keep their old number - only the label is renumbered - so
+   saved card layouts, banners and the remembered tab keep working. */
+function defaultTabGroups(){
   const groups={exam:[],standalone:[],ad:[],reference:[],custom:[]};
-  for(const p of phaseOrder)groups[classifyPhase(p)].push(p);
+  for(const p of phaseOrderList())groups[classifyPhase(p)].push(p);
   for(const {phase:p,after} of AD_SHARED_PHASES){
     if(!groups.standalone.includes(p)||groups.ad.includes(p))continue;
     const at=groups.ad.indexOf(after);
     if(at===-1)groups.ad.push(p); else groups.ad.splice(at+1,0,p);
   }
+  return groups;
+}
+/* Saved order first; a tab the save does not know (new in the curriculum,
+   or a tab the user just created) sits after its default neighbour. */
+function applyTabOrder(key,list){
+  const saved=layout().tabs[key];
+  if(!Array.isArray(saved)||!saved.length)return list;
+  const out=saved.map(migratePhase).filter((p,n,a)=>list.includes(p)&&a.indexOf(p)===n);
+  list.forEach((p,n)=>{
+    if(out.includes(p))return;
+    let at=0;for(let k=n-1;k>=0;k--){const j=out.indexOf(list[k]);if(j!==-1){at=j+1;break}}
+    out.splice(at,0,p);
+  });
+  return out;
+}
+/* A group as the units you see: one per tab, the AD branch as one unit
+   (its tabs kept together where the first of them sits). */
+function tabUnits(key,order){
+  const units=[];let br=null;
+  for(const p of order){
+    if(key==='ad'&&AD_BRANCH.phases.includes(p)){if(!br){br={branch:true,phases:[]};units.push(br)}br.phases.push(p)}
+    else units.push({phases:[p]});
+  }
+  return units;
+}
+function unitBaseLabel(key,u){return u.branch?AD_BRANCH.label:((key==='ad'&&AD_TAB_LABELS[u.phases[0]])||shortLabel(u.phases[0]))}
+/* groups: key -> ordered phases. labels: key -> phase (or '@branch') ->
+   label, renumbered by position in the groups whose default labels are all
+   numbered. */
+function tabModel(){
+  const groups=defaultTabGroups(),labels={};
+  for(const key of Object.keys(groups)){
+    const units=tabUnits(key,applyTabOrder(key,groups[key]));
+    groups[key]=units.flatMap(u=>u.phases);
+    const numbered=units.length>0&&units.every(u=>/^\d+\s/.test(unitBaseLabel(key,u)));
+    units.forEach((u,n)=>{
+      const base=unitBaseLabel(key,u),lab=numbered?(n+1)+' '+base.replace(/^\d+\s+/,''):base;
+      const L=labels[key]||(labels[key]={});
+      if(u.branch)L['@branch']=lab;
+      else{L[u.phases[0]]=lab}
+    });
+  }
+  return {groups,labels};
+}
+/* Banner text names AD steps by number ("back to 2 Escalate", "7 If spray
+   fails"); rewrite those numbers to the current order. */
+function renumberText(t){
+  if(!t||!/\d/.test(t))return t;
+  const {groups,labels:all}=tabModel(),labels=all.ad||{},names=[];
+  for(const p of groups.ad){const l=labels[p];if(l)names.push([l.replace(/^\d+\s+/,''),l.match(/^\d+/)])}
+  if(labels['@branch'])names.push([labels['@branch'].replace(/^\d+\s+/,''),labels['@branch'].match(/^\d+/)]);
+  const pe=labels['Standalone: Windows Privilege Escalation'];if(pe)names.push(['Escalate',pe.match(/^\d+/)]);
+  for(const [name,m] of names){if(!m)continue;
+    const esc=name.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
+    t=t.replace(new RegExp('(^|[^\\w])\\d+ ('+esc+')','g'),'$1'+m[0]+' $2');
+  }
+  return t;
+}
+let TAB_ORDER={},dragTab=null;
+function clearTabDrop(){document.querySelectorAll('.tab-btn.drop-before,.tab-btn.drop-after,.tab-branch.drop-before,.tab-branch.drop-after')
+  .forEach(n=>n.classList.remove('drop-before','drop-after'))}
+function armTabDrag(node,key,phases,member){
+  node.draggable=true;
+  node.addEventListener('dragstart',ev=>{
+    if(dragId||dragCmd!==null)return;
+    ev.stopPropagation();dragTab={key,phases,member};node.classList.add('dragging');
+    try{ev.dataTransfer.setData('text/plain','tab:'+phases[0]);ev.dataTransfer.effectAllowed='move'}catch(e){}
+  });
+  node.addEventListener('dragend',()=>{dragTab=null;node.classList.remove('dragging');clearTabDrop()});
+}
+/* Where a dragged tab may land: anywhere in its own group; a branch tab only
+   inside the branch; a plain tab dropped on a branch tab lands beside the
+   whole branch (the event goes on up to the branch box). */
+function tabDropOver(ev,node,key,phases,member){
+  if(!dragTab||dragTab.key!==key)return false;
+  if(dragTab.phases.includes(phases[0]))return false;
+  if(member&&!dragTab.member)return false;
+  if(!member&&dragTab.member&&dragTab.phases.length===1)return false;
+  ev.preventDefault();ev.stopPropagation();ev.dataTransfer.dropEffect='move';
+  const r=node.getBoundingClientRect();
+  const after=document.body.classList.contains('tabs-side')?ev.clientY>r.top+r.height/2:ev.clientX>r.left+r.width/2;
+  clearTabDrop();node.classList.add(after?'drop-after':'drop-before');
+  return true;
+}
+function tabDrop(ev,node,key,phases){
+  if(!dragTab||dragTab.key!==key||!node.classList.contains('drop-before')&&!node.classList.contains('drop-after'))return;
+  ev.preventDefault();ev.stopPropagation();
+  const after=node.classList.contains('drop-after'),moving=dragTab.phases;
+  clearTabDrop();dragTab=null;
+  const order=(TAB_ORDER[key]||[]).filter(p=>!moving.includes(p));
+  const at=after?order.indexOf(phases[phases.length-1])+1:order.indexOf(phases[0]);
+  if(at<0)return;
+  order.splice(at,0,...moving);
+  layout().tabs[key]=order;save();renderAll();
+}
+function renderTabsAndProgress(){
+  const w=current();
+  const model=tabModel(),groups=model.groups;
+  TAB_ORDER=groups;
 
   /* Progress is scoped to the ports ticked on the CURRENT workspace. A card
      gated on a port this box does not run is not outstanding work, and the
@@ -1606,15 +1711,23 @@ function renderTabsAndProgress(){
       const full=done===total&&total>0;
       const b=el('button',null,'tab-btn'+(p===phase?' active':'')+(full?' complete':''));
       b.title=p;b.dataset.phase=p;
-      const lab=(key==='ad'&&AD_TAB_LABELS[p])||shortLabel(p);
+      const lab=(model.labels[key]||{})[p]||(key==='ad'&&AD_TAB_LABELS[p])||shortLabel(p);
       b.append(el('span',lab,'tab-label'));
       b.append(el('span',abbrev(lab),'tab-abbr'));
       const badge=el('span',full?'✓ Done':pct+'%','tab-badge'+(full?' complete':''));
       b.append(badge);
       b.onclick=()=>{setPhase(p);if(page!=='checklist')setPage('checklist');else renderAll()};
-      armTabDrop(b,p);
+      const member=key==='ad'&&AD_BRANCH.phases.includes(p);
+      armTabDrop(b,p,key,member);
+      armTabDrag(b,key,[p],member);
       return b;
     });
+    if(Array.isArray(layout().tabs[key])&&layout().tabs[key].length){
+      const rs=el('button','↺ Reset tab order','tab-btn tab-ghost tab-reset');
+      rs.title='Put this group\'s tabs back in the default order';
+      rs.onclick=()=>{delete layout().tabs[key];save();renderAll()};
+      tabBtns.push(rs);
+    }
     if(hidden.length){
       const more=el('button',hidden.length+' hidden — not applicable to this box','tab-btn tab-ghost');
       more.title='Show '+hidden.map(shortLabel).join(', ');
@@ -1628,7 +1741,12 @@ function renderTabsAndProgress(){
     if(key==='ad'){
       const inBr=tabBtns.filter(b=>AD_BRANCH.phases.includes(b.dataset.phase));
       if(inBr.length){
-        const br=el('div',null,'tab-branch');br.append(el('span',AD_BRANCH.label,'tab-branch-lab'));
+        const br=el('div',null,'tab-branch');br.append(el('span',(model.labels.ad||{})['@branch']||AD_BRANCH.label,'tab-branch-lab'));
+        const brPh=groups.ad.filter(p=>AD_BRANCH.phases.includes(p));
+        armTabDrag(br,'ad',brPh,false);
+        br.addEventListener('dragover',ev=>tabDropOver(ev,br,'ad',brPh,false));
+        br.addEventListener('dragleave',ev=>{if(!br.contains(ev.relatedTarget))br.classList.remove('drop-before','drop-after')});
+        br.addEventListener('drop',ev=>tabDrop(ev,br,'ad',brPh));
         const at=tabBtns.indexOf(inBr[0]);
         br.append(...inBr);
         const rest=tabBtns.filter(b=>!inBr.includes(b));rest.splice(at,0,br);
@@ -1734,6 +1852,7 @@ function layout(){
   if(!state.layout||typeof state.layout!=='object'||Array.isArray(state.layout))state.layout={};
   if(!state.layout.order||typeof state.layout.order!=='object')state.layout.order={};
   if(!state.layout.phase||typeof state.layout.phase!=='object')state.layout.phase={};
+  if(!state.layout.tabs||typeof state.layout.tabs!=='object'||Array.isArray(state.layout.tabs))state.layout.tabs={};
   return state.layout;
 }
 function edits(){
@@ -2209,10 +2328,14 @@ function armWorkflowLayout(list,i,w){
   const sumEl=list.closest('details')&&list.closest('details').querySelector('summary');
   if(sumEl)sumEl.textContent='Commands ('+num+')';
 }
-function armTabDrop(btn,ph){
-  btn.ondragover=ev=>{if(!dragId)return;ev.preventDefault();ev.dataTransfer.dropEffect='move';btn.classList.add('drop-target')};
-  btn.ondragleave=()=>btn.classList.remove('drop-target');
-  btn.ondrop=ev=>{if(!dragId)return;ev.preventDefault();btn.classList.remove('drop-target');
+function armTabDrop(btn,ph,key,member){
+  btn.ondragover=ev=>{
+    if(dragTab){tabDropOver(ev,btn,key,[ph],member);return}
+    if(!dragId)return;ev.preventDefault();ev.dataTransfer.dropEffect='move';btn.classList.add('drop-target')};
+  btn.ondragleave=()=>btn.classList.remove('drop-target','drop-before','drop-after');
+  btn.ondrop=ev=>{
+    if(dragTab){tabDrop(ev,btn,key,[ph]);return}
+    if(!dragId)return;ev.preventDefault();btn.classList.remove('drop-target');
     const id=dragId;dragId=null;if(ph!==phase)moveCardToPhase(id,ph)};
 }
 
