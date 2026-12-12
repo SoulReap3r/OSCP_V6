@@ -39,10 +39,15 @@ def bad(msg, detail=()):
 
 
 def all_cmds(data):
+    # 2026-12-12: sample:true entries are example output (real winPEAS lines etc.),
+    # NOT commands. They render greyed with no copy button. Hide them from every
+    # command check (parse, served files, PtH, dup, empty-cmd, prose).
     for i in data:
         stage_cmds = [c for st in (i.get('attack') or [])
                       for c in st.get('commands', []) + (st.get('alternatives') or [])]
         for c in i.get('commands', []) + stage_cmds + (i.get('alternatives') or []):
+            if isinstance(c, dict) and c.get('sample'):
+                continue
             yield i, c
 
 
@@ -481,9 +486,9 @@ def check_dup_titles(data):
 # the page shows as a plain instruction line (no <pre>, no copy button).
 def check_empty_cmd(data):
     hit = [f"{i['id']}: {(c.get('explanation') or '')[:60]}" for i, c in all_cmds(data)
-           if isinstance(c, dict) and not (c.get('cmd') or '').strip() and not c.get('step')]
-    (bad(f'{len(hit)} command entries have an empty cmd without step:true', hit)
-     if hit else ok('every empty cmd entry is a step:true instruction'))
+           if isinstance(c, dict) and not (c.get('cmd') or '').strip() and not c.get('step') and not c.get('sample')]
+    (bad(f'{len(hit)} command entries have an empty cmd without step:true or sample:true', hit)
+     if hit else ok('every empty cmd entry is a step:true or sample:true entry'))
 
 
 # A command box that holds prose ("# BloodHound GUI: right-click...", "Open the

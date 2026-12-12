@@ -2486,3 +2486,11 @@ html.dark .kali-badge{background:var(--cat);color:var(--on-accent)}
 .lin-shell-warn{font-size:var(--fs-xs);font-weight:700;color:var(--warn);margin-left:var(--s3)}
 .pty-note{display:flex;align-items:center;gap:var(--s2);margin:var(--s1) 0;padding:var(--s1) var(--s3);font-size:var(--fs-xs);font-weight:600;
   color:var(--warn);background:var(--warn-bg);border-left:2px solid var(--warn-line);border-radius:var(--r-sm)}
+/* 2026-12-12 (v9): sample output block - example lines from winPEAS etc.,
+   clearly not a command. Greyed, dashed border, label on top, no buttons.
+   The block is filtered out of the command-count and the parse checks. */
+.cmd-block.cmd-sample{background:var(--bg-2);border-left:2px dashed var(--border);opacity:.78}
+.cmd-block.cmd-sample .cmd-sample-code{font-family:var(--mono);font-size:var(--fs-xs);color:var(--tx-2);white-space:pre-wrap;background:transparent;border:0}
+.cmd-block.cmd-sample .sample-label{font-size:10px;letter-spacing:.06em;text-transform:uppercase;color:var(--tx-3,#888);margin-bottom:2px;font-weight:700}
+.cmd-block.cmd-sample .cmd-explain{font-style:italic;color:var(--tx-2)}
+.cmd-block.cmd-sample .cmd-actions{display:none}

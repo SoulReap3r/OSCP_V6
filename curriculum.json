@@ -16908,6 +16908,12 @@
     "section": "READ"
    },
    {
+    "cmd": "# PowerUp output: every finding ends with an \"AbuseFunction\" one-liner you can run as-is.\n# Seatbelt: look for KeePass files, PuTTY/WinSCP sessions, PSReadline history, RDP-saved creds.",
+    "sample": true,
+    "section": "READ",
+    "explanation": "What the winPEAS output looks like for this finding - real lines, redacted. The notes mark common false positives."
+   },
+   {
     "cmd": "cmd /c \"type %TEMP%\\wp.txt | findstr /i /c:\\\"SeImpersonate\\\" /c:\\\"SeAssignPrimary\\\" /c:\\\"SeBackup\\\" /c:\\\"SeRestore\\\" /c:\\\"SeDebug\\\" /c:\\\"SeLoadDriver\\\"\"",
     "explanation": "Token privileges first - the fastest wins. SeImpersonate / SeAssignPrimary -> Potatoes. SeBackup / SeRestore -> SeBackup exploitation. SeDebug -> LSASS. SeLoadDriver -> driver card",
     "section": "READ",
@@ -16948,6 +16954,12 @@
     ]
    },
    {
+    "cmd": "SeImpersonatePrivilege: SE_PRIVILEGE_ENABLED_BY_DEFAULT, SE_PRIVILEGE_ENABLED\n# \"Token-manipulation context\" also lists what you DO NOT have - SeDebug / SeAssignPrimary / SeTcb \"not present\".",
+    "sample": true,
+    "section": "READ",
+    "explanation": "What the winPEAS output looks like for this finding - real lines, redacted. The notes mark common false positives."
+   },
+   {
     "cmd": "",
     "step": true,
     "section": "READ",
@@ -16958,6 +16970,12 @@
       "SeBackupPrivilege exploitation"
      ]
     ]
+   },
+   {
+    "cmd": "SeBackupPrivilege: SE_PRIVILEGE_ENABLED\nSeRestorePrivilege: not present\n# Backup alone is enough - save the hives, secretsdump them on Kali.",
+    "sample": true,
+    "section": "READ",
+    "explanation": "What the winPEAS output looks like for this finding - real lines, redacted. The notes mark common false positives."
    },
    {
     "cmd": "",
@@ -16980,6 +16998,12 @@
     ]
    },
    {
+    "cmd": "# HIT: HKLM/SOFTWARE/Policies/Microsoft/Windows/Installer :: AlwaysInstallElevated = 1\n#       HKCU/SOFTWARE/Policies/Microsoft/Windows/Installer :: AlwaysInstallElevated = 1\n# NEGATIVE (MS01): \"The two-policy AlwaysInstallElevated condition is not confirmed.\"\n# Only exploitable when BOTH hives say 1. One alone = winPEAS yellow, not actionable.",
+    "sample": true,
+    "section": "READ",
+    "explanation": "What the winPEAS output looks like for this finding - real lines, redacted. The notes mark common false positives."
+   },
+   {
     "cmd": "",
     "step": true,
     "section": "READ",
@@ -16996,6 +17020,12 @@
     ]
    },
    {
+    "cmd": "# Task: \\Microsoft\\Windows\\SyncCenter\\PasswordSync | Run As User: NT AUTHORITY\\SYSTEM | Action: C:\\Scripts\\sync.bat\n# icacls C:\\Scripts\\sync.bat -> you need (W) / (M) for your user on the file OR its folder. Read both.",
+    "sample": true,
+    "section": "READ",
+    "explanation": "What the winPEAS output looks like for this finding - real lines, redacted. The notes mark common false positives."
+   },
+   {
     "cmd": "",
     "step": true,
     "section": "READ",
@@ -17006,6 +17036,12 @@
       "Password hunting on Windows"
      ]
     ]
+   },
+   {
+    "cmd": "AutoAdminLogon=1 with no readable plaintext password; possible LSA-backed autologon storage (unverified, no secret read)\n# History may retain credential-bearing commands; no command text or password is printed\n# \"redacted = a lead, check it by hand\" - winPEAS tells you a secret is there, not what it is. For AutoLogon: dump LSA secrets (DefaultPassword). For history: read the PSReadline file.",
+    "sample": true,
+    "section": "READ",
+    "explanation": "What the winPEAS output looks like for this finding - real lines, redacted. The notes mark common false positives."
    },
    {
     "cmd": "",
@@ -17020,6 +17056,12 @@
     ]
    },
    {
+    "cmd": "TCP    0.0.0.0:445       0.0.0.0:0    LISTENING    4\nTCP    127.0.0.1:5985    0.0.0.0:0    LISTENING    4\nTCP    127.0.0.1:1433    0.0.0.0:0    LISTENING    1428\n# 127.0.0.1-only ports did not show on your port scan. Chisel / plink / ssh -L reaches them.",
+    "sample": true,
+    "section": "READ",
+    "explanation": "What the winPEAS output looks like for this finding - real lines, redacted. The notes mark common false positives."
+   },
+   {
     "cmd": "",
     "step": true,
     "section": "READ",
@@ -17032,6 +17074,12 @@
     ]
    },
    {
+    "cmd": "[System Information]\nOS Name:        Microsoft Windows 10 Enterprise\nOS Version:     10.0.19041 N/A Build 19041\n[Installed Hotfixes]: 3 installed\n# Old build and few hotfixes - last resort. A wrong kernel exploit costs a revert. Match build to a known CVE with wesng, nothing else.",
+    "sample": true,
+    "section": "READ",
+    "explanation": "What the winPEAS output looks like for this finding - real lines, redacted. The notes mark common false positives."
+   },
+   {
     "cmd": "",
     "step": true,
     "section": "READ",
@@ -17042,6 +17090,12 @@
       "PowerUp & Seatbelt — supplementary enumeration"
      ]
     ]
+   },
+   {
+    "cmd": "# PowerUp output: every finding ends with an \"AbuseFunction\" one-liner you can run as-is.\n# Seatbelt: look for KeePass files, PuTTY/WinSCP sessions, PSReadline history, RDP-saved creds.",
+    "sample": true,
+    "section": "READ",
+    "explanation": "What the winPEAS output looks like for this finding - real lines, redacted. The notes mark common false positives."
    }
   ],
   "seeAlso": [
