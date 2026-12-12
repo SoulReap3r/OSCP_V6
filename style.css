@@ -2551,3 +2551,11 @@ html.dark .kali-badge{background:var(--cat);color:var(--on-accent)}
 .tab-btn.drop-after,.tab-branch.drop-after{box-shadow:4px 0 0 0 var(--brand)}
 body.tabs-side .tab-btn.drop-before,body.tabs-side .tab-branch.drop-before{box-shadow:0 -4px 0 0 var(--brand)}
 body.tabs-side .tab-btn.drop-after,body.tabs-side .tab-branch.drop-after{box-shadow:0 4px 0 0 var(--brand)}
+
+/* Section dividers inside a long tab (card field tabSection). */
+.tab-section{margin:var(--s5) 0 var(--s3);padding-bottom:var(--s2);border-bottom:1px solid var(--line-strong)}
+.tab-section:first-child{margin-top:0}
+.tab-section-head{font-family:var(--font-mono);font-size:var(--fs-sm);font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--c-ad,var(--brand))}
+.tab-section-head::before{content:'── '}
+.tab-section-head::after{content:' ──'}
+.tab-section-note{margin-top:var(--s2);font-size:var(--fs-sm);color:var(--tx-2)}

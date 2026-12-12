@@ -2341,6 +2341,30 @@ function armTabDrop(btn,ph,key,member){
     const id=dragId;dragId=null;if(ph!==phase)moveCardToPhase(id,ph)};
 }
 
+/* 2026-12-12: a long tab split into named runs of cards (6 Spray & Paths:
+   use the creds you have / get new creds / escalate via permissions). A card
+   carries tabSection; a divider goes in wherever the section changes from
+   the card before it, so a hidden card never loses its heading and a card
+   the user drags elsewhere takes its section with it. tabSectionNote on any
+   card of the run shows under the divider; its tab numbers follow the
+   user's tab order (renumberText). */
+function renderTabSections(checks,shown){
+  let prev=null;
+  for(const card of [...checks.querySelectorAll(':scope > .task-card')]){
+    const it=shown.find(i=>i.id===card.dataset.id);
+    const sec=it&&it.tabSection||null;
+    if(sec&&sec!==prev){
+      const run=[];let nx=card;
+      while(nx){const j=shown.find(i=>i.id===nx.dataset.id);if(!j||j.tabSection!==sec)break;run.push(j);nx=nx.nextElementSibling;while(nx&&!nx.classList.contains('task-card'))nx=nx.nextElementSibling}
+      const note=(run.find(j=>j.tabSectionNote)||{}).tabSectionNote;
+      const d=el('div',null,'tab-section');
+      d.append(el('div',sec,'tab-section-head'));
+      if(note)d.append(el('div',renumberText(note),'tab-section-note'));
+      card.before(d);
+    }
+    prev=sec;
+  }
+}
 function renderChecklist(){
   indexTaskNumbers();
   const checks=$('checks');if(!checks)return;
@@ -3396,6 +3420,7 @@ function renderChecklist(){
     card.append(body);
     return card;
   }));
+  renderTabSections(checks,shown);
 
   if(Array.isArray(layout().order[phase])&&layout().order[phase].length){
     const rs=el('button','Reset card order on this tab','cmd-ghost-btn order-reset');

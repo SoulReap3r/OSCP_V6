@@ -533,6 +533,25 @@ def check_winpeas_home(data):
 # that only ever runs as admin / SYSTEM (where C:\Windows\Temp is writable).
 WINTEMP = re.compile(r'C:[\\/]Windows[\\/]Temp', re.I)
 KALI_LINE = re.compile(r'^(impacket-|cd ~/evil|smbclient |nxc |evil-winrm |xfreerdp|sudo |proxychains)')
+def check_tab_sections(data):
+    """tabSection draws a divider where the section changes, so each section
+    must be one unbroken run of cards inside its tab, and a tab that uses
+    sections puts every card in one."""
+    bad_runs=[]
+    for ph in dict.fromkeys(i['phase'] for i in data):
+        cards=[i for i in data if i['phase']==ph]
+        if not any(i.get('tabSection') for i in cards): continue
+        seen=[];prev=object()
+        for i in cards:
+            sec=i.get('tabSection')
+            if not isinstance(sec,str) or not sec.strip(): bad_runs.append(f"{i['id']}: no tabSection in sectioned tab {ph}")
+            elif sec!=prev and sec in seen: bad_runs.append(f"{i['id']}: '{sec}' split into two runs in {ph}")
+            if sec!=prev: seen.append(sec)
+            prev=sec
+        notes=[i['id'] for i in cards if i.get('tabSectionNote') and not i.get('tabSection')]
+        bad_runs+= [f"{n}: tabSectionNote without tabSection" for n in notes]
+    (bad('tabSection runs broken', bad_runs) if bad_runs else ok('tabSection: every sectioned tab is unbroken runs, every card in one'))
+
 def check_windows_temp(data):
     hit = [f"{i['id']}: {c['cmd'][:80]}" for i, c in all_cmds(data)
            if isinstance(c, dict) and WINTEMP.search(c.get('cmd') or '') and not c.get('step')
@@ -612,6 +631,7 @@ def main():
     check_dup_lines(data)
     check_evilwinrm_slash(data)
     check_windows_temp(data)
+    check_tab_sections(data)
     check_dangling_refs(data)
     check_samples(data)
     check_card_overlap(data)

@@ -22238,7 +22238,8 @@
    }
   ],
   "priority": 1,
-  "seeAlso": null
+  "seeAlso": null,
+  "tabSection": "Use the creds you have"
  },
  {
   "id": "v3-ad-6",
@@ -22354,7 +22355,8 @@
    "when": "you hold an NT hash rather than a password - passing it and cracking it are different workflows, and this card is the first one"
   },
   "priority": 2,
-  "seeAlso": null
+  "seeAlso": null,
+  "tabSection": "Use the creds you have"
  },
  {
   "id": "v3-adx-0",
@@ -22456,7 +22458,8 @@
   },
   "install": "Rubeus asktgt /rc4 /ptt does the same in one step but Rubeus is not on this box - bring it yourself or use the mimikatz sequence.",
   "priority": 3,
-  "seeAlso": null
+  "seeAlso": null,
+  "tabSection": "Use the creds you have"
  },
  {
   "id": "v3-ad-3",
@@ -22735,7 +22738,8 @@
     "why": "the same crack ladder for NTLM"
    }
   ],
-  "workflow": true
+  "workflow": true,
+  "tabSection": "Get new creds from the domain"
  },
  {
   "id": "v4-ad-markroast",
@@ -22957,7 +22961,189 @@
    }
   ],
   "priority": 5,
-  "seeAlso": null
+  "seeAlso": null,
+  "tabSection": "Get new creds from the domain"
+ },
+ {
+  "id": "v3-ad-15a",
+  "phase": "AD Set: 6 Spray & Paths",
+  "title": "GPP / cPassword (Group Policy Preferences)",
+  "description": "Old GPP stored encrypted passwords in SYSVOL readable by all domain users. Microsoft published the AES key — any domain user can decrypt them.",
+  "commands": [
+   {
+    "cmd": "nxc smb $DC_IP -u 'user' -p 'password' -M gpp_password",
+    "explanation": "NetExec's gpp_password module walks SYSVOL, finds cPassword in the policy XML and decrypts it in one pass. Cheapest first move"
+   },
+   {
+    "cmd": "impacket-Get-GPPPassword domain.local/user:password@$IP",
+    "explanation": "Impacket's equivalent, which also decrypts automatically. Worth running as a second opinion because the two tools look in slightly different places"
+   }
+  ],
+  "links": [
+   {
+    "label": "HackTricks – AD Methodology",
+    "url": "https://book.hacktricks.wiki/en/windows-hardening/active-directory-methodology/index.html"
+   },
+   {
+    "label": "The Hacker Recipes",
+    "url": "https://www.thehacker.recipes/ad/"
+   }
+  ],
+  "tools": [
+   {
+    "label": "Impacket",
+    "url": "https://github.com/fortra/impacket"
+   },
+   {
+    "label": "NetExec",
+    "url": "https://github.com/Pennyw0rth/NetExec"
+   }
+  ],
+  "kind": "check",
+  "objective": "Find out whether this domain still carries a Group Policy Preferences cPassword in SYSVOL, which any domain user can read and decrypt to cleartext.",
+  "env": "kali",
+  "prereqs": [
+   {
+    "text": "Any validated domain credential — read access to SYSVOL is all this needs",
+    "need": "cred"
+   },
+   {
+    "text": "SYSVOL reachable on the DC over SMB, so $DC_IP must be set",
+    "need": "dc"
+   }
+  ],
+  "expected": "The nxc module prints a [+] line per finding with the policy path, the username and the decrypted password; with nothing to find it prints that it found no GPP passwords and exits cleanly. Get-GPPPassword prints a block per XML file with the username, cleartext password and the file path. gpp-decrypt prints the cleartext password on one line.",
+  "interpretation": "This check is cheap and the negative is meaningful, so run it on every AD set and then forget it. A clean 'no GPP passwords found' is a complete result: Microsoft removed the ability to set these in 2014 and patched clients stop writing them, so a domain built recently will have none. Do not keep hunting with more tools after two have come back empty. When it does hit, the find is strong. The password is cleartext, it belongs to an account someone thought worth deploying everywhere, and the whole point of GPP was to set local administrator passwords on many machines at once — so spray it immediately, both as a domain credential and as a local account with --local-auth. Watch two things. The policy may be stale: the account may have been renamed, disabled or repasswrded since, so an authentication failure does not mean you decrypted it wrongly. And the credential found here is frequently a local rather than a domain account, which means a domain logon fails while local authentication on the member servers succeeds. The XML field is named cpassword and holds a fixed-key AES blob, not a hash, so there is nothing to crack — if a tool hands you something it could not decrypt, you have the wrong field. Other GPP XML files are worth reading too: scheduled task and service definitions in SYSVOL leak account names even when no cPassword is present.",
+  "decision": [
+   {
+    "set": "done_find",
+    "when": "A cleartext password recovered — validate it as both a domain and a local credential, then spray it across the set. Record it in Evidence."
+   },
+   {
+    "set": "done_none",
+    "when": "SYSVOL was read successfully and no cPassword exists anywhere — COMPLETE, this domain is past the GPP era."
+   },
+   {
+    "set": "review",
+    "when": "A password decrypted but it authenticates nowhere — the policy is stale, note the username and move on rather than retrying."
+   },
+   {
+    "set": "blocked",
+    "when": "SYSVOL will not mount or the credential is refused over SMB — fix authentication to the DC first."
+   }
+  ],
+  "alternatives": [
+   {
+    "cmd": "findstr /S /I cpassword \\\\\\\\domain.local\\\\SYSVOL\\\\domain.local\\\\Policies\\\\*.xml",
+    "explanation": "[WIN] From a domain-joined Windows host, grep SYSVOL for cpassword by hand. Use this when you have a shell but no tooling on Kali",
+    "note": "Windows-only, and the many backslashes here are shell escaping — it reaches \\\\domain.local\\SYSVOL\\domain.local\\Policies\\*.xml."
+   },
+   {
+    "cmd": "gpp-decrypt '<CPASSWORD_HASH>'",
+    "explanation": "Decrypt a cPassword you found yourself, for example in a file pulled from a share. Microsoft published the AES key, so this is instant and offline",
+    "note": "Takes the base64 cPassword value only, not the whole XML element."
+   }
+  ],
+  "conditional": {
+   "when": "the domain has legacy GPP policy XML left in SYSVOL. Modern domains built after the 2014 patch normally do not, so this is a quick check that is often a clean negative"
+  },
+  "scope": "domain",
+  "priority": 6,
+  "seeAlso": null,
+  "tabSection": "Get new creds from the domain"
+ },
+ {
+  "id": "v3-ad-15b",
+  "phase": "AD Set: 6 Spray & Paths",
+  "title": "LAPS password reading",
+  "description": "LAPS stores local admin passwords in AD. If you have read permissions on the LAPS attributes, you get cleartext local admin passwords.",
+  "commands": [
+   {
+    "cmd": "nxc ldap $DC_IP -u 'user' -p 'password' -M laps",
+    "explanation": "NetExec's laps module reads every LAPS password your account is permitted to see. One command, and it handles both the legacy and the current attribute names"
+   },
+   {
+    "cmd": "nxc smb $IP -u user -p 'LAPSpassword' --local-auth",
+    "explanation": "Use what you found. A LAPS password is a LOCAL administrator password, so this is a host-specific action against $IP with --local-auth, not a domain logon"
+   }
+  ],
+  "links": [
+   {
+    "label": "HackTricks – AD Methodology",
+    "url": "https://book.hacktricks.wiki/en/windows-hardening/active-directory-methodology/index.html"
+   },
+   {
+    "label": "The Hacker Recipes",
+    "url": "https://www.thehacker.recipes/ad/"
+   }
+  ],
+  "tools": [
+   {
+    "label": "LAPSDumper",
+    "url": "https://github.com/n00py/LAPSDumper"
+   },
+   {
+    "label": "NetExec",
+    "url": "https://github.com/Pennyw0rth/NetExec"
+   },
+   {
+    "label": "bloodyAD",
+    "url": "https://github.com/CravateRouge/bloodyAD"
+   }
+  ],
+  "kind": "check",
+  "objective": "Determine whether LAPS is deployed and whether your current account is allowed to read the local administrator password it stores on computer objects.",
+  "env": "kali",
+  "prereqs": [
+   {
+    "text": "A validated domain credential",
+    "need": "cred"
+   },
+   {
+    "text": "LDAP reachable on the DC, so $DC_IP must be set — reading LAPS is a domain query",
+    "need": "dc"
+   }
+  ],
+  "expected": "The nxc laps module prints one line per computer it could read, with the computer name and the cleartext password, or states that it retrieved none. ldapsearch returns a dn block per computer with ms-MCS-AdmPwd as a readable string when you have the right, and silently omits the attribute when you do not. The --local-auth attempt prints (Pwn3d!) when the password is valid and gives local administrator.",
+  "interpretation": "Two different negatives hide behind an empty result, and distinguishing them is the whole value of this check. If LAPS is not deployed at all, no computer object carries the attribute and there is nothing to read — that is a clean done_none. If LAPS is deployed but you lack the delegated read right, LDAP returns the computer objects with the password attribute simply absent rather than an access-denied error, which looks identical to 'not deployed' unless you look for the expiry attribute or the schema. Check whether the attribute exists anywhere before concluding. The attribute name matters. Legacy LAPS uses ms-MCS-AdmPwd; Windows LAPS, built into current Windows, uses msLAPS-Password and, when encryption is enabled, msLAPS-EncryptedPassword, which you cannot read as plaintext even with the right. The ldapsearch and PowerShell alternatives only look at the legacy name, so prefer the nxc module and treat a bare ldapsearch negative as inconclusive. When you do get a password, be clear about what it is. It is the local Administrator password on one specific machine, so it goes with --local-auth against that host's $IP and will fail as a domain credential against the DC. It also rotates on the schedule in the expiry attribute, so a password read hours ago may already be dead — re-read rather than assuming the authentication failure is yours. Finally, reading it is the quiet part; many deployments log the read, and the password is per-host, so it gets you local admin on that machine rather than anything domain-wide.",
+  "decision": [
+   {
+    "set": "done_find",
+    "when": "A LAPS password read and it gives local administrator on that host — use it, then dump credentials there. Record it in Evidence."
+   },
+   {
+    "set": "done_none",
+    "when": "LAPS is not deployed, or it is and your account can read nothing — a complete answer either way, record which one it is."
+   },
+   {
+    "set": "review",
+    "when": "Computer objects exist but the attribute is absent or encrypted — confirm which LAPS variant is in use before deciding you have no read right."
+   },
+   {
+    "set": "blocked",
+    "when": "LDAP will not bind on $DC_IP — fix credentials and name resolution first. Note what is missing, and come back when you have it."
+   }
+  ],
+  "alternatives": [
+   {
+    "cmd": "ldapsearch -x -H ldap://$DC_IP -D 'user@domain.local' -w 'password' -b 'DC=domain,DC=local' '(ms-MCS-AdmPwd=*)' ms-MCS-AdmPwd ms-MCS-AdmPwdExpirationTime cn",
+    "explanation": "Query the legacy LAPS attribute straight over LDAP, with the expiry time and the computer name alongside it",
+    "note": "The ms-MCS-AdmPwd filter covers legacy LAPS only. Windows LAPS stores the password in msLAPS-Password or msLAPS-EncryptedPassword, so this filter can return nothing on a domain that does use LAPS."
+   },
+   {
+    "cmd": "Get-ADComputer -Filter * -Properties ms-MCS-AdmPwd | Where-Object {$_.'ms-MCS-AdmPwd' -ne $null} | Select Name,ms-MCS-AdmPwd",
+    "explanation": "[WIN · AD module] Read LAPS from a domain-joined Windows host with the ActiveDirectory module",
+    "note": "Needs RSAT / the AD PowerShell module on that host, and it likewise only reads the legacy attribute.",
+    "env": "windows"
+   }
+  ],
+  "conditional": {
+   "when": "LAPS is deployed in the domain — computer objects carry a LAPS password attribute — and your principal has been delegated read access to it. BloodHound draws this as a ReadLAPSPassword edge"
+  },
+  "scope": "domain",
+  "priority": 7,
+  "seeAlso": null,
+  "tabSection": "Get new creds from the domain"
  },
  {
   "id": "v3-ad-6a",
@@ -23072,8 +23258,9 @@
   "conditional": {
    "when": "you have at least one host where SMB signing is not required, and something on the network can be made to authenticate to you"
   },
-  "priority": 6,
-  "seeAlso": null
+  "priority": 8,
+  "seeAlso": null,
+  "tabSection": "Get new creds from the domain"
  },
  {
   "id": "v3-ad-10",
@@ -23193,7 +23380,9 @@
     "why": "every new credential reopens the earlier stages - come back here first"
    }
   ],
-  "priority": 7
+  "priority": 9,
+  "tabSection": "Escalate via permissions (BloodHound paths)",
+  "tabSectionNote": "Only chase these when BloodHound shows a path from a user you own to one of these targets. Otherwise skip to 7 If spray fails or back to 5 Find next host."
  },
  {
   "id": "v3-adx-11",
@@ -23294,8 +23483,9 @@
    "when": "BloodHound shows a ForceChangePassword edge (or GenericAll, which includes it) from a principal you control to the target user. Without that edge the reset is simply denied"
   },
   "scope": "domain",
-  "priority": 8,
-  "seeAlso": null
+  "priority": 10,
+  "seeAlso": null,
+  "tabSection": "Escalate via permissions (BloodHound paths)"
  },
  {
   "id": "v3-adx-1",
@@ -23397,7 +23587,111 @@
     "why": "every new credential reopens the earlier stages - come back here first"
    }
   ],
-  "priority": 9
+  "priority": 11,
+  "tabSection": "Escalate via permissions (BloodHound paths)"
+ },
+ {
+  "id": "v3-ad-13",
+  "phase": "AD Set: 6 Spray & Paths",
+  "title": "Shadow Credentials",
+  "description": "If you have GenericWrite on a computer or user, add shadow credentials (msDS-KeyCredentialLink) to authenticate as that account.",
+  "commands": [
+   {
+    "cmd": "certipy-ad shadow auto -u compromised@domain.local -p 'password' -account 'targetcomputer$' -dc-ip $DC_IP -target-ip $DC_IP",
+    "explanation": "certipy does the whole chain: writes a key credential onto the target, authenticates with it over PKINIT, reads back the NT hash, then removes what it added. 'targetcomputer$' is a placeholder — note the trailing dollar for a computer account"
+   }
+  ],
+  "links": [
+   {
+    "label": "HackTricks – AD Methodology",
+    "url": "https://book.hacktricks.wiki/en/windows-hardening/active-directory-methodology/index.html"
+   },
+   {
+    "label": "The Hacker Recipes",
+    "url": "https://www.thehacker.recipes/ad/"
+   }
+  ],
+  "tools": [
+   {
+    "label": "pywhisker",
+    "url": "https://github.com/ShutdownRepo/pywhisker"
+   },
+   {
+    "label": "Whisker",
+    "url": "https://github.com/eladshamir/Whisker"
+   },
+   {
+    "label": "PKINITtools",
+    "url": "https://github.com/dirkjanm/PKINITtools"
+   }
+  ],
+  "guides": [
+   {
+    "label": "Shadow Credentials (ired.team)",
+    "url": "https://www.ired.team/offensive-security-experiments/active-directory-kerberos-abuse/shadow-credentials"
+   }
+  ],
+  "kind": "check",
+  "objective": "Use write access over a target's msDS-KeyCredentialLink to authenticate as that account without touching its password.",
+  "env": "kali",
+  "prereqs": [
+   {
+    "text": "A validated credential for the principal that holds the write right",
+    "need": "cred"
+   },
+   {
+    "text": "A BloodHound edge or DACL read showing write access to the target's msDS-KeyCredentialLink or full control over the object",
+    "need": "domain"
+   },
+   {
+    "text": "PKINIT available: the DC must hold a certificate, so this needs AD CS in the domain",
+    "need": "dc"
+   },
+   {
+    "text": "certipy or pywhisker installed — neither certipy under that name nor pywhisker is here by default"
+   }
+  ],
+  "expected": "certipy shadow auto prints a sequence: saving the certificate, authenticating as the target, then 'Got hash for targetcomputer$@domain.local: aad3b4...:<nthash>', and finally that it restored the original msDS-KeyCredentialLink value. pywhisker --action add prints the generated device ID and the path and password of the .pfx it wrote.",
+  "interpretation": "This is the quiet alternative to a password reset: you never change the target's password, so nothing breaks for its legitimate user or service, and the access is reversible. That makes it the preferred ACL abuse when you have the choice. The hard precondition is PKINIT, and it is the thing that most often makes this fail in a lab that has no certificate authority. If the domain has no AD CS, the DC has no certificate, PKINIT is unavailable, and the write will succeed while the authentication step fails — read that as 'no PKINIT', not as 'the write right was wrong'. certipy's error at that point mentions the KDC having no certificate or the PKINIT exchange failing, which is a different error from an LDAP access denied. Know what the hash buys you. For a computer account, the NT hash lets you ask for tickets as that machine, which is useful for RBCD and for silver tickets to its own services, but it is not a shell on that host. For a user account the hash is straightforwardly reusable with pass-the-hash. Access denied on the write means the edge is not what you thought — re-read the BloodHound path including intermediate group memberships. And the attribute is multi-valued, so an existing Windows Hello entry does not block you; equally, your entry stays until something removes it, which is why the auto mode's restore step and the pywhisker remove command matter.\n\nNot taught in PEN-200. This tool does not appear in the reviewed course text, so it is not part of the official method - but it is not on the prohibited list either, and the prohibited list is specific. Treat it as allowed and your judgement, know the course-taught equivalent in case you ever need to justify it, and do not let it be the only way you know how to do this.\n\nKerberos needs the hostname, not the IP: if a request fails with KRB_AP_ERR_SKEW or the TGT is refused, make sure $DC_HOST resolves (add a line to /etc/hosts if not) - these commands use the hostname by design.",
+  "decision": [
+   {
+    "set": "done_find",
+    "when": "NT hash or a usable certificate obtained for the target account, and the attribute restored — move on to pass-the-hash, RBCD or Kerberos auth as that account. Record it in Evidence."
+   },
+   {
+    "set": "done_none",
+    "when": "You hold the write right and the attack ran, but the account's access gets you nothing new — complete, nothing of value here. COMPLETE.",
+    "next": "v3-ad-14"
+   },
+   {
+    "set": "review",
+    "when": "The write succeeded and the PKINIT authentication failed — almost certainly no DC certificate, confirm whether AD CS exists before retrying. Come back after a foothold, a credential or a tunnel."
+   },
+   {
+    "set": "blocked",
+    "when": "Access denied writing the attribute, or no tool installed — recheck the ACL edge, or install certipy-ad / pywhisker. Note what is missing, and come back when you have it."
+   }
+  ],
+  "alternatives": [
+   {
+    "cmd": "python3 pywhisker.py -d domain.local -u compromised -p password --target targetuser --action add --dc-ip $DC_IP",
+    "explanation": "pywhisker route when you want the steps separate: this adds the key credential and writes out a certificate plus its password, which you then use with a PKINIT tool to get a TGT",
+    "note": "pywhisker is not installed. It only adds the credential — getting the hash or a ticket from the certificate is a separate step with PKINITtools."
+   },
+   {
+    "cmd": "python3 pywhisker.py -d domain.local -u compromised -p password --target targetuser --action remove --device-id <ID> --dc-ip $DC_IP",
+    "explanation": "Cleanup for the pywhisker route: remove the key credential you added. <ID> is the device ID pywhisker printed when it added it",
+    "note": "Do this. The attribute is multi-valued and real deployments use it for Windows Hello, so leaving your entry behind is a visible change to the domain."
+   }
+  ],
+  "conditional": {
+   "when": "you hold GenericAll or GenericWrite over the target object AND the domain has a KDC capable of PKINIT — in practice a DC with a domain controller certificate, which means AD CS is deployed"
+  },
+  "scope": "domain",
+  "priority": 12,
+  "install": "certipy-ad is installed; pywhisker.py is NOT - the certipy shadow auto line is the one to use.",
+  "seeAlso": null,
+  "tabSection": "Escalate via permissions (BloodHound paths)"
  },
  {
   "id": "v3-ad-11",
@@ -23504,8 +23798,9 @@
     "env": "windows"
    }
   ],
-  "priority": 10,
-  "seeAlso": null
+  "priority": 13,
+  "seeAlso": null,
+  "tabSection": "Escalate via permissions (BloodHound paths)"
  },
  {
   "id": "v3-ad-15c",
@@ -23614,288 +23909,8 @@
     "why": "every new credential reopens the earlier stages - come back here first"
    }
   ],
-  "priority": 11
- },
- {
-  "id": "v3-ad-13",
-  "phase": "AD Set: 6 Spray & Paths",
-  "title": "Shadow Credentials",
-  "description": "If you have GenericWrite on a computer or user, add shadow credentials (msDS-KeyCredentialLink) to authenticate as that account.",
-  "commands": [
-   {
-    "cmd": "certipy-ad shadow auto -u compromised@domain.local -p 'password' -account 'targetcomputer$' -dc-ip $DC_IP -target-ip $DC_IP",
-    "explanation": "certipy does the whole chain: writes a key credential onto the target, authenticates with it over PKINIT, reads back the NT hash, then removes what it added. 'targetcomputer$' is a placeholder — note the trailing dollar for a computer account"
-   }
-  ],
-  "links": [
-   {
-    "label": "HackTricks – AD Methodology",
-    "url": "https://book.hacktricks.wiki/en/windows-hardening/active-directory-methodology/index.html"
-   },
-   {
-    "label": "The Hacker Recipes",
-    "url": "https://www.thehacker.recipes/ad/"
-   }
-  ],
-  "tools": [
-   {
-    "label": "pywhisker",
-    "url": "https://github.com/ShutdownRepo/pywhisker"
-   },
-   {
-    "label": "Whisker",
-    "url": "https://github.com/eladshamir/Whisker"
-   },
-   {
-    "label": "PKINITtools",
-    "url": "https://github.com/dirkjanm/PKINITtools"
-   }
-  ],
-  "guides": [
-   {
-    "label": "Shadow Credentials (ired.team)",
-    "url": "https://www.ired.team/offensive-security-experiments/active-directory-kerberos-abuse/shadow-credentials"
-   }
-  ],
-  "kind": "check",
-  "objective": "Use write access over a target's msDS-KeyCredentialLink to authenticate as that account without touching its password.",
-  "env": "kali",
-  "prereqs": [
-   {
-    "text": "A validated credential for the principal that holds the write right",
-    "need": "cred"
-   },
-   {
-    "text": "A BloodHound edge or DACL read showing write access to the target's msDS-KeyCredentialLink or full control over the object",
-    "need": "domain"
-   },
-   {
-    "text": "PKINIT available: the DC must hold a certificate, so this needs AD CS in the domain",
-    "need": "dc"
-   },
-   {
-    "text": "certipy or pywhisker installed — neither certipy under that name nor pywhisker is here by default"
-   }
-  ],
-  "expected": "certipy shadow auto prints a sequence: saving the certificate, authenticating as the target, then 'Got hash for targetcomputer$@domain.local: aad3b4...:<nthash>', and finally that it restored the original msDS-KeyCredentialLink value. pywhisker --action add prints the generated device ID and the path and password of the .pfx it wrote.",
-  "interpretation": "This is the quiet alternative to a password reset: you never change the target's password, so nothing breaks for its legitimate user or service, and the access is reversible. That makes it the preferred ACL abuse when you have the choice. The hard precondition is PKINIT, and it is the thing that most often makes this fail in a lab that has no certificate authority. If the domain has no AD CS, the DC has no certificate, PKINIT is unavailable, and the write will succeed while the authentication step fails — read that as 'no PKINIT', not as 'the write right was wrong'. certipy's error at that point mentions the KDC having no certificate or the PKINIT exchange failing, which is a different error from an LDAP access denied. Know what the hash buys you. For a computer account, the NT hash lets you ask for tickets as that machine, which is useful for RBCD and for silver tickets to its own services, but it is not a shell on that host. For a user account the hash is straightforwardly reusable with pass-the-hash. Access denied on the write means the edge is not what you thought — re-read the BloodHound path including intermediate group memberships. And the attribute is multi-valued, so an existing Windows Hello entry does not block you; equally, your entry stays until something removes it, which is why the auto mode's restore step and the pywhisker remove command matter.\n\nNot taught in PEN-200. This tool does not appear in the reviewed course text, so it is not part of the official method - but it is not on the prohibited list either, and the prohibited list is specific. Treat it as allowed and your judgement, know the course-taught equivalent in case you ever need to justify it, and do not let it be the only way you know how to do this.\n\nKerberos needs the hostname, not the IP: if a request fails with KRB_AP_ERR_SKEW or the TGT is refused, make sure $DC_HOST resolves (add a line to /etc/hosts if not) - these commands use the hostname by design.",
-  "decision": [
-   {
-    "set": "done_find",
-    "when": "NT hash or a usable certificate obtained for the target account, and the attribute restored — move on to pass-the-hash, RBCD or Kerberos auth as that account. Record it in Evidence."
-   },
-   {
-    "set": "done_none",
-    "when": "You hold the write right and the attack ran, but the account's access gets you nothing new — complete, nothing of value here. COMPLETE.",
-    "next": "v3-ad-14"
-   },
-   {
-    "set": "review",
-    "when": "The write succeeded and the PKINIT authentication failed — almost certainly no DC certificate, confirm whether AD CS exists before retrying. Come back after a foothold, a credential or a tunnel."
-   },
-   {
-    "set": "blocked",
-    "when": "Access denied writing the attribute, or no tool installed — recheck the ACL edge, or install certipy-ad / pywhisker. Note what is missing, and come back when you have it."
-   }
-  ],
-  "alternatives": [
-   {
-    "cmd": "python3 pywhisker.py -d domain.local -u compromised -p password --target targetuser --action add --dc-ip $DC_IP",
-    "explanation": "pywhisker route when you want the steps separate: this adds the key credential and writes out a certificate plus its password, which you then use with a PKINIT tool to get a TGT",
-    "note": "pywhisker is not installed. It only adds the credential — getting the hash or a ticket from the certificate is a separate step with PKINITtools."
-   },
-   {
-    "cmd": "python3 pywhisker.py -d domain.local -u compromised -p password --target targetuser --action remove --device-id <ID> --dc-ip $DC_IP",
-    "explanation": "Cleanup for the pywhisker route: remove the key credential you added. <ID> is the device ID pywhisker printed when it added it",
-    "note": "Do this. The attribute is multi-valued and real deployments use it for Windows Hello, so leaving your entry behind is a visible change to the domain."
-   }
-  ],
-  "conditional": {
-   "when": "you hold GenericAll or GenericWrite over the target object AND the domain has a KDC capable of PKINIT — in practice a DC with a domain controller certificate, which means AD CS is deployed"
-  },
-  "scope": "domain",
-  "priority": 12,
-  "install": "certipy-ad is installed; pywhisker.py is NOT - the certipy shadow auto line is the one to use.",
-  "seeAlso": null
- },
- {
-  "id": "v3-ad-15b",
-  "phase": "AD Set: 6 Spray & Paths",
-  "title": "LAPS password reading",
-  "description": "LAPS stores local admin passwords in AD. If you have read permissions on the LAPS attributes, you get cleartext local admin passwords.",
-  "commands": [
-   {
-    "cmd": "nxc ldap $DC_IP -u 'user' -p 'password' -M laps",
-    "explanation": "NetExec's laps module reads every LAPS password your account is permitted to see. One command, and it handles both the legacy and the current attribute names"
-   },
-   {
-    "cmd": "nxc smb $IP -u user -p 'LAPSpassword' --local-auth",
-    "explanation": "Use what you found. A LAPS password is a LOCAL administrator password, so this is a host-specific action against $IP with --local-auth, not a domain logon"
-   }
-  ],
-  "links": [
-   {
-    "label": "HackTricks – AD Methodology",
-    "url": "https://book.hacktricks.wiki/en/windows-hardening/active-directory-methodology/index.html"
-   },
-   {
-    "label": "The Hacker Recipes",
-    "url": "https://www.thehacker.recipes/ad/"
-   }
-  ],
-  "tools": [
-   {
-    "label": "LAPSDumper",
-    "url": "https://github.com/n00py/LAPSDumper"
-   },
-   {
-    "label": "NetExec",
-    "url": "https://github.com/Pennyw0rth/NetExec"
-   },
-   {
-    "label": "bloodyAD",
-    "url": "https://github.com/CravateRouge/bloodyAD"
-   }
-  ],
-  "kind": "check",
-  "objective": "Determine whether LAPS is deployed and whether your current account is allowed to read the local administrator password it stores on computer objects.",
-  "env": "kali",
-  "prereqs": [
-   {
-    "text": "A validated domain credential",
-    "need": "cred"
-   },
-   {
-    "text": "LDAP reachable on the DC, so $DC_IP must be set — reading LAPS is a domain query",
-    "need": "dc"
-   }
-  ],
-  "expected": "The nxc laps module prints one line per computer it could read, with the computer name and the cleartext password, or states that it retrieved none. ldapsearch returns a dn block per computer with ms-MCS-AdmPwd as a readable string when you have the right, and silently omits the attribute when you do not. The --local-auth attempt prints (Pwn3d!) when the password is valid and gives local administrator.",
-  "interpretation": "Two different negatives hide behind an empty result, and distinguishing them is the whole value of this check. If LAPS is not deployed at all, no computer object carries the attribute and there is nothing to read — that is a clean done_none. If LAPS is deployed but you lack the delegated read right, LDAP returns the computer objects with the password attribute simply absent rather than an access-denied error, which looks identical to 'not deployed' unless you look for the expiry attribute or the schema. Check whether the attribute exists anywhere before concluding. The attribute name matters. Legacy LAPS uses ms-MCS-AdmPwd; Windows LAPS, built into current Windows, uses msLAPS-Password and, when encryption is enabled, msLAPS-EncryptedPassword, which you cannot read as plaintext even with the right. The ldapsearch and PowerShell alternatives only look at the legacy name, so prefer the nxc module and treat a bare ldapsearch negative as inconclusive. When you do get a password, be clear about what it is. It is the local Administrator password on one specific machine, so it goes with --local-auth against that host's $IP and will fail as a domain credential against the DC. It also rotates on the schedule in the expiry attribute, so a password read hours ago may already be dead — re-read rather than assuming the authentication failure is yours. Finally, reading it is the quiet part; many deployments log the read, and the password is per-host, so it gets you local admin on that machine rather than anything domain-wide.",
-  "decision": [
-   {
-    "set": "done_find",
-    "when": "A LAPS password read and it gives local administrator on that host — use it, then dump credentials there. Record it in Evidence."
-   },
-   {
-    "set": "done_none",
-    "when": "LAPS is not deployed, or it is and your account can read nothing — a complete answer either way, record which one it is."
-   },
-   {
-    "set": "review",
-    "when": "Computer objects exist but the attribute is absent or encrypted — confirm which LAPS variant is in use before deciding you have no read right."
-   },
-   {
-    "set": "blocked",
-    "when": "LDAP will not bind on $DC_IP — fix credentials and name resolution first. Note what is missing, and come back when you have it."
-   }
-  ],
-  "alternatives": [
-   {
-    "cmd": "ldapsearch -x -H ldap://$DC_IP -D 'user@domain.local' -w 'password' -b 'DC=domain,DC=local' '(ms-MCS-AdmPwd=*)' ms-MCS-AdmPwd ms-MCS-AdmPwdExpirationTime cn",
-    "explanation": "Query the legacy LAPS attribute straight over LDAP, with the expiry time and the computer name alongside it",
-    "note": "The ms-MCS-AdmPwd filter covers legacy LAPS only. Windows LAPS stores the password in msLAPS-Password or msLAPS-EncryptedPassword, so this filter can return nothing on a domain that does use LAPS."
-   },
-   {
-    "cmd": "Get-ADComputer -Filter * -Properties ms-MCS-AdmPwd | Where-Object {$_.'ms-MCS-AdmPwd' -ne $null} | Select Name,ms-MCS-AdmPwd",
-    "explanation": "[WIN · AD module] Read LAPS from a domain-joined Windows host with the ActiveDirectory module",
-    "note": "Needs RSAT / the AD PowerShell module on that host, and it likewise only reads the legacy attribute.",
-    "env": "windows"
-   }
-  ],
-  "conditional": {
-   "when": "LAPS is deployed in the domain — computer objects carry a LAPS password attribute — and your principal has been delegated read access to it. BloodHound draws this as a ReadLAPSPassword edge"
-  },
-  "scope": "domain",
-  "priority": 13,
-  "seeAlso": null
- },
- {
-  "id": "v3-ad-15a",
-  "phase": "AD Set: 6 Spray & Paths",
-  "title": "GPP / cPassword (Group Policy Preferences)",
-  "description": "Old GPP stored encrypted passwords in SYSVOL readable by all domain users. Microsoft published the AES key — any domain user can decrypt them.",
-  "commands": [
-   {
-    "cmd": "nxc smb $DC_IP -u 'user' -p 'password' -M gpp_password",
-    "explanation": "NetExec's gpp_password module walks SYSVOL, finds cPassword in the policy XML and decrypts it in one pass. Cheapest first move"
-   },
-   {
-    "cmd": "impacket-Get-GPPPassword domain.local/user:password@$IP",
-    "explanation": "Impacket's equivalent, which also decrypts automatically. Worth running as a second opinion because the two tools look in slightly different places"
-   }
-  ],
-  "links": [
-   {
-    "label": "HackTricks – AD Methodology",
-    "url": "https://book.hacktricks.wiki/en/windows-hardening/active-directory-methodology/index.html"
-   },
-   {
-    "label": "The Hacker Recipes",
-    "url": "https://www.thehacker.recipes/ad/"
-   }
-  ],
-  "tools": [
-   {
-    "label": "Impacket",
-    "url": "https://github.com/fortra/impacket"
-   },
-   {
-    "label": "NetExec",
-    "url": "https://github.com/Pennyw0rth/NetExec"
-   }
-  ],
-  "kind": "check",
-  "objective": "Find out whether this domain still carries a Group Policy Preferences cPassword in SYSVOL, which any domain user can read and decrypt to cleartext.",
-  "env": "kali",
-  "prereqs": [
-   {
-    "text": "Any validated domain credential — read access to SYSVOL is all this needs",
-    "need": "cred"
-   },
-   {
-    "text": "SYSVOL reachable on the DC over SMB, so $DC_IP must be set",
-    "need": "dc"
-   }
-  ],
-  "expected": "The nxc module prints a [+] line per finding with the policy path, the username and the decrypted password; with nothing to find it prints that it found no GPP passwords and exits cleanly. Get-GPPPassword prints a block per XML file with the username, cleartext password and the file path. gpp-decrypt prints the cleartext password on one line.",
-  "interpretation": "This check is cheap and the negative is meaningful, so run it on every AD set and then forget it. A clean 'no GPP passwords found' is a complete result: Microsoft removed the ability to set these in 2014 and patched clients stop writing them, so a domain built recently will have none. Do not keep hunting with more tools after two have come back empty. When it does hit, the find is strong. The password is cleartext, it belongs to an account someone thought worth deploying everywhere, and the whole point of GPP was to set local administrator passwords on many machines at once — so spray it immediately, both as a domain credential and as a local account with --local-auth. Watch two things. The policy may be stale: the account may have been renamed, disabled or repasswrded since, so an authentication failure does not mean you decrypted it wrongly. And the credential found here is frequently a local rather than a domain account, which means a domain logon fails while local authentication on the member servers succeeds. The XML field is named cpassword and holds a fixed-key AES blob, not a hash, so there is nothing to crack — if a tool hands you something it could not decrypt, you have the wrong field. Other GPP XML files are worth reading too: scheduled task and service definitions in SYSVOL leak account names even when no cPassword is present.",
-  "decision": [
-   {
-    "set": "done_find",
-    "when": "A cleartext password recovered — validate it as both a domain and a local credential, then spray it across the set. Record it in Evidence."
-   },
-   {
-    "set": "done_none",
-    "when": "SYSVOL was read successfully and no cPassword exists anywhere — COMPLETE, this domain is past the GPP era."
-   },
-   {
-    "set": "review",
-    "when": "A password decrypted but it authenticates nowhere — the policy is stale, note the username and move on rather than retrying."
-   },
-   {
-    "set": "blocked",
-    "when": "SYSVOL will not mount or the credential is refused over SMB — fix authentication to the DC first."
-   }
-  ],
-  "alternatives": [
-   {
-    "cmd": "findstr /S /I cpassword \\\\\\\\domain.local\\\\SYSVOL\\\\domain.local\\\\Policies\\\\*.xml",
-    "explanation": "[WIN] From a domain-joined Windows host, grep SYSVOL for cpassword by hand. Use this when you have a shell but no tooling on Kali",
-    "note": "Windows-only, and the many backslashes here are shell escaping — it reaches \\\\domain.local\\SYSVOL\\domain.local\\Policies\\*.xml."
-   },
-   {
-    "cmd": "gpp-decrypt '<CPASSWORD_HASH>'",
-    "explanation": "Decrypt a cPassword you found yourself, for example in a file pulled from a share. Microsoft published the AES key, so this is instant and offline",
-    "note": "Takes the base64 cPassword value only, not the whole XML element."
-   }
-  ],
-  "conditional": {
-   "when": "the domain has legacy GPP policy XML left in SYSVOL. Modern domains built after the 2014 patch normally do not, so this is a quick check that is often a clean negative"
-  },
-  "scope": "domain",
   "priority": 14,
-  "seeAlso": null
+  "tabSection": "Escalate via permissions (BloodHound paths)"
  },
  {
   "id": "v3-ad-7",
