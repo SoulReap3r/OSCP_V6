@@ -1401,6 +1401,16 @@ html.dark .net-5{--net:#e09ad8}
 .wb-role.role-dc{background:var(--c-exam-soft);color:var(--c-exam)}
 .wb-own.user{background:var(--c-standalone-soft);color:var(--c-standalone)}
 .wb-own.root{background:var(--ok-bg);color:var(--ok)}
+/* 2026-12-12 (v9): flag string slots on each workbook tile - pasting the flag
+   flips the USER/ROOT badges above. Green border when captured, muted when
+   empty, grey when the role doesn't score on that flag. */
+.wb-flags{display:flex;flex-direction:column;gap:var(--s2);margin:var(--s3) 0 0}
+.wb-flag-row{display:flex;align-items:center;gap:var(--s3)}
+.wb-flag-lab{font-size:var(--fs-xs);font-family:var(--font-mono);color:var(--tx-2);min-width:12em}
+.wb-flag-in{flex:1;padding:var(--s2) var(--s3);font-size:var(--fs-xs);font-family:var(--font-mono);background:var(--s-1);border:1px solid var(--line);color:var(--tx-1);border-radius:var(--r-sm)}
+.wb-flag-row.wb-flag-done .wb-flag-in{border-color:var(--ok);background:var(--ok-bg)}
+.wb-flag-row.wb-flag-zero .wb-flag-lab{color:var(--tx-3)}
+.wb-flag-row.wb-flag-zero .wb-flag-in{opacity:.6}
 .wb-machine.role-dc{border-color:var(--c-exam)}
 .wb-m-acts{display:flex;gap:var(--s2);margin-top:auto;padding-top:var(--s4);flex-wrap:wrap}
 .wb-m-btn{
@@ -1813,6 +1823,11 @@ p.sec-expected{font-family:var(--font-mono);font-size:var(--fs-sm);color:var(--t
 .card-edit-move{display:flex;flex-wrap:wrap;gap:var(--s2);margin-bottom:var(--s3)}
 .move-select{font:inherit;font-size:var(--fs-xs);padding:.15rem .3rem;border:1px solid var(--line);border-radius:var(--r-xs);background:var(--s-1,var(--s-0));color:var(--tx-2);max-width:100%}
 .cmd-move{margin-right:var(--s2);max-width:9rem}
+/* 2026-12-12 (v9): Move dropdown hidden on every command row - unused in the
+   exam-day flow. Drag-and-drop still works (the .cmd-grip handle stays
+   visible); tick/cross/skip verdict marks on the actions row stay, including
+   on step:true instruction entries (they're useful for "did it / skip"). */
+.cmd-move{display:none !important}
 .cmd-from{color:var(--tx-2);border-color:var(--line-strong);margin:0 var(--s2) 0 0;align-self:flex-start;white-space:nowrap}
 .cmd-grip{cursor:grab;background:transparent;border:1px solid transparent;border-radius:var(--r-xs);color:var(--tx-2);padding:0 .3rem;font-size:var(--fs-base);line-height:1}
 .cmd-grip:hover{border-color:var(--line)}
@@ -2367,6 +2382,16 @@ html,body{overflow-x:clip} /* not hidden: that makes body a scroll container and
 .loot-hint-lab{font-size:var(--fs-xs);font-weight:700;color:var(--tx-2);margin-bottom:var(--s2)}
 .loot-hint-cmd{margin:2px 0}
 .loot-hint-note{margin-top:var(--s2);font-size:var(--fs-xs)}
+/* 2026-12-12 (v9): spray-this-cred button and its inline panel. Toggling the
+   button opens the panel directly under the cred row; opening again closes it. */
+.loot-spray-btn{padding:2px var(--s2);font-size:var(--fs-xs);background:var(--c-ad-soft);color:var(--c-ad);border:1px solid var(--c-ad);border-radius:var(--r-sm);font-weight:600;cursor:pointer;margin-right:var(--s2)}
+.loot-spray-btn:hover{background:var(--c-ad);color:#fff}
+.loot-spray-row td{padding:0 var(--s4) var(--s3);border-bottom:1px solid var(--line)}
+.loot-spray-panel{background:var(--s-1);border-left:2px solid var(--c-ad);border-radius:var(--r-sm);padding:var(--s3)}
+.loot-spray-head{font-size:var(--fs-xs);font-weight:700;color:var(--tx-2);margin-bottom:var(--s2)}
+.loot-spray-cmd{margin:var(--s1) 0}
+.loot-spray-exp{margin:2px 0 var(--s2);font-size:var(--fs-xs)}
+.loot-spray-note{margin-top:var(--s2);font-size:var(--fs-xs);font-style:italic}
 .spray-panel{margin-top:var(--s4);padding-top:var(--s3);border-top:1px solid var(--line)}
 .spray-cmd{margin:var(--s2) 0}
 .spray-cmd-lab{font-size:var(--fs-xs);font-weight:700;color:var(--tx-2);margin-bottom:2px}

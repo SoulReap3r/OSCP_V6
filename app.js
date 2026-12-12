@@ -3231,7 +3231,11 @@ function renderChecklist(){
       section('See also',sl);
     }
 
-    section('Evidence',evDetails);
+    // 2026-12-12 (v9): Evidence section hidden per user - unused in the exam-day
+    // flow. The <details> is still built above so the keyboard shortcuts and any
+    // exports that reference it keep working, it just isn't inserted into the
+    // card. To restore: uncomment the next line.
+    // section('Evidence',evDetails);
 
     const linkBar=(list,label,extraClass)=>{
       if(!list||!list.length)return null;
@@ -4598,6 +4602,28 @@ function renderWorkbook(){
     top.append(badges);
     tile.append(top);
 
+    /* 2026-12-12 (v9): flag-slots per box. Pasting the flag string flips
+       owned.user / owned.root through setFlag(), and the badges above update
+       on the next render. Each input shows its own worth in points next to
+       the label - so the time pressure of "80 points to pass" is visible
+       where you record the proof, not only on the dashboard. */
+    const flagRows=el('div',null,'wb-flags');
+    for(const [type,label] of [['local.txt','local.txt'],['proof.txt','proof.txt']]){
+      const pts=lootSlotPoints(w,type);
+      const r=el('div',null,'wb-flag-row'+(pts?'':' wb-flag-zero'));
+      const l=el('label',label+(pts?' · '+pts+' pt'+(pts>1?'s':''):' · no points on this role'),'wb-flag-lab');
+      const inp=el('input','','wb-flag-in');
+      inp.type='text';inp.placeholder=pts?'paste the flag string':'recorded for the report only';
+      inp.spellcheck=false;
+      const f=lootFlag(w,type);
+      if(f&&f.value){inp.value=f.value;r.classList.add('wb-flag-done')}
+      inp.setAttribute('aria-label',w.name+' '+label);
+      inp.onchange=()=>{setFlag(w,type,inp.value)};
+      r.append(l,inp);
+      flagRows.append(r);
+    }
+    tile.append(flagRows);
+
     // Interfaces — a dual-homed box is the whole reason pivoting works, so
     // every address it answers on is recorded here, not just one.
     const ifWrap=el('div',null,'wb-ifaces');
@@ -5561,6 +5587,53 @@ function lootCredTable(rows,g){
 
 /* A single merged row: one user+scope, its secret(s) stacked in the Secret
    cell with a star and a delete each, one Scope dropdown, one Works-on cell. */
+/* 2026-12-12 (v9): Spray-this-cred panel. Builds nxc smb/winrm/rdp lines
+   across every known workspace IP, substituting the cred's user + secret and
+   choosing -H for a hash / -p for a password. --continue-on-success so a hit
+   on one host does not stop the sweep. Panel sits inline under the cred row
+   and the user pastes the lines they want - running them server-side would
+   need a new API surface and belongs on its own card. */
+function lootSprayCred(rowEl, cred){
+  // Remove any existing panel for this row first (toggle behaviour)
+  const next=rowEl.nextElementSibling;
+  if(next&&next.classList&&next.classList.contains('loot-spray-row')){next.remove();return}
+  const ips=[...new Set(state.workspaces.map(m=>(m.target||'').trim()).filter(Boolean))];
+  if(!ips.length){alert('No workspace IPs recorded yet - set target on at least one machine.');return}
+  const user=(cred.user||'<USER>').trim();
+  const isHash=cred.kind==='hash'||cred.type==='hash';
+  const secret=(cred.secret||'').trim();
+  const domain=(cred.domain||'').trim();
+  const authFlag=isHash?`-H '${secret||'<NTHASH>'}'`:`-p '${secret||'<PASS>'}'`;
+  const scopeFlag=cred.scope==='domain'&&domain?`-d '${domain}'`:(cred.scope==='local'?'--local-auth':(domain?`-d '${domain}'`:'--local-auth'));
+  const csv=ips.join(',');
+  const lines=[
+    [`nxc smb ${csv} -u '${user}' ${authFlag} ${scopeFlag} --continue-on-success`,
+     'SMB auth check against every known IP - (Pwn3d!) = local admin.'],
+    [`nxc winrm ${csv} -u '${user}' ${authFlag} ${scopeFlag} --continue-on-success`,
+     'WinRM auth check - (Pwn3d!) = Remote Management Users or admin, straight to evil-winrm.'],
+    [`nxc rdp ${csv} -u '${user}' ${authFlag} ${scopeFlag} --continue-on-success`,
+     'RDP auth check - needs 3389 open; a hit = xfreerdp3 straight in.'],
+    [`nxc_plus -t ${csv} -u '${user}' ${authFlag}${cred.scope==='domain'&&domain?` -d '${domain}'`:''}${isHash?'':''}`,
+     'The user\'s nxc_plus tool: one run covers smb/winrm/wmi/rdp/mssql/ssh, both domain and local attempts, and hits are added to Loot.'],
+  ];
+  const panel=el('tr',null,'loot-spray-row');
+  const td=el('td');td.colSpan=6;
+  const box=el('div',null,'loot-spray-panel');
+  box.append(el('div',`Spray ${user}${isHash?' hash':''}${domain?' @ '+domain:' (local)'} across ${ips.length} IP${ips.length>1?'s':''}: ${csv}`,'loot-spray-head'));
+  for(const [cmd, explain] of lines){
+    const row=el('div',null,'cmd-row loot-spray-cmd');
+    const code=el('code',null,'cmd-code');code.append(highlightCmd(cmd));
+    const copy=el('button','Copy','copy-btn');copy.onclick=()=>copyText(cmd,copy);
+    row.append(code,copy);
+    box.append(row);
+    box.append(el('div',explain,'muted loot-spray-exp'));
+  }
+  box.append(el('div','Record every hit as a new cred (Loot auto-dedups) and mark the box (Pwn3d!) via its state picker - the dashboard score updates on the next render.','muted loot-spray-note'));
+  td.append(box);panel.append(td);
+  rowEl.after(panel);
+}
+
+
 function lootCredRow(items){
   const L=loot();
   const c0=items[0].c;
@@ -5635,6 +5708,15 @@ function lootCredRow(items){
 
   // Actions: edit the representative cred's user / works / via
   const dtd=el('td',null,'loot-acts');
+  /* 2026-12-12 (v9): Spray button - builds nxc smb/winrm/rdp lines across every
+     known workspace IP and either copies them to the clipboard OR opens an
+     inline panel under the row with each command. Faster than typing nxc from
+     scratch every time a new cred lands, which is the single biggest time
+     drain on exam day. */
+  const sprayBtn=el('button','Spray →','loot-spray-btn');
+  sprayBtn.title='Build nxc smb/winrm/rdp lines for this cred against every box in Loot';
+  sprayBtn.onclick=(ev)=>{ev.stopPropagation();lootSprayCred(tr,cw)};
+  dtd.append(sprayBtn);
   const editBtn=el('button','✎','loot-edit');editBtn.title='Edit user / works-on';
   editBtn.onclick=()=>{
     const uIn=el('input','','loot-edit-in');uIn.value=cw.user||'';
