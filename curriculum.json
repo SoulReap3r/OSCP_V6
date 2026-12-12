@@ -22744,7 +22744,7 @@
  {
   "id": "v4-ad-markroast",
   "phase": "AD Set: 6 Spray & Paths",
-  "priority": 4,
+  "priority": 5,
   "env": "either",
   "kind": "check",
   "workflow": true,
@@ -22859,7 +22859,8 @@
     "label": "GhostPack/Rubeus",
     "url": "https://github.com/GhostPack/Rubeus"
    }
-  ]
+  ],
+  "tabSection": "Get new creds from the domain"
  },
  {
   "id": "v3-ad-4",
@@ -22960,7 +22961,7 @@
     "note": "Use this in place of the users.txt run once you hold any domain credential - it covers accounts your name list never guessed."
    }
   ],
-  "priority": 5,
+  "priority": 6,
   "seeAlso": null,
   "tabSection": "Get new creds from the domain"
  },
@@ -23048,7 +23049,7 @@
    "when": "the domain has legacy GPP policy XML left in SYSVOL. Modern domains built after the 2014 patch normally do not, so this is a quick check that is often a clean negative"
   },
   "scope": "domain",
-  "priority": 6,
+  "priority": 7,
   "seeAlso": null,
   "tabSection": "Get new creds from the domain"
  },
@@ -23141,7 +23142,7 @@
    "when": "LAPS is deployed in the domain — computer objects carry a LAPS password attribute — and your principal has been delegated read access to it. BloodHound draws this as a ReadLAPSPassword edge"
   },
   "scope": "domain",
-  "priority": 7,
+  "priority": 8,
   "seeAlso": null,
   "tabSection": "Get new creds from the domain"
  },
@@ -23258,7 +23259,7 @@
   "conditional": {
    "when": "you have at least one host where SMB signing is not required, and something on the network can be made to authenticate to you"
   },
-  "priority": 8,
+  "priority": 9,
   "seeAlso": null,
   "tabSection": "Get new creds from the domain"
  },
@@ -23380,7 +23381,7 @@
     "why": "every new credential reopens the earlier stages - come back here first"
    }
   ],
-  "priority": 9,
+  "priority": 10,
   "tabSection": "Escalate via permissions (BloodHound paths)",
   "tabSectionNote": "Only chase these when BloodHound shows a path from a user you own to one of these targets. Otherwise skip to 7 If spray fails or back to 5 Find next host."
  },
@@ -23483,7 +23484,7 @@
    "when": "BloodHound shows a ForceChangePassword edge (or GenericAll, which includes it) from a principal you control to the target user. Without that edge the reset is simply denied"
   },
   "scope": "domain",
-  "priority": 10,
+  "priority": 11,
   "seeAlso": null,
   "tabSection": "Escalate via permissions (BloodHound paths)"
  },
@@ -23587,7 +23588,7 @@
     "why": "every new credential reopens the earlier stages - come back here first"
    }
   ],
-  "priority": 11,
+  "priority": 12,
   "tabSection": "Escalate via permissions (BloodHound paths)"
  },
  {
@@ -23688,7 +23689,7 @@
    "when": "you hold GenericAll or GenericWrite over the target object AND the domain has a KDC capable of PKINIT — in practice a DC with a domain controller certificate, which means AD CS is deployed"
   },
   "scope": "domain",
-  "priority": 12,
+  "priority": 13,
   "install": "certipy-ad is installed; pywhisker.py is NOT - the certipy shadow auto line is the one to use.",
   "seeAlso": null,
   "tabSection": "Escalate via permissions (BloodHound paths)"
@@ -23798,7 +23799,7 @@
     "env": "windows"
    }
   ],
-  "priority": 13,
+  "priority": 14,
   "seeAlso": null,
   "tabSection": "Escalate via permissions (BloodHound paths)"
  },
@@ -23909,7 +23910,7 @@
     "why": "every new credential reopens the earlier stages - come back here first"
    }
   ],
-  "priority": 14,
+  "priority": 15,
   "tabSection": "Escalate via permissions (BloodHound paths)"
  },
  {

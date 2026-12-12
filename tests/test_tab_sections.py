@@ -9,7 +9,7 @@ from pw import atlas, Checks
 
 chk = Checks()
 PH = 'AD Set: 6 Spray & Paths'
-WANT = ['v3-ad-5', 'v3-ad-6', 'v3-adx-0', 'v3-ad-3', 'v3-ad-4', 'v3-ad-15a', 'v3-ad-15b', 'v3-ad-6a',
+WANT = ['v3-ad-5', 'v3-ad-6', 'v3-adx-0', 'v3-ad-3', 'v4-ad-markroast', 'v3-ad-4', 'v3-ad-15a', 'v3-ad-15b', 'v3-ad-6a',
         'v3-ad-10', 'v3-adx-11', 'v3-adx-1', 'v3-ad-13', 'v3-ad-11', 'v3-ad-15c']
 
 with atlas(960, 1400) as (page, js, qsa, texts, attrs, errors):
@@ -20,7 +20,7 @@ with atlas(960, 1400) as (page, js, qsa, texts, attrs, errors):
     go()
     seq = js("return [...document.querySelectorAll('#checks > .task-card, #checks > .tab-section')].map(n=>n.classList.contains('tab-section')?'|'+n.querySelector('.tab-section-head').textContent:n.dataset.id.split('#')[0])")
     cards = [x for x in seq if not x.startswith('|')]
-    chk('the 14 cards render in the requested order', cards == WANT, str(cards))
+    chk('the 15 cards render in the requested order', cards == WANT, str(cards))
     heads = [x[1:] for x in seq if x.startswith('|')]
     chk('three dividers, in order', heads == ['Use the creds you have', 'Get new creds from the domain',
                                               'Escalate via permissions (BloodHound paths)'], str(heads))
@@ -29,8 +29,8 @@ with atlas(960, 1400) as (page, js, qsa, texts, attrs, errors):
     note = js("return [...document.querySelectorAll('#checks .tab-section-note')].map(n=>n.textContent)")
     chk('only the third divider carries a note', len(note) == 1 and 'Only chase these when BloodHound shows a path' in note[0], str(note))
     chk('the note names 7 If spray fails and 5 Find next host', '7 If spray fails' in note[0] and '5 Find next host' in note[0], note[0])
-    chk('tasks number 1..14 straight through the dividers',
-        js("return [...document.querySelectorAll('#checks .task-card .jump-select option:first-child')].map(o=>o.textContent)") == ['Task %d' % n for n in range(1, 15)])
+    chk('tasks number 1..15 straight through the dividers',
+        js("return [...document.querySelectorAll('#checks .task-card .jump-select option:first-child')].map(o=>o.textContent)") == ['Task %d' % n for n in range(1, 16)])
     chk('ids unchanged: every card keeps its id and phase',
         js("return arguments[0][0].every(id=>(data.find(i=>i.id===id)||{}).phase===arguments[0][1])", [WANT, PH]))
 
