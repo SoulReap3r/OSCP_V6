@@ -2351,6 +2351,7 @@ html,body{overflow-x:clip} /* not hidden: that makes body a scroll container and
 .loot-cred-table td{overflow-wrap:normal}
 .loot-box-row td{background:var(--s-1);font-family:var(--font-mono);font-size:var(--fs-xs);font-weight:700;color:var(--tx-2);padding:var(--s2) var(--s3)}
 .loot-user{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.loot-user-tag{display:block;font-size:var(--fs-xs);color:var(--tx-2);overflow:hidden;text-overflow:ellipsis}
 .loot-cred-table .loot-secret{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;user-select:none}
 .loot-works{display:flex;flex-wrap:wrap;gap:var(--s1)}
 .loot-host{font-family:var(--font-mono);font-size:var(--fs-xs);padding:0 var(--s2);border-radius:var(--r-sm);background:var(--ok-bg);color:var(--ok);white-space:nowrap}
@@ -2417,6 +2418,8 @@ html,body{overflow-x:clip} /* not hidden: that makes body a scroll container and
 .loot-spray-head::-webkit-details-marker{display:none}
 .loot-spray-head::before{content:'▸ '}
 .loot-spray[open]>.loot-spray-head::before{content:'▾ '}
+div.loot-spray-head{cursor:default}
+div.loot-spray-head::before{content:none}
 .spray-add>summary{cursor:pointer;font-size:var(--fs-xs);color:var(--brand);font-weight:700}
 .loot-flag-grid{table-layout:fixed}
 .loot-flag-grid td{vertical-align:middle}

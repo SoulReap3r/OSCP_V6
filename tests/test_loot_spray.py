@@ -25,7 +25,7 @@ with atlas(960, 1500) as (page, js, qsa, texts, attrs, errors):
           {user:'cloudbase-init',secret:'RandomCbiPw1',kind:'password',domain:'',machine:'MS01'},
           {user:'Mary.Williams',secret:'MaryPw1',kind:'password',domain:'',machine:'MS01'}],
           flags:[],enumUsers:['? (autologon)','bob']},domainChecks:{},credVal:{},
-          };state.loot.sprayLists={'domain_users.txt':''};
+          };state.loot.sprayLists={'users_domain.txt':''};
         reconcileLootScopes();save();fields();setPage('loot');renderAll()""", LM)
     page.wait_for_timeout(800)
 
@@ -35,11 +35,11 @@ with atlas(960, 1500) as (page, js, qsa, texts, attrs, errors):
         sorted(sc) == [['dcc2', 'domain'], ['ntlm', 'local']], str(sc))
     def row(user, scope):
         return js("""return [...document.querySelectorAll('.loot-group-ad .loot-cred-table tbody tr:not(.loot-box-row)')]
-          .filter(r=>{const u=r.querySelector('.loot-user'),s=r.querySelector('.loot-scope-sel');
+          .filter(r=>{const u=r.querySelector('.loot-user-name'),s=r.querySelector('.loot-scope-sel');
             return u&&s&&u.textContent.trim()===arguments[0][0]&&s.value===arguments[0][1]}).length""", [user, scope])
     chk('Administrator renders as two rows: local SAM and domain cache',
         row('Administrator', 'local') == 1 and row('Administrator', 'domain') == 1)
-    js("""const r=[...document.querySelectorAll('.loot-group-ad tr')].find(r=>r.querySelector&&r.querySelector('.loot-user')&&r.querySelector('.loot-user').textContent.trim()==='support');
+    js("""const r=[...document.querySelectorAll('.loot-group-ad tr')].find(r=>r.querySelector&&r.querySelector('.loot-user-name')&&r.querySelector('.loot-user-name').textContent.trim()==='support');
           const s=r.querySelector('.loot-scope-sel');s.value='domain';s.dispatchEvent(new Event('change'))""")
     page.wait_for_timeout(200)
     js("reconcileLootScopes()")
@@ -50,11 +50,11 @@ with atlas(960, 1500) as (page, js, qsa, texts, attrs, errors):
 
     # ── lists ──────────────────────────────────────────────────────────────────
     L = js("return buildSprayLists()")
-    chk('no "?" placeholder in domain_users.txt or local_users.txt',
-        not any(u.startswith('?') for u in L['domain_users.txt'] + L['local_users.txt']), str(L))
-    chk('domain_users.txt rebuilds from scope=domain rows (+ enumerated)',
-        L['domain_users.txt'] == ['celia.almeda', 'Administrator', 'web_svc', 'sql_svc', 'bob'], str(L['domain_users.txt']))
-    chk('local_users.txt holds the local rows', set(L['local_users.txt']) == {'Administrator', 'support', 'cloudbase-init', 'Mary.Williams'}, str(L['local_users.txt']))
+    chk('no "?" placeholder in users_domain.txt or users_local.txt',
+        not any(u.startswith('?') for u in L['users_domain.txt'] + L['users_local.txt']), str(L))
+    chk('users_domain.txt rebuilds from scope=domain rows (+ enumerated)',
+        L['users_domain.txt'] == ['celia.almeda', 'Administrator', 'web_svc', 'sql_svc', 'bob'], str(L['users_domain.txt']))
+    chk('users_local.txt holds the local rows', set(L['users_local.txt']) == {'Administrator', 'support', 'cloudbase-init', 'Mary.Williams'}, str(L['users_local.txt']))
     chk('hashes split by scope: domain NT vs local NT, no DCC2/krb5',
         L['hashes_domain.txt'] == ['1' * 32] and set(L['hashes_local.txt']) == {'2' * 32, '5' * 32}, str(L))
     chk('passwords split by scope (autologon secret stays in passwords_local)',
@@ -63,29 +63,32 @@ with atlas(960, 1500) as (page, js, qsa, texts, attrs, errors):
         return js("""const b=[...document.querySelectorAll('#loot-body .loot-group-ad .spray-block')]
             .find(x=>x.querySelector('.spray-name').textContent.startsWith(arguments[0]+' '));
             return b?b.querySelector('pre').textContent.split('\\n').filter(x=>x):null""", name)
-    chk('an empty hand-edit no longer blanks domain_users.txt on the Loot page',
-        'celia.almeda' in (spray('domain_users.txt') or []) and 'domain_users.txt' not in js("return state.loot.sprayLists||{}"),
-        str(spray('domain_users.txt')))
+    chk('an empty hand-edit no longer blanks users_domain.txt on the Loot page',
+        'celia.almeda' in (spray('users_domain.txt') or []) and 'users_domain.txt' not in js("return state.loot.sprayLists||{}"),
+        str(spray('users_domain.txt')))
     chk('Loot page shows the scoped hash lists', spray('hashes_local.txt') is not None and spray('hashes_domain.txt') is not None)
 
     # ── spray panel ────────────────────────────────────────────────────────────
     def open_panel(user, scope):
         js("""document.querySelectorAll('.loot-spray-row').forEach(r=>r.remove());
           const r=[...document.querySelectorAll('.loot-group-ad .loot-cred-table tbody tr:not(.loot-box-row)')]
-          .find(r=>{const u=r.querySelector('.loot-user'),s=r.querySelector('.loot-scope-sel');
+          .find(r=>{const u=r.querySelector('.loot-user-name'),s=r.querySelector('.loot-scope-sel');
             return u&&s&&u.textContent.trim()===arguments[0][0]&&s.value===arguments[0][1]});
           r.querySelector('.loot-spray-btn').click()""", [user, scope])
         page.wait_for_timeout(150)
         return (js("return [...document.querySelectorAll('.loot-spray-row .cmd-code')].map(c=>c.textContent)"),
                 js("return document.querySelector('.loot-spray-row').textContent"))
     cmds, txt = open_panel('web_svc', 'domain')
-    chk('DCC2: "Crack first (hashcat -m 2100)" and no nxc line',
-        'Crack first (hashcat -m 2100), then add the cleartext to Loot' in txt and not any(c.startswith('nxc') for c in cmds), str(cmds))
-    chk('DCC2: the crack line writes the hash quoted and runs -m 2100',
-        any("echo '$DCC2$10240#web_svc#" in c and 'hashcat -m 2100' in c for c in cmds), str(cmds))
+    RULE = '/usr/share/wordlists/rockyou.txt -r /usr/share/john/rules/best64.rule'
+    chk('DCC2: the one-way / crack-first message, no nxc or nxc_plus line',
+        "Crack first — the DCC2 hash is one-way; it can't authenticate. Run: hashcat -m 2100 <hashfile> " + RULE
+        + '. Once cracked, add the cleartext to Loot.' in txt and not any(c.startswith('nxc') for c in cmds), txt[:300])
+    chk('DCC2: the crack line writes the hash quoted and runs -m 2100 with best64',
+        any("echo '$DCC2$10240#web_svc#" in c and 'hashcat -m 2100 ' in c and c.endswith(RULE) for c in cmds), str(cmds))
     cmds, txt = open_panel('sql_svc', 'domain')
-    chk('Kerberoast $krb5tgs$23: crack first with -m 13100, no nxc line',
-        'hashcat -m 13100' in txt and not any(c.startswith('nxc') for c in cmds), txt[:200])
+    chk('Kerberoast $krb5tgs$: crack first with -m 13100 + best64, no nxc line',
+        'Crack first' in txt and 'hashcat -m 13100 <hashfile> ' + RULE in txt and not any(c.startswith('nxc') for c in cmds), txt[:300])
+    chk('AS-REP $krb5asrep$23 maps to -m 18200', js("return lootCrackMode({secret:'$krb5asrep$23$x@OSCP.EXAM:aa$bb'})") == '18200')
     cmds, txt = open_panel('celia.almeda', 'domain')
     smb = next((c for c in cmds if c.startswith('nxc smb')), '')
     chk('domain cred: target is the DC IP with -d <DOMAIN>, no --local-auth, -H NT half',
@@ -104,14 +107,35 @@ with atlas(960, 1500) as (page, js, qsa, texts, attrs, errors):
 
     # ── volatile ───────────────────────────────────────────────────────────────
     vol = js("""return [...document.querySelectorAll('.loot-cred-table tbody tr')].filter(r=>r.querySelector('.loot-volatile'))
-               .map(r=>r.querySelector('.loot-user').textContent.trim())""")
+               .map(r=>r.querySelector('.loot-user-name').textContent.trim())""")
     chk('cloudbase-init cleartext carries the volatile warning, and only that row', vol == ['cloudbase-init'], str(vol))
     chk('the warning reads "may rotate on reboot"',
         js("return (document.querySelector('.loot-volatile')||{}).textContent||''") == '⚠ may rotate on reboot')
     opts = js("return [...document.querySelectorAll('#cfg-cred optgroup[label^=\"Lists\"] option')].map(o=>o.textContent)")
     chk('Active cred list pairs use one naming convention (hashes_/passwords_ + scope)',
-        opts == ['domain_users.txt + passwords_domain.txt', 'domain_users.txt + hashes_domain.txt',
-                 'local_users.txt + hashes_local.txt', 'local_users.txt + passwords_local.txt'], str(opts))
+        opts == ['users_domain.txt + passwords_domain.txt', 'users_domain.txt + hashes_domain.txt',
+                 'users_local.txt + hashes_local.txt', 'users_local.txt + passwords_local.txt'], str(opts))
+
+    # ── labels: a user who appears twice reads (scope, TYPE) ───────────────────
+    labs = js("return [...document.querySelectorAll('#cfg-cred > option')].map(o=>o.textContent)")
+    chk('picker: the two Administrators read (local, NTLM) and (domain, DCC2)',
+        '2 · Administrator (local, NTLM)' in labs and '3 · Administrator (domain, DCC2)' in labs, str(labs))
+    chk('picker: a user seen once keeps the bare name', '4 · web_svc' in labs and '1 · celia.almeda' in labs, str(labs))
+    tags = js("""return [...document.querySelectorAll('.loot-group-ad .loot-cred-table tbody tr')].filter(r=>r.querySelector('.loot-user-name'))
+              .map(r=>r.querySelector('.loot-user').textContent.trim())""")
+    chk('Loot table: the same label on both Administrator rows',
+        'Administrator (local, NTLM)' in tags and 'Administrator (domain, DCC2)' in tags, str(tags))
+    js("""state.loot.creds.push({user:'celia.almeda',secret:'$DCC2$10240#celia.almeda#66666666666666666666666666666666',kind:'dcc2',domain:'OSCP',machine:'MS01'});
+          state.loot.creds.find(c=>c.user==='celia.almeda'&&c.kind==='dcc2').active=true;save();renderAll()""")
+    page.wait_for_timeout(200)
+    tags = js("""return [...document.querySelectorAll('.loot-group-ad .loot-cred-table tbody tr')].filter(r=>r.querySelector('.loot-user-name'))
+              .map(r=>r.querySelector('.loot-user').textContent.trim())""")
+    chk('a merged row of one user lists both types: celia (domain, NTLM + DCC2)', 'celia.almeda (domain, NTLM + DCC2)' in tags, str(tags))
+    out = js("""return sub("nxc smb $IP -u '<USER>' -p '<PASS>'")""")
+    chk('a DCC2 Active cred never fills <PASS>', '$DCC2$' not in out and '<PASS>' in out, out)
+    js("state.loot.creds.forEach(c=>c.active=false);state.loot.sprayLists={'domain_users.txt':'hand\\nedit'};reconcileLootScopes()")
+    chk('a hand-edit saved under the old list name moves to the new one',
+        js("return state.loot.sprayLists") == {'users_domain.txt': 'hand\nedit'}, str(js("return state.loot.sprayLists")))
 
     chk('page fits 960px without sideways scroll', js("return document.documentElement.scrollWidth<=document.documentElement.clientWidth"))
     real = [e for e in errors if 'fonts.g' not in e]

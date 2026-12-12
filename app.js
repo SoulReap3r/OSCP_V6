@@ -650,10 +650,10 @@ function cardPort(item,w){
    PAIR instead of one credential; while one is active every nxc / nxc_plus
    line sprays those ~/loot/ files. */
 const SPRAY_PAIRS=[
-  {id:'du-pw',users:'domain_users.txt',secrets:'passwords_domain.txt',hash:false,dom:true},
-  {id:'du-h', users:'domain_users.txt',secrets:'hashes_domain.txt',   hash:true, dom:true},
-  {id:'lu-h', users:'local_users.txt', secrets:'hashes_local.txt',    hash:true, dom:false},
-  {id:'lu-pw',users:'local_users.txt', secrets:'passwords_local.txt', hash:false,dom:false}];
+  {id:'du-pw',users:'users_domain.txt',secrets:'passwords_domain.txt',hash:false,dom:true},
+  {id:'du-h', users:'users_domain.txt',secrets:'hashes_domain.txt',   hash:true, dom:true},
+  {id:'lu-h', users:'users_local.txt', secrets:'hashes_local.txt',    hash:true, dom:false},
+  {id:'lu-pw',users:'users_local.txt', secrets:'passwords_local.txt', hash:false,dom:false}];
 function sprayPair(){const id=(state.loot&&state.loot.spray)||'';return SPRAY_PAIRS.find(p=>p.id===id)||null}
 function setSprayPair(id){loot().spray=id||''}
 /* Rewrite one nxc / nxc_plus credential line to spray the chosen list pair:
@@ -700,8 +700,8 @@ function sprayListsOf(creds,withEnum){
   const nts=sc=>of(sc).filter(c=>(kind(c)==='ntlm'||kind(c)==='hash')&&notMachine(c.user)).map(c=>lootShownSecret(c));
   const enumd=withEnum?enumUsers().filter(realUser).map(lootBareUser):[];
   return {
-    'domain_users.txt':uniq([...users('domain'),...enumd]),
-    'local_users.txt':uniq(users('local')),
+    'users_domain.txt':uniq([...users('domain'),...enumd]),
+    'users_local.txt':uniq(users('local')),
     'passwords_domain.txt':uniq(pws('domain')),
     'passwords_local.txt':uniq(pws('local')),
     'hashes_domain.txt':uniq(nts('domain')),
@@ -715,7 +715,7 @@ function downloadSprayLists(){
     const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;
     document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),1500);
   }
-  notify('Saved domain_users / local_users, passwords_ / hashes_ domain + local .txt — move them to ~/loot/');
+  notify('Saved users_ / passwords_ / hashes_ domain + local .txt — move them to ~/loot/');
 }
 /* The first NTLM credential for a scope - what a single-target line (psexec,
    wmiexec, evil-winrm, secretsdump, xfreerdp) falls back to while a spray list
@@ -801,7 +801,8 @@ function sub(text,cred,item){
   if(proto)out=out.replace(/<PROTO>|<SCHEME>/g,()=>proto);
   if(cred){
     const u=(cred.user||'').trim()||'user';
-    const sec=(cred.secret||'').trim();
+    // a crack-only secret (DCC2, Kerberos) cannot authenticate: leave <PASS> unfilled
+    const sec=lootCrackMode(cred)?'':(cred.secret||'').trim();
     const p=sec||'password';
     // Only NTLM hashes can be passed (PtH). DCC2/Kerberoast/etc must be cracked.
     const k=cred.kind||cred.type||'';
@@ -1340,9 +1341,10 @@ function populateCredSelect(){
   const act=activeCred();
   sel.replaceChildren();
   const blank=el('option',creds.length?'— pick cred —':'no creds yet');blank.value='';sel.append(blank);
+  const dups=lootDupUsers();
   creds.forEach((c,idx)=>{
-    const isH=c.kind==='hash'||c.type==='hash';
-    const o=el('option',(idx+1)+' · '+(c.user||'cred')+(isH?' · hash':'')+(c.works&&c.works!=='unknown'?' → '+c.works:''));
+    const isH=(c.kind==='hash'||c.type==='hash')&&!dups.has(lootBareUser(c.user).toLowerCase());
+    const o=el('option',(idx+1)+' · '+lootCredLabel(c,dups)+(isH?' · hash':'')+(c.works&&c.works!=='unknown'?' → '+c.works:''));
     o.value=String(idx);
     if(!act?false:c===act)o.selected=true;
     sel.append(o);
@@ -5454,6 +5456,12 @@ function reconcileLootScopes(){
   // an empty hand-edit of a spray list is not a list: rebuild it from the rows
   const spl=L.sprayLists||{};
   for(const g of [spl,spl.__sa||{}])for(const k of Object.keys(g))if(typeof g[k]==='string'&&!g[k].trim())delete g[k];
+  // hand-edits saved under the earlier list names follow the rename
+  const RENAMED={'domain_users.txt':'users_domain.txt','local_users.txt':'users_local.txt',
+    'domain_hashes.txt':'hashes_domain.txt','local_hashes.txt':'hashes_local.txt',
+    'domain_passwords.txt':'passwords_domain.txt','local_passwords.txt':'passwords_local.txt'};
+  for(const g of [spl,spl.__sa||{}])for(const [o,n] of Object.entries(RENAMED))
+    if(typeof g[o]==='string'){if(g[n]==null)g[n]=g[o];delete g[o]}
   // dedupe exact rows
   const seen=new Set();
   for(let i=creds.length-1;i>=0;i--){
@@ -5754,16 +5762,29 @@ function lootCredTable(rows,g){
    need a new API surface and belongs on its own card. */
 /* hashcat mode for a secret that cannot authenticate as it is: DCC2, Kerberos
    (TGS / AS-REP by etype) and NetNTLMv2 must be cracked first. '' = usable. */
-function lootCrackMode(c){
+function lootCrackMode(c){return (lootCrackInfo(c)||{}).mode||''}
+function lootCrackInfo(c){
   const s=(c.secret||'').trim(),k=(c.kind||c.type||'').toLowerCase();
   let m;
-  if(k==='dcc2'||/^\$DCC2\$/i.test(s))return '2100';
-  if((m=s.match(/^\$krb5tgs\$(\d+)\$/i)))return {17:'19600',18:'19700'}[m[1]]||'13100';
-  if((m=s.match(/^\$krb5asrep\$(\d+)\$/i)))return {17:'32100',18:'32200'}[m[1]]||'18200';
-  if(k==='kerberoast'||/^\$krb5/i.test(s))return '13100';
-  if(k==='as-rep')return '18200';
-  if(k==='net-ntlmv2')return '5600';
-  return '';
+  if(k==='dcc2'||/^\$DCC2\$/i.test(s))return {mode:'2100',name:'DCC2'};
+  if((m=s.match(/^\$krb5tgs\$(\d+)\$/i)))return {mode:{17:'19600',18:'19700'}[m[1]]||'13100',name:'Kerberoast (TGS)'};
+  if((m=s.match(/^\$krb5asrep\$(\d+)\$/i)))return {mode:{17:'32100',18:'32200'}[m[1]]||'18200',name:'AS-REP'};
+  if(k==='kerberoast'||/^\$krb5/i.test(s))return {mode:'13100',name:'Kerberoast (TGS)'};
+  if(k==='as-rep')return {mode:'18200',name:'AS-REP'};
+  if(k==='net-ntlmv2')return {mode:'5600',name:'NetNTLMv2'};
+  return null;
+}
+const LOOT_KIND_LABEL={ntlm:'NTLM',hash:'hash',dcc2:'DCC2',password:'password',kerberoast:'Kerberoast','as-rep':'AS-REP','net-ntlmv2':'NetNTLMv2',shadow:'shadow'};
+function lootKindLabel(c){const k=c.kind||c.type||'password';return (LOOT_KIND_LABEL[k]||k)+(/^former/i.test(c.note||'')?' old':'')}
+/* A user who appears more than once in the vault reads "name (scope, TYPE)"
+   in the Active cred picker and the Loot table, so two Administrators differ. */
+function lootDupUsers(){
+  const n=new Map();
+  for(const c of loot().creds){const k=lootBareUser(c.user).toLowerCase();if(k)n.set(k,(n.get(k)||0)+1)}
+  return new Set([...n].filter(([,v])=>v>1).map(([k])=>k));
+}
+function lootCredLabel(c,dups){
+  return (c.user||'cred')+(dups.has(lootBareUser(c.user).toLowerCase())?' ('+lootScope(c)+', '+lootKindLabel(c)+')':'');
 }
 const lootSq=s=>"'"+String(s).replace(/'/g,"'\\''")+"'";
 /* One secret's block in the Spray panel. Domain (and machine) scope sprays the
@@ -5777,11 +5798,14 @@ function lootSprayBlock(cred,ips){
     wrap.append(el('div',short+': no username yet - find the owner with the reg queries under this row, rename the row, then spray.','loot-spray-crack'));
     return wrap;
   }
-  const mode=lootCrackMode(cred);
-  if(mode){
-    wrap.append(el('div',`${user} ${short}: not sprayable. Crack first (hashcat -m ${mode}), then add the cleartext to Loot.`,'loot-spray-crack'));
+  const ci=lootCrackInfo(cred);
+  if(ci){
+    const {mode,name}=ci;
+    const RULE='/usr/share/wordlists/rockyou.txt -r /usr/share/john/rules/best64.rule';
+    wrap.append(el('div',`${user} · ${name}`,'loot-spray-head'));
+    wrap.append(el('div',`Crack first — the ${name} hash ${name==='DCC2'?'is one-way':'is crack-only'}; it can't authenticate. Run: hashcat -m ${mode} <hashfile> ${RULE}. Once cracked, add the cleartext to Loot.`,'loot-spray-crack'));
     const f='~/loot/'+lootBareUser(user).replace(/[^\w.-]/g,'_')+'.'+mode+'.hash';
-    const cmd=`echo ${lootSq((cred.secret||'').trim())} > ${f} && hashcat -m ${mode} ${f} /usr/share/wordlists/rockyou.txt`;
+    const cmd=`echo ${lootSq((cred.secret||'').trim())} > ${f} && hashcat -m ${mode} ${f} ${RULE}`;
     const row=el('div',null,'cmd-row loot-spray-cmd');
     const code=el('code',null,'cmd-code');code.append(highlightCmd(cmd));
     const copy=el('button','Copy','copy-btn');copy.onclick=()=>copyText(cmd,copy);
@@ -5846,7 +5870,11 @@ function lootCredRow(items){
 
   // User
   const utd=el('td',null,'mono loot-user');
-  utd.append(el('span',c0.user||'—'));
+  utd.append(el('span',c0.user||'—','loot-user-name'));
+  if(lootDupUsers().has(lootBareUser(c0.user).toLowerCase())){
+    const kinds=[...new Set(items.map(({c})=>lootKindLabel(c)))].join(' + ');
+    utd.append(el('span',' ('+lootScope(c0)+', '+kinds+')','loot-user-tag'));
+  }
   if(c0.note){const n=el('span',' ⚠','loot-note');n.title=c0.note;utd.append(n)}
   tr.append(utd);
 
@@ -5980,13 +6008,13 @@ function lootSpray(creds,g){
   const built=sprayListsOf(creds,g==='ad');
   const machineAccts=uniq(creds.map(c=>(c.user||'').trim()).filter(u=>u.endsWith('$')));
   const names=g==='ad'
-    ?['domain_users.txt','local_users.txt','passwords_domain.txt','passwords_local.txt','hashes_domain.txt','hashes_local.txt']
-    :['local_users.txt','passwords_local.txt','hashes_local.txt'];
+    ?['users_domain.txt','users_local.txt','passwords_domain.txt','passwords_local.txt','hashes_domain.txt','hashes_local.txt']
+    :['users_local.txt','passwords_local.txt','hashes_local.txt'];
   const lists=names.map(n=>[n,built[n]]);
 
   const spAll=(L.sprayLists=L.sprayLists||{});
   const spL=g==='ad'?spAll:(spAll.__sa=spAll.__sa||{});
-  const alwaysShow=g==='ad'?'domain_users.txt':'local_users.txt';
+  const alwaysShow=g==='ad'?'users_domain.txt':'users_local.txt';
   const shown=lists.filter(([n,a])=>a.length||spL[n]!=null||n===alwaysShow);
   const sum=document.createElement('summary');sum.className='loot-h loot-spray-head';
   sum.textContent='Spray lists ('+(shown.length?shown.map(([n])=>n).join(', '):'none yet')+')';
@@ -6022,7 +6050,7 @@ function lootSpray(creds,g){
   };
   for(const [n,a] of shown){
     d.append(block(n,a));
-    if(n==='domain_users.txt'&&g==='ad'){
+    if(n==='users_domain.txt'&&g==='ad'){
       const add=document.createElement('details');add.className='spray-add';
       const as=document.createElement('summary');as.textContent='+ Add enumerated usernames'+(enumUsers().length?' ('+enumUsers().length+' added)':'');
       add.append(as);
@@ -6030,7 +6058,7 @@ function lootSpray(creds,g){
         +sub("nxc ldap $DC_IP -u '<USER>' -p '<PASS>' --users-export users.txt"),'muted'));
       const taU=el('textarea',null,'spray-add-ta');
       taU.placeholder='A plain list, raw nxc ldap --users output, or DOMAIN\\user lines';
-      const btn=el('button','+ Add to domain_users.txt','copy-btn');btn.onclick=()=>{addEnumUsers(taU.value);taU.value=''};
+      const btn=el('button','+ Add to users_domain.txt','copy-btn');btn.onclick=()=>{addEnumUsers(taU.value);taU.value=''};
       add.append(taU,btn);
       if(enumUsers().length){
         const clr=el('button','Clear '+enumUsers().length+' added','copy-btn');
@@ -6073,7 +6101,7 @@ function lootSprayPanel(g){
     r.append(rowc);d.append(r);
   }
   const dl=el('button','Download lists (~/loot/)','copy-btn spray-dl');
-  dl.title='Save domain_users / local_users / passwords / hashes .txt';
+  dl.title='Save users_, passwords_ and hashes_ (domain + local) .txt';
   dl.onclick=()=>downloadSprayLists();
   d.append(dl);
   return d;
