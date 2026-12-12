@@ -2405,6 +2405,9 @@ html,body{overflow-x:clip} /* not hidden: that makes body a scroll container and
 .loot-spray-cmd{margin:var(--s1) 0}
 .loot-spray-exp{margin:2px 0 var(--s2);font-size:var(--fs-xs)}
 .loot-spray-note{margin-top:var(--s2);font-size:var(--fs-xs);font-style:italic}
+.loot-spray-one+.loot-spray-one{margin-top:var(--s3);padding-top:var(--s2);border-top:1px dashed var(--line)}
+.loot-spray-crack{font-size:var(--fs-xs);font-weight:700;color:var(--warn);margin-bottom:var(--s1)}
+.loot-volatile{margin-left:var(--s2);font-size:var(--fs-xs);font-weight:700;color:var(--warn);cursor:help;white-space:nowrap}
 .spray-panel{margin-top:var(--s4);padding-top:var(--s3);border-top:1px solid var(--line)}
 .spray-cmd{margin:var(--s2) 0}
 .spray-cmd-lab{font-size:var(--fs-xs);font-weight:700;color:var(--tx-2);margin-bottom:2px}
