@@ -552,6 +552,29 @@ def check_tab_sections(data):
         bad_runs+= [f"{n}: tabSectionNote without tabSection" for n in notes]
     (bad('tabSection runs broken', bad_runs) if bad_runs else ok('tabSection: every sectioned tab is unbroken runs, every card in one'))
 
+# 2026-12-12: a sectioned card draws a heading only where `section` changes
+# (armWorkflowLayout), and a line with no section does not reset it - so it is
+# drawn under the previous heading. Every line of a sectioned card needs one,
+# text steps (step:true) included: no step skip here, unlike the other checks.
+# SECTION_PENDING holds known cards still to be sectioned, with the reason.
+SECTION_PENDING = {
+    'v3-sa-41': '22 legacy alternatives with no section render under WINDOWS.OLD - needs sectioning',
+}
+def cmd_section_gaps(data):
+    hit = []
+    for i in data:
+        L = (i.get('commands') or []) + (i.get('alternatives') or [])
+        if i['id'] in SECTION_PENDING or not any(c.get('section') for c in L):
+            continue
+        miss = [c.get('cmd') or '(text) ' + (c.get('explanation') or '') for c in L if not c.get('section')]
+        if miss:
+            hit.append(f"{i['id']}: {len(miss)} line(s) with no section, first: {miss[0][:60]}")
+    return hit
+def check_cmd_sections(data):
+    hit = cmd_section_gaps(data)
+    (bad(f'{len(hit)} sectioned cards have lines with no section (text steps count)', hit)
+     if hit else ok(f'every line of a sectioned card has a section, text steps included ({len(SECTION_PENDING)} pending: {", ".join(SECTION_PENDING)})'))
+
 def check_windows_temp(data):
     hit = [f"{i['id']}: {c['cmd'][:80]}" for i, c in all_cmds(data)
            if isinstance(c, dict) and WINTEMP.search(c.get('cmd') or '') and not c.get('step')
@@ -632,6 +655,7 @@ def main():
     check_evilwinrm_slash(data)
     check_windows_temp(data)
     check_tab_sections(data)
+    check_cmd_sections(data)
     check_dangling_refs(data)
     check_samples(data)
     check_card_overlap(data)
