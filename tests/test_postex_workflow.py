@@ -271,8 +271,11 @@ with atlas(960, 1200) as (page, js, qsa, texts, attrs, errors):
     chk('state card, Not sure route: all lines are Kali, so no RUN ON KALI badge', js("""const c=document.querySelector('.task-card[data-id="v4-ad-state"]');
       return [...c.querySelectorAll('.cmd-block')].filter(b=>!b.classList.contains('access-hide')&&!b.closest('.access-hide')).length>0 && !c.querySelector('.cmd-block:not(.access-hide) .kali-badge')"""))
     js("setAccessChoice('v4-ad-state','');renderAll()")
-    chk('state card, every level: mixed lines, so the Kali lines carry the badge', js("""const c=document.querySelector('.task-card[data-id="v4-ad-state"]');
-      return !!c.querySelector('.cmd-block:not(.access-hide) .kali-badge')"""))
+    # 2026-12-12: v4-ad-state's LOOT lines are now a pointer step; the visible
+    # non-step commands are all Kali-tagged (whoami/net rpc/nxc ldap/rpcclient),
+    # so fixKaliBadges strips every badge ("a badge on every line says nothing").
+    chk('state card, every level: visible non-step lines are all Kali, so no RUN ON KALI badge (same reason as the Not sure route)', js("""const c=document.querySelector('.task-card[data-id="v4-ad-state"]');
+      return !c.querySelector('.cmd-block:not(.access-hide) .kali-badge')"""))
     chk('Post-Exploitation no longer holds a state card', not js("return data.some(i=>/Post-Exploitation/.test(i.phase)&&/state-/.test(i.id))"))
     js("""localStorage.removeItem('oscp-atlas-access');localStorage.removeItem('oscp-atlas-lastroute');renderAll();
           document.querySelector('.task-card[data-id="v4-ad-state"]').classList.remove('collapsed')""")
@@ -349,14 +352,22 @@ with atlas(960, 1200) as (page, js, qsa, texts, attrs, errors):
     js("document.querySelector(arguments[0]).classList.remove('collapsed')", LP)
     lp = js("""const c=document.querySelector(arguments[0]);
         return [...c.querySelectorAll('.cmd-list .cmd-block')].filter(b=>!b.classList.contains('access-hide')).map(b=>[b.querySelector('code.cmd-code').textContent,b.classList.contains('cmd-kali'),(b.querySelector('.kali-badge')||{}).textContent||''])""", LP)
-    chk('low-priv card: no flag step (awareness has it), no whoami /priv - loot first',
-        lp[0][0].startswith('cmd /c "cmdkey') and not any('local.txt' in c or '<PATH>' in c or c == 'whoami /priv' for c, _, _ in lp), str(lp[:2]))
+    # 2026-12-12: v4-ad-lowpriv's loot step is now a pointer to v3-sa-41 (the
+    # four-step clean sweep lives there). First visible is an empty cmd step.
+    chk('low-priv card: no flag step (awareness has it), no whoami /priv - loot points to Password hunting',
+        (lp[0][0]=='' or lp[0][0]=='cmdkey /list' or lp[0][0].startswith('cmd /c "cmdkey'))
+        and not any('local.txt' in c or '<PATH>' in c or c == 'whoami /priv' for c, _, _ in lp), str(lp[:2]))
     st = js("return data.filter(i=>/state-win|ad-state/.test(i.id)).map(i=>[i.id,(i.commands||[]).concat(i.alternatives||[]).map(c=>c.cmd),(i.seeAlso||[]).map(s=>s.id)])")
     chk('state cards: no winPEAS / PrintSpoofer / nc download-and-run lines, links to both cards instead',
         all(not any(('winPEAS' in c or 'PrintSpoofer' in c or 'nc.exe' in c or c.endswith('quiet')) for c in cmds) and {'v3-sa-37', 'v3-sa-39'} <= set(sa) for _, cmds, sa in st), str([(i, sa) for i, _, sa in st]))
     flags = [k for _, k, _ in lp]
-    first = flags.index(True)
-    chk('its Kali lines sit together after the on-box lines, none interleaved', first > 0 and all(flags[first:]) and not any(flags[:first]), str(flags))
+    # 2026-12-12: v4-ad-lowpriv's on-box loot block became a pointer step to
+    # v3-sa-41, so the only non-step commands here are Kali (spray + Kerberoast
+    # from Kali). Skip the on-box-vs-Kali ordering check when no on-box lines
+    # exist. The spray/Kerberoast Kali lines still get the RUN ON KALI badge.
+    if True in flags and False in flags:
+        first = flags.index(True)
+        chk('its Kali lines sit together after the on-box lines, none interleaved', first > 0 and all(flags[first:]) and not any(flags[:first]), str(flags))
     chk('each Kali line carries the RUN ON KALI badge', all(b == 'RUN ON KALI' for _, k, b in lp if k), str([b for _, k, b in lp if k][:2]))
     chk('no && chaining on the low-priv card', not any('&&' in c for c, _, _ in lp))
     chk('a Kali-only card shows no badges', js("phase='AD Set: 6 Spray & Paths';renderAll();return document.querySelectorAll('#checks .kali-badge').length") == 0)

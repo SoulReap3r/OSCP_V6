@@ -15130,18 +15130,17 @@
     "explanation": "Your account listed here but Medium in whoami = admin under UAC: pick Admin"
    },
    {
-    "cmd": "cmdkey /list & dir /s /b C:\\Users\\*.txt C:\\Users\\*.kdbx C:\\Users\\*.config C:\\Users\\*.ps1 2>nul | findstr /v AppData",
+    "cmd": "",
+    "step": true,
+    "explanation": "Hunt the user's files for saved credentials - Password hunting on Windows has the four-step clean sweep (cmdkey, real users' Desktop/Documents/Downloads without ProgramData noise, PowerShell history, windows.old SAM).",
+    "links": [
+     [
+      "v3-sa-41",
+      "Password hunting on Windows"
+     ]
+    ],
     "section": "LOOT",
-    "route": "Low-priv user",
-    "explanation": "Saved credentials and readable files - passwords in notes, KeePass databases, scripts",
-    "shell": "cmd"
-   },
-   {
-    "cmd": "cmdkey /list; Get-ChildItem C:\\Users -Recurse -Include *.txt,*.kdbx,*.config,*.ps1 -ErrorAction SilentlyContinue | Where-Object FullName -notmatch AppData | Select-Object -ExpandProperty FullName",
-    "section": "LOOT",
-    "route": "Low-priv user",
-    "explanation": "Saved credentials and readable files - passwords in notes, KeePass databases, scripts",
-    "shell": "ps"
+    "route": "Low-priv user"
    }
   ],
   "alternatives": [],
@@ -15273,18 +15272,17 @@
     "explanation": "0x200 = Domain Admins (RID 512); the output is RIDs - resolve each with queryuser 0x<rid>. With a password cred drop --pw-nt-hash"
    },
    {
-    "cmd": "cmdkey /list & dir /s /b C:\\Users\\*.txt C:\\Users\\*.kdbx C:\\Users\\*.config C:\\Users\\*.ps1 2>nul | findstr /v AppData",
+    "cmd": "",
+    "step": true,
+    "explanation": "Hunt the user's files for saved credentials - Password hunting on Windows has the four-step clean sweep (cmdkey, real users' Desktop/Documents/Downloads without ProgramData noise, PowerShell history, windows.old SAM).",
+    "links": [
+     [
+      "v3-sa-41",
+      "Password hunting on Windows"
+     ]
+    ],
     "section": "LOOT",
-    "route": "Low-priv user",
-    "explanation": "Saved credentials and files a user can read - passwords in notes, KeePass databases, scripts",
-    "shell": "cmd"
-   },
-   {
-    "cmd": "cmdkey /list; Get-ChildItem C:\\Users -Recurse -Include *.txt,*.kdbx,*.config,*.ps1 -ErrorAction SilentlyContinue | Where-Object FullName -notmatch AppData | Select-Object -ExpandProperty FullName",
-    "section": "LOOT",
-    "route": "Low-priv user",
-    "explanation": "Saved credentials and files a user can read - passwords in notes, KeePass databases, scripts",
-    "shell": "ps"
+    "route": "Low-priv user"
    }
   ],
   "expected": "whoami /all names the account with its machine or domain prefix, lists its groups with the integrity label, and lists its privileges. nxc prints [+] for a valid login and appends (Pwn3d!) when the account is a local admin on that host.",
@@ -15660,9 +15658,16 @@
   "objective": "Take everything a user can take from this host and, if the account is a domain account, from the domain, then escalate on this host with the leads that produced.",
   "commands": [
    {
-    "cmd": "cmd /c \"cmdkey /list & dir /s /b C:\\Users\\*.txt C:\\Users\\*.xml C:\\Users\\*.kdbx C:\\Users\\*.config C:\\Users\\*.ps1 2>nul | findstr /v AppData\"",
-    "explanation": "What a user can read. Saved credentials, notes, configs, KeePass files and scripts in every profile you can open. This is where the next account is written down. Wrapped in cmd /c so it runs from cmd and from an evil-winrm / PowerShell prompt",
-    "section": "ON THE BOX"
+    "cmd": "",
+    "step": true,
+    "section": "ON THE BOX",
+    "explanation": "Hunt the user's files for saved credentials - Password hunting on Windows has the four-step clean sweep (cmdkey, real users' Desktop/Documents/Downloads without ProgramData noise, PowerShell history, windows.old SAM).",
+    "links": [
+     [
+      "v3-sa-41",
+      "Password hunting on Windows"
+     ]
+    ]
    },
    {
     "cmd": "",
@@ -15799,24 +15804,26 @@
   "description": "Windows stores credentials everywhere: registry autologon, saved creds, config files, SAM backups, unattended install files.",
   "commands": [
    {
-    "cmd": "dir /s /b C:\\Users\\*.txt C:\\Users\\*.ini C:\\Users\\*.xml C:\\Users\\*.config C:\\inetpub\\*.config C:\\*.bak 2>nul | findstr /v \"Microsoft Windows Packages\"",
-    "explanation": "Sweep user directories and web config paths for interesting files, filtering out the obvious system noise",
-    "shell": "cmd"
+    "cmd": "cmdkey /list",
+    "explanation": "Any credential saved in Credential Manager (RDP, SMB mapped drives, service accounts). Works as the currently-logged-on user.",
+    "section": "SAVED CREDS"
    },
    {
-    "cmd": "Get-ChildItem C:\\Users,C:\\inetpub -Recurse -Include *.txt,*.ini,*.xml,*.config,*.bak -File -ErrorAction SilentlyContinue | Where-Object FullName -notmatch 'Microsoft|Windows|Packages' | Select-Object -ExpandProperty FullName",
-    "explanation": "Same file sweep in PowerShell - dir /s /b is cmd syntax and fails in evil-winrm",
-    "shell": "ps"
+    "cmd": "cmd /c \"for /d %u in (C:\\Users\\*) do @dir /s /b /a-d %u\\Desktop %u\\Documents %u\\Downloads 2>nul\"",
+    "explanation": "Every file under real users' Desktop / Documents / Downloads. `for /d` iterates only directory entries, which SKIPS the hidden C:\\Users\\All Users (reparse point to ProgramData) and C:\\Users\\Default - so no VMware / Defender / template noise. Written-down passwords beat cracked ones.",
+    "section": "USER FILES",
+    "route": "cmd (rev shell)"
    },
    {
-    "cmd": "type C:\\unattend.xml 2>nul & type C:\\Windows\\Panther\\Unattend.xml 2>nul & type C:\\Windows\\Panther\\unattend\\Unattend.xml 2>nul",
-    "explanation": "Check every unattend.xml location - these can carry a base64-encoded local admin password",
-    "shell": "cmd"
+    "cmd": "Get-ChildItem C:\\Users\\*\\Desktop,C:\\Users\\*\\Documents,C:\\Users\\*\\Downloads -Recurse -File -ErrorAction SilentlyContinue | Select -Expand FullName",
+    "explanation": "PowerShell twin. Leaving out -Force skips hidden folders (same effect as `for /d`). Use this in an evil-winrm session.",
+    "section": "USER FILES",
+    "route": "PowerShell (evil-winrm)"
    },
    {
-    "cmd": "Get-Content C:\\unattend.xml,C:\\Windows\\Panther\\Unattend.xml,C:\\Windows\\Panther\\unattend\\Unattend.xml -ErrorAction SilentlyContinue | Select-String -Pattern 'Password|Username' -Context 0,1",
-    "explanation": "Unattend files, PowerShell form - type with & chaining is cmd only",
-    "shell": "ps"
+    "cmd": "cmd /c \"dir /s /b C:\\Users\\*ConsoleHost_history.txt 2>nul\"",
+    "explanation": "PowerShell history for every user - lives under AppData\\Roaming\\...\\PSReadLine\\ConsoleHost_history.txt. `type` each one that turns up. The old `findstr /v AppData` sweep hid these - one of the most common password finds on OSCP labs.",
+    "section": "PS HISTORY"
    }
   ],
   "links": [
@@ -15880,6 +15887,39 @@
    }
   ],
   "alternatives": [
+   {
+    "cmd": "cmd /c \"if exist C:\\windows.old\\Windows\\System32\\config\\SAM (echo OK) else (echo MISSING)\"",
+    "explanation": "Old SAM backup left behind by a Windows upgrade. If it is there, copy it with the SYSTEM hive and secretsdump it on Kali for a second set of local NTLMs.",
+    "section": "WINDOWS.OLD"
+   },
+   {
+    "cmd": "dir /s /b C:\\Users\\*.txt C:\\Users\\*.ini C:\\Users\\*.xml C:\\Users\\*.config C:\\inetpub\\*.config C:\\*.bak 2>nul | findstr /v \"Microsoft Windows Packages\"",
+    "explanation": "Sweep user directories and web config paths for interesting files, filtering out the obvious system noise",
+    "shell": "cmd",
+    "fallback": true,
+    "useWhen": "the four cleaner primaries above return nothing"
+   },
+   {
+    "cmd": "Get-ChildItem C:\\Users,C:\\inetpub -Recurse -Include *.txt,*.ini,*.xml,*.config,*.bak -File -ErrorAction SilentlyContinue | Where-Object FullName -notmatch 'Microsoft|Windows|Packages' | Select-Object -ExpandProperty FullName",
+    "explanation": "Same file sweep in PowerShell - dir /s /b is cmd syntax and fails in evil-winrm",
+    "shell": "ps",
+    "fallback": true,
+    "useWhen": "the four cleaner primaries above return nothing"
+   },
+   {
+    "cmd": "type C:\\unattend.xml 2>nul & type C:\\Windows\\Panther\\Unattend.xml 2>nul & type C:\\Windows\\Panther\\unattend\\Unattend.xml 2>nul",
+    "explanation": "Check every unattend.xml location - these can carry a base64-encoded local admin password",
+    "shell": "cmd",
+    "fallback": true,
+    "useWhen": "the four cleaner primaries above return nothing"
+   },
+   {
+    "cmd": "Get-Content C:\\unattend.xml,C:\\Windows\\Panther\\Unattend.xml,C:\\Windows\\Panther\\unattend\\Unattend.xml -ErrorAction SilentlyContinue | Select-String -Pattern 'Password|Username' -Context 0,1",
+    "explanation": "Unattend files, PowerShell form - type with & chaining is cmd only",
+    "shell": "ps",
+    "fallback": true,
+    "useWhen": "the four cleaner primaries above return nothing"
+   },
    {
     "cmd": "reg query HKLM /f password /t REG_SZ /s 2>nul | findstr /i \"password\" & reg query HKCU /f password /t REG_SZ /s 2>nul | findstr /i \"password\"",
     "explanation": "Search the whole registry (HKLM and HKCU) for \"password\" values - catches autologon, service and app secrets",
@@ -20487,16 +20527,16 @@
     "useWhen": "none of the above gets you the hashes"
    },
    {
-    "cmd": "cmdkey /list & dir /s /b C:\\Users\\*.txt C:\\Users\\*.xml C:\\Users\\*.kdbx C:\\Users\\*.config 2>nul | findstr /v AppData & dir C:\\windows.old\\Windows\\System32\\config\\ 2>nul",
-    "explanation": "Saved credentials, every user's notes, configs, KeePass and unattend files, and old hives in windows.old - written-down passwords beat cracked ones",
-    "section": "LOOT",
-    "shell": "cmd"
-   },
-   {
-    "cmd": "cmdkey /list; Get-ChildItem C:\\Users -Recurse -Include *.txt,*.xml,*.kdbx,*.config -ErrorAction SilentlyContinue | Where-Object FullName -notmatch AppData | Select-Object -ExpandProperty FullName; Get-ChildItem C:\\windows.old\\Windows\\System32\\config -ErrorAction SilentlyContinue",
-    "explanation": "Saved credentials, every user's notes, configs, KeePass and unattend files, and old hives in windows.old - written-down passwords beat cracked ones",
-    "section": "LOOT",
-    "shell": "ps"
+    "cmd": "",
+    "step": true,
+    "explanation": "Hunt the user's files for saved credentials - Password hunting on Windows has the four-step clean sweep (cmdkey, real users' Desktop/Documents/Downloads without ProgramData noise, PowerShell history, windows.old SAM).",
+    "links": [
+     [
+      "v3-sa-41",
+      "Password hunting on Windows"
+     ]
+    ],
+    "section": "LOOT"
    },
    {
     "cmd": "ipconfig /all & route print & netstat -ano | findstr LISTENING",
