@@ -4552,8 +4552,18 @@ function renderWorkbook(){
     const pct=data.length?Math.round(done/data.length*100):0;
     const openPorts=(w.ports||[]).filter(p=>p.open).length;
     const credCount=((state.loot&&state.loot.creds)||[]).filter(c=>(c.machine||c.source)===w.name).length;
+    /* 2026-12-12 (v9): a tile where every scoring flag for its role is
+       captured gets the wb-owned class - the whole tile outline + background
+       go green, not just the badge, so at a glance you can see which boxes
+       are in the bag. Standalone needs both local.txt and proof.txt; member
+       needs proof.txt; DC needs proof.txt (same rule as lootSlotPoints). */
+    const roleDone = (
+      w.role==='standalone' ? (w.owned?.user && w.owned?.root) :
+      w.role==='member'     ? !!w.owned?.root :
+      w.role==='dc'         ? !!w.owned?.root :
+                              (w.owned?.user || w.owned?.root));
     const tile=el('div',null,'wb-machine'+(idx===state.active?' active':'')+' role-'+w.role
-      +(nk?' net-'+(ni%6):''));
+      +(roleDone?' wb-owned':'')+(nk?' net-'+(ni%6):''));
 
     // Drag to reorder machines (via the grip handle so inputs stay usable).
     tile.ondragover=(e)=>{if(wbDragIdx!==null){e.preventDefault();e.dataTransfer.dropEffect='move';if(wbDragIdx!==idx)tile.classList.add('drag-over')}};
@@ -4603,23 +4613,22 @@ function renderWorkbook(){
     tile.append(top);
 
     /* 2026-12-12 (v9): flag-slots per box. Pasting the flag string flips
-       owned.user / owned.root through setFlag(), and the badges above update
-       on the next render. Each input shows its own worth in points next to
-       the label - so the time pressure of "80 points to pass" is visible
-       where you record the proof, not only on the dashboard. */
+       owned.user / owned.root via setFlag(); the tile's wb-owned class flips
+       on the next render. Each row: a short "label · pts" line above its input,
+       so column widths are predictable and nothing wraps or misaligns. */
     const flagRows=el('div',null,'wb-flags');
     for(const [type,label] of [['local.txt','local.txt'],['proof.txt','proof.txt']]){
       const pts=lootSlotPoints(w,type);
       const r=el('div',null,'wb-flag-row'+(pts?'':' wb-flag-zero'));
-      const l=el('label',label+(pts?' · '+pts+' pt'+(pts>1?'s':''):' · no points on this role'),'wb-flag-lab');
+      const lab=el('label',label+' · '+(pts?pts+' pt'+(pts>1?'s':''):'for the report'),'wb-flag-lab');
       const inp=el('input','','wb-flag-in');
-      inp.type='text';inp.placeholder=pts?'paste the flag string':'recorded for the report only';
+      inp.type='text';inp.placeholder='paste the flag string';
       inp.spellcheck=false;
       const f=lootFlag(w,type);
       if(f&&f.value){inp.value=f.value;r.classList.add('wb-flag-done')}
       inp.setAttribute('aria-label',w.name+' '+label);
       inp.onchange=()=>{setFlag(w,type,inp.value)};
-      r.append(l,inp);
+      r.append(lab,inp);
       flagRows.append(r);
     }
     tile.append(flagRows);
@@ -5465,15 +5474,10 @@ function renderLoot(){
   const order=here==='ad'?['ad','sa']:['sa','ad'];
   const NAME={sa:'Standalone machines',ad:'AD set'};
 
-  // ----- Score: worked out from the flag grid -----
-  const s=examScore();
-  const part=g=>s.rows.filter(r=>(g==='ad')===lootIsAd(r.m)).reduce((a,r)=>({got:a.got+r.p.got,max:a.max+r.p.max}),{got:0,max:0});
-  const tally=el('div',null,'points-tally loot-score');
-  tally.append(el('b',''+s.got),document.createTextNode(' / '+(s.max||100)+' pts'));
-  for(const g of order){const p=part(g);if(p.max)tally.append(el('span',NAME[g]+' '+p.got+'/'+p.max,'loot-score-part'))}
-  tally.append(el('span',s.got>=EXAM_PASS?'✓ pass line reached':'need '+(EXAM_PASS-s.got)+' for '+EXAM_PASS,'loot-score-need'+(s.got>=EXAM_PASS?' pass':'')));
-  body.append(tally);
-
+  // 2026-12-12 (v9): score tally removed from the Loot top strip - the
+  // workbook tiles now carry the flag inputs with per-slot point values, so
+  // the number is visible where the flags live. The Dashboard still shows
+  // the running total. examScore() stays live for other callers.
   // ----- Import a dump (paste / file / drag-and-drop) -----
   body.append(lootImportSection(lootSec));
 
