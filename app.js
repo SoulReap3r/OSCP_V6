@@ -1045,15 +1045,16 @@ const PHASE_RENAMES={
   'Standalone: Loot & State (Linux)':'Standalone: Linux Post-Exploitation',
   'Standalone: Loot & Proof (Windows)':'Standalone: Windows Post-Exploitation',
   'Standalone: Loot & Proof (Linux)':'Standalone: Linux Post-Exploitation',
-  'AD Set: 3 Loot & State':'AD Set: 3 Post-Exploitation',
-  'AD Set: 3 Loot & Proof':'AD Set: 3 Post-Exploitation',
+  'AD Set: 3 Loot & State':'AD Set: 3 High priv acc',
+  'AD Set: 3 Loot & Proof':'AD Set: 3 High priv acc',
   'AD Set: 5 Move to next host':'AD Set: 8 Move to next host',
   'AD Set: Assume-Breach Workflow':'AD Set: 1 Breach',
   'AD Set: Unauthenticated Fallback':'AD Set: 1 Breach',
   'AD Set: Initial Foothold':'AD Set: 1 Breach',
   'AD Set: 2 Foothold':'AD Set: 1 Breach',
-  'AD Set: Windows Post-Exploitation':'AD Set: 3 Post-Exploitation',
-  'AD Set: 5 Loot & State':'AD Set: 3 Post-Exploitation',
+  'AD Set: Windows Post-Exploitation':'AD Set: 3 High priv acc',
+  'AD Set: 5 Loot & State':'AD Set: 3 High priv acc',
+  'AD Set: 3 Post-Exploitation':'AD Set: 3 High priv acc',   // 2026-12-12: renamed to match what runs - a high-priv account on this host
   'AD Set: Credential Attacks':'AD Set: 6 Spray & Paths',
   'AD Set: Lateral Movement':'AD Set: 8 Move to next host',
   'AD Set: 7 Pivot & Move':'AD Set: 8 Move to next host',
@@ -1073,7 +1074,7 @@ function phaseOrderList(){
 }
 /* Labels for the standalone tabs when they sit inside the AD loop. */
 const AD_TAB_LABELS={
-  'Standalone: Windows Privilege Escalation':'2 Escalate',
+  'Standalone: Windows Privilege Escalation':'2 Low priv acc',
   'Standalone: Service Enumeration':'Service enum',
   'Standalone: Web Attacks':'Web app',
   'Standalone: Service Exploitation':'Service exploit',

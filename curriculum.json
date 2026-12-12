@@ -18639,7 +18639,7 @@
   "guides": [
    {
     "title": "Standalone vs domain-joined",
-    "text": "systeminfo shows WORKGROUP → standalone. A real domain name → domain-joined. If domain-joined: any creds you dump may be domain creds. Switch to AD Set: 3 Post-Exploitation for the full domain workflow."
+    "text": "systeminfo shows WORKGROUP → standalone. A real domain name → domain-joined. If domain-joined: any creds you dump may be domain creds. Switch to AD Set: 3 High priv acc for the full domain workflow."
    },
    {
     "title": "Every cred gets sprayed",
@@ -20117,7 +20117,7 @@
  },
  {
   "id": "v3-sa-postwin",
-  "phase": "AD Set: 3 Post-Exploitation",
+  "phase": "AD Set: 3 High priv acc",
   "title": "Admin on this host — proof, dump, loot, spray",
   "description": "Pick how you are admin here - a credential from Kali, or a shell already on the box - and your shell. Proof first, then every credential store, then spray it all across the set before the next box.",
   "commands": [

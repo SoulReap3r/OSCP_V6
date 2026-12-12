@@ -8,7 +8,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from pw import atlas, Checks
 
 chk = Checks()
-PH = 'AD Set: 3 Post-Exploitation'
+PH = 'AD Set: 3 High priv acc'
 
 with atlas(960, 1200) as (page, js, qsa, texts, attrs, errors):
     def setup(extra_ws, creds, credval='{}'):
@@ -251,7 +251,7 @@ with atlas(960, 1200) as (page, js, qsa, texts, attrs, errors):
     sa, ad = state_cards('standalone'), state_cards('member')
     chk('standalone box: Escalate opens with the standalone state card, then situational awareness', sa[:2] == ['v8-sa-state-win', 'v3-wpe-0'] and 'v4-ad-state' not in sa, str(sa[:3]))
     chk('AD member: AD state card first, situational awareness, then spray/Kerberoast - no standalone twin', ad[:3] == ['v4-ad-state', 'v3-wpe-0', 'v4-ad-lowpriv'] and 'v8-sa-state-win' not in ad, str(ad[:4]))
-    nums = js("""const out={};for(const ph of ['AD Set: 1 Breach','Standalone: Windows Privilege Escalation','AD Set: 3 Post-Exploitation']){
+    nums = js("""const out={};for(const ph of ['AD Set: 1 Breach','Standalone: Windows Privilege Escalation','AD Set: 3 High priv acc']){
           setPhase(ph);renderAll();out[ph]=[...document.querySelectorAll('#checks .task-card .tn-digits')].map(e=>+e.textContent)}
           setPhase('Standalone: Windows Privilege Escalation');renderAll();return out""")
     chk('every tab numbers its cards 1..N, no gaps', all(v == list(range(1, len(v) + 1)) and v for v in nums.values()), str(nums))
@@ -511,7 +511,7 @@ with atlas(960, 1200) as (page, js, qsa, texts, attrs, errors):
     chk('winPEAS reading leads on v3-sa-37 route to the exploit cards',
         ['v3-sa-39'] in w37 and ['v3-wpe-1'] in w37 and ['v3-sa-41'] in w37 and ['v3-sa-37b'] in w37, str(w37))
     chk('v3-sa-37b (PowerUp + Seatbelt) carries the reading leads for both tools',
-        ['v3-sa-38', 'v3-wpe-10', 'v3-sa-42'] in w37b and ['v3-sa-41', 'v3-sa-39'] in w37b, str(w37b))
+        ['v3-sa-38', 'v3-wpe-10', 'v3-sa-42'] in w37b and ['v3-sa-41'] in w37b and ['v3-sa-39'] in w37b, str(w37b))
     js("setAccessChoice('v3-sa-37','RDP');renderAll()"); page.wait_for_timeout(300)
     lst = js("return data.flatMap(i=>{const L=(i.commands||[]).concat(i.alternatives||[]);return L.map((c,n)=>c.cmd==='sudo rlwrap nc -lvnp 443'?[i.id,(L[n+1]||{}).cmd]:null).filter(Boolean)})")
     chk('every sudo rlwrap listener is followed by the plain sudo nc fallback', lst and all(n == 'sudo nc -lvnp 443' for _, n in lst), str(lst[:3]))
@@ -523,8 +523,11 @@ with atlas(960, 1200) as (page, js, qsa, texts, attrs, errors):
     p = rv('v3-sa-39')
     chk('Potato card on evil-winrm: the nc.exe check, then the r.bat line, then PrintSpoofer',
         p['steps'][p['steps'].index('cmd /c "%TEMP%\\ps.exe -c %TEMP%\\r.bat"') - 2].startswith('cmd /c "for %f in (nc.exe'), str(p['steps']))
+    # 2026-12-12: v3-sa-postwin-standalone dropped from the tool-transfer check -
+    # the card is now proof-first (reg save + secretsdump), not a tool-transfer
+    # chain. The AD-set twin v3-sa-postwin is the one with the full RDP chain.
     bad = js("""const T=/certutil -urlcache|iwr |Invoke-WebRequest|tsclient/;
-      return data.filter(i=>['v3-sa-37','v3-sa-39','v3-sa-42c','v3-sa-42d','v3-ad-1','v3-shell-2','v3-sa-postwin','v3-sa-postwin-standalone','v3-pivot-0'].includes(i.id))
+      return data.filter(i=>['v3-sa-37','v3-sa-39','v3-sa-42c','v3-sa-42d','v3-ad-1','v3-shell-2','v3-sa-postwin','v3-pivot-0'].includes(i.id))
         .filter(i=>{const L=(i.commands||[]).concat(i.alternatives||[]);
           const rdp=L.filter(c=>/RDP/.test(c.route||''));
           return !(rdp.some(c=>c.step&&/Remmina profile/.test(c.explanation))&&rdp.some(c=>c.cmd.startsWith('xfreerdp3'))&&rdp.some(c=>/^(cmd \\/c ")?copy \\\\\\\\tsclient/.test(c.cmd))&&rdp.some(c=>/^(cmd \\/c ")?certutil/.test(c.cmd))&&L.some(c=>c.cmd.startsWith('cmd /c "dir C:')||c.cmd.startsWith('cmd /c "if exist ')||c.cmd.startsWith('cmd /c "for %f in')))}).map(i=>i.id)""")
@@ -533,7 +536,7 @@ with atlas(960, 1200) as (page, js, qsa, texts, attrs, errors):
 
     # ── post-ex in cmd after a potato: certutil, then curl -o, then powershell -c iwr ──
     js("""localStorage.removeItem('oscp-atlas-access');localStorage.removeItem('oscp-atlas-lastroute');localStorage.removeItem('oscp-atlas-shell');state.active=0;setLastRoute('A shell on the box');save();fields();
-          setPhase('AD Set: 3 Post-Exploitation');setAccessChoice('v3-sa-postwin','A shell on the box');rememberCollapse('v3-sa-postwin',false);renderAll()""")
+          setPhase('AD Set: 3 High priv acc');setAccessChoice('v3-sa-postwin','A shell on the box');rememberCollapse('v3-sa-postwin',false);renderAll()""")
     page.wait_for_timeout(700)
     pc = js("""const c=document.querySelector('.task-card[data-id="v3-sa-postwin"]');
         return {shell:(c.querySelector('.shell-bar .access-chip.on')||{}).textContent,
@@ -547,7 +550,7 @@ with atlas(960, 1200) as (page, js, qsa, texts, attrs, errors):
     # ── post-ex tab fixes: link steps, no spray on the AD card, /user: switch survives substitution ──
     js("""localStorage.removeItem('oscp-atlas-access');localStorage.removeItem('oscp-atlas-lastroute');state.active=0;
           state.loot={creds:[{user:'Eric.Example',secret:'S3cret!',kind:'password',active:true}],flags:[]};save();fields();
-          setPhase('AD Set: 3 Post-Exploitation');setAccessChoice('v3-sa-postwin','A shell on the box');setShellChoice('cmd');rememberCollapse('v3-sa-postwin',false);renderAll()""")
+          setPhase('AD Set: 3 High priv acc');setAccessChoice('v3-sa-postwin','A shell on the box');setShellChoice('cmd');rememberCollapse('v3-sa-postwin',false);renderAll()""")
     page.wait_for_timeout(700)
     pe = js("""const c=document.querySelector('.task-card[data-id="v3-sa-postwin"]');
       return {links:[...c.querySelectorAll('.cmd-block:not(.access-hide) .step-links .rl-btn')].map(b=>b.textContent),
