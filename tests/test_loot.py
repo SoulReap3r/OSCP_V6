@@ -335,7 +335,7 @@ with atlas(960, 1500) as (page, js, qsa, texts, attrs, errors):
     chk('every line carrying celia\'s hash names celia, never Administrator',
         pth and all('celia.almeda' in c and 'Administrator' not in c for c in pth), str(pth))
     chk('the hashcat line reads ~/loot/hashes.txt with an installed rule file',
-        any(c.startswith('hashcat -m 1000 ~/loot/hashes.txt') and 'best66.rule' in c for c in cmds), str([c for c in cmds if c.startswith('hashcat')]))
+        any(c.startswith('hashcat -m 1000 ~/loot/hashes.txt') and 'best64.rule' in c for c in cmds), str([c for c in cmds if c.startswith('hashcat')]))
     js("""state.loot.creds.forEach(c=>c.active=c.user==='Administrator');save();renderAll();
           document.querySelector('""" + PH + """').classList.remove('collapsed');renderAll()""")
     page.wait_for_timeout(300)
@@ -379,8 +379,8 @@ with atlas(960, 1500) as (page, js, qsa, texts, attrs, errors):
     chk('Kerberoasting: REQUEST, CRACK, ONCE CRACKED, SERVICE ACCOUNT TYPES in order',
         kr['secs'] == ['REQUEST', 'CRACK', 'ONCE CRACKED', 'SERVICE ACCOUNT TYPES'], str(kr['secs']))
     ladder = [c for c in kr['all'] if c.startswith('hashcat -m 13100 kerberoast.txt /usr/share/wordlists/rockyou.txt')]
-    chk('crack ladder: plain, best66, rockyou-30000, OneRuleToRuleThemAll - each its own line, in order',
-        len(ladder) == 4 and '-r' not in ladder[0] and 'best66.rule' in ladder[1] and 'rockyou-30000.rule' in ladder[2]
+    chk('crack ladder: plain, best64, rockyou-30000, OneRuleToRuleThemAll - each its own line, in order',
+        len(ladder) == 4 and '-r' not in ladder[0] and 'best64.rule' in ladder[1] and 'rockyou-30000.rule' in ladder[2]
         and 'OneRuleToRuleThemAll.rule' in ladder[3], str(ladder))
     import re as _re, os as _os
     rules = [m for c in ladder for m in _re.findall(r'-r (\S+)', c)]

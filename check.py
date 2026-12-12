@@ -477,6 +477,26 @@ def check_prose_cmd(data):
      if hit else ok('no prose in a command box (instructions are step:true)'))
 
 
+# 2026-12-11 audit: best66.rule is banned by name - the cards use
+# /usr/share/john/rules/best64.rule (the only best64 on this Kali; hashcat's
+# own folder has none). check_rule_files proves the path exists.
+def check_best66(data):
+    hit = [f"{i['id']}: {(c.get('cmd') or c.get('explanation') or '')[:70]}" for i, c in all_cmds(data)
+           if isinstance(c, dict) and 'best66' in (c.get('cmd') or '') + (c.get('explanation') or '')]
+    hit += [f"{i['id']}: {k}" for i in data for k in ('interpretation', 'expected', 'description') if 'best66' in (i.get(k) or '')]
+    (bad(f'{len(hit)} mentions of best66 (use /usr/share/john/rules/best64.rule)', hit)
+     if hit else ok('no best66 anywhere'))
+
+
+# winPEAS has one home card (v3-sa-37): every other card links to it instead
+# of carrying its own download, so a fix to the transfer chain lands once.
+def check_winpeas_home(data):
+    hit = [f"{i['id']}: {c['cmd'][:70]}" for i, c in all_cmds(data)
+           if isinstance(c, dict) and 'winPEASx64.exe' in (c.get('cmd') or '') and i['id'] != 'v3-sa-37']
+    (bad(f'{len(hit)} winPEAS downloads outside the WinPEAS card', hit)
+     if hit else ok('winPEAS is downloaded on its home card only'))
+
+
 def main():
     quick = '--quick' in sys.argv
     data = json.load(io.open(CURR_JSON, encoding='utf-8'))

@@ -237,11 +237,7 @@ function gotoTaskByTitle(term){
   setPhase(hit.phase);
   const s=$('search');if(s)s.value='';
   setPage('checklist');
-  setTimeout(()=>{
-    const card=document.querySelector('.task-card[data-id="'+CSS.escape(hit.id)+'"]');
-    if(card){card.scrollIntoView({behavior:'smooth',block:'start'});
-      card.classList.add('jump-flash');setTimeout(()=>card.classList.remove('jump-flash'),1300);}
-  },60);
+  flashCard(hit.id,false);
 }
 
 function valid(s){
@@ -1101,8 +1097,7 @@ function jumpToCard(id){
   const hit=data.find(i=>i.id===id);if(!hit)return;
   if(typeof rememberCollapse==='function')rememberCollapse(id,false);
   setPhase(hit.phase);if(page!=='checklist')setPage('checklist');else renderAll();
-  setTimeout(()=>{const card=document.querySelector('.task-card[data-id="'+CSS.escape(id)+'"]');
-    if(card){card.scrollIntoView({behavior:'smooth',block:'start'});card.classList.add('jump-flash');setTimeout(()=>card.classList.remove('jump-flash'),1300)}},60);
+  flashCard(id,false);
 }
 function renderPhaseBanner(checks,w){
   let pb=$('phase-banner');
@@ -2046,6 +2041,17 @@ const routeOS=r=>/^WIN/i.test(r)?'WIN':/^LINUX/i.test(r)?'LINUX':'';
    numbered 1..N with no gaps, and fallbacks folded under their primary. All
    driven by per-command fields (section, route, fallback, useWhen), so any
    card can use it. */
+/* 2026-12-11 (v9): the RUN ON KALI badge marks the Kali lines on a card that
+   mixes Kali and on-box lines. Once the route and shell pickers have hidden
+   lines, the VISIBLE set decides: when every line left is a Kali line (the
+   "Not sure" checks on the state card, a Kali-side route), the badges come
+   off - a badge on every line says nothing. */
+function fixKaliBadges(list){
+  const vis=[...list.querySelectorAll('.cmd-block')].filter(b=>!b.classList.contains('access-hide')&&!b.closest('.access-hide')&&!b.classList.contains('cmd-step'));
+  const k=vis.filter(b=>b.classList.contains('cmd-kali'));
+  if(k.length&&k.length===vis.length)
+    for(const b of k){b.classList.remove('cmd-kali');const g=b.querySelector('.kali-badge');if(g)g.remove()}
+}
 function armWorkflowLayout(list,i,w){
   const meta=[...list.querySelectorAll('.cmd-block')].map(b=>{
     const o=cmdObjForKey(i,b.dataset.key)||{};
@@ -3037,6 +3043,7 @@ function renderChecklist(){
          Untagged lines (Kali, the proxy console) always stay. The OS of the
          box hides the other OS's routes without being asked. */
       armWorkflowLayout(list,i,w);
+      fixKaliBadges(list);
 
       details.append(list);
       // The <details> carries its own "Commands (N)" summary, so an outer
@@ -3960,6 +3967,17 @@ function cycleCredVal(cr,host){
 }
 
 /* ═══════════════ V4: consolidated AD findings dashboard ═══════════════ */
+/* 2026-12-12 (v9): a jump flashes the destination card. The checklist may
+   re-render after the first paint (route/shell pickers, badge pass), which
+   rebuilt the card and dropped the flash on a slow render. Flash in a few
+   passes so the card that is finally on screen carries it. */
+function flashCard(id,open){
+  let n=0;const tick=()=>{const card=document.querySelector('.task-card[data-id="'+CSS.escape(id)+'"]');
+    if(card){if(open)card.classList.remove('collapsed');if(n===0)card.scrollIntoView({behavior:'smooth',block:'start'});
+      card.classList.add('jump-flash');setTimeout(()=>card.classList.remove('jump-flash'),1300)}
+    if(++n<5)setTimeout(tick,150)};
+  setTimeout(tick,60);
+}
 function gotoTaskById(id){
   const hit=data.find(i=>i.id===id);
   if(!hit)return;
@@ -3968,12 +3986,7 @@ function gotoTaskById(id){
   rememberCollapse(id,false);
   setPhase(hit.phase);
   setPage('checklist');
-  setTimeout(()=>{
-    const card=document.querySelector('.task-card[data-id="'+CSS.escape(id)+'"]');
-    if(card){card.classList.remove('collapsed');
-      card.scrollIntoView({behavior:'smooth',block:'start'});
-      card.classList.add('jump-flash');setTimeout(()=>card.classList.remove('jump-flash'),1300);}
-  },60);
+  flashCard(id,true);
 }
 const AD_PHASES=()=>[...new Set(data.filter(i=>/^AD Set:/.test(i.phase)).map(i=>i.phase))];
 
