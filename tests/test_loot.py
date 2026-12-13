@@ -233,26 +233,26 @@ with atlas(960, 1500) as (page, js, qsa, texts, attrs, errors):
         js("return state.loot.spray") == 'du-pw' and js("return activeCred()") is None)
     out = js(r"""return sub("nxc smb $IP -u user -p '<PASS>'")""")
     chk('domain pair sprays the list files with -d <domain> and --continue-on-success',
-        '~/loot/users_domain.txt' in out and '~/loot/passwords_domain.txt' in out and 'corp.local' in out
+        'users_domain.txt' in out and 'passwords_domain.txt' in out and 'corp.local' in out
         and '--continue-on-success' in out and '--local-auth' not in out, out)
     outp = js(r"""return sub("nxc_plus -t $IP -u user -p '<PASS>'")""")
     chk('nxc_plus lines are sprayed too, in nxc_plus syntax (-U/-P, --spray, no nxc-only flags)',
-        outp.startswith('nxc_plus') and '-U ~/loot/users_domain.txt' in outp and '-P ~/loot/passwords_domain.txt' in outp
+        outp.startswith('nxc_plus') and '-U users_domain.txt' in outp and '-P passwords_domain.txt' in outp
         and '--spray' in outp and '--continue-on-success' not in outp and '--local-auth' not in outp, outp)
     js("const s=$('cfg-cred');s.value='L:lu-h';s.onchange()"); page.wait_for_timeout(150)
     outpl = js(r"""return sub("nxc_plus -t $IP -u user -p '<PASS>' -d '<DOMAIN>'")""")
     chk('local+hash pair on nxc_plus: -U local_users, -H hashes_local, no -d, no --local-auth (it runs the local pass itself)',
-        '-U ~/loot/users_local.txt' in outpl and '-H ~/loot/hashes_local.txt' in outpl and ' -d ' not in outpl
+        '-U users_local.txt' in outpl and '-H hashes_local.txt' in outpl and ' -d ' not in outpl
         and '--local-auth' not in outpl and '--spray' in outpl, outpl)
     js("const s=$('cfg-cred');s.value='L:du-pw';s.onchange()"); page.wait_for_timeout(150)
     js("const s=$('cfg-cred');s.value='L:lu-h';s.onchange()"); page.wait_for_timeout(200)
     outh = js(r"""return sub("nxc smb $IP -u user -p '<PASS>'")""")
     chk('local+hashes pair uses -H, local_users and --local-auth, no -d',
-        '~/loot/users_local.txt' in outh and '-H ~/loot/hashes_local.txt' in outh and '--local-auth' in outh and ' -d ' not in outh, outh)
+        'users_local.txt' in outh and '-H hashes_local.txt' in outh and '--local-auth' in outh and ' -d ' not in outh, outh)
     oute = js(r"""return sub("nxc smb $IP -u '' -p '' --shares")""")
-    chk('a null-session enum line is left alone', '~/loot/' not in oute, oute)
+    chk('a null-session enum line is left alone', 'users_' not in oute, oute)
     outx = js(r"""return sub("evil-winrm -i $IP -u '<USER>' -p '<PASS>'")""")
-    chk('a non-nxc line is never sprayed', '~/loot/' not in outx, outx)
+    chk('a non-nxc line is never sprayed', 'users_' not in outx, outx)
     lists = js("return buildSprayLists()")
     chk('Download lists builds the six scoped files, machine account excluded from hashes',
         'jdoe' in lists['users_domain.txt'] and 'Administrator' in lists['users_local.txt']
@@ -337,7 +337,7 @@ with atlas(960, 1500) as (page, js, qsa, texts, attrs, errors):
     chk('every line carrying celia\'s hash names celia, never Administrator',
         pth and all('celia.almeda' in c and 'Administrator' not in c for c in pth), str(pth))
     chk('the hashcat line cracks both scoped hash lists with an installed rule file',
-        any(c.startswith('cat ~/loot/hashes_*.txt') and 'hashcat -m 1000 ~/loot/nt.txt' in c and 'best64.rule' in c for c in cmds), str([c for c in cmds if 'hashcat' in c]))
+        any(c.startswith('cat hashes_*.txt') and 'hashcat -m 1000 nt.txt' in c and 'best64.rule' in c for c in cmds), str([c for c in cmds if 'hashcat' in c]))
     js("""state.loot.creds.forEach(c=>c.active=c.user==='Administrator');save();renderAll();
           document.querySelector('""" + PH + """').classList.remove('collapsed');renderAll()""")
     page.wait_for_timeout(300)
@@ -375,7 +375,7 @@ with atlas(960, 1500) as (page, js, qsa, texts, attrs, errors):
     sp2 = js("""return [...document.querySelectorAll('""" + PS + """ code.cmd-code')].map(c=>c.textContent)""")
     chk('a domain list pair leaves the policy read and the LOCAL SPRAY lists alone',
         any(c.endswith('--pass-pol') and '~/loot' not in c for c in sp2) and any('-p passwords_local.txt --local-auth' in c for c in sp2)
-        and any(c.startswith('nxc_plus -t 10.0.0.1 -U ~/loot/users_domain.txt -P ~/loot/passwords_domain.txt') for c in sp2), str(sp2))
+        and any(c.startswith('nxc_plus -t 10.0.0.1 -U users_domain.txt -P passwords_domain.txt') for c in sp2), str(sp2))
     js("state.loot.spray='';save();renderAll()")
     csv = js(r"""return sub('nxc_plus -t $ALL_IPS_CSV -u x -p y')""")
     chk('$ALL_IPS_CSV gives nxc_plus one comma-separated -t', '-t 10.0.0.1,10.0.0.2 ' in csv, csv)

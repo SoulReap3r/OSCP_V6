@@ -648,7 +648,7 @@ function cardPort(item,w){
 }
 /* 2026-12-10 (v9): spray-list mode. The Active-cred dropdown can hold a list
    PAIR instead of one credential; while one is active every nxc / nxc_plus
-   line sprays those ~/loot/ files. */
+   line sprays those list files, named as in the folder you run from. */
 const SPRAY_PAIRS=[
   {id:'du-pw',users:'users_domain.txt',secrets:'passwords_domain.txt',hash:false,dom:true},
   {id:'du-h', users:'users_domain.txt',secrets:'hashes_domain.txt',   hash:true, dom:true},
@@ -657,7 +657,7 @@ const SPRAY_PAIRS=[
 function sprayPair(){const id=(state.loot&&state.loot.spray)||'';return SPRAY_PAIRS.find(p=>p.id===id)||null}
 function setSprayPair(id){loot().spray=id||''}
 /* Rewrite one nxc / nxc_plus credential line to spray the chosen list pair:
-   -u ~/loot/<users> -p|-H ~/loot/<secrets> --continue-on-success, plus
+   -u <users> -p|-H <secrets> --continue-on-success, plus
    --local-auth (local) or -d <DOMAIN> (domain). Enumeration lines (-u ''/guest,
    empty secret) are left alone. */
 function sprayListSub(cmd,p){
@@ -669,7 +669,7 @@ function sprayListSub(cmd,p){
      own users AND secrets files (LOCAL SPRAY on v3-ad-5) chose its lists. */
   if(/--pass-pol\b/.test(cmd))return cmd;
   if(/-[uU]\s+\S+\.txt\b/.test(cmd)&&/-[pPH]\s+\S+\.txt\b/.test(cmd))return cmd;
-  const U='~/loot/'+p.users,S='~/loot/'+p.secrets;
+  const U=p.users,S=p.secrets;   // 2026-12-13: plain file names, run from their folder
   const V="(?:'[^']*'|\"[^\"]*\"|\\S+)";
   let out=cmd
     .replace(new RegExp('-[uU]\\s+'+V),(plus?'-U ':'-u ')+U)
@@ -719,7 +719,7 @@ function downloadSprayLists(){
     const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;
     document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),1500);
   }
-  notify('Saved users_ / passwords_ / hashes_ domain + local .txt — move them to ~/loot/');
+  notify('Saved users_ / passwords_ / hashes_ domain + local .txt — run the spray lines from that folder');
 }
 /* The first NTLM credential for a scope - what a single-target line (psexec,
    wmiexec, evil-winrm, secretsdump, xfreerdp) falls back to while a spray list
@@ -1353,7 +1353,7 @@ function populateCredSelect(){
     if(!act?false:c===act)o.selected=true;
     sel.append(o);
   });
-  // Spray list pairs - picking one sprays the ~/loot/ files on every nxc line
+  // Spray list pairs - picking one sprays the list files on every nxc line
   const sp=sprayPair();
   const og=document.createElement('optgroup');og.label='Lists (spray)';
   for(const p of SPRAY_PAIRS){
@@ -5833,7 +5833,7 @@ function lootSprayBlock(cred,ips){
     const RULE='/usr/share/wordlists/rockyou.txt -r /usr/share/john/rules/best64.rule';
     wrap.append(el('div',`${user} · ${name}`,'loot-spray-head'));
     wrap.append(el('div',`Crack first — the ${name} hash ${name==='DCC2'?'is one-way':'is crack-only'}; it can't authenticate. Run: hashcat -m ${mode} <hashfile> ${RULE}. Once cracked, add the cleartext to Loot.`,'loot-spray-crack'));
-    const f='~/loot/'+lootBareUser(user).replace(/[^\w.-]/g,'_')+'.'+mode+'.hash';
+    const f=lootBareUser(user).replace(/[^\w.-]/g,'_')+'.'+mode+'.hash';
     const cmd=`echo ${lootSq((cred.secret||'').trim())} > ${f} && hashcat -m ${mode} ${f} ${RULE}`;
     const row=el('div',null,'cmd-row loot-spray-cmd');
     const code=el('code',null,'cmd-code');code.append(highlightCmd(cmd));
@@ -6107,7 +6107,7 @@ function lootSpray(creds,g){
 /* The spray panel: an nxc_plus line (primary) and a plain nxc line (fallback),
    both aimed at the header Target IP - set it yourself to the host or address
    you want to sweep. Pick a list pair as the Active cred up top and both lines
-   fill with ~/loot/ files; the button saves those four files. */
+   fill with the list files; the button saves those four files. */
 function lootSprayPanel(g){
   const d=document.createElement('details');d.className='loot-spray-panel';
   const SK='oscp-atlas-spraypanel-'+g;
@@ -6129,7 +6129,7 @@ function lootSprayPanel(g){
     const rowc=el('div',null,'cmd-row');rowc.append(code,copy);
     r.append(rowc);d.append(r);
   }
-  const dl=el('button','Download lists (~/loot/)','copy-btn spray-dl');
+  const dl=el('button','Download lists','copy-btn spray-dl');
   dl.title='Save users_, passwords_ and hashes_ (domain + local) .txt';
   dl.onclick=()=>downloadSprayLists();
   d.append(dl);

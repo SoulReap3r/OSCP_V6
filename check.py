@@ -461,6 +461,17 @@ def check_linked_sections(data):
      if hit else ok(f'every step in the link-row sections has a link button ({", ".join(f"{a} {b}" for a, b in LINKED_SECTIONS)})'))
 
 
+# 2026-12-13: Loot's spray lists are plain file names, run from the folder you
+# saved them in (users_domain.txt, never ~/loot/users_domain.txt). markreport's
+# own ~/loot/<target>.json store is a real tool path and stays.
+def check_loot_paths(data):
+    hit = [f"{i['id']}: {(c.get('cmd') or '')[:70]}" for i, c in all_cmds(data)
+           if '~/loot/' in (c.get('cmd') or '') + (c.get('explanation') or '') + (c.get('note') or '')
+           and 'markreport' not in (c.get('cmd') or '')]
+    (bad(f'{len(hit)} lines name ~/loot/ (use the plain list file name)', hit)
+     if hit else ok('Loot list files are plain names on every card (no ~/loot/ prefix)'))
+
+
 def check_impacket_dc_flags(data):
     hit = impacket_dc_flag_gaps(data)
     (bad(f'{len(hit)} DC-only impacket lines carry a flag the tool rejects (-target-ip/-target/-no-smb belong to @<target> tools)', hit)
@@ -715,6 +726,7 @@ def main():
     check_dup_lines(data)
     check_evilwinrm_slash(data)
     check_impacket_dc_flags(data)
+    check_loot_paths(data)
     check_linked_sections(data)
     check_windows_temp(data)
     check_tab_sections(data)
