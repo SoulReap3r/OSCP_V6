@@ -435,6 +435,32 @@ def impacket_dc_flag_gaps(data):
     return hit
 
 
+# 2026-12-13: sections whose every step is a "what this means -> go there" row.
+# Each step in them must carry at least one link button, so a row never ends
+# in prose with nowhere to jump (the HTTP / web* row on Kerberoasting did).
+LINKED_SECTIONS = {('v3-ad-3', 'SERVICE ACCOUNT TYPES')}
+
+
+def linked_section_gaps(data):
+    hit = []
+    for i in data:
+        for card, sec in LINKED_SECTIONS:
+            if i['id'] != card:
+                continue
+            rows = [c for c in (i.get('commands') or []) + (i.get('alternatives') or []) if c.get('section') == sec]
+            if not rows:
+                hit.append(f'{card}: section {sec} is gone - update LINKED_SECTIONS')
+            hit += [f"{card} / {sec}: no link button :: {(c.get('explanation') or c.get('cmd') or '')[:60]}"
+                    for c in rows if not c.get('links')]
+    return hit
+
+
+def check_linked_sections(data):
+    hit = linked_section_gaps(data)
+    (bad(f'{len(hit)} link-row steps have no link button', hit)
+     if hit else ok(f'every step in the link-row sections has a link button ({", ".join(f"{a} {b}" for a, b in LINKED_SECTIONS)})'))
+
+
 def check_impacket_dc_flags(data):
     hit = impacket_dc_flag_gaps(data)
     (bad(f'{len(hit)} DC-only impacket lines carry a flag the tool rejects (-target-ip/-target/-no-smb belong to @<target> tools)', hit)
@@ -689,6 +715,7 @@ def main():
     check_dup_lines(data)
     check_evilwinrm_slash(data)
     check_impacket_dc_flags(data)
+    check_linked_sections(data)
     check_windows_temp(data)
     check_tab_sections(data)
     check_cmd_sections(data)
