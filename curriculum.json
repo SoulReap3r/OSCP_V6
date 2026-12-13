@@ -18714,7 +18714,7 @@
    },
    {
     "set": "done_none",
-    "when": "proof.txt not where expected on a Windows box - search the whole drive before concluding"
+    "when": "proof.txt not under C:\\Users on a Windows box - run dir /s /b C:\\proof.txt 2>nul to search the whole drive before concluding"
    },
    {
     "set": "blocked",
