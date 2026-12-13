@@ -19509,8 +19509,15 @@
     "note": "<PORTS> fills in from the ports ticked open for the host in Target IP. If it still reads <PORTS>, the import has not run for this workspace yet."
    },
    {
-    "cmd": "searchmap --xml scans/targeted-$IP.xml --format atlas -o scans/$IP.atlas.json",
-    "explanation": "Straight after the targeted scan: drops the RPC noise, lists default credentials and the known CVE for every version on the host, and writes an Atlas import. Services panel > Import nmap XML / searchmap"
+    "cmd": "",
+    "step": true,
+    "explanation": "Need unauthenticated CVE research on this box? That's a last resort on the AD set; go to Standalone Recon → searchmap card.",
+    "links": [
+     [
+      "v3-recon-searchmap",
+      "searchmap card"
+     ]
+    ]
    }
   ],
   "expected": "Step 1 prints the open ports and leaves scans/alltcp-$IP.{nmap,xml,gnmap}. The import reports how many hosts and ports it recorded, and the Services panel lights up the ports it found. Step 3 then prints versions and script output for those ports only. On a DC expect 88 (Kerberos), 389/636 (LDAP), 3268 (Global Catalog) and 445 open together; member servers usually show 135/139/445 and often 3389 or 5985.",
@@ -19575,13 +19582,7 @@
   ],
   "kind": "check",
   "priority": 1,
-  "seeAlso": [
-   {
-    "id": "v3-recon-searchmap",
-    "title": "Research and review the findings",
-    "why": "every searchmap flag, and what the output means"
-   }
-  ]
+  "seeAlso": null
  },
  {
   "id": "v4-ad-02-dc",
@@ -20751,9 +20752,9 @@
   "phase": "AD Set: 5 Find next host",
   "env": "kali",
   "kind": "check",
-  "title": "Scan the next host, import it, let searchmap pick the service",
-  "objective": "Know every open port on the next host, have them in Atlas, and have searchmap's default-cred and CVE leads per port, before you pick how to get on it.",
-  "description": "The next host is a new workspace. Scan it through the tunnel, import the XML so its ports light the 7 Service enum and 7 Service exploit tabs, and let searchmap name the default credentials and the known CVE for every version it sees. That tip is where the way in usually is - not an AD trick.",
+  "title": "Triage the next host — what can my creds reach?",
+  "objective": "Know which services the next host runs and which of them accept the credential you hold, before you pick how to get on it.",
+  "description": "The next host is a new workspace. One top-ports scan through the tunnel for service discovery, then the Active cred against every login protocol it runs. A credential that works is the way in - not a CVE.",
   "prereqs": [
    {
     "text": "Open ports recorded for each host",
@@ -20766,51 +20767,34 @@
   ],
   "commands": [
    {
-    "cmd": "nmap -sT -Pn --top-ports 1000 --min-rate 500 $IP -oA scans/top-$IP",
-    "explanation": "Step one, on the new workspace so $IP is the next host: a connect scan because SYN and ping do not cross the Ligolo route. Top ports first - a full sweep through a tunnel takes a long time"
-   },
-   {
-    "cmd": "nmap -sT -Pn -sCV -p '<PORTS>' $IP -oA scans/targeted-$IP",
-    "explanation": "Step two: versions and default scripts on what answered. -oA writes the XML the next two steps need"
-   },
-   {
-    "cmd": "searchmap --xml scans/targeted-$IP.xml --format atlas -o scans/$IP.atlas.json",
-    "explanation": "Step three: the research per port - product, version, top CVE with its searchsploit line, default credentials to try - written as an Atlas import. Then Services panel > Import nmap XML / searchmap, pick that file: the ports and the leads land on this host's chips and open the right tabs"
-   },
-   {
-    "cmd": "nxc_plus -t $IP -u user -p 'password' -d domain.local",
-    "explanation": "Step four: the credential you hold against every protocol the new host runs. A (Pwn3d!) here means the door card, not the exploit tabs"
+    "cmd": "nmap -sT -Pn --top-ports 1000 $IP -oA scans/top-$IP",
+    "explanation": "One scan, service discovery only, on the new workspace so $IP is the next host: a connect scan because SYN and ping do not cross the Ligolo route. Import the XML in the Services panel so the host's ports light up"
    }
   ],
-  "expected": "The top-ports scan lists the open ports; the targeted scan names products and versions; searchmap writes scans/<ip>.atlas.json and prints a per-port line with the product, the top CVE and creds: try …; after the import the Services panel shows the ports and the 7 Service enum / 7 Service exploit tabs show only the cards for them.",
-  "interpretation": "The order is scan, import, read, then decide - not exploit the first interesting banner. Searchmap's creds line and its searchsploit line are the two leads that have opened the member server in the challenge labs and the mentor sessions: a default pair on a web console, or a known CVE for the exact version. Try the default pair on every login the host has before anything else. If the credential you hold is accepted by any service (nxc_plus [+] or Pwn3d!), that is a door and the door card on 1 Breach applies to this host; if not, 7 Service exploit with the leads.",
+  "expected": "The scan lists the open ports. Each nxc line prints [+] for an accepted login, (Pwn3d!) for local admin, or [-] STATUS_LOGON_FAILURE / a refused connection; nxc_plus prints the same per protocol in one run.",
+  "interpretation": "Credential reuse is how the next host in an AD set usually opens: the account you just took, or one from the spray, is accepted on SMB, WinRM, MSSQL, RDP or SSH. [+] without Pwn3d! on SMB still means a valid login - read shares and try WinRM and RDP, which only need the Remote Management / Remote Desktop group. An MSSQL login is a door through xp_cmdshell. A protocol that refuses the connection is a closed port, not a wrong credential. Nothing accepted means this host waits for a better credential, not that it needs an exploit.",
   "decision": [
    {
     "set": "done_find",
-    "when": "Ports imported and searchmap gave a lead - a default credential or a CVE for a version on this host. Record it in Evidence, then go to the exploit tab for that service, default creds first.",
-    "next": "v3-sa-24"
-   },
-   {
-    "set": "done_find",
-    "when": "nxc_plus shows the credential is accepted on this host - that is a door. Record it in Evidence and open it with the door card.",
+    "when": "A protocol accepts the credential ([+] or Pwn3d!) - that is a door. Record it in Evidence and open it with the door card.",
     "next": "v4-ad-foothold"
    },
    {
+    "set": "done_find",
+    "when": "MSSQL accepts the login - record it in Evidence and go to the MSSQL exploit card for xp_cmdshell.",
+    "next": "v6-exp-mssql"
+   },
+   {
     "set": "done_none",
-    "when": "Scanned, imported, no lead and no door for this credential - COMPLETE for now; this host waits for a credential from the spray or the domain paths.",
+    "when": "Scanned, every protocol refused this credential - COMPLETE for now; get a new credential from the spray or the domain paths and come back.",
     "next": "v3-ad-newcred-loop"
    },
    {
     "set": "review",
-    "when": "The scan through the tunnel is incomplete or the route drops - check the Ligolo session and come back."
+    "when": "The scan through the tunnel is incomplete or the route drops - check the Ligolo session and re-run the scan."
    }
   ],
   "seeAlso": [
-   {
-    "id": "v3-recon-searchmap",
-    "title": "Research and review the findings",
-    "why": "the searchmap card with every flag"
-   },
    {
     "id": "v3-pivot-0",
     "title": "Ligolo-ng — the pivot to reach for first",
@@ -20828,16 +20812,43 @@
   "workflow": true,
   "alternatives": [
    {
-    "cmd": "nmap -sT -Pn -p- --min-rate 300 $IP -oA scans/alltcp-$IP",
-    "explanation": "Every port, only once the top-ports pass is imported and being worked - this one runs for a while through a tunnel"
+    "cmd": "nxc smb $IP -u '<USER>' -p '<PASS>' -d '<DOMAIN>'",
+    "explanation": "SMB with the Active cred. [+] is a valid login (read the shares); (Pwn3d!) is local admin - psexec"
    },
    {
-    "cmd": "searchmap --xml scans/targeted-$IP.xml",
-    "explanation": "The same leads on screen without writing the import file"
+    "cmd": "nxc winrm $IP -u '<USER>' -p '<PASS>' -d '<DOMAIN>'",
+    "explanation": "WinRM (5985). (Pwn3d!) here means evil-winrm gives you a shell"
    },
    {
-    "cmd": "nxc mssql $IP -u user -p 'password' -d domain.local",
-    "explanation": "MSSQL with a domain credential is the classic AD-set door: a valid login there is xp_cmdshell, see the MSSQL exploit card on 7 Service exploit"
+    "cmd": "nxc mssql $IP -u '<USER>' -p '<PASS>' -d '<DOMAIN>'",
+    "explanation": "MSSQL (1433). A valid login is the classic AD-set door: xp_cmdshell, see the MSSQL exploit card"
+   },
+   {
+    "cmd": "nxc rdp $IP -u '<USER>' -p '<PASS>' -d '<DOMAIN>'",
+    "explanation": "RDP (3389). [+] means the account may log on over RDP - xfreerdp3 for a desktop"
+   },
+   {
+    "cmd": "nxc ssh $IP -u '<USER>' -p '<PASS>'",
+    "explanation": "SSH (22), on a Linux or OpenSSH-for-Windows host. No -d: nxc ssh takes the bare username"
+   },
+   {
+    "cmd": "nxc_plus -t $IP -u '<USER>' -p '<PASS>' -d '<DOMAIN>'",
+    "explanation": "The wrapper for all of the above: the same credential against every protocol the host runs, domain and local pass, in one run"
+   },
+   {
+    "cmd": "",
+    "step": true,
+    "explanation": "This is credentialed triage on an AD member server, not CVE hunting. For unauthenticated port-scan + version + exploit, go to Standalone Recon / Service Enum tabs; they're better organised there. CVE hunting on an AD box is a last resort - try credential reuse first (6 Spray & Paths), BloodHound paths, and known AD attacks.",
+    "links": [
+     [
+      "v3-sa-0",
+      "Standalone Recon"
+     ],
+     [
+      "v3-recon-searchmap",
+      "searchmap card"
+     ]
+    ]
    }
   ]
  },
@@ -21955,6 +21966,17 @@
     "cmd": "",
     "explanation": "Open the ◈ Findings page and read the AD overview. Hosts, DC, services, validated credentials, accessible resources and outstanding checks in one view",
     "step": true
+   },
+   {
+    "cmd": "",
+    "step": true,
+    "explanation": "Need unauthenticated CVE research on this box? That's a last resort on the AD set; go to Standalone Recon → searchmap card.",
+    "links": [
+     [
+      "v3-recon-searchmap",
+      "searchmap card"
+     ]
+    ]
    }
   ],
   "expected": "A clear statement you can say out loud: which hosts exist, which is the DC, which credentials are validated where, what you can read, and which checks returned nothing.",
@@ -21978,12 +22000,7 @@
   "scope": "domain",
   "kind": "check",
   "priority": 10,
-  "alternatives": [
-   {
-    "cmd": "searchmap --xml scans/targeted-$IP.xml --format atlas -o scans/box.atlas.json",
-    "explanation": "Before any domain trick: every version you saw across the set through searchmap and searchsploit, and default credentials on every login. On the exam the way in is a default or a known CVE far more often than an AD attack - be on point with this, not with the exotic cards"
-   }
-  ],
+  "alternatives": [],
   "seeAlso": null
  },
  {

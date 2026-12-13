@@ -472,6 +472,35 @@ def check_loot_paths(data):
      if hit else ok('Loot list files are plain names on every card (no ~/loot/ prefix)'))
 
 
+# 2026-12-13: CVE research belongs on the Standalone tabs (v3-recon-searchmap and
+# friends). No AD Set card may run searchmap in a cmd field; a step that LINKS
+# to v3-recon-searchmap is the way to point there. nmap -sCV is held to the same
+# rule except where the user kept it (AD_SCV_KEEP, with the reason).
+AD_SCV_KEEP = {
+    'v3-ad-identify': '1 Breach fingerprint: the user kept its nmap lines (2026-12-13)',
+}
+
+
+def ad_scan_gaps(data):
+    hit = []
+    for i in data:
+        if not i['phase'].startswith('AD Set'):
+            continue
+        for c in (i.get('commands') or []) + (i.get('alternatives') or []):
+            cmd = c.get('cmd') or ''
+            if 'searchmap' in cmd:
+                hit.append(f"{i['id']} ({i['phase']}): runs searchmap :: {cmd[:60]}")
+            elif '-sCV' in cmd and i['id'] not in AD_SCV_KEEP:
+                hit.append(f"{i['id']} ({i['phase']}): nmap -sCV :: {cmd[:60]}")
+    return hit
+
+
+def check_ad_no_cve_scan(data):
+    hit = ad_scan_gaps(data)
+    (bad(f'{len(hit)} AD Set lines run searchmap or -sCV (link to v3-recon-searchmap instead)', hit)
+     if hit else ok(f'no AD Set line runs searchmap or -sCV ({len(AD_SCV_KEEP)} kept: {", ".join(AD_SCV_KEEP)})'))
+
+
 def check_impacket_dc_flags(data):
     hit = impacket_dc_flag_gaps(data)
     (bad(f'{len(hit)} DC-only impacket lines carry a flag the tool rejects (-target-ip/-target/-no-smb belong to @<target> tools)', hit)
@@ -727,6 +756,7 @@ def main():
     check_evilwinrm_slash(data)
     check_impacket_dc_flags(data)
     check_loot_paths(data)
+    check_ad_no_cve_scan(data)
     check_linked_sections(data)
     check_windows_temp(data)
     check_tab_sections(data)
