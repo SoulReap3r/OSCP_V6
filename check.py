@@ -406,6 +406,41 @@ def check_evilwinrm_slash(data):
      if hit else ok('every evil-winrm download/upload path uses forward slashes'))
 
 
+# 2026-12-13: the impacket tools that only talk to the DC take -dc-ip/-dc-host,
+# never -target-ip, -target or -no-smb (argparse: "unrecognized arguments").
+# Only the @<target> tools (psexec, wmiexec, smbexec, secretsdump, mssqlclient,
+# smbclient...) take -target-ip. Flags below are each tool's -h on this Kali
+# (Impacket 0.13); every -flag on the line must be one of them.
+IMPACKET_DC_FLAGS = {
+    'GetUserSPNs': '-aesKey -dc-host -dc-ip -debug -h -hashes -k -machine-only -no-pass -no-preauth -no-rc4 -outputfile -request -request-machine -request-user -save -stealth -target-domain -ts -usersfile',
+    'GetNPUsers': '-aesKey -dc-host -dc-ip -debug -format -h -hashes -k -no-pass -outputfile -request -ts -usersfile',
+    'GetADUsers': '-aesKey -all -dc-host -dc-ip -debug -h -hashes -k -no-pass -ts -user',
+    'findDelegation': '-aesKey -dc-host -dc-ip -debug -disabled -h -hashes -k -no-pass -target-domain -ts -user',
+    'getTGT': '-aesKey -dc-ip -debug -h -hashes -k -no-pass -principalType -service -ts',
+    'getST': '-additional-ticket -aesKey -altservice -dc-ip -debug -dmsa -force-forwardable -h -hashes -identity -impersonate -k -no-pass -renew -self -spn -ts -u2u',
+    'addcomputer': '-aesKey -baseDN -computer-group -computer-name -computer-pass -dc-host -dc-ip -debug -delete -domain-netbios -h -hashes -k -method -no-add -no-pass -port -ts',
+    'rbcd': '-action -aesKey -dc-host -dc-ip -debug -delegate-from -delegate-to -h -hashes -k -no-pass -ts -use-ldaps',
+}
+IMPACKET_DC_RE = re.compile(r'(?:impacket-|examples/)(' + '|'.join(IMPACKET_DC_FLAGS) + r')(?:\.py)?\s+([^|;&]*)')
+
+
+def impacket_dc_flag_gaps(data):
+    hit = []
+    for i, c in all_cmds(data):
+        for tool, args in IMPACKET_DC_RE.findall(c.get('cmd') or ''):
+            ok_flags = set(IMPACKET_DC_FLAGS[tool].split())
+            badf = [f for f in re.findall(r'(?:^|\s)(-[A-Za-z][\w-]*)', args) if f not in ok_flags]
+            if badf:
+                hit.append(f"{i['id']}: {tool} rejects {' '.join(badf)} :: {c['cmd'][:70]}")
+    return hit
+
+
+def check_impacket_dc_flags(data):
+    hit = impacket_dc_flag_gaps(data)
+    (bad(f'{len(hit)} DC-only impacket lines carry a flag the tool rejects (-target-ip/-target/-no-smb belong to @<target> tools)', hit)
+     if hit else ok(f'every DC-only impacket line ({", ".join(IMPACKET_DC_FLAGS)}) uses only flags its -h lists'))
+
+
 # 2026-12-11 (v9): one command, one home card per Windows tab. The same command
 # text on two cards of a Windows tab fails - keep it on its home card and link
 # from the others (a step with links). Cards for different roles (forRole ad /
@@ -653,6 +688,7 @@ def main():
     check_ps_amp(data)
     check_dup_lines(data)
     check_evilwinrm_slash(data)
+    check_impacket_dc_flags(data)
     check_windows_temp(data)
     check_tab_sections(data)
     check_cmd_sections(data)
