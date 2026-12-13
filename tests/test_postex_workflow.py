@@ -230,13 +230,15 @@ with atlas(960, 1200) as (page, js, qsa, texts, attrs, errors):
     heads = js("return [...document.querySelectorAll('" + C + " .wf-section')].map(h=>h.textContent)")
     chk('each section heading appears once, in order', heads == ['KALI SETUP', 'UPLOAD', 'RUN', 'TUNNEL', 'VERIFY'], str(heads))
     folds = js("return [...document.querySelectorAll('" + C + " .fallback-wrap')].map(d=>[d.open,d.querySelector('.fallback-sum').textContent,d.querySelectorAll('.cmd-block').length])")
-    chk('two fallback folds: the upload one and the tunnel one, both collapsed',
-        len(folds) == 2 and not folds[0][0] and not folds[1][0] and folds[0][2] == 2 and folds[1][2] == 3, str(folds))
+    chk('three fallback folds: the proxy -api-laddr one, the upload one and the tunnel one, all collapsed',
+        len(folds) == 3 and not any(f[0] for f in folds) and [f[2] for f in folds] == [1, 2, 3], str(folds))
+    chk('the proxy fold moves Ligolo\'s API off 8080 with -api-laddr',
+        '-api-laddr 127.0.0.1:11081' in js("return [...document.querySelectorAll('" + C + " .fallback-wrap')][0].textContent"))
     chk('fallbacks carry no step number', js("return document.querySelectorAll('" + C + " .fallback-wrap .step-no').length") == 0)
     chk('the tunnel fold holds the manual lines with an <iface> placeholder, nothing on the main path',
-        js("return [...document.querySelectorAll('" + C + " .fallback-wrap')][1].textContent.includes(\"'<iface>'\")")
+        js("return [...document.querySelectorAll('" + C + " .fallback-wrap')][2].textContent.includes(\"'<iface>'\")")
         and not any('tuntap' in c or 'ip route add' in c or 'start --tun' in c for c in cmds))
-    chk('the fallback says when to use it', 'Use when: no HTTP route back to Kali' in js("return document.querySelector('" + C + " .fallback-wrap .fallback-when').textContent"))
+    chk('the fallback says when to use it', 'Use when: no HTTP route back to Kali' in js("return document.querySelectorAll('" + C + " .fallback-wrap .fallback-when')[1].textContent"))
     chk('route tags are gone from the visible text', not js("return [...document.querySelectorAll('" + C + " .cmd-explain')].some(e=>/\\[WIN|\\[LINUX/.test(e.textContent))"))
     chk('the choice is remembered per card', js("return JSON.parse(localStorage.getItem('oscp-atlas-access'))['v3-pivot-0@WIN']") == 'WIN · evil-winrm')
     js("localStorage.removeItem('oscp-atlas-access');localStorage.removeItem('oscp-atlas-lastroute')")

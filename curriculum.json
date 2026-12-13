@@ -20877,10 +20877,16 @@
    },
    {
     "cmd": "bloodhound-python -u '<USER>' -p '<PASS>' -d <DOMAIN> -ns <DC_IP> --dns-tcp -c All --zip",
-    "explanation": "--dns-tcp is what makes collection work through a tunnel: DNS over UDP does not survive a SOCKS pivot",
+    "explanation": "--dns-tcp is what makes collection work through a tunnel: DNS over UDP does not survive a SOCKS pivot. Over a Ligolo pivot: Kerberos SRV lookups can time out intermittently. If bloodhound-python hangs or errors with dns.resolver.LifetimeTimeout, just re-run - NTLM fallback is reliable. The clock-skew fix (see 1 Breach Resolve names) is still worth doing once.",
     "section": "FROM KALI",
     "fallback": true,
-    "useWhen": "you collect through a tunnel - DNS over UDP does not survive it"
+    "useWhen": "you collect through a tunnel - DNS over UDP does not survive it",
+    "links": [
+     [
+      "v3-ade-0",
+      "Resolve names and sync time"
+     ]
+    ]
    },
    {
     "cmd": "bloodhound-ce-python -u 'user' -p 'password' -d domain.local -ns $DC_IP -c All --zip",
@@ -21023,18 +21029,36 @@
     "env": "windows"
    },
    {
-    "cmd": "sudo docker compose -f /opt/bloodhound/docker-compose.yml up -d",
-    "explanation": "BloodHound CE: starts the stack, then browse http://localhost:8080 and upload the zip under Administration → File Ingest",
-    "note": "CE path. Default credential is admin with a password printed in the container log on first run.",
-    "section": "ANALYSE"
+    "cmd": "sudo bloodhound-start",
+    "section": "AFTER COLLECTION",
+    "explanation": "Open the data: BloodHound CE is the bloodhound package on current Kali - no Docker. Starts neo4j and the CE web app on http://127.0.0.1:8080 (the first run offers bloodhound-setup, which sets the admin password). Upload the zip under Administration → File Ingest. sudo bloodhound-stop shuts it down again."
    },
    {
-    "cmd": "neo4j console   # then, in another terminal: bloodhound",
-    "explanation": "LEGACY BloodHound 4.x only: start neo4j, launch the desktop GUI, drag the zip in",
-    "note": "Legacy path. Do not mix legacy zips into CE or vice versa.",
-    "section": "ANALYSE",
+    "cmd": "sudo pkill -x ligolo-proxy; sudo ligolo-proxy -selfcert -laddr 0.0.0.0:11601 -api-laddr 127.0.0.1:11081",
+    "section": "AFTER COLLECTION",
     "fallback": true,
-    "useWhen": "you run legacy BloodHound 4.x, not CE"
+    "useWhen": "8080 is taken: ligolo-proxy started without -api-laddr holds 127.0.0.1:8080 for its API",
+    "explanation": "Restart Ligolo with its API on 11081, then reconnect the agent (re-run it on the box) and bloodhound-start again. Or stop Ligolo while you review BloodHound",
+    "links": [
+     [
+      "v3-pivot-0",
+      "Ligolo-ng"
+     ]
+    ]
+   },
+   {
+    "cmd": "sudo apt install -y docker.io docker-compose && curl -sL https://ghst.ly/getbhce -o ~/bhce-compose.yml && sudo docker-compose -f ~/bhce-compose.yml up -d",
+    "section": "AFTER COLLECTION",
+    "fallback": true,
+    "useWhen": "the bloodhound package is not installed and you would rather run the SpecterOps Docker stack",
+    "explanation": "BloodHound CE's own Docker compose file (ghst.ly/getbhce is SpecterOps' link to it). Same UI on http://localhost:8080 - same 8080 clash with Ligolo. The first admin password is in sudo docker-compose -f ~/bhce-compose.yml logs | grep -i 'initial password'"
+   },
+   {
+    "cmd": "apt list --installed 2>/dev/null | grep -i bloodhound",
+    "section": "AFTER COLLECTION",
+    "fallback": true,
+    "useWhen": "you want legacy BloodHound (Java GUI, neo4j on 7474)",
+    "explanation": "What you actually have. On current Kali the bloodhound package IS CE and the bloodhound command is a deprecated wrapper for bloodhound-start - the legacy GUI is not packaged. CE is the recommended path. bloodhound-python -h calls itself the ingestor for BloodHound LEGACY; bloodhound-ce-python (apt install bloodhound-ce-python) writes CE data. Do not mix legacy zips into CE."
    }
   ],
   "links": [
@@ -26053,6 +26077,13 @@
     "cmd": "sudo ligolo-proxy -selfcert -laddr 0.0.0.0:11601",
     "section": "KALI SETUP",
     "explanation": "Start the proxy and wait for agent callbacks. sudo because autoroute creates the tun interface for you"
+   },
+   {
+    "cmd": "sudo ligolo-proxy -selfcert -laddr 0.0.0.0:11601 -api-laddr 127.0.0.1:11081",
+    "section": "KALI SETUP",
+    "fallback": true,
+    "useWhen": "port 8080 is already in use, or you will run BloodHound CE",
+    "explanation": "Port 8080 already in use? Pass -api-laddr 127.0.0.1:11081 to Ligolo so BloodHound CE's 8080 stays free. Ligolo's API defaults to 127.0.0.1:8080; the flag is -api-laddr (-api-addr is rejected)"
    },
    {
     "cmd": "cd ~/evil && python3 -m http.server 8081",
