@@ -354,14 +354,29 @@ with atlas(960, 1500) as (page, js, qsa, texts, attrs, errors):
           domainChecks:{},credVal:{}};save();fields();phase='AD Set: 6 Spray & Paths';setPage('checklist');renderAll();
           document.querySelector('""" + PS + """').classList.remove('collapsed');renderAll()""")
     page.wait_for_timeout(400)
-    sp = js("""return [...document.querySelectorAll('""" + PS + """ .cmd-list > .cmd-block code.cmd-code')].map(c=>c.textContent)""")
-    chk('Password spraying: nxc_plus is the first spray line, plain nxc right after it',
-        len(sp) >= 3 and sp[1].startswith('nxc_plus') and sp[2].startswith('nxc smb'), str(sp[:3]))
+    sp = js("""return [...document.querySelectorAll('""" + PS + """ code.cmd-code')].map(c=>c.textContent)""")
+    secs = js("""return [...document.querySelectorAll('""" + PS + """ .wf-section')].map(e=>e.textContent)""")
+    chk('Password spraying: DOMAIN SPRAY then LOCAL SPRAY sections', secs == ['DOMAIN SPRAY', 'LOCAL SPRAY'], str(secs))
+    dp = next((c for c in sp if c.startswith('nxc_plus -t 10.0.0.1')), '')
+    dn = next((c for c in sp if c.startswith('nxc smb 10.0.0.1 -u users_domain.txt') and 'Password123' not in c), '')
+    chk('Password spraying: nxc_plus is the domain spray, plain nxc folded under it',
+        sp.index(dp) < sp.index(dn) and js("""return !!document.querySelector('""" + PS + """ .wf-fold code.cmd-code, """ + PS + """ details code.cmd-code')"""), str(sp[:4]))
     chk('the spray pairs the Active cred password (<PASS>), not a hardcoded guess',
-        "'Cel1aPw!'" in sp[1] and "'Cel1aPw!'" in sp[2] and 'Password123!' not in sp[1] + sp[2], str(sp[1:3]))
-    chk('spray lines read ~/loot/users_domain.txt', '~/loot/users_domain.txt' in sp[1] and '~/loot/users_domain.txt' in sp[2])
-    chk('the guesses survive as alternatives',
-        js("return data.find(i=>i.id==='v3-ad-5').alternatives.some(a=>a.cmd.includes(\"'Password123!'\"))"))
+        "'Cel1aPw!'" in dp and "'Cel1aPw!'" in dn, str([dp, dn]))
+    kb = next((c for c in sp if c.startswith('kerbrute passwordspray')), '')
+    chk('kerbrute sprays the Active cred password too', "'Cel1aPw!'" in kb and 'Password123' not in kb, kb)
+    chk('spray lines name users_domain.txt where they run (no ~/loot/ path)',
+        'users_domain.txt' in dp and 'users_domain.txt' in dn and not any('~/loot/' in c for c in sp), str([c for c in sp if '~/loot/' in c]))
+    chk('one guess line survives, no repeats', sum("'Password123!'" in c for c in sp) == 1 and len(sp) == len(set(sp)), str(sp))
+    chk('LOCAL SPRAY: lockout check, password spray and hash spray with --local-auth',
+        any(c == "nxc smb 10.0.0.2 -u Administrator -p '' --local-auth" or c.startswith("nxc smb ") and "-u Administrator -p '' --local-auth" in c for c in sp)
+        and any('-p passwords_local.txt --local-auth' in c for c in sp) and any('-H hashes_local.txt --local-auth' in c for c in sp), str(sp))
+    js("state.loot.spray='du-pw';save();renderAll()"); page.wait_for_timeout(300)
+    sp2 = js("""return [...document.querySelectorAll('""" + PS + """ code.cmd-code')].map(c=>c.textContent)""")
+    chk('a domain list pair leaves the policy read and the LOCAL SPRAY lists alone',
+        any(c.endswith('--pass-pol') and '~/loot' not in c for c in sp2) and any('-p passwords_local.txt --local-auth' in c for c in sp2)
+        and any(c.startswith('nxc_plus -t 10.0.0.1 -U ~/loot/users_domain.txt -P ~/loot/passwords_domain.txt') for c in sp2), str(sp2))
+    js("state.loot.spray='';save();renderAll()")
     csv = js(r"""return sub('nxc_plus -t $ALL_IPS_CSV -u x -p y')""")
     chk('$ALL_IPS_CSV gives nxc_plus one comma-separated -t', '-t 10.0.0.1,10.0.0.2 ' in csv, csv)
     real = [e for e in errors if 'fonts.g' not in e]
@@ -382,11 +397,14 @@ with atlas(960, 1500) as (page, js, qsa, texts, attrs, errors):
         kr['secs'] == ['REQUEST', 'CRACK', 'ONCE CRACKED', 'SERVICE ACCOUNT TYPES'], str(kr['secs']))
     ladder = [c for c in kr['all'] if c.startswith('hashcat -m 13100 kerberoast.txt /usr/share/wordlists/rockyou.txt')]
     chk('crack ladder: plain, best64, rockyou-30000, OneRuleToRuleThemAll - each its own line, in order',
-        len(ladder) == 4 and '-r' not in ladder[0] and 'best64.rule' in ladder[1] and 'rockyou-30000.rule' in ladder[2]
-        and 'OneRuleToRuleThemAll.rule' in ladder[3], str(ladder))
+        len(ladder) == 5 and '-r' not in ladder[0] and 'best64.rule' in ladder[1] and 'rockyou-30000.rule' in ladder[2]
+        and '-r ~/rules/OneRuleToRuleThemAll.rule' in ladder[3] and '-r /usr/share/john/rules/OneRuleToRuleThemAll.rule' in ladder[4], str(ladder))
+    chk('the OneRule download comes right before the ~/rules run',
+        any(c.startswith('mkdir -p ~/rules && wget -qO ~/rules/OneRuleToRuleThemAll.rule') for c in kr['all'])
+        and [i for i, c in enumerate(kr['all']) if 'wget -qO ~/rules/' in c][0] + 1 == kr['all'].index(ladder[3]))
     import re as _re, os as _os
     rules = [m for c in ladder for m in _re.findall(r'-r (\S+)', c)]
-    chk('every rule file on the card exists on this Kali', rules and all(_os.path.exists(r) for r in rules), str(rules))
+    chk('every rule file on the card exists on this Kali', rules and all(_os.path.exists(_os.path.expanduser(r)) for r in rules), str(rules))
     chk('the Exhausted + Recovered 1/2 note sits on the crack line', 'Recovered: 1/2' in kr['callout'], kr['callout'])
     chk('the request keeps the CCache-not-found and clock-skew notes',
         'CCache file is not found' in kr['text'] and 'KRB_AP_ERR_SKEW' in kr['text'])

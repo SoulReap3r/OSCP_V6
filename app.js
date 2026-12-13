@@ -665,6 +665,10 @@ function sprayListSub(cmd,p){
   if(!plus&&!/\bnxc\b/.test(cmd))return cmd;
   if(/-[uU]\s+guest\b/.test(cmd)||/-[uU]\s+''/.test(cmd))return cmd;
   if(!/-[pPH]\s+\S/.test(cmd)||/-[pP]\s+''/.test(cmd))return cmd;   // no usable secret -> enum line
+  /* 2026-12-13: a policy read is not a spray, and a line that already names its
+     own users AND secrets files (LOCAL SPRAY on v3-ad-5) chose its lists. */
+  if(/--pass-pol\b/.test(cmd))return cmd;
+  if(/-[uU]\s+\S+\.txt\b/.test(cmd)&&/-[pPH]\s+\S+\.txt\b/.test(cmd))return cmd;
   const U='~/loot/'+p.users,S='~/loot/'+p.secrets;
   const V="(?:'[^']*'|\"[^\"]*\"|\\S+)";
   let out=cmd
