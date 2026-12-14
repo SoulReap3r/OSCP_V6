@@ -391,6 +391,7 @@ function mergeStates(mine,theirs){
     workspaces:ws,
     active:active,
     domainChecks:mergeChecks(mine.domainChecks,theirs.domainChecks),
+    paths:{...(theirs.paths||{}),...(mine.paths||{}),manual:{...(((theirs.paths||{}).manual)||{}),...(((mine.paths||{}).manual)||{})}},
     credVal:cv,
     loot:{...(theirs.loot||{}),...(mine.loot||{}),
       creds:[...creds.values()],flags:[...flags.values()],
@@ -1303,7 +1304,7 @@ function setPhase(p){phase=p;saveView()}
 function setPage(p){
   page=p;
   saveView();
-  for(const name of ['checklist','findings','summary','workbook','loot']){
+  for(const name of ['checklist','findings','summary','workbook','loot','paths']){
     const node=$('page-'+name);if(node)node.hidden=(name!==p);
   }
   document.querySelectorAll('.page-btn').forEach(b=>b.classList.toggle('active',b.dataset.page===p));
@@ -1314,10 +1315,58 @@ function gotoCheck(targetPhase){
   setPage('checklist');
 }
 
+/* ═══════════════ Atlas Paths (beta) ═══════════════
+   An OSCP-sized BloodHound viewer: import a SharpHound / bloodhound-python
+   zip, see paths from Owned (domain creds in Loot) to Domain Admin. Behind
+   the "Paths (beta)" switch in the config bar (state.paths.enabled). Its code
+   - JSZip, Cytoscape and paths/*.js, ~600 KB - loads only the first time the
+   tab opens, so a cold start costs nothing. The graph itself is stored by
+   the server in paths.json (/api/paths), never in state. state.paths keeps
+   the switch and the manual Owned marks {nodeId: true|false}. */
+const PATHS_FILES=['vendor/jszip.min.js','vendor/cytoscape.min.js','paths/parser.js','paths/graph.js','paths/queries.js','paths/ui.js'];
+let pathsReady=null;
+function pathsV(){const m=document.querySelector('meta[name="atlas-paths-v"]');return m?m.content:'0'}
+function pathsState(){
+  if(!state.paths||typeof state.paths!=='object')state.paths={};
+  if(!state.paths.manual||typeof state.paths.manual!=='object')state.paths.manual={};
+  return state.paths;
+}
+function pathsEnabled(){return !!(state.paths&&state.paths.enabled)}
+function pathsHost(){
+  return {
+    creds:()=>loot().creds.map(c=>({user:c.user,scope:lootScope(c),domain:c.domain||'',kind:c.kind||c.type||''})),
+    manual:()=>pathsState().manual,
+    setManual:(id,on)=>{const m=pathsState().manual;if(on===undefined)delete m[id];else m[id]=!!on;save()},
+    serverSync:()=>serverSync,headers:apiHeaders,jumpToCard,notify,sub:t=>sub(t)};
+}
+function loadPaths(){
+  if(pathsReady)return pathsReady;
+  window.AtlasPathsHost=pathsHost();
+  pathsReady=PATHS_FILES.reduce((p,f)=>p.then(()=>new Promise((ok,fail)=>{
+    const s=document.createElement('script');s.src=f+'?v='+pathsV();
+    s.onload=ok;s.onerror=()=>fail(new Error('could not load '+f));document.head.append(s);
+  })),Promise.resolve());
+  pathsReady.catch(()=>{pathsReady=null});
+  return pathsReady;
+}
+function renderPaths(){
+  const body=$('paths-body');if(!body)return;
+  if(!pathsEnabled()){body.replaceChildren(el('p','Paths is off - switch on "Paths (beta)" in the ⚙ config bar.','paths-muted'));return}
+  if(!window.AtlasPaths||!window.AtlasPaths.ui)body.replaceChildren(el('p','Loading Paths…','paths-muted'));
+  loadPaths().then(()=>window.AtlasPaths.ui.render(body),e=>body.replaceChildren(el('p','Paths could not load: '+e.message,'paths-banner paths-warn')));
+}
+function applyPathsFlag(){
+  const on=pathsEnabled();
+  const b=document.querySelector('.page-btn[data-page="paths"]');if(b)b.hidden=!on;
+  const cb=$('cfg-paths');if(cb)cb.checked=on;
+  if(!on&&page==='paths')setPage('checklist');
+}
+
 /* ---------- Config fields ---------- */
 function fields(){
   state.workspaces.forEach(ensureMachineFields);
   const w=current();
+  applyPathsFlag();
   const ws=$('workspace');
   if(ws){ws.replaceChildren(...state.workspaces.map((x,i)=>{const o=el('option',x.name);o.value=i;return o}));ws.value=state.active}
   const t=$('target');if(t)t.value=w.target||'';
@@ -1370,6 +1419,7 @@ function renderAll(){
   else if(page==='workbook')renderWorkbook();
   else if(page==='loot')renderLoot();
   else if(page==='findings')renderFindings();
+  else if(page==='paths')renderPaths();
   renderTabsAndProgress();
   renderLooseEnds();
   updateExamBadge();
@@ -6279,6 +6329,7 @@ if(modeBtn)modeBtn.onclick=()=>applyMode(atlasMode()==='exam'?'reference':'exam'
 applyMode(atlasMode());
 const themeBtn=$('theme');if(themeBtn)themeBtn.onclick=()=>applyTheme(document.documentElement.classList.contains('dark')?'light':'dark');
 const resetBtn=$('reset');if(resetBtn)resetBtn.onclick=resetAll;
+const cfgPaths=$('cfg-paths');if(cfgPaths)cfgPaths.onchange=()=>{pathsState().enabled=cfgPaths.checked;save();applyPathsFlag()};
 const CFG_KEY='oscp-atlas-config-open';
 const tc=$('toggle-config');if(tc)tc.onclick=()=>{
   const open=$('config-bar').classList.toggle('collapsed')===false;

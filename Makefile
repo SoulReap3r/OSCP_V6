@@ -11,7 +11,11 @@ HOST    := root@atlas
 V4_APP  := /opt/oscp-atlas-v4
 LIVE_APP:= /opt/oscp-atlas
 FILES   := index.html app.js style.css curriculum.js curriculum.json favicon.svg \
-           server.py custom-methodology.js build-curriculum.py
+           server.py custom-methodology.js build-curriculum.py \
+           paths/parser.js paths/graph.js paths/queries.js paths/ui.js \
+           vendor/jszip.min.js vendor/cytoscape.min.js
+# folders FILES lives in on the box - created before the copy
+DIRS    := paths vendor
 V4_URL  := https://10.10.10.187:8444/
 LIVE_URL:= https://10.10.10.187:8443/
 
@@ -62,7 +66,7 @@ PW_TESTS:= tests/test_service_split.py tests/test_service_in_adset.py \
            tests/test_service_panel.py tests/test_nmap_import.py \
            tests/test_nmap_duplicate_target.py tests/test_substitution_tokens.py \
            tests/test_service_port_order.py tests/test_instances_and_gating.py \
-           tests/test_decision_paths.py tests/test_exam_rules.py tests/test_loose_ends.py tests/test_postex_workflow.py tests/test_drag_edit.py tests/test_tab_drag.py tests/test_tab_sections.py tests/test_loot.py tests/test_loot_spray.py
+           tests/test_decision_paths.py tests/test_exam_rules.py tests/test_loose_ends.py tests/test_postex_workflow.py tests/test_drag_edit.py tests/test_tab_drag.py tests/test_tab_sections.py tests/test_loot.py tests/test_loot_spray.py tests/test_paths_ui.py
 
 # Atlas Paths unit tests (parser / graph / queries) - plain node, no browser
 test-paths:
@@ -86,6 +90,7 @@ pipeline:
 	@$(MAKE) --no-print-directory check
 
 deploy: check
+	@ssh $(HOST) 'cd $(V4_APP) && mkdir -p $(DIRS)'
 	@for f in $(FILES); do scp -q $$f $(HOST):$(V4_APP)/$$f; done
 	@ssh $(HOST) 'chmod -R a+rX $(V4_APP) && systemctl restart oscp-atlas-v4'
 	@sleep 2
@@ -104,6 +109,7 @@ screenshots:
 promote: test
 	@echo "This deploys V4 over the LIVE instance on :8443."
 	@read -p "Type PROMOTE to continue: " a; [ "$$a" = PROMOTE ] || { echo aborted; exit 1; }
+	@ssh $(HOST) 'cd $(LIVE_APP) && mkdir -p $(DIRS)'
 	@for f in $(FILES); do scp -q $$f $(HOST):$(LIVE_APP)/$$f; done
 	@ssh $(HOST) 'chmod -R a+rX $(LIVE_APP) && systemctl restart oscp-atlas'
 	@curl -sk -o /dev/null -w "  live :8443 -> HTTP %{http_code}\n" $(LIVE_URL)

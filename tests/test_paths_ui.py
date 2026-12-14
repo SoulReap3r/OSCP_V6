@@ -1,0 +1,158 @@
+#!/usr/bin/env python3
+"""Atlas Paths UI (beta): the switch shows the tab, the code loads only then,
+a BloodHound zip imports through the file picker and is stored by the server
+(/api/paths), Owned comes from domain Loot creds (never a local one), the 13
+queries render with their one-line summary, a path step opens its Atlas card,
+Mark Owned persists in state, the empty-session banner shows on a collection
+with no sessions, and the page fits 960px. Fixture: tests/fixtures/paths-*.zip
+(invented corp.local lab)."""
+import io, json, os, sys, zipfile
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from pw import atlas, Checks
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+FIX = os.path.join(HERE, 'fixtures', 'paths-ce.zip')
+SCRATCH = os.environ.get('TMPDIR', '/tmp')
+
+
+def no_sessions_zip():
+    """the fixture with every session and local group removed - a low-priv collection"""
+    out = os.path.join(SCRATCH, 'paths-nosessions.zip')
+    with zipfile.ZipFile(FIX) as zin, zipfile.ZipFile(out, 'w', zipfile.ZIP_DEFLATED) as zout:
+        for n in zin.namelist():
+            d = json.loads(zin.read(n).decode('utf-8-sig'))
+            if d['meta']['type'] == 'computers':
+                for c in d['data']:
+                    c['Sessions'] = {'Results': []}
+                    c['LocalGroups'] = []
+            zout.writestr(n, json.dumps(d))
+    return out
+
+
+chk = Checks()
+with atlas(960, 1400) as (page, js, qsa, texts, attrs, errors):
+    js("""state={version:2,active:0,workspaces:[{...fresh('MS01'),target:'10.0.0.5',domain:'corp.local',role:'member'}],
+          loot:{creds:[{user:'celia.almeda',secret:'31d6cfe0d16ae931b73c59d7e0c089c0',kind:'ntlm',scope:'domain',domain:'CORP',machine:'MS01'},
+                       {user:'Administrator',secret:'aad3b435b51404eeaad3b435b51404ee',kind:'ntlm',scope:'local',machine:'MS01'}],flags:[]},
+          domainChecks:{},credVal:{}};save();fields();setPage('checklist')""")
+    page.wait_for_timeout(500)
+    js("fetch('api/paths',{method:'DELETE',headers:apiHeaders()})")
+    page.wait_for_timeout(300)
+
+    # ── the switch ─────────────────────────────────────────────────────────────
+    chk('Paths is off by default: no tab', js("return document.querySelector('.page-btn[data-page=\"paths\"]').hidden"))
+    chk('nothing of Paths is loaded before it is switched on',
+        not js("return !!window.AtlasPaths||!!window.cytoscape||!!window.JSZip"))
+    js("document.getElementById('cfg-paths').checked=true;document.getElementById('cfg-paths').dispatchEvent(new Event('change'))")
+    page.wait_for_timeout(300)
+    chk('the switch shows the tab and is kept in state',
+        not js("return document.querySelector('.page-btn[data-page=\"paths\"]').hidden") and js("return state.paths.enabled") is True)
+    js("document.querySelector('.page-btn[data-page=\"paths\"]').click()")
+    page.wait_for_function("document.querySelector('#paths-body .paths-import')", timeout=10000)
+    chk('opening the tab loads JSZip, Cytoscape and the four Paths files',
+        js("return !!(window.JSZip&&window.cytoscape&&AtlasPaths.parser&&AtlasPaths.graph&&AtlasPaths.queries&&AtlasPaths.ui)"))
+    chk('empty state explains how to collect', 'bloodhound-python' in js("return document.getElementById('paths-body').textContent"))
+
+    # ── import through the file picker ─────────────────────────────────────────
+    page.set_input_files('#paths-body input[type=file]', FIX)
+    page.wait_for_function("document.querySelector('.paths-results')", timeout=10000)
+    head = js("return document.querySelector('.paths-head').textContent")
+    chk('import summary: users, computers, relationships', '13 users, 3 computers, 85 relationships' in head, head)
+    chk('the import names the file and its time', 'paths-ce.zip' in head)
+    chk('the notice reports the import', '13 users, 3 computers, 85 relationships imported' in js("return document.getElementById('notice').textContent"))
+    stored = js("return fetch('api/paths',{headers:apiHeaders()}).then(r=>r.json()).then(j=>j.paths&&j.paths.counts.edges)")
+    chk('the server stores the graph (/api/paths), not state.json', stored == 85 and not js("return 'nodes' in (state.paths||{})"), str(stored))
+    chk('a full collection shows no session banner', not js("return [...document.querySelectorAll('.paths-banner')].some(b=>b.textContent.includes('Session collection empty'))"))
+
+    # ── owned: domain cred yes, local Administrator no ─────────────────────────
+    chk('1 owned: celia from Loot, the local Administrator owns nothing', '1 owned' in head, head)
+    chk('owned set is celia only', js("return [...AtlasPaths.ui.owned().set].map(i=>AtlasPaths.ui.graph().label(i))") == ['celia.almeda'])
+
+    # ── the default query: Owned -> DA ─────────────────────────────────────────
+    summ = js("return document.querySelector('.paths-summary').textContent")
+    chk('Owned -> DA is the first query and its one-line summary shows', summ.startswith('1 of 1 Owned user can reach Domain Admin'), summ)
+    chain = js("return document.querySelector('.paths-chain').textContent")
+    chk('the path renders hop by hop', chain.startswith('celia.almeda→ MemberOf →IT SUPPORT@CORP.LOCAL→ AdminTo →ms01$→ HasSession →administrator'), chain)
+    chk('the graph draws the path: 5 nodes, 4 edges', js("return AtlasPaths.ui.drawn()") == {'nodes': 5, 'edges': 4}, str(js("return AtlasPaths.ui.drawn()")))
+    cards = js("return [...document.querySelectorAll('.paths-card')].map(b=>b.dataset.card)")
+    chk('path steps offer their cards: PsExec, then dump the logged-on user', cards[:2] == ['v3-ad-7', 'v3-sa-postwin'], str(cards))
+
+    # ── all 13 queries render ──────────────────────────────────────────────────
+    ids = js("return [...document.querySelectorAll('.paths-q')].map(b=>b.dataset.q)")
+    chk('13 queries in the sidebar', len(ids) == 13, str(ids))
+    bad = []
+    for q in ids:
+        js("document.querySelector('.paths-q[data-q=\"'+arguments[0]+'\"]').click()", q)
+        page.wait_for_timeout(120)
+        s = js("return (document.querySelector('.paths-summary')||{}).textContent||''")
+        on = js("return (document.querySelector('.paths-q.on')||{}).dataset.q")
+        if not s or on != q:
+            bad.append(q)
+    chk('every query renders a one-line summary when clicked', not bad, str(bad))
+    js("document.querySelector('.paths-q[data-q=\"dcsync\"]').click()"); page.wait_for_timeout(150)
+    chk('Who can DCSync lists the non-default holders',
+        js("return document.querySelector('.paths-summary').textContent").startswith('3 non-default DCSync holders'))
+
+    # ── node panel, Mark Owned, path from here ────────────────────────────────
+    js("document.querySelector('.paths-q[data-q=\"kerberoastable\"]').click()"); page.wait_for_timeout(150)
+    js("[...document.querySelectorAll('.paths-row')].find(r=>r.textContent.startsWith('web_svc')).click()"); page.wait_for_timeout(200)
+    info = js("return document.querySelector('.paths-info').textContent")
+    chk('clicking a row opens the node panel', 'web_svc' in info and 'Kerberoastable' in info and 'WEB ADMINS@CORP.LOCAL' in info, info[:160])
+    chk('the panel lists local admin rights through groups', 'ms01$' in info)
+    js("document.querySelector('.paths-owned input').click()"); page.wait_for_timeout(250)
+    web_id = js("return AtlasPaths.ui.graph().nodes[AtlasPaths.ui.graph().find('web_svc')].id")
+    chk('Mark Owned is stored in state.paths.manual', js("return state.paths.manual[arguments[0]]", web_id) is True)
+    chk('and the owned count follows', '2 owned' in js("return document.querySelector('.paths-head').textContent"))
+    js("document.querySelector('.paths-owned input').click()"); page.wait_for_timeout(250)
+    chk('un-marking removes the mark again', js("return Object.keys(state.paths.manual).length") == 0)
+    js("[...document.querySelectorAll('.paths-actions button')].find(b=>b.textContent.includes('from here to Domain Admins')).click()"); page.wait_for_timeout(200)
+    chk('"from here to Domain Admins" runs from the selected node',
+        js("return document.querySelector('.paths-summary').textContent") == 'web_svc reaches Domain Admin in 4 hops')
+
+    # ── target picker ─────────────────────────────────────────────────────────
+    js("const i=document.querySelector('.paths-search');i.value='ms02$';i.dispatchEvent(new Event('change'))"); page.wait_for_timeout(200)
+    chk('a picked target runs Owned -> target', js("return document.querySelector('.paths-summary').textContent").startswith('1 of 1 Owned user can reach ms02$'))
+
+    # ── a card button opens the card ──────────────────────────────────────────
+    js("document.querySelector('.paths-q[data-q=\"owned-to-da\"]').click()"); page.wait_for_timeout(150)
+    js("document.querySelector('.paths-card[data-card=\"v3-ad-7\"]').click()"); page.wait_for_timeout(500)
+    chk('a step card button jumps to that Atlas card', js("return page") == 'checklist' and js("return phase") == 'AD Set: 8 Move to next host', js("return phase"))
+
+    # ── reload: the graph comes back from the server ──────────────────────────
+    page.reload(); page.wait_for_timeout(2500)
+    js("setPage('paths')")
+    page.wait_for_function("document.querySelector('.paths-results')", timeout=10000)
+    chk('after a reload the graph is fetched from the server', '85 relationships' in js("return document.querySelector('.paths-head').textContent"))
+
+    # ── a named save carries the graph; loading one restores it ───────────────
+    api = "(m,u,b)=>fetch(u,{method:m,headers:apiHeaders(),body:b?JSON.stringify(b):undefined}).then(r=>r.json())"
+    js(f"const f={api};return f('PUT','api/saves',{{name:'paths ui test'}})")
+    js(f"const f={api};return f('DELETE','api/paths')")
+    gone = js("return fetch('api/paths',{headers:apiHeaders()}).then(r=>r.json()).then(j=>j.paths)")
+    js(f"const f={api};return f('PUT','api/saves/load',{{slug:'paths_ui_test'}})")
+    back = js("return fetch('api/paths',{headers:apiHeaders()}).then(r=>r.json()).then(j=>j.paths&&j.paths.counts.edges)")
+    js(f"const f={api};return f('DELETE','api/saves',{{slug:'paths_ui_test'}})")
+    chk('a named save keeps the graph and loading it puts it back', gone is None and back == 85, f'{gone} -> {back}')
+    js("AtlasPaths.ui.reset();setPage('paths')")
+    page.wait_for_function("document.querySelector('.paths-results')", timeout=10000)
+
+    # ── a collection without sessions: the banner, the diagnosis ──────────────
+    page.set_input_files('#paths-body input[type=file]', no_sessions_zip())
+    page.wait_for_function("[...document.querySelectorAll('.paths-banner')].some(b=>b.textContent.includes('Session collection empty'))", timeout=10000)
+    ban = js("return [...document.querySelectorAll('.paths-banner')].map(b=>b.textContent).join('|')")
+    chk('0 sessions: the yellow banner, word for word',
+        'Session collection empty - re-run bloodhound-python with admin (SessionLoop) to unlock HasSession paths. Current import will miss lateral-via-logged-in-user routes.' in ban)
+    chk('the newer zip replaced the older one', 'paths-nosessions.zip' in js("return document.querySelector('.paths-head').textContent"))
+    chk('the import still works - results show under the banner', bool(js("return document.querySelector('.paths-summary').textContent")))
+
+    # ── switch off ────────────────────────────────────────────────────────────
+    js("setPage('loot')")
+    js("document.getElementById('cfg-paths').checked=false;document.getElementById('cfg-paths').dispatchEvent(new Event('change'))"); page.wait_for_timeout(200)
+    chk('switching off hides the tab again', js("return document.querySelector('.page-btn[data-page=\"paths\"]').hidden"))
+    js("state.paths.enabled=true;applyPathsFlag();setPage('paths')"); page.wait_for_timeout(600)
+    chk('page fits 960px without sideways scroll', js("return document.documentElement.scrollWidth<=document.documentElement.clientWidth"))
+    js("fetch('api/paths',{method:'DELETE',headers:apiHeaders()});state.paths={};save()")
+    page.wait_for_timeout(300)
+    real = [e for e in errors if 'fonts.g' not in e]
+    chk('no JS errors', not real, str(real[:3]))
+chk.finish()

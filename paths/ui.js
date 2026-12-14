@@ -1,0 +1,313 @@
+/* Atlas Paths - the Paths tab: import, the 13 queries, the graph canvas, the
+   node panel and the results with the card to open for each step.
+
+   app.js loads this lazily (vendor/jszip, vendor/cytoscape, parser, graph,
+   queries, ui) the first time the tab opens and hands over a small host
+   object, so nothing here reaches into app.js internals:
+
+     window.AtlasPathsHost = {creds(), manual(), setManual(id, on|undefined),
+       serverSync(), headers(), jumpToCard(id), notify(msg), sub(text)}
+
+   Entry point: AtlasPaths.ui.render(container). */
+(function (root) {
+  'use strict';
+  const A = root.AtlasPaths;
+  const MAX_DRAW = 300;
+  const SESSION_BANNER = 'Session collection empty - re-run bloodhound-python with admin (SessionLoop) to unlock HasSession paths. Current import will miss lateral-via-logged-in-user routes.';
+
+  let parsed = null, G = null, fetched = false, fetching = null;
+  const view = {query: 'owned-to-da', target: -1, selected: -1, result: null, adhoc: null, edge: null};
+  let cy = null;
+
+  const host = () => root.AtlasPathsHost;
+
+  /* ---- tiny DOM helper ---- */
+  function h(tag, attrs, ...kids) {
+    const n = document.createElement(tag);
+    for (const [k, v] of Object.entries(attrs || {})) {
+      if (v === undefined || v === null || v === false) continue;
+      if (k === 'class') n.className = v;
+      else if (k.startsWith('on')) n.addEventListener(k.slice(2), v);
+      else if (k === 'text') n.textContent = v;
+      else n.setAttribute(k, v === true ? '' : v);
+    }
+    for (const c of kids.flat()) if (c !== null && c !== undefined && c !== false) n.append(c.nodeType ? c : document.createTextNode(String(c)));
+    return n;
+  }
+
+  /* ---- storage: server /api/paths, else this browser only ---- */
+  const LOCAL_KEY = 'oscp-atlas-paths';
+  async function fetchGraph() {
+    if (fetched) return;
+    if (fetching) return fetching;
+    fetching = (async () => {
+      let p = null;
+      if (host().serverSync()) {
+        const r = await fetch('api/paths', {headers: host().headers(), cache: 'no-store'});
+        if (r.ok) p = (await r.json()).paths;
+      } else {
+        try { p = JSON.parse(localStorage.getItem(LOCAL_KEY) || 'null'); } catch (e) { p = null; }
+      }
+      setGraph(p);
+      fetched = true;
+    })();
+    try { await fetching; } finally { fetching = null; }
+  }
+  async function storeGraph(p) {
+    if (host().serverSync()) {
+      const r = await fetch('api/paths', {method: p ? 'PUT' : 'DELETE', headers: host().headers(), body: p ? JSON.stringify(p) : undefined});
+      if (!r.ok) throw new Error('server refused the graph (HTTP ' + r.status + ')');
+    } else {
+      try { p ? localStorage.setItem(LOCAL_KEY, JSON.stringify(p)) : localStorage.removeItem(LOCAL_KEY); }
+      catch (e) { host().notify('Paths: graph kept for this session only - too big for browser storage'); }
+    }
+  }
+  function setGraph(p) {
+    parsed = p && p.format === 'atlas-paths' ? p : null;
+    G = parsed ? A.graph.build(parsed) : null;
+    Object.assign(view, {result: null, adhoc: null, selected: -1, target: -1, edge: null});
+  }
+
+  async function importZip(file, container) {
+    try {
+      const p = await A.parser.parseZip(await file.arrayBuffer(), {name: file.name});
+      if (!p.counts.users && !p.counts.computers) throw new Error('no BloodHound users or computers in ' + file.name);
+      await storeGraph(p);
+      setGraph(p);
+      fetched = true;
+      host().notify(`Paths: ${p.counts.users} users, ${p.counts.computers} computers, ${p.counts.edges} relationships imported from ${file.name}`);
+    } catch (e) {
+      host().notify('Paths import failed: ' + e.message);
+    }
+    render(container);
+  }
+
+  const owned = () => G.owned({creds: host().creds(), manual: host().manual()});
+
+  /* ---- the query to show ---- */
+  function result() {
+    if (view.adhoc) return view.adhoc;
+    return A.queries.run(view.query, G, {owned: owned().set, target: view.target});
+  }
+  function fromHereToDA(i) {
+    const p = G.shortest([i], G.takeover());
+    if (p) for (const s of p.steps) s.next = A.queries.NEXT[s.kind] || null;
+    const ctx = {owned: new Set([i])};
+    return {id: 'here-to-da', title: `From ${G.label(i)} to Domain Admin`, empty: !p,
+      summary: p ? `${G.label(i)} reaches Domain Admin in ${p.cost} hop${p.cost === 1 ? '' : 's'}`
+        : `No path from ${G.label(i)} to Domain Admin. ` + A.queries.DEFAULT_TEMPLATE.replace('%CAUSES%', A.queries.diagnose(G, ctx).join(' / ')),
+      rows: [{node: i, label: G.label(i), path: p, detail: p ? `${p.cost} hops` : 'no path'}], paths: p ? [p] : [], highlight: p ? p.nodes : [i]};
+  }
+
+  /* ---- render ---- */
+  function render(container) {
+    if (!container) return;
+    if (!fetched) {
+      container.replaceChildren(h('p', {class: 'paths-muted', text: 'Loading the imported graph…'}));
+      fetchGraph().then(() => render(container), e => container.replaceChildren(h('p', {class: 'paths-banner paths-warn', text: 'Could not load the graph: ' + e.message})));
+      return;
+    }
+    const file = h('input', {type: 'file', accept: '.zip,application/zip', hidden: true,
+      onchange: e => { const f = e.target.files[0]; if (f) importZip(f, container); }});
+    const importBtn = h('button', {class: 'config-btn paths-import', type: 'button', onclick: () => file.click()}, 'Import BloodHound zip');
+    const kids = [];
+    if (!G) {
+      kids.push(h('div', {class: 'paths-head'}, h('span', {class: 'paths-meta', text: 'No BloodHound data imported yet.'}), importBtn, file),
+        h('div', {class: 'paths-empty'},
+          h('p', {text: 'Collect from Kali, then drop the zip here:'}),
+          h('code', {class: 'paths-cmd', text: host().sub("bloodhound-python -u '<USER>' -p '<PASS>' -d '<DOMAIN>' -ns $DC_IP -c All --zip")}),
+          h('p', {class: 'paths-muted', text: 'SharpHound and bloodhound-python zips, legacy or CE, both work. Paths covers OSCP-common edges only - use BloodHound CE for ADCS, Azure or trusts.'})));
+      container.replaceChildren(...kids);
+      return;
+    }
+    const o = owned();
+    const when = new Date(parsed.importedAt || 0);
+    const clear = h('button', {class: 'config-btn', type: 'button', title: 'Forget this import',
+      onclick: async () => { if (!confirm('Forget the imported BloodHound graph?')) return; await storeGraph(null); setGraph(null); render(container); }}, 'Clear');
+    kids.push(h('div', {class: 'paths-head'},
+      h('span', {class: 'paths-meta'},
+        h('b', {text: parsed.source && parsed.source.name || 'BloodHound import'}),
+        ` · ${when.toLocaleString()} · ${parsed.counts.users} users, ${parsed.counts.computers} computers, ${parsed.counts.edges} relationships · `,
+        h('span', {class: 'paths-owned-count', text: `${o.set.size} owned`})),
+      importBtn, clear, file));
+
+    const sessions = G.edges.filter(e => e[2] === G.K.HasSession).length;
+    if (!sessions) kids.push(h('div', {class: 'paths-banner paths-warn', role: 'status', text: SESSION_BANNER}));
+    for (const w of parsed.warnings || []) kids.push(h('div', {class: 'paths-banner paths-note', text: w}));
+
+    const res = view.result = result();
+    kids.push(h('div', {class: 'paths-grid'}, querySide(container), h('div', {class: 'paths-canvas-wrap'}, targetPicker(container), h('div', {class: 'paths-canvas', id: 'paths-cy'})), infoPanel(container, o)));
+    kids.push(resultsPanel(container, res));
+    container.replaceChildren(...kids);
+    draw(res, o, container);
+  }
+
+  function querySide(container) {
+    return h('nav', {class: 'paths-queries', 'aria-label': 'Queries'},
+      h('div', {class: 'paths-label', text: 'Queries'}),
+      ...A.queries.QUERIES.map(q => h('button', {type: 'button', class: 'paths-q' + (!view.adhoc && view.query === q.id ? ' on' : ''), 'data-q': q.id,
+        onclick: () => { view.query = q.id; view.adhoc = null; view.edge = null; render(container); }}, q.title)));
+  }
+
+  function targetPicker(container) {
+    const id = 'paths-targets';
+    const opts = h('datalist', {id}, ...G.nodes.map((n, i) => i).filter(i => ['User', 'Computer', 'Group'].includes(G.nodes[i].type) && !G.nodes[i].stub)
+      .slice(0, 3000).map(i => h('option', {value: G.label(i)})));
+    const inp = h('input', {class: 'paths-search', list: id, placeholder: 'Target: user, computer or group…', value: view.target >= 0 ? G.label(view.target) : '',
+      onchange: e => { const i = G.find(e.target.value); if (i < 0) { host().notify('Paths: no node called ' + e.target.value); return; }
+        view.target = i; view.selected = i; view.query = 'owned-to-target'; view.adhoc = null; render(container); }});
+    return h('div', {class: 'paths-target'}, inp, opts);
+  }
+
+  function infoPanel(container, o) {
+    const i = view.selected;
+    if (i < 0) return h('aside', {class: 'paths-info'}, h('p', {class: 'paths-muted', text: 'Click a node for its details.'}));
+    const n = G.nodes[i];
+    const isOwned = o.set.has(i);
+    const toggle = h('input', {type: 'checkbox', checked: isOwned, onchange: e => {
+      // store the mark only where it differs from what Loot already says
+      const fromLoot = G.owned({creds: host().creds()}).set.has(i);
+      host().setManual(n.id, e.target.checked === fromLoot ? undefined : e.target.checked);
+      render(container);
+    }});
+    const flags = [['Kerberoastable', n.hasspn && n.sam !== 'krbtgt'], ['AS-REP roastable', n.asrep], ['Password not required', n.pwnotreqd],
+      ['Unconstrained delegation', n.unconstrained], ['High value', G.isHighValue(i)], ['Domain controller', n.isdc], ['Disabled', n.enabled === false]]
+      .filter(([, v]) => v).map(([k]) => h('span', {class: 'paths-tag', text: k}));
+    const me = [i, ...G.groupsOf(i)];
+    const adminOn = new Set(), rights = [];
+    for (const x of me) for (const [d, k] of G.out(x)) {
+      if (k === G.K.AdminTo) adminOn.add(d);
+      else if (k !== G.K.MemberOf) rights.push(`${G.kinds[k]} → ${G.label(d)}` + (x !== i ? ` (via ${G.label(x)})` : ''));
+    }
+    const list = (title, items) => h('div', {class: 'paths-sec'}, h('div', {class: 'paths-label', text: title}),
+      items.length ? h('ul', {}, ...items.slice(0, 40).map(t => h('li', {text: t})), items.length > 40 ? h('li', {class: 'paths-muted', text: `+${items.length - 40} more`}) : null)
+        : h('p', {class: 'paths-muted', text: 'none'}));
+    const why = o.why.get(i);
+    return h('aside', {class: 'paths-info'},
+      h('div', {class: 'paths-node-name'}, h('span', {class: 'paths-type', text: n.type}), h('b', {text: G.label(i)})),
+      n.name !== G.label(i) ? h('div', {class: 'paths-muted', text: n.name}) : null,
+      h('label', {class: 'paths-owned'}, toggle, ` Owned${why === 'loot' ? ' (from Loot)' : why === 'manual' ? ' (marked)' : ''}`),
+      flags.length ? h('div', {class: 'paths-flags'}, ...flags) : null,
+      h('div', {class: 'paths-actions'},
+        h('button', {type: 'button', class: 'config-btn', onclick: () => { view.target = i; view.query = 'owned-to-target'; view.adhoc = null; render(container); }}, 'Shortest path from Owned to here'),
+        h('button', {type: 'button', class: 'config-btn', onclick: () => { view.adhoc = fromHereToDA(i); render(container); }}, 'Shortest path from here to Domain Admins')),
+      n.type !== 'Computer' ? list('Local admin on', [...adminOn].map(G.label)) : null,
+      list('Member of', [...G.groupsOf(i)].map(G.label)),
+      list('Rights over others', rights));
+  }
+
+  function stepChips(p) {
+    const out = [h('span', {class: 'paths-hop', text: G.label(p.start)})];
+    for (const s of p.steps) out.push(h('span', {class: 'paths-edge', text: `→ ${s.kind} →`}), h('span', {class: 'paths-hop', text: G.label(s.to)}));
+    return h('div', {class: 'paths-chain'}, ...out);
+  }
+  function nextButtons(p) {
+    const seen = new Set(), out = [];
+    for (const s of p.steps) {
+      const nx = s.next;
+      if (!nx) continue;
+      const key = nx.card || nx.hint;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      if (nx.card) out.push(h('button', {type: 'button', class: 'rl-btn paths-card', 'data-card': nx.card,
+        onclick: () => host().jumpToCard(nx.card)}, `${nx.label} →`));
+      else out.push(h('code', {class: 'paths-hint', text: host().sub(nx.hint)}));
+    }
+    return out.length ? h('div', {class: 'paths-next'}, ...out) : null;
+  }
+
+  function resultsPanel(container, res) {
+    const rows = res.rows.slice(0, 200).map(r => h('li', {class: 'paths-row' + (r.node === view.selected ? ' on' : ''),
+      onclick: e => { if (e.target.closest('button,code')) return; if (r.node !== undefined) { view.selected = r.node; render(container); } }},
+      h('div', {class: 'paths-row-head'}, h('b', {text: r.label}), r.detail ? h('span', {class: 'paths-detail', text: r.detail}) : null,
+        ...(r.tags || []).filter(t => !(r.detail || '').toLowerCase().includes(t.toLowerCase())).map(t => h('span', {class: 'paths-tag', text: t}))),
+      r.path && r.path.steps.length ? stepChips(r.path) : null,
+      r.path && r.path.steps.length ? nextButtons(r.path) : null));
+    return h('section', {class: 'paths-results'},
+      h('div', {class: 'paths-label', text: res.title}),
+      h('p', {class: 'paths-summary' + (res.empty ? ' paths-empty-sum' : ''), role: 'status', text: res.summary}),
+      rows.length ? h('ol', {class: 'paths-rows'}, ...rows) : null,
+      res.rows.length > 200 ? h('p', {class: 'paths-muted', text: `+${res.rows.length - 200} more rows`}) : null);
+  }
+
+  /* ---- graph canvas ---- */
+  function cssVar(name, fallback) {
+    const v = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+    return v || fallback;
+  }
+  function draw(res, o, container) {
+    const box = container.querySelector('#paths-cy');
+    if (cy) { cy.destroy(); cy = null; }
+    if (!box || typeof root.cytoscape !== 'function') return;
+    const nodes = new Set(res.highlight);
+    if (view.selected >= 0) nodes.add(view.selected);
+    if (view.target >= 0) nodes.add(view.target);
+    const keep = [...nodes].slice(0, MAX_DRAW), keepSet = new Set(keep);
+    const daUsers = new Set(G.daGroups().flatMap(g => [...G.membersOf(g)]));
+    const takeover = G.takeover();
+    const col = new Map(), rowsAt = new Map();
+    for (const p of res.paths) p.nodes.forEach((n, k) => { if (!col.has(n) || col.get(n) > k) col.set(n, k); });
+    /* depth runs along the longer side: a long chain goes top to bottom
+       (the canvas is taller than wide at 960px), a fan-in goes left to right */
+    const depth = Math.max(0, ...col.values()) + 1;
+    const breadth = Math.max(1, ...[...Array(depth).keys()].map(c => [...col.values()].filter(v => v === c).length));
+    const vertical = depth > breadth;
+    const pos = n => {
+      const c = col.has(n) ? col.get(n) : 0;
+      const r = rowsAt.get(c) || 0;
+      rowsAt.set(c, r + 1);
+      return vertical ? {x: r * 170, y: c * 85} : {x: c * 170, y: r * 62};
+    };
+    const els = keep.map(n => {
+      const nd = G.nodes[n];
+      const cls = [nd.type.toLowerCase(), o.set.has(n) ? 'owned' : '', takeover.has(n) || daUsers.has(n) ? 'da' : '',
+        nd.hasspn && nd.sam !== 'krbtgt' && nd.enabled !== false ? 'roast' : '', n === view.target ? 'target' : '', n === view.selected ? 'sel' : ''].filter(Boolean).join(' ');
+      return {group: 'nodes', data: {id: 'n' + n, idx: n, label: G.label(n)}, classes: cls, position: res.paths.length ? pos(n) : undefined};
+    });
+    const seen = new Set();
+    for (const p of res.paths) for (const s of p.steps) {
+      const id = `e${s.from}-${s.to}-${s.kind}`;
+      if (seen.has(id) || !keepSet.has(s.from) || !keepSet.has(s.to)) continue;
+      seen.add(id);
+      els.push({group: 'edges', data: {id, source: 'n' + s.from, target: 'n' + s.to, kind: s.kind, from: s.from, to: s.to}});
+    }
+    const ink = cssVar('--tx-1', '#222'), line = cssVar('--line-strong', '#999');
+    cy = root.cytoscape({
+      container: box, elements: els, wheelSensitivity: 0.3, minZoom: 0.2, maxZoom: 3,
+      layout: res.paths.length ? {name: 'preset', fit: true, padding: 30} : {name: 'grid', fit: true, padding: 30, avoidOverlap: true},
+      style: [
+        {selector: 'node', style: {'label': 'data(label)', 'font-size': 11, 'color': ink, 'text-valign': 'bottom', 'text-margin-y': 4,
+          'background-color': cssVar('--idle', '#888'), 'width': 26, 'height': 26, 'border-width': 0, 'text-wrap': 'ellipsis', 'text-max-width': 130}},
+        {selector: 'node.user', style: {'shape': 'ellipse'}},
+        {selector: 'node.computer', style: {'shape': 'round-rectangle'}},
+        {selector: 'node.group', style: {'shape': 'hexagon', 'background-color': cssVar('--c-ref', '#6a46ad')}},
+        {selector: 'node.domain', style: {'shape': 'star', 'width': 32, 'height': 32}},
+        {selector: 'node.gpo, node.ou, node.container', style: {'shape': 'triangle'}},
+        {selector: 'node.roast', style: {'background-color': cssVar('--warn', '#c08c16')}},
+        {selector: 'node.da', style: {'background-color': cssVar('--stop', '#b03a30')}},
+        {selector: 'node.owned', style: {'background-color': cssVar('--ok', '#1f7a52')}},
+        {selector: 'node.target', style: {'background-color': cssVar('--c-standalone', '#11697a')}},
+        {selector: 'node.sel', style: {'border-width': 3, 'border-color': cssVar('--brand-bright', '#c08c16')}},
+        {selector: 'edge', style: {'width': 2, 'line-color': line, 'target-arrow-color': line, 'target-arrow-shape': 'triangle', 'curve-style': 'bezier',
+          'label': 'data(kind)', 'font-size': 10, 'color': ink, 'text-opacity': 0, 'text-background-color': cssVar('--s-1', '#fff'),
+          'text-background-opacity': 0, 'text-background-padding': 2, 'text-rotation': 'autorotate'}},
+        {selector: 'edge.hover, edge.on', style: {'text-opacity': 1, 'text-background-opacity': 0.9, 'width': 3}},
+      ]});
+    cy.on('mouseover', 'edge', e => e.target.addClass('hover'));
+    cy.on('mouseout', 'edge', e => e.target.removeClass('hover'));
+    cy.on('tap', 'node', e => { view.selected = e.target.data('idx'); render(container); });
+    cy.on('tap', 'edge', e => {
+      const d = e.target.data(), nx = A.queries.NEXT[d.kind];
+      host().notify(`${G.label(d.from)} → ${d.kind} → ${G.label(d.to)}` + (nx ? (nx.card ? ` · open: ${nx.label}` : ` · ${nx.hint}`) : ''));
+      e.target.addClass('on');
+    });
+    if (nodes.size > MAX_DRAW) host().notify(`Paths: drawing ${MAX_DRAW} of ${nodes.size} nodes - the list below has them all`);
+  }
+
+  const api = {render, SESSION_BANNER,
+    /* for tests and Loot: the current graph, owned set, and a direct import */
+    graph: () => G, owned: () => (G ? owned() : null),
+    drawn: () => (cy ? {nodes: cy.nodes().length, edges: cy.edges().length} : null), importParsed: async p => { await storeGraph(p); setGraph(p); fetched = true; },
+    reset: () => { parsed = null; G = null; fetched = false; }};
+  (root.AtlasPaths = root.AtlasPaths || {}).ui = api;
+})(typeof window !== 'undefined' ? window : globalThis);
