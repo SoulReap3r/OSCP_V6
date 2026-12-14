@@ -55,6 +55,30 @@ A path that Certipy or BloodHound CE shows and Paths does not is out of scope, n
 
 6. **From Loot.** Every domain cred row has a **Paths →** button that opens that account's path to Domain Admin. A 🌿 marks accounts that have a path. On a crack-only hash the 🌿 means "crack this one first".
 
+### ⚡ Next Moves
+
+A section at the foot of the Paths page that suggests what to try next, using what Atlas already knows: the creds in Loot and where they log in, the BloodHound import, and the workbook (boxes, proofs, open ports). It works without a BloodHound import too; rules that need the graph stay quiet. Nothing runs by itself: each suggestion is a command to copy.
+
+**What it reads.** A line under the header lists the inputs, for example "Based on: 7 Loot creds · 1 BloodHound import · 2 boxes with proof · 6 known logins". A *known login* is a cred that worked on a box over a protocol. Atlas gets them from three places:
+
+- **Import nxc_plus results.** Press the button in the section and pick an nxc_plus text log or its `--json-output` file. Every `[+]` line becomes a login on the matching Loot cred (`(Pwn3d!)` marks it admin). Failures, guest logins and Kerberos ticket logins are skipped, and repeats are counted once. A login for a cred that is not in Loot adds that cred.
+- **+ login on a Loot row.** Record one by hand: pick the box, the protocol and whether it was admin. Each cred row shows its logins as chips (★ admin, ✗ failed); × removes one.
+- **What Loot already had:** the "works on" field and the credential validation grid.
+
+**Confidence tiers.**
+
+| Tier | Shown | Means |
+|---|---|---|
+| HIGH | open | The data says it works: a DCSync right or a path to Domain Admin from an Owned account, an ACL edge or a LAPS/gMSA read to something high value, membership of Backup, Server or Account Operators, an admin or WinRM login that gives a shell, an MSSQL login. |
+| MEDIUM | folded | Worth doing, but it may fail: dump an admin box not dumped yet, collect sessions again, spray a cracked password, pass a hash, crack a DCC2 hash, roast an account, try a cred on boxes it has not been tested on. |
+| LOW | behind **Show heuristic suggestions** | Guesses from account names only (`sql_svc` is probably admin on the SQL box). Verify before you trust them. |
+
+Each tier shows 3 until **Show all**. When two rules end in the same command for the same cred, only the higher one shows.
+
+**Each suggestion** has **Copy** (the command with the rule's own cred filled in, never rewritten to the spray lists), **Open card →**, **Show in graph** (when it has a path), **Why?** (the rule's id and the facts that made it fire) and **Hide**.
+
+**Dismissals.** **Hide** puts a suggestion away and "N hidden - show" brings them back for a look. Hidden suggestions come back by themselves after a new BloodHound import or a new Loot cred, because what was a dead end may not be any more.
+
 ### When it says "no path"
 
 Read the line under the query. It names what the collection lacks:
@@ -73,4 +97,5 @@ A path that goes through a box (credentials found on disk, a reused local passwo
 | Graph (nested groups, high value, Owned, shortest path) | `paths/graph.js` |
 | The 13 queries | `paths/queries.js`. check.py fails the build if a query has no test in `tests/paths/queries.test.js`. |
 | The tab | `paths/ui.js` |
-| Tests | `make test-paths` (node unit tests on the invented corp.local fixture in `tests/fixtures/`) and `tests/test_paths_ui.py` (browser) |
+| Next Moves | `paths/rules.json` (24 rules), `paths/rules.js` (the engine), `paths/state-adapter.js` (reads Loot, workbook and graph), `paths/next-ui.js` (the section), `paths/probe-import.js` (nxc_plus logs and JSON). check.py fails the build if a rule has no test in `tests/paths/rules.test.js`, names an unknown condition or a missing card, or has a lab name, IP or `$IP` in its text (use `{target.ip}`). |
+| Tests | `make test-paths` (node unit tests on the invented corp.local fixture in `tests/fixtures/`) and `tests/test_paths_ui.py`, `tests/test_next_moves.py` (browser) |
