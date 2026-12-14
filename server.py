@@ -96,6 +96,29 @@ class Store:
 STORE = None
 
 
+def atomic_write(path, text):
+    """temp file + fsync + os.replace: a crash never leaves half a file"""
+    d = os.path.dirname(path)
+    fd, tmp = tempfile.mkstemp(dir=d, prefix='.tmp-', suffix='.tmp')
+    try:
+        with os.fdopen(fd, 'w', encoding='utf-8') as fh:
+            fh.write(text)
+            fh.flush()
+            os.fsync(fh.fileno())
+        os.replace(tmp, path)
+    except BaseException:
+        try: os.unlink(tmp)
+        except OSError: pass
+        raise
+
+
+# Atlas Paths: the parsed BloodHound graph lives beside state.json, not in it -
+# 1-3 MB would ride along on every state save. A named save keeps its own
+# copy as saves/<slug>.paths (not .json, so the save list ignores it).
+def paths_file():
+    return os.path.join(STORE.dir, 'paths.json')
+
+
 class Handler(SimpleHTTPRequestHandler):
     server_version = 'OSCPAtlas/1.0'
 
@@ -184,6 +207,16 @@ class Handler(SimpleHTTPRequestHandler):
             with _lock:
                 state = STORE.read()
             return self._json(200, {'state': state})
+        if path == '/api/paths':
+            if not self._authed():
+                return
+            try:
+                with open(paths_file(), encoding='utf-8') as fh:
+                    return self._json(200, {'paths': json.load(fh)})
+            except FileNotFoundError:
+                return self._json(200, {'paths': None})
+            except (ValueError, OSError) as exc:
+                return self._json(500, {'error': 'paths.json unreadable: %s' % exc})
         if path == '/api/health':
             return self._json(200, {'ok': True, 'snapshots': len(os.listdir(STORE.snap_dir))})
         if path == '/api/saves':
@@ -222,6 +255,13 @@ class Handler(SimpleHTTPRequestHandler):
                 try: os.unlink(tmp)
                 except OSError: pass
                 raise
+            # the Paths graph belongs to the lab this save is of
+            pf, sp = paths_file(), os.path.join(self._saves_dir(), slug + '.paths')
+            with _lock:
+                if os.path.exists(pf):
+                    shutil.copy2(pf, sp)
+                elif os.path.exists(sp):
+                    os.unlink(sp)
             return self._json(200, {'ok': True, 'slug': slug, 'name': name})
 
         if path == '/api/saves/load':
@@ -244,10 +284,28 @@ class Handler(SimpleHTTPRequestHandler):
             st = blob.get('state')
             if not st or not isinstance(st.get('workspaces'), list):
                 return self._json(400, {'error': 'save is corrupt'})
-            # Write loaded state as the new live state
+            # Write loaded state as the new live state, with its Paths graph -
+            # or none, so another lab's graph never shows up on this one
             with _lock:
                 STORE.write(st)
+                sp, pf = os.path.join(self._saves_dir(), slug + '.paths'), paths_file()
+                if os.path.exists(sp):
+                    shutil.copy2(sp, pf)
+                elif os.path.exists(pf):
+                    os.unlink(pf)
             return self._json(200, {'ok': True, 'state': st, 'name': blob.get('name', slug)})
+
+        if path == '/api/paths':
+            if not self._authed():
+                return
+            body, err = self._read_body()
+            if err:
+                return self._json(400, {'error': err})
+            if not isinstance(body, dict) or body.get('format') != 'atlas-paths' or not isinstance(body.get('nodes'), list):
+                return self._json(400, {'error': 'not an Atlas Paths graph'})
+            with _lock:
+                atomic_write(paths_file(), json.dumps(body, ensure_ascii=False, separators=(',', ':')))
+            return self._json(200, {'ok': True, 'nodes': len(body['nodes']), 'edges': len(body.get('edges') or [])})
 
         if path != '/api/state':
             return self._json(404, {'error': 'not found'})
@@ -288,6 +346,15 @@ class Handler(SimpleHTTPRequestHandler):
                 return self._json(404, {'error': 'save not found'})
             except OSError as exc:
                 return self._json(500, {'error': str(exc)})
+            try: os.unlink(os.path.join(self._saves_dir(), slug + '.paths'))
+            except OSError: pass
+            return self._json(200, {'ok': True})
+        if path == '/api/paths':
+            if not self._authed():
+                return
+            with _lock:
+                try: os.unlink(paths_file())
+                except FileNotFoundError: pass
             return self._json(200, {'ok': True})
         return self._json(404, {'error': 'not found'})
 
