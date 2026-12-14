@@ -15,7 +15,7 @@ FILES   := index.html app.js style.css curriculum.js curriculum.json favicon.svg
 V4_URL  := https://10.10.10.187:8444/
 LIVE_URL:= https://10.10.10.187:8443/
 
-.PHONY: help build check check-quick audit test test-fast test-browser deploy screenshots setup-git \
+.PHONY: help build check check-quick audit test test-fast test-browser test-paths deploy screenshots setup-git \
         pipeline coverage clean promote
 
 help:
@@ -64,7 +64,11 @@ PW_TESTS:= tests/test_service_split.py tests/test_service_in_adset.py \
            tests/test_service_port_order.py tests/test_instances_and_gating.py \
            tests/test_decision_paths.py tests/test_exam_rules.py tests/test_loose_ends.py tests/test_postex_workflow.py tests/test_drag_edit.py tests/test_tab_drag.py tests/test_tab_sections.py tests/test_loot.py tests/test_loot_spray.py
 
-test-browser:
+# Atlas Paths unit tests (parser / graph / queries) - plain node, no browser
+test-paths:
+	@node --test tests/paths/*.test.js
+
+test-browser: test-paths
 	@for t in $(PW_TESTS); do echo "== $$t"; ATLAS_URL=$(PW_URL) $(PW) $$t || exit 1; done
 
 # The order matters: the recon phase is rebuilt AFTER the slice merge, because

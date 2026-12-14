@@ -9,6 +9,10 @@ atlas-data*.tgz
 atlas-app*.tgz
 *.ccache
 *.kirbi
+# BloodHound collections are lab evidence - only the invented fixtures (tests/fixtures/paths-*.zip) go in git
+*_bloodhound.zip
+*_users.json
+*_computers.json
 
 # Local scratch
 v4work/out/
