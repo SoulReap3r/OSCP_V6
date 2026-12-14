@@ -1355,6 +1355,30 @@ function renderPaths(){
   if(!window.AtlasPaths||!window.AtlasPaths.ui)body.replaceChildren(el('p','Loading Paths…','paths-muted'));
   loadPaths().then(()=>window.AtlasPaths.ui.render(body),e=>body.replaceChildren(el('p','Paths could not load: '+e.message,'paths-banner paths-warn')));
 }
+/* Loot <-> Paths. Loot calls pathsForLoot() while it renders: null until the
+   Paths code and the imported graph are in (it starts that once, then
+   re-renders Loot), so Loot never waits on it. */
+let pathsLootPending=false;
+function pathsForLoot(){
+  if(!pathsEnabled())return null;
+  const ui=window.AtlasPaths&&window.AtlasPaths.ui;
+  if(ui&&ui.ready())return ui.hasGraph()?ui:null;
+  if(!pathsLootPending){
+    pathsLootPending=true;
+    loadPaths().then(()=>window.AtlasPaths.ui.ensure())
+      .then(()=>{pathsLootPending=false;if(page==='loot')renderLoot()},()=>{pathsLootPending=false});
+  }
+  return null;
+}
+function openPathsFor(c){
+  loadPaths().then(()=>window.AtlasPaths.ui.ensure()).then(()=>{
+    const ui=window.AtlasPaths.ui;
+    if(!ui.hasGraph()){notify('Paths: import a BloodHound zip first');setPage('paths');return}
+    if(!ui.openFor({user:c.user,scope:lootScope(c),domain:c.domain||'',kind:c.kind||c.type||''})){
+      notify('Paths: '+(c.user||'this account')+' is not in the imported BloodHound graph');return}
+    setPage('paths');window.scrollTo(0,0);
+  },e=>notify('Paths could not load: '+e.message));
+}
 function applyPathsFlag(){
   const on=pathsEnabled();
   const b=document.querySelector('.page-btn[data-page="paths"]');if(b)b.hidden=!on;
@@ -5810,7 +5834,8 @@ function lootCredTable(rows,g){
   for(const r of rows){const k=(r.c.machine||r.c.source||'').trim()||'No box';if(!groups.has(k))groups.set(k,[]);groups.get(k).push(r)}
   const tbl=el('table','','loot-table loot-cred-table');
   const cg=document.createElement('colgroup');
-  for(const w of ['14%','','5.2em','8.5em','14%','3em']){const c=document.createElement('col');if(w)c.style.width=w;cg.append(c)}
+  // the last column stacks the actions (Spray, Paths, edit) - 3em cut them off at 960px
+  for(const w of ['14%','','5.2em','8.5em','14%','6.6em']){const c=document.createElement('col');if(w)c.style.width=w;cg.append(c)}
   tbl.append(cg);
   const thead=el('thead');const htr=el('tr');
   for(const h of ['User','Secret','Type','Scope','Works on',''])htr.append(el('th',h));
@@ -5955,6 +5980,16 @@ function lootCredRow(items){
     utd.append(el('span',' ('+lootScope(c0)+', '+kinds+')','loot-user-tag'));
   }
   if(c0.note){const n=el('span',' ⚠','loot-note');n.title=c0.note;utd.append(n)}
+  /* Paths: a leaf on any cred whose account has a path to Domain Admin in
+     the imported BloodHound graph - the one to work, or to crack first */
+  const pui=pathsForLoot();
+  const pcred=c=>({user:c.user,scope:lootScope(c),domain:c.domain||'',kind:c.kind||c.type||''});
+  const leaf=pui&&(items.map(({c})=>pui.leafFor(pcred(c))).find(x=>x&&!x.crackFirst)||items.map(({c})=>pui.leafFor(pcred(c))).find(Boolean));
+  if(leaf){
+    const lf=el('span','🌿','loot-paths-leaf');
+    lf.title=`Paths: a path to Domain Admin in ${leaf.cost} hop${leaf.cost===1?'':'s'}`+(leaf.crackFirst?' - crack this hash first, it cannot authenticate yet':'');
+    utd.prepend(lf);   // in front: a long name is cut off at the end of the cell
+  }
   tr.append(utd);
 
   // Secret + Type: one stacked line per secret
@@ -6031,6 +6066,13 @@ function lootCredRow(items){
   sprayBtn.title='Build nxc smb/winrm/rdp lines for this cred against every box in Loot';
   sprayBtn.onclick=(ev)=>{ev.stopPropagation();lootSprayCred(tr,items.map(x=>x.c))};
   dtd.append(sprayBtn);
+  /* Paths: domain and machine accounts only - a local account is not in the domain graph */
+  if(pathsEnabled()&&(lootScope(c0)==='domain'||lootScope(c0)==='machine')){
+    const pb=el('button','Paths →','loot-paths-btn');
+    pb.title='Open Paths on this account and show its shortest path to Domain Admin';
+    pb.onclick=ev=>{ev.stopPropagation();openPathsFor(c0)};
+    dtd.append(pb);
+  }
   const editBtn=el('button','✎','loot-edit');editBtn.title='Edit user / works-on';
   editBtn.onclick=()=>{
     const uIn=el('input','','loot-edit-in');uIn.value=cw.user||'';

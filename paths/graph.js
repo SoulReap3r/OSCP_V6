@@ -189,21 +189,25 @@
        owns nothing: MS01's own Administrator is not CORP\Administrator. A
        crack-only hash owns nothing until its cleartext is in Loot.
        manual: {nodeId: true|false} - false un-owns a node a cred would own. */
+    /* The domain account a Loot cred is for, or -1: a local cred is not in
+       the domain graph at all. Ignores the kind - a crack-only hash is still
+       that account (Loot shows its path), it just does not own it yet. */
+    function accountOf(c) {
+      if (!c || (c.scope !== 'domain' && c.scope !== 'machine')) return -1;
+      const {user, dom} = splitUser(c.user, c.domain);
+      if (!user) return -1;
+      const want = c.scope === 'machine' && !user.endsWith('$') ? user + '$' : user;
+      return nodes.findIndex(n => (n.type === 'User' || n.type === 'Computer') && n.sam === want && sameDomain(dom, n.domain));
+    }
     function owned(opt) {
       opt = opt || {};
       const set = new Set(), why = new Map();
       for (const c of opt.creds || []) {
-        if (!c || (c.scope !== 'domain' && c.scope !== 'machine')) continue;
-        if (CRACK_ONLY.has(String(c.kind || c.type || '').toLowerCase())) continue;
-        const {user, dom} = splitUser(c.user, c.domain);
-        if (!user) continue;
-        const want = c.scope === 'machine' && !user.endsWith('$') ? user + '$' : user;
-        nodes.forEach((n, i) => {
-          if ((n.type === 'User' || n.type === 'Computer') && n.sam === want && sameDomain(dom, n.domain)) {
-            set.add(i);
-            if (!why.has(i)) why.set(i, 'loot');
-          }
-        });
+        if (!c || CRACK_ONLY.has(String(c.kind || c.type || '').toLowerCase())) continue;
+        const i = accountOf(c);
+        if (i < 0) continue;
+        set.add(i);
+        if (!why.has(i)) why.set(i, 'loot');
       }
       for (const [id, on] of Object.entries(opt.manual || {})) {
         const i = index.get(String(id).toUpperCase());
@@ -304,7 +308,7 @@
     return {
       nodes, kinds, edges, notes, source: parsed.source, counts: parsed.counts, importedAt: parsed.importedAt,
       out: i => OUT[i], in: i => IN[i], K,
-      find, groupsOf, membersOf, owned, shortest, reach, pathFrom, label, describe,
+      find, groupsOf, membersOf, accountOf, owned, shortest, reach, pathFrom, label, describe,
       isHighValue: i => hv.has(i), highValue: () => new Set(hv), hvGroups: () => new Set(hvGroups),
       daGroups: () => daGroups.slice(), eaGroups: () => eaGroups.slice(), takeover: () => new Set(takeover)};
   }

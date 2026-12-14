@@ -63,6 +63,13 @@ test('owned: a crack-only hash (DCC2, NetNTLMv2, roast) owns nothing until crack
     assert.deepEqual(names(G.owned({creds: [{user: 'Administrator', scope: 'domain', domain: 'CORP', kind}]}).set), ['administrator'], String(kind));
 });
 
+test('accountOf: the domain account a Loot cred is for - kind ignored, local creds none', () => {
+  assert.equal(G.label(G.accountOf({user: 'CORP\\web_svc', scope: 'domain', kind: 'dcc2'})), 'web_svc', 'a DCC2 row still names its account');
+  assert.equal(G.label(G.accountOf({user: 'MS01', scope: 'machine'})), 'ms01$');
+  assert.equal(G.accountOf({user: 'Administrator', scope: 'local'}), -1);
+  assert.equal(G.accountOf({user: 'nobody', scope: 'domain'}), -1);
+});
+
 test('owned: manual marks add, and false un-owns what a cred would own', () => {
   const web = G.nodes[I('web_svc')].id, celia = G.nodes[I('celia.almeda')].id;
   const o = G.owned({creds: CELIA, manual: {[web]: true, [celia]: false}});

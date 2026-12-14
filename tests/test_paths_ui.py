@@ -118,6 +118,32 @@ with atlas(960, 1400) as (page, js, qsa, texts, attrs, errors):
     js("document.querySelector('.paths-card[data-card=\"v3-ad-7\"]').click()"); page.wait_for_timeout(500)
     chk('a step card button jumps to that Atlas card', js("return page") == 'checklist' and js("return phase") == 'AD Set: 8 Move to next host', js("return phase"))
 
+    # ── Loot <-> Paths ───────────────────────────────────────────────────────
+    js("""state.loot.creds.push({user:'web_svc',secret:'$DCC2$10240#web_svc#abc',kind:'dcc2',scope:'domain',domain:'CORP'},
+          {user:'mary.williams',secret:'Pw1',kind:'password',scope:'local',machine:'MS01'});save();setPage('loot')""")
+    page.wait_for_function("document.querySelector('.loot-paths-leaf')", timeout=10000)
+    rows = js("""return [...document.querySelectorAll('.loot-cred-table tbody tr')].filter(r=>r.querySelector('.loot-user-name')).map(r=>({
+        user:r.querySelector('.loot-user-name').textContent, leaf:(r.querySelector('.loot-paths-leaf')||{}).title||'',
+        btn:!!r.querySelector('.loot-paths-btn')}))""")
+    by = {r['user']: r for r in rows}
+    chk('Loot: a leaf on celia - her account has a path to DA', by.get('celia.almeda', {}).get('leaf', '').startswith('Paths: a path to Domain Admin in 4 hops'), str(by.get('celia.almeda')))
+    chk('Loot: a DCC2 row gets the leaf with "crack this hash first"', 'crack this hash first' in by.get('web_svc', {}).get('leaf', ''), str(by.get('web_svc')))
+    chk('Loot: local accounts get no leaf and no Paths button',
+        not by['Administrator']['leaf'] and not by['Administrator']['btn'] and not by['mary.williams']['btn'], str([by['Administrator'], by['mary.williams']]))
+    chk('Loot: domain creds get a Paths button', by['celia.almeda']['btn'] and by['web_svc']['btn'])
+    js("[...document.querySelectorAll('.loot-cred-table tbody tr')].find(r=>(r.querySelector('.loot-user-name')||{}).textContent==='celia.almeda').querySelector('.loot-paths-btn').click()")
+    page.wait_for_function("document.querySelector('.paths-results')", timeout=10000)
+    chk('Paths -> opens the tab on that account and runs its path to DA',
+        js("return page") == 'paths' and js("return document.querySelector('.paths-summary').textContent") == 'celia.almeda reaches Domain Admin in 4 hops'
+        and 'celia.almeda' in js("return document.querySelector('.paths-info .paths-node-name').textContent"))
+    # a new usable cred lands in Loot: Owned follows without a reload
+    before = js("return document.querySelector('.paths-owned-count').textContent")
+    js("state.loot.creds.push({user:'web_svc',secret:'Summer2026!',kind:'password',scope:'domain',domain:'CORP'});save();renderAll()")
+    page.wait_for_timeout(300)
+    after = js("return document.querySelector('.paths-owned-count').textContent")
+    chk('a cracked cred added to Loot is Owned at once (no reload)', before == '1 owned' and after == '2 owned', f'{before} -> {after}')
+    js("state.loot.creds=state.loot.creds.filter(c=>!(c.user==='web_svc'&&c.kind==='password'));save();renderAll()")
+
     # ── reload: the graph comes back from the server ──────────────────────────
     page.reload(); page.wait_for_timeout(2500)
     js("setPage('paths')")
@@ -149,6 +175,8 @@ with atlas(960, 1400) as (page, js, qsa, texts, attrs, errors):
     js("setPage('loot')")
     js("document.getElementById('cfg-paths').checked=false;document.getElementById('cfg-paths').dispatchEvent(new Event('change'))"); page.wait_for_timeout(200)
     chk('switching off hides the tab again', js("return document.querySelector('.page-btn[data-page=\"paths\"]').hidden"))
+    js("renderLoot()"); page.wait_for_timeout(200)
+    chk('with Paths off, Loot shows no Paths buttons or leaves', js("return document.querySelectorAll('.loot-paths-btn,.loot-paths-leaf').length") == 0)
     js("state.paths.enabled=true;applyPathsFlag();setPage('paths')"); page.wait_for_timeout(600)
     chk('page fits 960px without sideways scroll', js("return document.documentElement.scrollWidth<=document.documentElement.clientWidth"))
     js("fetch('api/paths',{method:'DELETE',headers:apiHeaders()});state.paths={};save()")

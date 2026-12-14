@@ -2615,3 +2615,7 @@ body.tabs-side .tab-btn.drop-after,body.tabs-side .tab-branch.drop-after{box-sha
 .paths-next{display:flex;flex-wrap:wrap;gap:var(--s2);margin-top:var(--s2)}
 .paths-card{font-size:var(--fs-xs);font-weight:600;padding:var(--s1) var(--s3);border-radius:var(--r-sm);border:1px solid var(--c-ad);background:var(--c-ad-soft);color:var(--c-ad-deep);cursor:pointer}
 .paths-card:hover{background:var(--c-ad);color:var(--on-accent)}
+.loot-paths-leaf{margin-right:var(--s1);font-size:var(--fs-sm);cursor:help}
+.loot-paths-btn{font-size:var(--fs-xs);font-weight:600;padding:2px var(--s2);margin-right:var(--s2);border-radius:var(--r-sm);border:1px solid var(--c-ad);background:var(--c-ad-soft);color:var(--c-ad-deep);cursor:pointer;white-space:nowrap}
+.loot-paths-btn:hover{background:var(--c-ad);color:var(--on-accent)}
+.loot-acts .loot-spray-btn,.loot-acts .loot-paths-btn{display:block;width:100%;margin:0 0 2px;text-align:center}

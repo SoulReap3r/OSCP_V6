@@ -62,9 +62,11 @@
       catch (e) { host().notify('Paths: graph kept for this session only - too big for browser storage'); }
     }
   }
+  let toDA = null;                 // reach(takeover), built once per graph for Loot's leaf icons
   function setGraph(p) {
     parsed = p && p.format === 'atlas-paths' ? p : null;
     G = parsed ? A.graph.build(parsed) : null;
+    toDA = null;
     Object.assign(view, {result: null, adhoc: null, selected: -1, target: -1, edge: null});
   }
 
@@ -304,7 +306,31 @@
     if (nodes.size > MAX_DRAW) host().notify(`Paths: drawing ${MAX_DRAW} of ${nodes.size} nodes - the list below has them all`);
   }
 
-  const api = {render, SESSION_BANNER,
+  /* ---- Loot <-> Paths ----
+     leafFor(cred): {node, cost, crackFirst} when that cred's account has a
+     path to Domain Admin, else null. Loot draws the leaf icon from it.
+     openFor(cred): select its account and run "from here to Domain Admins";
+     false when the account is not in the imported graph. */
+  function leafFor(c) {
+    if (!G) return null;
+    const i = G.accountOf(c);
+    if (i < 0) return null;
+    if (!toDA) toDA = G.reach(G.takeover());
+    const d = toDA.dist[i];
+    if (d === Infinity) return null;
+    return {node: i, cost: d, crackFirst: A.graph.CRACK_ONLY.has(String(c.kind || c.type || '').toLowerCase())};
+  }
+  function openFor(c) {
+    if (!G) return false;
+    const i = G.accountOf(c);
+    if (i < 0) return false;
+    view.selected = i; view.target = -1; view.edge = null;
+    view.adhoc = fromHereToDA(i);
+    return true;
+  }
+
+  const api = {render, SESSION_BANNER, leafFor, openFor,
+    ensure: () => fetchGraph(), ready: () => fetched, hasGraph: () => !!G,
     /* for tests and Loot: the current graph, owned set, and a direct import */
     graph: () => G, owned: () => (G ? owned() : null),
     drawn: () => (cy ? {nodes: cy.nodes().length, edges: cy.edges().length} : null), importParsed: async p => { await storeGraph(p); setGraph(p); fetched = true; },
