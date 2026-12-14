@@ -64,7 +64,7 @@
     const body = [];
     body.push(h('p', {class: 'next-based', text: `Based on: ${state.creds.length} Loot cred${state.creds.length === 1 ? '' : 's'} · `
       + `${ctx.G ? '1 BloodHound import' : 'no BloodHound import'} · ${proofBoxes} box${proofBoxes === 1 ? '' : 'es'} with proof · ${probes} known login${probes === 1 ? '' : 's'}`}));
-    if (A.nextImport) body.push(A.nextImport.controls(ctx));
+    body.push(importControls(ctx));
     if (!out.length) {
       body.push(h('p', {class: 'paths-muted next-empty', text: 'No suggestions yet - import a BloodHound zip or add a cred to Loot.'}));
     } else {
@@ -95,6 +95,25 @@
       h('summary', {class: 'next-head'}, '⚡ Next Moves — based on Loot, Paths and Workspace'), ...body);
     sec.addEventListener('toggle', () => { ui.open = sec.open; });
     return sec;
+  }
+
+  /* nxc_plus results -> Loot probes: the text log or the --json-output file */
+  function importControls(ctx) {
+    const hs = host();
+    const file = h('input', {type: 'file', accept: '.txt,.log,.json,text/plain,application/json', hidden: true, onchange: async e => {
+      const f = e.target.files[0];
+      if (!f) return;
+      const r = A.probeImport.parse(await f.text(), f.name);
+      if (!r.successes.length) { hs.notify(`nxc_plus import: no successful logins found in ${f.name}`); return; }
+      const a = hs.importProbes(r.successes);
+      hs.notify(`nxc_plus import (${r.format}): ${r.successes.length} login(s) read from ${f.name} - ${a.probes} new on ${a.creds} Loot cred(s)`
+        + (a.newCreds ? `, ${a.newCreds} new cred(s) added to Loot` : '') + (r.skipped ? `, ${r.skipped} guest line(s) skipped` : ''));
+      ctx.rerender();
+    }});
+    return h('div', {class: 'next-import'},
+      h('button', {type: 'button', class: 'config-btn next-import-btn', title: 'Read the logins from an nxc_plus run - its text log (~/YYYY-MM-DD_HH-MM-SS.txt) or its --json-output file',
+        onclick: () => file.click()}, 'Import nxc_plus results'), file,
+      h('span', {class: 'paths-muted', text: ' text log or --json-output; each login becomes a probe on its Loot cred'}));
   }
 
   function row(s, isHidden, ctx, hid) {

@@ -2668,3 +2668,12 @@ body.tabs-side .tab-btn.drop-after,body.tabs-side .tab-branch.drop-after{box-sha
 .paths-tag-active{background:var(--c-ad-soft);border-color:var(--c-ad);color:var(--c-ad-deep)}
 .paths-warnline{font-size:var(--fs-xs);color:var(--warn);background:var(--warn-bg);border:1px solid var(--warn-line);border-radius:var(--r-xs);padding:2px var(--s2);margin-bottom:2px}
 .paths-again{font-size:var(--fs-xs);margin-top:var(--s1)}
+.next-import{display:flex;flex-wrap:wrap;align-items:center;gap:var(--s2);margin:0 0 var(--s3);font-size:var(--fs-xs)}
+.next-import .config-btn{padding:var(--s1) var(--s3);font-size:var(--fs-xs);align-self:center}
+.loot-probes{display:flex;flex-wrap:wrap;gap:var(--s1);margin-top:var(--s1)}
+.loot-probe.is-admin{background:var(--c-ad-soft);color:var(--c-ad-deep)}
+.loot-probe.is-fail{background:var(--stop-bg);color:var(--stop)}
+.loot-probe-add{font-size:var(--fs-2xs);padding:0 var(--s2);border:1px dashed var(--line-strong);background:none;border-radius:var(--r-sm);color:var(--tx-2);cursor:pointer}
+.loot-probe-form{display:flex;flex-wrap:wrap;gap:var(--s1);align-items:center;font-size:var(--fs-xs)}
+.loot-probe-form select{padding:1px var(--s1);font-size:var(--fs-xs);width:auto}
+.loot-probe-admin input{width:auto!important;margin:0 2px 0 0!important}

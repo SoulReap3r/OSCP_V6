@@ -57,11 +57,12 @@
         scope: c.scope || 'local', domain: String(c.domain || '').trim(), foundOn: String(c.machine || c.source || '').trim(),
         usable: !CRACK_ONLY.has(kind) && !!secret && !/^\?/.test(String(c.user || '')), hash: !!nt, nt, probes: [],
         node: G ? G.accountOf({user: c.user, scope: c.scope, domain: c.domain}) : -1};
-      const add = (host, p, result, src) => {
-        const box = boxFor(host);
+      const add = (host, p, result, src, alt) => {
+        const box = boxFor(host) || (alt ? boxFor(alt) : null);
         out.probes.push({box, host: String(host || ''), proto: proto(p), result, src});
       };
-      for (const p of c.probes || []) if (p) add(p.host, p.proto, p.result === 'admin' ? 'admin' : p.result === 'fail' ? 'fail' : 'login', p.src || 'probe');
+      // an import stores the IP and nxc's hostname: either finds the box
+      for (const p of c.probes || []) if (p) add(p.host, p.proto, p.result === 'admin' ? 'admin' : p.result === 'fail' ? 'fail' : 'login', p.src || 'probe', p.hostname);
       if (c.works && c.works !== 'unknown') {
         const vias = String(c.via || '').split(',').map(v => v.trim()).filter(Boolean);
         for (const v of vias.length ? vias : ['any']) add(c.works, v, 'login', 'Loot "works on"');

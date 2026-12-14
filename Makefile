@@ -13,7 +13,7 @@ LIVE_APP:= /opt/oscp-atlas
 FILES   := index.html app.js style.css curriculum.js curriculum.json favicon.svg \
            server.py custom-methodology.js build-curriculum.py \
            paths/parser.js paths/graph.js paths/queries.js paths/icons.js paths/ui.js \
-           paths/state-adapter.js paths/rules.js paths/rules.json paths/next-ui.js \
+           paths/state-adapter.js paths/rules.js paths/rules.json paths/next-ui.js paths/probe-import.js \
            vendor/jszip.min.js vendor/cytoscape.min.js
 # folders FILES lives in on the box - created before the copy
 DIRS    := paths vendor

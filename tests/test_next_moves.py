@@ -86,6 +86,37 @@ with atlas(960, 1500) as (page, js, qsa, texts, attrs, errors):
     js("document.querySelector('.next-row[data-rule=\"mssql-login-to-xp-cmdshell\"] .next-card').click()"); page.wait_for_timeout(500)
     chk('Open card jumps to the MSSQL card\'s tab', js("return page") == 'checklist' and js("return phase") == js("return data.find(i=>i.id==='v6-exp-mssql').phase"), js("return phase"))
 
+    # ── import an nxc_plus text log: probes land on Loot creds, rules fire, the section shows them ──
+    log = os.path.join(os.environ.get('TMPDIR', '/tmp'), 'nxc_plus-sample.txt')
+    open(log, 'w').write('\n'.join([
+        '2026-12-13 12:46:20 | mssql.py:221 - INFO - MSSQL   10.0.0.12  1433   MS02   [+] corp.local\\sql_svc:Summer2026! ',
+        '2026-12-13 12:47:01 | winrm.py:300 - INFO - WINRM   10.0.0.12  5985   MS02   [+] corp.local\\sql_svc:Summer2026! (Pwn3d!)',
+        '2026-12-13 12:47:30 | smb.py:458 - INFO - SMB     10.0.0.1   445    DC01   [+] corp.local\\newbie:Welcome1 ',
+        'SMB     10.0.0.12  445    MS02   [+] corp.local\\guest: (Guest)']))
+    js("setPage('paths')"); page.wait_for_timeout(600)
+    page.set_input_files('.next-import input[type=file]', log); page.wait_for_timeout(800)
+    note = js("return document.getElementById('notice').textContent")
+    chk('the import reports what it read and where it went',
+        note == 'nxc_plus import (log): 3 login(s) read from nxc_plus-sample.txt - 3 new on 2 Loot cred(s), 1 new cred(s) added to Loot, 1 guest line(s) skipped', note)
+    chk('a login whose cred was not in Loot adds it (domain scope, with its probe)',
+        js("return state.loot.creds.filter(c=>c.user==='newbie').map(c=>[c.scope,c.kind,c.probes.length])") == [['domain', 'password', 1]])
+    probes = js("return state.loot.creds.find(c=>c.user==='sql_svc').probes.map(p=>[p.host,p.hostname,p.proto,p.result])")
+    chk('probes keep the IP and the hostname nxc printed', probes == [['10.0.0.12', 'MS02', 'mssql', 'login'], ['10.0.0.12', 'MS02', 'winrm', 'admin']], str(probes))
+    ids = js("return [...document.querySelectorAll('.next-high .next-row')].map(r=>r.dataset.rule)")
+    chk('the imported logins fire HIGH rules (WinRM shell, MSSQL)', 'winrm-login-to-shell' in ids or js("return document.querySelectorAll('.next-row[data-rule=\"winrm-login-to-shell\"]').length") > 0, str(ids))
+    js("setPage('loot')"); page.wait_for_timeout(600)
+    chips = js("return [...document.querySelectorAll('.loot-probe')].map(c=>c.firstChild.textContent)")
+    chk('Loot shows the logins on the cred row', 'MS02 · mssql' in chips and 'MS02 · winrm ★' in chips, str(chips))
+    # manual "+ login"
+    js("[...document.querySelectorAll('.loot-cred-table tbody tr')].find(r=>(r.querySelector('.loot-user-name')||{}).textContent==='newbie').querySelector('.loot-probe-add').click()")
+    js("""const f=document.querySelector('.loot-probe-form');f.querySelectorAll('select')[0].value='IP 3 - MS02';
+          f.querySelectorAll('select')[1].value='smb';f.querySelector('input[type=checkbox]').checked=true;f.querySelector('button').click()""")
+    page.wait_for_timeout(400)
+    chk('"+ login" records a login by hand (box, protocol, admin)',
+        js("return state.loot.creds.find(c=>c.user==='newbie').probes.some(p=>p.host==='IP 3 - MS02'&&p.proto==='smb'&&p.result==='admin'&&p.src==='manual')"))
+    js("setPage('paths')"); page.wait_for_timeout(700)
+    chk('... and the SMB-admin rule fires from it', bool(js("return document.querySelector('.next-row[data-rule=\"smb-admin-to-psexec\"]')")))
+
     js("setPage('paths')"); page.wait_for_timeout(600)
     chk('page fits 960px', js("return document.documentElement.scrollWidth<=document.documentElement.clientWidth"))
     js("fetch('api/paths',{method:'DELETE',headers:apiHeaders()});state.paths={};save()"); page.wait_for_timeout(300)

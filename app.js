@@ -375,8 +375,13 @@ function mergeStates(mine,theirs){
   const credKeyOf=c=>(c.user||'')+'\u0000'+(c.secret||'');
   const creds=new Map();
   for(const c of ((theirs.loot||{}).creds)||[])creds.set(credKeyOf(c),{...c});
-  for(const c of ((mine.loot||{}).creds)||[])
-    creds.set(credKeyOf(c),{...(creds.get(credKeyOf(c))||{}),...c});
+  for(const c of ((mine.loot||{}).creds)||[]){
+    const prev=creds.get(credKeyOf(c))||{};
+    const merged={...prev,...c};
+    /* Next Moves login probes: keep both sides' */
+    if(prev.probes||c.probes){const seen=new Set();merged.probes=[...(prev.probes||[]),...(c.probes||[])].filter(p=>{const k=[p.host,p.proto,p.result].join('|');if(seen.has(k))return false;seen.add(k);return true})}
+    creds.set(credKeyOf(c),merged);
+  }
   const flagKey=f=>(f&&(f.machine||f.source)||'')+'|'+(f&&(f.value||f.text)||'');
   const flags=new Map();
   for(const f of ((theirs.loot||{}).flags)||[])flags.set(flagKey(f),f);
@@ -1325,7 +1330,7 @@ function gotoCheck(targetPhase){
    the server in paths.json (/api/paths), never in state. state.paths keeps
    the switch and the manual Owned marks {nodeId: true|false}. */
 const PATHS_FILES=['vendor/jszip.min.js','vendor/cytoscape.min.js','paths/parser.js','paths/graph.js','paths/queries.js','paths/icons.js',
-  'paths/state-adapter.js','paths/rules.js','paths/next-ui.js','paths/ui.js'];
+  'paths/state-adapter.js','paths/rules.js','paths/probe-import.js','paths/next-ui.js','paths/ui.js'];
 let pathsReady=null;
 function pathsV(){const m=document.querySelector('meta[name="atlas-paths-v"]');return m?m.content:'0'}
 function pathsState(){
@@ -1350,11 +1355,40 @@ function pathsHost(){
     credVal:()=>credVal(),
     // a suggestion's command: the rule's own cred (undefined -> the active one), never rewritten to the spray lists
     subRule:(t,c)=>sub(t,c,undefined,{noSpray:true}),
+    importProbes,
     hidden:()=>pathsState().nextHidden||null,
     setHidden:v=>{pathsState().nextHidden=v;save()},
     manual:()=>pathsState().manual,
     setManual:(id,on)=>{const m=pathsState().manual;if(on===undefined)delete m[id];else m[id]=!!on;save()},
     serverSync:()=>serverSync,headers:apiHeaders,jumpToCard,notify,sub:t=>sub(t)};
+}
+/* ── Next Moves login probes ─────────────────────────────────────────────
+   cred.probes = [{host, hostname?, proto, result: login|admin|fail, src, t}]:
+   the logins a cred is known to have. Fed by an nxc_plus import (text log or
+   --json-output, parsed by paths/probe-import.js) and by "+ login" on a Loot
+   row. A login whose cred is not in Loot yet adds it (nxc found it). */
+function addProbe(c,p){
+  if(!Array.isArray(c.probes))c.probes=[];
+  const k=[p.host,p.proto,p.result].join('|');
+  if(c.probes.some(x=>[x.host,x.proto,x.result].join('|')===k))return false;
+  c.probes.push({host:p.host,hostname:p.hostname||'',proto:p.proto,result:p.result,src:p.src||'manual',t:new Date().toISOString()});
+  return true;
+}
+function importProbes(successes){
+  const L=loot();let probes=0,newCreds=0,matched=new Set();
+  for(const s of successes){
+    const nt=s.hash?String(s.secret).split(':').pop().toLowerCase():'';
+    let hit=L.creds.filter(c=>lootBareUser(c.user).toLowerCase()===String(s.user).toLowerCase()
+      &&((c.secret||'').trim()===s.secret||(nt&&String(c.secret||'').trim().toLowerCase().split(':').pop()===nt)));
+    if(!hit.length){
+      const c={user:s.user,secret:s.secret,kind:s.hash?'ntlm':'password',scope:s.local?'local':'domain',domain:s.local?'':(s.domain||''),
+        machine:s.local?(s.host||''):'',source:s.src||'nxc_plus'};
+      L.creds.push(c);hit=[c];newCreds++;
+    }
+    for(const c of hit){matched.add(c);if(addProbe(c,{host:s.ip||s.host,hostname:s.host,proto:s.proto,result:s.admin?'admin':'login',src:s.src}))probes++}
+  }
+  save();
+  return {probes,newCreds,creds:matched.size};
 }
 function loadPaths(){
   if(pathsReady)return pathsReady;
@@ -6072,6 +6106,28 @@ function lootCredRow(items){
       wbox.append(add);
     }
   }else wbox.append(el('span',cw.works==='unknown'?'untested':'—','muted'));
+  /* Next Moves (Paths on): the logins this cred is known to have, and "+ login" to record one by hand */
+  if(pathsEnabled()){
+    const pr=el('div',null,'loot-probes');
+    for(const {c} of items)for(const p of (c.probes||[])){
+      const chip=el('span',`${p.hostname||p.host} · ${p.proto}${p.result==='admin'?' ★':p.result==='fail'?' ✗':''}`,'loot-host loot-probe'+(p.result==='admin'?' is-admin':p.result==='fail'?' is-fail':''));
+      chip.title=`${p.result} on ${p.proto} at ${p.host}${p.hostname&&p.hostname!==p.host?' ('+p.hostname+')':''} - ${p.src||'manual'}`;
+      const x=el('button','×','loot-via-x');x.title='Forget this login';
+      x.onclick=e=>{e.stopPropagation();c.probes=c.probes.filter(q=>q!==p);save();renderAll()};
+      chip.append(x);pr.append(chip);
+    }
+    const add=el('button','+ login','loot-probe-add');add.title='Record a login that works: box, protocol, admin';
+    add.onclick=ev=>{ev.stopPropagation();
+      const f=el('div',null,'loot-probe-form');
+      const bx=document.createElement('select');state.workspaces.forEach(w=>{const o=el('option',w.name);o.value=w.name;bx.append(o)});
+      const pp=document.createElement('select');['smb','winrm','mssql','rdp','ssh','wmi','ldap'].forEach(v=>{const o=el('option',v);o.value=v;pp.append(o)});
+      const ad=document.createElement('input');ad.type='checkbox';const al=el('label',' admin (Pwn3d!)','loot-probe-admin');al.prepend(ad);
+      const ok=el('button','Add','copy-btn');
+      ok.onclick=()=>{for(const {c} of items)addProbe(c,{host:bx.value,proto:pp.value,result:ad.checked?'admin':'login',src:'manual'});save();renderAll()};
+      f.append(bx,pp,al,ok);add.replaceWith(f);
+    };
+    pr.append(add);wtd.append(pr);
+  }
   tr.append(wtd);
 
   // Actions: edit the representative cred's user / works / via
