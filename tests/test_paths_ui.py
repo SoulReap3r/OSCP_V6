@@ -74,10 +74,32 @@ with atlas(960, 1400) as (page, js, qsa, texts, attrs, errors):
     chain = js("return document.querySelector('.paths-chain').textContent")
     chk('the path renders hop by hop', chain.startswith('celia.almeda→ MemberOf →IT SUPPORT@CORP.LOCAL→ AdminTo →ms01$→ HasSession →administrator'), chain)
     chk('the graph draws the path: 5 nodes, 4 edges', js("return AtlasPaths.ui.drawn()") == {'nodes': 5, 'edges': 4}, str(js("return AtlasPaths.ui.drawn()")))
-    nc = {x['label']: x['classes'] for x in js("return AtlasPaths.ui.nodeClasses()")}
-    chk('Owned is ticked, not just green', any(l.startswith('✓ celia.almeda') and 'owned' in c for l, c in nc.items()), str(nc))
-    chk('Domain Admins: big goal node labelled with its role', any(l.startswith('DOMAIN ADMINS@CORP.LOCAL') and l.endswith('Domain Admins') and 'goal' in c and 'hv' in c for l, c in nc.items()), str(nc))
-    chk('a Domain Admin member gets the thick red ring', any(l == 'administrator' and 'damember' in c for l, c in nc.items()), str(nc))
+    nodes_ = js("return AtlasPaths.ui.nodeClasses()")
+    nc = {x['label']: x for x in nodes_}
+    chk('icons: Owned carries the tick badge (not colour alone), users are 36px',
+        'owned' in nc['celia.almeda']['classes'] and nc['celia.almeda']['size'] == 36, str(nc.get('celia.almeda')))
+    chk('icons: Domain Admins is a 44px protected group with the crown, short name on the canvas, full name on hover',
+        'crown' in nc['DOMAIN ADMINS']['classes'] and nc['DOMAIN ADMINS']['size'] == 44 and nc['DOMAIN ADMINS']['full'].startswith('DOMAIN ADMINS@CORP.LOCAL'), str(nc.get('DOMAIN ADMINS')))
+    chk('icons: a Domain Admin member wears the crown; computers are 40px',
+        'crown' in nc['administrator']['classes'] and nc['ms01$']['size'] == 40, str([nc.get('administrator'), nc.get('ms01$')]))
+    ec = js("return AtlasPaths.ui.edgeClasses()")
+    cat = {e['kind']: e['classes'] for e in ec}
+    chk('edges coloured by category: MemberOf grey (struct), AdminTo and HasSession orange (admin)',
+        'struct' in cat['MemberOf'] and 'admin' in cat['AdminTo'] and 'admin' in cat['HasSession'], str(cat))
+    js("const cy=AtlasPaths.ui.cy();cy.edges()[1].emit('mouseover')")
+    lit = js("const cy=AtlasPaths.ui.cy();return [cy.edges('.hl').length,cy.elements('.dim').length]")
+    chk('hovering an edge lights its whole path (4 edges), nothing else to dim here', lit == [4, 0], str(lit))
+    js("AtlasPaths.ui.cy().edges()[1].emit('mouseout')")
+    js("document.querySelector('.paths-q[data-q=\"kerberoastable\"]').click()"); page.wait_for_timeout(250)
+    dc = {x['label']: x for x in js("return AtlasPaths.ui.nodeClasses()")}
+    chk('a DC is 48px with the server-and-crown icon and a two-line label', 'dc01$\nDomain Controller' in dc and dc['dc01$\nDomain Controller']['size'] == 48
+        and 'dc' in dc['dc01$\nDomain Controller']['classes'], str(list(dc)))
+    chk('a kerberoastable user carries the key badge', 'roast' in dc.get('sql_svc', {}).get('classes', []), str(dc.get('sql_svc')))
+    js("document.getElementById('cfg-paths-hc').click()"); page.wait_for_timeout(400)
+    hc = js("return [document.querySelector('#paths-cy').classList.contains('paths-hc'), getComputedStyle(document.querySelector('#paths-cy')).backgroundColor, AtlasPaths.ui.edgeClasses()[0].color]")
+    chk('Paths contrast (⚙): black canvas, bright edges', hc[0] and hc[1] == 'rgb(0, 0, 0)' and hc[2] in ('rgb(208,208,208)', 'rgb(255,82,82)', 'rgb(255,171,64)', 'rgb(213,140,255)'), str(hc))
+    js("document.getElementById('cfg-paths-hc').click()"); page.wait_for_timeout(300)
+    js("document.querySelector('.paths-q[data-q=\"owned-to-da\"]').click()"); page.wait_for_timeout(250)
     md = js("return AtlasPaths.ui.markdown()")
     chk('Copy as markdown: title, summary, rows and the path',
         md.startswith('### Shortest paths from Owned to Domain Admins\n\n1 of 1 Owned account can reach Domain Admin')

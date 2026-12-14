@@ -13,7 +13,7 @@
 (function (root) {
   'use strict';
   const A = root.AtlasPaths;
-  const MAX_DRAW = 300;
+  const MAX_DRAW = 500;
   const SESSION_BANNER = 'Session collection empty - re-run bloodhound-python with admin (SessionLoop) to unlock HasSession paths. Current import will miss lateral-via-logged-in-user routes.';
 
   let parsed = null, G = null, fetched = false, fetching = null;
@@ -317,16 +317,41 @@
     const v = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
     return v || fallback;
   }
+  /* edge colour by what the step is (EDGE_CAT) - the crown-jewel reads are purple */
+  const EDGE_CAT = {GenericAll: 'acl', GenericWrite: 'acl', WriteDacl: 'acl', WriteOwner: 'acl', ForceChangePassword: 'acl',
+    Owns: 'acl', AddMember: 'acl', AddSelf: 'acl', AllExtendedRights: 'acl',
+    AdminTo: 'admin', HasSession: 'admin', CanRDP: 'admin', CanPSRemote: 'admin', ExecuteDCOM: 'admin', SQLAdmin: 'admin',
+    AllowedToDelegate: 'admin', AllowedToAct: 'admin',
+    MemberOf: 'struct', Contains: 'struct', GpLink: 'struct',
+    DCSync: 'jewel', ReadLAPSPassword: 'jewel', ReadGMSAPassword: 'jewel'};
+  /* size by role, not by how many edges a node has */
+  function sizeOf(nd, role) {
+    if (nd.type === 'Domain') return 56;
+    if (nd.isdc) return 48;
+    if (role) return 44;
+    if (nd.type === 'Computer') return 40;
+    if (nd.type === 'User' || nd.type === 'Group') return 36;
+    return 32;
+  }
+  const HC_KEY = 'oscp-atlas-paths-hc';
+  const highContrast = () => { try { return localStorage.getItem(HC_KEY) === '1'; } catch (e) { return false; } };
+  function palette() {
+    if (highContrast()) return {bg: '#000000', ink: '#ffffff', icon: '#ffffff', acl: '#ff5252', admin: '#ffab40', struct: '#d0d0d0', jewel: '#d58cff', target: '#40c4ff', textBg: '#000000'};
+    return {bg: '', ink: cssVar('--tx-1', '#222'), icon: cssVar('--tx-1', '#333'), acl: cssVar('--stop', '#b03a30'), admin: '#d9822b',
+      struct: cssVar('--line-strong', '#999'), jewel: '#8e44c9', target: '#2f80ed', textBg: cssVar('--s-1', '#fff')};
+  }
+
   function draw(res, o, container) {
     const box = container.querySelector('#paths-cy');
     if (cy) { cy.destroy(); cy = null; }
     if (!box || typeof root.cytoscape !== 'function') return;
+    const P = palette();
+    box.classList.toggle('paths-hc', highContrast());
     const nodes = new Set(res.highlight);
     if (view.selected >= 0) nodes.add(view.selected);
     if (view.target >= 0) nodes.add(view.target);
     const keep = [...nodes].slice(0, MAX_DRAW), keepSet = new Set(keep);
-    const daUsers = new Set(G.daGroups().flatMap(g => [...G.membersOf(g)]));
-    const takeover = G.takeover();
+    const hvAccounts = G.highValue();
     const col = new Map(), rowsAt = new Map();
     for (const p of res.paths) p.nodes.forEach((n, k) => { if (!col.has(n) || col.get(n) > k) col.set(n, k); });
     /* depth runs along the longer side: a long chain goes top to bottom
@@ -338,55 +363,71 @@
       const c = col.has(n) ? col.get(n) : 0;
       const r = rowsAt.get(c) || 0;
       rowsAt.set(c, r + 1);
-      return vertical ? {x: r * 170, y: c * 85} : {x: c * 170, y: r * 62};
+      return vertical ? {x: r * 230, y: c * 88} : {x: c * 190, y: r * 85};
     };
-    const eaUsers = new Set(G.eaGroups().flatMap(g => [...G.membersOf(g)]));
-    /* importance at a glance: the goal is big and red, a DC wears a star,
-       protected groups are big and say their role, DA / EA members get a
-       thick red ring, Owned is green AND ticked (not colour alone) */
+    /* which result paths each node / edge belongs to - hovering an edge lights its whole path */
+    const inPath = new Map();
+    const mark = (key, pi) => { if (!inPath.has(key)) inPath.set(key, []); if (!inPath.get(key).includes(pi)) inPath.get(key).push(pi); };
+    res.paths.forEach((p, pi) => { p.nodes.forEach(n => mark('n' + n, pi)); p.steps.forEach(s => mark(`e${s.from}-${s.to}-${s.kind}`, pi)); });
+
     const els = keep.map(n => {
       const nd = G.nodes[n], role = G.role(n), isOwned = o.set.has(n);
-      const cls = [nd.type.toLowerCase(), isOwned ? 'owned' : '', takeover.has(n) ? 'goal' : '', nd.isdc ? 'dc' : '',
-        role ? 'hv' : '', nd.type !== 'Group' && (daUsers.has(n) || eaUsers.has(n)) ? 'damember' : '',
-        nd.hasspn && nd.sam !== 'krbtgt' && nd.enabled !== false ? 'roast' : '', n === view.target ? 'target' : '', n === view.selected ? 'sel' : ''].filter(Boolean).join(' ');
-      const label = (isOwned ? '✓ ' : '') + (nd.isdc ? '★ ' : '') + G.label(n) + (role ? `\n${role}` : '');
-      return {group: 'nodes', data: {id: 'n' + n, idx: n, label}, classes: cls, position: res.paths.length ? pos(n) : undefined};
+      const icon = A.icons.typeOf(nd);
+      const crown = !!role || nd.type === 'Domain' || (nd.type !== 'Group' && hvAccounts.has(n) && !nd.isdc);
+      const roast = nd.type === 'User' && nd.hasspn && nd.sam !== 'krbtgt' && nd.enabled !== false;
+      const short = nd.type === 'Group' ? String(nd.name || '').split('@')[0] : G.label(n);
+      const second = nd.isdc ? 'Domain Controller' : nd.type === 'Domain' ? 'Domain'
+        : role && role.toLowerCase() !== short.toLowerCase() ? role : '';
+      const label = short + (second ? '\n' + second : '');
+      const cls = [res.paths.length && vertical ? 'lbl-right' : '', nd.type.toLowerCase(), icon, isOwned ? 'owned' : '', crown ? 'crown' : '', roast ? 'roast' : '',
+        nd.enabled === false ? 'disabled' : '', n === view.target ? 'target' : '', n === view.selected ? 'sel' : ''].filter(Boolean).join(' ');
+      return {group: 'nodes', classes: cls, position: res.paths.length ? pos(n) : undefined,
+        data: {id: 'n' + n, idx: n, label, short: label, full: nd.type === 'Group' || nd.type === 'Domain' ? (nd.name || label) + (second ? '\n' + second : '') : label,
+          size: sizeOf(nd, role), paths: inPath.get('n' + n) || [],
+          img: A.icons.uri({type: icon, color: P.icon, owned: isOwned, crown, key: roast, disabled: nd.enabled === false})}};
     });
     const seen = new Set();
     for (const p of res.paths) for (const s of p.steps) {
       const id = `e${s.from}-${s.to}-${s.kind}`;
       if (seen.has(id) || !keepSet.has(s.from) || !keepSet.has(s.to)) continue;
       seen.add(id);
-      els.push({group: 'edges', data: {id, source: 'n' + s.from, target: 'n' + s.to, kind: s.kind, from: s.from, to: s.to}});
+      els.push({group: 'edges', classes: EDGE_CAT[s.kind] || 'struct',
+        data: {id, source: 'n' + s.from, target: 'n' + s.to, kind: s.kind, from: s.from, to: s.to, paths: inPath.get(id) || []}});
     }
-    const ink = cssVar('--tx-1', '#222'), line = cssVar('--line-strong', '#999');
+    const edgeCol = c => ({selector: 'edge.' + c, style: {'line-color': P[c], 'target-arrow-color': P[c]}});
     cy = root.cytoscape({
       container: box, elements: els, wheelSensitivity: 0.3, minZoom: 0.2, maxZoom: 3,
-      layout: res.paths.length ? {name: 'preset', fit: true, padding: 30} : {name: 'grid', fit: true, padding: 30, avoidOverlap: true},
+      textureOnViewport: true, hideEdgesOnViewport: keep.length > 200,
+      layout: res.paths.length ? {name: 'preset', fit: true, padding: 34} : {name: 'grid', fit: true, padding: 34, avoidOverlap: true},
       style: [
-        {selector: 'node', style: {'label': 'data(label)', 'font-size': 11, 'color': ink, 'text-valign': 'bottom', 'text-margin-y': 4,
-          'background-color': cssVar('--idle', '#888'), 'width': 26, 'height': 26, 'border-width': 0, 'text-wrap': 'wrap', 'text-max-width': 150, 'text-justification': 'center'}},
-        {selector: 'node.user', style: {'shape': 'ellipse'}},
-        {selector: 'node.computer', style: {'shape': 'round-rectangle'}},
-        {selector: 'node.group', style: {'shape': 'hexagon', 'background-color': cssVar('--c-ref', '#6a46ad')}},
-        {selector: 'node.domain', style: {'shape': 'star', 'width': 32, 'height': 32}},
-        {selector: 'node.gpo, node.ou, node.container', style: {'shape': 'triangle'}},
-        {selector: 'node.roast', style: {'background-color': cssVar('--warn', '#c08c16')}},
-        {selector: 'node.hv', style: {'width': 36, 'height': 36, 'font-weight': 600}},
-        {selector: 'node.goal', style: {'background-color': cssVar('--stop', '#b03a30'), 'width': 38, 'height': 38, 'font-weight': 700}},
-        {selector: 'node.dc', style: {'width': 44, 'height': 44, 'font-size': 12, 'font-weight': 700}},
-        {selector: 'node.damember', style: {'border-width': 5, 'border-color': cssVar('--stop', '#b03a30')}},
-        {selector: 'node.owned', style: {'background-color': cssVar('--ok', '#1f7a52')}},
-        {selector: 'node.target', style: {'background-color': cssVar('--c-standalone', '#11697a')}},
-        {selector: 'node.sel', style: {'border-width': 3, 'border-color': cssVar('--brand-bright', '#c08c16'), 'border-style': 'double'}},
-        {selector: 'node.sel.damember', style: {'border-width': 6, 'border-color': cssVar('--stop', '#b03a30')}},
-        {selector: 'edge', style: {'width': 2, 'line-color': line, 'target-arrow-color': line, 'target-arrow-shape': 'triangle', 'curve-style': 'bezier',
-          'label': 'data(kind)', 'font-size': 10, 'color': ink, 'text-opacity': 0, 'text-background-color': cssVar('--s-1', '#fff'),
-          'text-background-opacity': 0, 'text-background-padding': 2, 'text-rotation': 'autorotate'}},
-        {selector: 'edge.hover, edge.on', style: {'text-opacity': 1, 'text-background-opacity': 0.9, 'width': 3}},
+        {selector: 'node', style: {'label': 'data(label)', 'font-size': 12, 'color': P.ink, 'text-valign': 'bottom', 'text-margin-y': 5,
+          'width': 'data(size)', 'height': 'data(size)', 'shape': 'ellipse', 'background-opacity': 0, 'background-image': 'data(img)',
+          'background-fit': 'contain', 'background-clip': 'none', 'border-width': 0, 'text-wrap': 'wrap', 'text-max-width': 160,
+          'text-justification': 'center', 'text-background-color': P.textBg, 'text-background-opacity': highContrast() ? 0.8 : 0, 'text-background-padding': 1}},
+        {selector: 'node.crown, node.dc, node.domain', style: {'font-weight': 700}},
+        /* a chain runs top to bottom: labels sit to the right, clear of the edges */
+        {selector: 'node.lbl-right', style: {'text-valign': 'center', 'text-halign': 'right', 'text-margin-x': 8, 'text-margin-y': 0, 'text-justification': 'left'}},
+        {selector: 'node.disabled', style: {'opacity': 0.6}},
+        {selector: 'node.target', style: {'border-width': 3, 'border-color': P.target, 'border-opacity': 1}},
+        {selector: 'node.sel', style: {'border-width': 2, 'border-style': 'dashed', 'border-color': cssVar('--brand-bright', '#c08c16')}},
+        {selector: 'node.target.sel', style: {'border-width': 3, 'border-style': 'solid', 'border-color': P.target}},
+        {selector: 'edge', style: {'width': 2.5, 'line-color': P.struct, 'target-arrow-color': P.struct, 'target-arrow-shape': 'triangle',
+          'curve-style': 'bezier', 'arrow-scale': 1.2, 'label': 'data(kind)', 'font-size': 10, 'color': P.ink, 'text-opacity': 0,
+          'text-background-color': P.textBg, 'text-background-opacity': 0, 'text-background-padding': 2, 'text-rotation': 'autorotate'}},
+        edgeCol('acl'), edgeCol('admin'), edgeCol('struct'), edgeCol('jewel'),
+        {selector: 'edge.hl, edge.on', style: {'text-opacity': 1, 'text-background-opacity': 0.9, 'width': 4}},
+        {selector: '.dim', style: {'opacity': 0.18}},
       ]});
-    cy.on('mouseover', 'edge', e => e.target.addClass('hover'));
-    cy.on('mouseout', 'edge', e => e.target.removeClass('hover'));
+    /* hover an edge: its whole path lights up, the rest dims */
+    cy.on('mouseover', 'edge', e => {
+      const ps = e.target.data('paths');
+      if (!ps.length) { e.target.addClass('hl'); return; }
+      cy.elements().forEach(x => { const on = (x.data('paths') || []).some(pi => ps.includes(pi)); x.toggleClass('hl', on && x.isEdge()); x.toggleClass('dim', !on); });
+    });
+    cy.on('mouseout', 'edge', () => cy.elements().removeClass('hl dim'));
+    /* groups and the domain: the short name on the canvas, the full one on hover */
+    cy.on('mouseover', 'node', e => e.target.data('label', e.target.data('full')));
+    cy.on('mouseout', 'node', e => e.target.data('label', e.target.data('short')));
     cy.on('tap', 'node', e => { view.selected = e.target.data('idx'); render(container); });
     cy.on('tap', 'edge', e => {
       const d = e.target.data(), nx = A.queries.NEXT[d.kind];
@@ -420,7 +461,10 @@
   }
 
   const api = {render, SESSION_BANNER, leafFor, openFor, markdown: () => markdown(),
-    nodeClasses: () => (cy ? cy.nodes().map(n => ({label: n.data('label'), classes: n.classes()})) : []),
+    nodeClasses: () => (cy ? cy.nodes().map(n => ({label: n.data('label'), full: n.data('full'), size: n.data('size'), classes: n.classes()})) : []),
+    edgeClasses: () => (cy ? cy.edges().map(e => ({kind: e.data('kind'), classes: e.classes(), color: e.style('line-color')})) : []),
+    png: () => (cy ? cy.png({output: 'base64uri', bg: '#ffffff', full: true, scale: 1}) : null),
+    cy: () => cy, HC_KEY, setHighContrast: on => { try { localStorage.setItem(HC_KEY, on ? '1' : '0'); } catch (e) { /* ignore */ } },
     ensure: () => fetchGraph(), ready: () => fetched, hasGraph: () => !!G,
     /* for tests and Loot: the current graph, owned set, and a direct import */
     graph: () => G, owned: () => (G ? owned() : null),

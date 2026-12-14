@@ -1323,7 +1323,7 @@ function gotoCheck(targetPhase){
    tab opens, so a cold start costs nothing. The graph itself is stored by
    the server in paths.json (/api/paths), never in state. state.paths keeps
    the switch and the manual Owned marks {nodeId: true|false}. */
-const PATHS_FILES=['vendor/jszip.min.js','vendor/cytoscape.min.js','paths/parser.js','paths/graph.js','paths/queries.js','paths/ui.js'];
+const PATHS_FILES=['vendor/jszip.min.js','vendor/cytoscape.min.js','paths/parser.js','paths/graph.js','paths/queries.js','paths/icons.js','paths/ui.js'];
 let pathsReady=null;
 function pathsV(){const m=document.querySelector('meta[name="atlas-paths-v"]');return m?m.content:'0'}
 function pathsState(){
@@ -6378,6 +6378,10 @@ applyMode(atlasMode());
 const themeBtn=$('theme');if(themeBtn)themeBtn.onclick=()=>applyTheme(document.documentElement.classList.contains('dark')?'light':'dark');
 const resetBtn=$('reset');if(resetBtn)resetBtn.onclick=resetAll;
 const cfgPaths=$('cfg-paths');if(cfgPaths)cfgPaths.onchange=()=>{pathsState().enabled=cfgPaths.checked;save();applyPathsFlag()};
+/* Paths high contrast: black canvas, white edges and labels, bright fills - for exam screenshots. This browser only. */
+const cfgPathsHc=$('cfg-paths-hc');
+if(cfgPathsHc){try{cfgPathsHc.checked=localStorage.getItem('oscp-atlas-paths-hc')==='1'}catch(e){}
+  cfgPathsHc.onchange=()=>{try{localStorage.setItem('oscp-atlas-paths-hc',cfgPathsHc.checked?'1':'0')}catch(e){};if(page==='paths')renderPaths()}}
 const CFG_KEY='oscp-atlas-config-open';
 const tc=$('toggle-config');if(tc)tc.onclick=()=>{
   const open=$('config-bar').classList.toggle('collapsed')===false;
