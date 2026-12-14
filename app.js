@@ -1423,6 +1423,35 @@ function pathsForLoot(){
   }
   return null;
 }
+/* The top HIGH Next Move as one line in the loose-ends strip on the card
+   tabs, so the strongest lead shows where the work happens, not only at the
+   foot of the Paths page. Like pathsForLoot(): null until the Paths code and
+   the graph are in (it starts that once, then redraws the strip), so the
+   strip never waits on it. Hide on the Paths page hides it here too. */
+let pathsTopPending=false;
+function pathsTopNext(){
+  if(!pathsEnabled())return null;
+  const ui=window.AtlasPaths&&window.AtlasPaths.ui;
+  if(ui&&ui.ready()){try{return ui.topNext()}catch(e){return null}}
+  if(!pathsTopPending){
+    pathsTopPending=true;
+    loadPaths().then(()=>window.AtlasPaths.ui.ensure())
+      .then(()=>{pathsTopPending=false;renderLooseEnds()},()=>{pathsTopPending=false});
+  }
+  return null;
+}
+/* the strip's ⚡ line: open Paths and bring that suggestion into view */
+function openNextMove(key){
+  setPage('paths');
+  let n=0;
+  (function find(){
+    const row=[...document.querySelectorAll('#paths-body .next-row')].find(r=>r.dataset.key===key);
+    if(!row){if(++n<30)setTimeout(find,100);return}
+    for(let d=row.closest('details');d;d=d.parentElement&&d.parentElement.closest('details'))d.open=true;
+    row.scrollIntoView({block:'center'});
+    row.classList.add('next-flash');setTimeout(()=>row.classList.remove('next-flash'),2000);
+  })();
+}
 function openPathsFor(c){
   loadPaths().then(()=>window.AtlasPaths.ui.ensure()).then(()=>{
     const ui=window.AtlasPaths.ui;
@@ -1575,6 +1604,11 @@ function looseEnds(){
   const go=id=>()=>gotoTaskById(id);
   const sw=idx=>()=>{state.active=idx;save();fields();setPage('checklist')};
 
+  // 0. The top HIGH Next Move (Paths switched on): the strongest lead the
+  //    state gives, one click from the Paths section that explains it.
+  const nm=pathsTopNext();
+  if(nm&&nm.short)out.push({text:'⚡ '+nm.short+' (Paths)',act:()=>openNextMove(nm.key),cls:'loose-end-next'});
+
   // 1. Credentials never tested anywhere. The single most common unplayed
   //    move: you dumped it, filed it, and moved on.
   const untested=creds.filter(c=>(c.secret||'').trim()&&!((c.works||'').trim())||c.works==='unknown');
@@ -1665,7 +1699,7 @@ function renderLooseEnds(){
   const items=looseEnds();
   host.replaceChildren(...items.map(it=>{
     const li=el('li',null,'loose-end');
-    const b=el('button',it.text,'loose-end-btn');
+    const b=el('button',it.text,'loose-end-btn'+(it.cls?' '+it.cls:''));
     b.onclick=it.act;
     li.append(b);
     return li;

@@ -49,6 +49,17 @@
     return {out, state, fp: fingerprint(ctx.G, creds), creds};
   }
 
+  /* The first HIGH suggestion not hidden, for the loose-ends strip on the card
+     tabs (app.js): the same list, order and Hide as the section below. */
+  function top(ctx) {
+    const hs = host();
+    if (!A.nextRules || !A.nextState) return null;
+    const {out, fp} = suggestions(ctx);
+    const hid = hs.hidden() || {};
+    const hidden = new Set(hid.fp === fp ? hid.keys || [] : []);
+    return out.find(s => s.confidence === 'high' && !hidden.has(s.key)) || null;
+  }
+
   function section(ctx) {
     const hs = host();
     if (!A.nextRules || !A.nextState) return null;
@@ -137,6 +148,6 @@
       actions, why);
   }
 
-  const api = {section, fingerprint, suggestions};
+  const api = {section, fingerprint, suggestions, top};
   (root.AtlasPaths = root.AtlasPaths || {}).nextUi = api;
 })(typeof window !== 'undefined' ? window : globalThis);

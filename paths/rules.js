@@ -2,7 +2,8 @@
    inference, nothing ever runs: it suggests, you decide.
 
      const out = AtlasPaths.nextRules.evaluate(rules, state)   // state: state-adapter.js
-     // out: [{id, key, tier, confidence, text, command, cardId, why, cred, node, path}]
+     // out: [{id, key, tier, confidence, text, short, command, cardId, why, cred, node, path}]
+     // short: the one-line form of a HIGH rule, for the loose-ends strip on the card tabs ('' when the rule has none)
 
    A rule (paths/rules.json):
      {id, tier: definite|heuristic, confidence: high|med|low,
@@ -285,7 +286,7 @@
         const cmd = !b.cred && r.commandNoCred !== undefined ? r.commandNoCred : r.command;
         if (r.command && /\{step\.command\}/.test(r.command) && !b.stepCommand && !r.commandNoCred) b.stepCommand = '';
         out.push({id: r.id, key: r.id + '|' + b.key, tier: r.tier, confidence: r.confidence, order,
-          text: fill(text, b, state), command: fill(cmd, b, state), cardId: r.cardId,
+          text: fill(text, b, state), short: fill(r.short, b, state), command: fill(cmd, b, state), cardId: r.cardId,
           why: b.why, cred: b.cred ? b.cred.raw : null, node: b.node, path: b.path || null});
       }
     });

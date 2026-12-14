@@ -2318,6 +2318,9 @@ html,body{overflow-x:clip} /* not hidden: that makes body a scroll container and
   width:100%;line-height:1.35;
 }
 .loose-end-btn:hover{background:rgba(224,163,62,.08)}
+/* the top HIGH Next Move from Paths: the strongest lead, so it stands apart from the reminders */
+.loose-end-btn.loose-end-next{border-left-color:var(--stop);font-weight:600}
+.loose-end-btn.loose-end-next:hover{background:var(--s-2,rgba(0,0,0,.04))}
 
 /* "Record more ports" under the open-port chips: the way to the full grid. */
 .cmd-ghost-btn.svc-more{display:inline-block;width:auto;margin:.35rem 0 0;padding:.2rem .6rem;opacity:.65;font-style:italic}
@@ -2653,6 +2656,8 @@ body.tabs-side .tab-btn.drop-after,body.tabs-side .tab-branch.drop-after{box-sha
 .next-list{list-style:none;margin:var(--s2) 0 0;padding:0;display:flex;flex-direction:column;gap:var(--s2)}
 .next-row{border:1px solid var(--line);border-radius:var(--r-sm);padding:var(--s3)}
 .next-row.next-is-hidden{opacity:.5}
+/* arrived from the ⚡ line in the card tabs' loose-ends strip */
+.next-row.next-flash{outline:2px solid var(--stop);outline-offset:2px;transition:outline-color var(--t-slow) var(--ease)}
 .next-text{font-size:var(--fs-sm);color:var(--tx-1);line-height:var(--lh-snug)}
 .next-cmd{display:block;margin:var(--s2) 0;font-family:var(--font-mono);font-size:var(--fs-xs);background:var(--s-inv);color:var(--tx-inv);padding:var(--s2) var(--s3);border-radius:var(--r-sm);white-space:pre-wrap;word-break:break-all}
 .next-actions{display:flex;flex-wrap:wrap;gap:var(--s2);align-items:center}

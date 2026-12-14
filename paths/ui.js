@@ -509,6 +509,8 @@
     png: () => (cy ? cy.png({output: 'base64uri', bg: '#ffffff', full: true, scale: 1}) : null),
     cy: () => cy, HC_KEY, setHighContrast: on => { try { localStorage.setItem(HC_KEY, on ? '1' : '0'); } catch (e) { /* ignore */ } },
     ensure: () => fetchGraph(), ready: () => fetched, hasGraph: () => !!G,
+    /* the top HIGH Next Move, for the card tabs' loose-ends strip (works with no graph too) */
+    topNext: () => (A.nextUi ? A.nextUi.top({G, owned: G ? owned() : null}) : null),
     /* for tests and Loot: the current graph, owned set, and a direct import */
     graph: () => G, owned: () => (G ? owned() : null),
     drawn: () => (cy ? {nodes: cy.nodes().length, edges: cy.edges().length} : null), importParsed: async p => { await storeGraph(p); setGraph(p); fetched = true; },

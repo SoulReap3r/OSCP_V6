@@ -561,7 +561,10 @@ def next_rule_gaps(data):
             hit.append(f"{rid}: unknown condition {r.get('match')!r} (rules.js has {', '.join(sorted(conds))})")
         if r.get('cardId') not in have:
             hit.append(f"{rid}: cardId {r.get('cardId')!r} is not a card")
-        tpls = [r.get('text', ''), r.get('command', ''), r.get('commandNoCred', '') or ''] + list((r.get('textByResult') or {}).values())
+        # a HIGH rule also shows as one line in the loose-ends strip on the card tabs: it needs a short form
+        if r.get('confidence') == 'high' and not (r.get('short') or '').strip():
+            hit.append(f"{rid}: HIGH rule with no 'short' (the one line the card tabs' loose-ends strip shows)")
+        tpls = [r.get('text', ''), r.get('short', '') or '', r.get('command', ''), r.get('commandNoCred', '') or ''] + list((r.get('textByResult') or {}).values())
         for t in tpls:
             for rx, why in ((NEXT_LAB_WORDS, 'a lab value'), (NEXT_FQDN, 'a domain name'), (NEXT_IP, 'an IP')):
                 m = rx.search(t)

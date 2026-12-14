@@ -145,6 +145,17 @@ test('golden state: exactly 8 rules fire, every line checked', () => {
   assert.equal(new Set(out.map(x => x.id)).size, 8);
 });
 
+/* the one line a HIGH suggestion shows in the card tabs' loose-ends strip */
+test('golden state: each HIGH rule has its short line, filled from this state', () => {
+  const out = R.evaluate(RULES, stateFor(GOLDEN_CREDS, {credVal: GOLDEN_VAL}));
+  assert.deepEqual(out.filter(x => x.confidence === 'high').map(x => [x.id, x.short]), [
+    ['path-to-DA-exists', 'celia.almeda → Domain Admin in 4 hops'],
+    ['mssql-login-to-xp-cmdshell', 'celia.almeda → MSSQL on IP 3 - MS02'],
+    ['bh-edge-ReadLAPSPassword', 'celia.almeda → LAPS password of ms02$']]);
+  assert.ok(out.filter(x => x.confidence !== 'high').every(x => x.short === ''), 'MEDIUM and LOW carry no short line');
+  for (const r of RULES.filter(x => x.confidence === 'high')) assert.ok(r.short && !/\{(?!node|to|cred\.user|target\.name|edge\.kind|hops\.label)[a-z.]+\}/.test(r.short), r.id + ': short uses only name tokens');
+});
+
 /* lab B: the same lab with every name, domain, SID and hash changed */
 function labB(parsed) {
   let j = JSON.stringify(parsed);
@@ -168,7 +179,7 @@ test('exam-agnostic: lab B fires the same 8 rules with only lab B\'s own values'
   const valB = {['ann.lee\u0000c0ffeec0ffeec0ffeec0ffeec0ffee00']: {'Box 1 - PDC': {s: 'valid'}, 'Box 2 - WEB01': {s: 'invalid'}}};
   const out = R.evaluate(RULES, stateFor(credsB, {G: GB, boxes: boxesB, credVal: valB}));
   assert.deepEqual(out.map(x => x.id), GOLDEN.map(g => g[0]), 'the same rules fire');
-  const all = JSON.stringify(out.map(x => [x.text, x.command, x.why]));
+  const all = JSON.stringify(out.map(x => [x.text, x.short, x.command, x.why]));
   for (const a of ['corp', 'celia', 'joe.helpdesk', 'mary', 'web_svc', 'sql_svc', 'ms01', 'ms02', 'dc01', '10.0.0.', '192.168.', '31d6cfe0'])
     assert.ok(!all.toLowerCase().includes(a), 'lab A leaked: ' + a);
   for (const b of ['ann.lee', 'web01$', 'db01$', '172.20.1.22', 'Box 2 - WEB01', 'c0ffeec0ffee', 'acme.test']) assert.ok(all.includes(b), 'lab B value missing: ' + b);

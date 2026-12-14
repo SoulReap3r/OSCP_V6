@@ -117,6 +117,29 @@ with atlas(960, 1500) as (page, js, qsa, texts, attrs, errors):
     js("setPage('paths')"); page.wait_for_timeout(700)
     chk('... and the SMB-admin rule fires from it', bool(js("return document.querySelector('.next-row[data-rule=\"smb-admin-to-psexec\"]')")))
 
+    # ── the top HIGH suggestion as one ⚡ line in the card tabs' loose-ends strip ──
+    page.reload(); page.wait_for_timeout(2500); js("setPage('checklist')")
+    page.wait_for_function("document.querySelector('#loose-ends .loose-end-next')", timeout=10000)
+    top = js("return AtlasPaths.ui.topNext()")
+    line = js("return document.querySelector('#loose-ends li:first-child .loose-end-btn')")
+    first = js("return document.querySelector('#loose-ends li:first-child .loose-end-btn').textContent")
+    chk('a cold start on a card tab loads Paths by itself and puts the top HIGH move first in the strip',
+        first == '⚡ ' + top['short'] + ' (Paths)' and top['confidence'] == 'high'
+        and js("return document.querySelector('#loose-ends li:first-child .loose-end-btn').classList.contains('loose-end-next')"), first)
+    chk('the line is the short form, with real names', first == '⚡ sql_svc → Domain Admin in 1 hop (Paths)', first)
+    js("document.querySelector('#loose-ends .loose-end-next').click()")
+    page.wait_for_function("document.querySelector('.next-row.next-flash')", timeout=5000)
+    chk('clicking it opens Paths on that suggestion (flashed, in view)',
+        js("return page") == 'paths' and js("return document.querySelector('.next-row.next-flash').dataset.key") == top['key']
+        and js("const r=document.querySelector('.next-row.next-flash').getBoundingClientRect();return r.top>=0&&r.bottom<=innerHeight"))
+    js("document.querySelector('.next-row.next-flash .next-hide').click()"); page.wait_for_timeout(250)
+    js("setPage('checklist')"); page.wait_for_timeout(300)
+    after = js("return (document.querySelector('#loose-ends .loose-end-next')||{}).textContent||''")
+    chk('Hide on the Paths page moves the strip to the next HIGH move', after.startswith('⚡ ') and after != first, after)
+    js("state.paths.enabled=false;save();renderAll()"); page.wait_for_timeout(300)
+    chk('Paths switched off: no ⚡ line', not js("return !!document.querySelector('#loose-ends .loose-end-next')"))
+    js("state.paths.enabled=true;save();renderAll()"); page.wait_for_timeout(300)
+
     js("setPage('paths')"); page.wait_for_timeout(600)
     chk('page fits 960px', js("return document.documentElement.scrollWidth<=document.documentElement.clientWidth"))
     js("fetch('api/paths',{method:'DELETE',headers:apiHeaders()});state.paths={};save()"); page.wait_for_timeout(300)

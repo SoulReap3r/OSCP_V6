@@ -73,6 +73,8 @@ A section at the foot of the Paths page that suggests what to try next, using wh
 | MEDIUM | folded | Worth doing, but it may fail: dump an admin box not dumped yet, collect sessions again, spray a cracked password, pass a hash, crack a DCC2 hash, roast an account, try a cred on boxes it has not been tested on. |
 | LOW | behind **Show heuristic suggestions** | Guesses from account names only (`sql_svc` is probably admin on the SQL box). Verify before you trust them. |
 
+**On the card tabs too.** The top HIGH suggestion also shows as the first line of the loose-ends strip under the progress bar, for example "⚡ web_svc → MSSQL on IP 3 - MS02 (Paths)". Clicking it opens Paths on that suggestion. Hiding it on the Paths page moves the strip to the next HIGH one; with no HIGH suggestion, or Paths switched off, the line is not there.
+
 Each tier shows 3 until **Show all**. When two rules end in the same command for the same cred, only the higher one shows.
 
 **Each suggestion** has **Copy** (the command with the rule's own cred filled in, never rewritten to the spray lists), **Open card →**, **Show in graph** (when it has a path), **Why?** (the rule's id and the facts that made it fire) and **Hide**.
