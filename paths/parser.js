@@ -232,8 +232,13 @@
     } else fields = SESSION_FIELDS.filter(f => o[f] !== undefined).map(f => o[f]);
     if (!fields.length) return 'absent';
     if (fields.some(f => results(f).length)) return 'ok';
-    const why = fields.map(f => f && !Array.isArray(f) && (f.FailureReason || (f.Collected === false ? 'not collected' : ''))).find(Boolean);
-    return why ? 'failed: ' + why : 'empty';
+    /* one field that ran cleanly makes it "empty", not "failed": bloodhound-
+       python collects Sessions but leaves PrivilegedSessions / RegistrySessions
+       at Collected: false on every host */
+    const ran = f => Array.isArray(f) || (f && f.Collected !== false && !f.FailureReason);
+    if (fields.some(ran)) return 'empty';
+    const why = fields.map(f => f && (f.FailureReason || (f.Collected === false ? 'not collected' : ''))).find(Boolean);
+    return 'failed: ' + (why || 'not collected');
   }
 
   /* Properties -> the flags the queries read. Collector property names are

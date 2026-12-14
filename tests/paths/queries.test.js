@@ -181,6 +181,11 @@ test('collection gaps per host: failed, empty, unreachable, absent', () => {
   const why = n => Q.collectWhy(g, g.find(n), 'admins');
   assert.deepEqual(['a$', 'b$', 'c$', 'd$'].map(why), ['StatusAccessDenied', 'collected but empty', 'PortNotOpen', 'not collected']);
   assert.equal(Q.collectWhy(g, g.find('a$'), 'sessions'), 'collected but empty');
+  // bloodhound-python: Sessions ran, Privileged/RegistrySessions Collected:false - that is empty, not failed
+  const bp = Gr.build(P.parseFiles({'c_computers.json': {meta: {type: 'computers', version: 5}, data: [{ObjectIdentifier: D + '1201', Properties: {name: 'E.L.LOCAL'},
+    Sessions: {Collected: true, FailureReason: null, Results: []}, PrivilegedSessions: {Collected: false, FailureReason: null, Results: []},
+    RegistrySessions: {Collected: false, FailureReason: null, Results: []}}]}}));
+  assert.equal(Q.collectWhy(bp, bp.find('e$'), 'sessions'), 'collected but empty');
   const r = Q.run('local-admin', g, {owned: new Set()});
   assert.match(r.summary, /^No local-admin data/);
   assert.equal(r.rows.find(x => x.label === 'a$').detail, 'no local-admin data (StatusAccessDenied)');
