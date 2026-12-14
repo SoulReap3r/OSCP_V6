@@ -729,9 +729,10 @@ function firstNtlmForScope(scope){
   return ((state.loot&&state.loot.creds)||[]).find(c=>(c.kind||c.type)==='ntlm'&&!(c.user||'').trim().endsWith('$')&&lootScope(c)===scope)||null;
 }
 
-function sub(text,cred,item){
+function sub(text,cred,item,opts){
   const w=current();
-  const sp=sprayPair();
+  /* opts.noSpray: a Next Moves suggestion is about ONE cred - never rewrite it to the spray lists */
+  const sp=opts&&opts.noSpray?null:sprayPair();
   if(sp)text=sprayListSub(text,sp);
   const target=(w.target||'').trim()||'$IP';
   const attacker=(w.attacker||'').trim()||'ATTACKER_IP';
@@ -1323,7 +1324,8 @@ function gotoCheck(targetPhase){
    tab opens, so a cold start costs nothing. The graph itself is stored by
    the server in paths.json (/api/paths), never in state. state.paths keeps
    the switch and the manual Owned marks {nodeId: true|false}. */
-const PATHS_FILES=['vendor/jszip.min.js','vendor/cytoscape.min.js','paths/parser.js','paths/graph.js','paths/queries.js','paths/icons.js','paths/ui.js'];
+const PATHS_FILES=['vendor/jszip.min.js','vendor/cytoscape.min.js','paths/parser.js','paths/graph.js','paths/queries.js','paths/icons.js',
+  'paths/state-adapter.js','paths/rules.js','paths/next-ui.js','paths/ui.js'];
 let pathsReady=null;
 function pathsV(){const m=document.querySelector('meta[name="atlas-paths-v"]');return m?m.content:'0'}
 function pathsState(){
@@ -1341,6 +1343,14 @@ function pathsHost(){
     secrets:()=>loot().creds.map(c=>({user:c.user,scope:lootScope(c),domain:c.domain||'',kind:c.kind||c.type||'',secret:c.secret||''})),
     dcIp:()=>((state.workspaces.find(w=>w.role==='dc')||{}).target||''),
     copy:(t,node)=>copyText(t,node),
+    /* Next Moves reads (never writes) these: every Loot row with its scope, the boxes, the validity grid */
+    lootFull:()=>loot().creds.map(c=>Object.assign({},c,{scope:lootScope(c)})),
+    workspaces:()=>state.workspaces,
+    credVal:()=>credVal(),
+    // a suggestion's command: the rule's own cred (undefined -> the active one), never rewritten to the spray lists
+    subRule:(t,c)=>sub(t,c,undefined,{noSpray:true}),
+    hidden:()=>pathsState().nextHidden||null,
+    setHidden:v=>{pathsState().nextHidden=v;save()},
     manual:()=>pathsState().manual,
     setManual:(id,on)=>{const m=pathsState().manual;if(on===undefined)delete m[id];else m[id]=!!on;save()},
     serverSync:()=>serverSync,headers:apiHeaders,jumpToCard,notify,sub:t=>sub(t)};
@@ -1351,7 +1361,9 @@ function loadPaths(){
   pathsReady=PATHS_FILES.reduce((p,f)=>p.then(()=>new Promise((ok,fail)=>{
     const s=document.createElement('script');s.src=f+'?v='+pathsV();
     s.onload=ok;s.onerror=()=>fail(new Error('could not load '+f));document.head.append(s);
-  })),Promise.resolve());
+  })),Promise.resolve())
+    // Next Moves' rules are data: fetched once with the same version as the code
+    .then(()=>fetch('paths/rules.json?v='+pathsV()).then(r=>r.ok?r.json():[]).then(j=>{window.AtlasPaths.rulesData=j},()=>{window.AtlasPaths.rulesData=[]}));
   pathsReady.catch(()=>{pathsReady=null});
   return pathsReady;
 }

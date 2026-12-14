@@ -131,6 +131,7 @@
           h('p', {text: 'Collect from Kali, then drop the zip here:'}),
           h('code', {class: 'paths-cmd', text: host().sub("bloodhound-python -u '<USER>' -p '<PASS>' -d '<DOMAIN>' -ns $DC_IP -c All --zip")}),
           h('p', {class: 'paths-muted', text: 'SharpHound and bloodhound-python zips, legacy or CE, both work. Paths covers OSCP-common edges only - use BloodHound CE for ADCS, Azure or trusts.'})));
+      kids.push(nextMoves(container, null));
       container.replaceChildren(...kids);
       return;
     }
@@ -165,6 +166,7 @@
     const res = view.result = result();
     kids.push(h('div', {class: 'paths-grid'}, querySide(container), h('div', {class: 'paths-canvas-wrap'}, queryDropdown(container), targetPicker(container), h('div', {class: 'paths-canvas', id: 'paths-cy'})), infoPanel(container, o)));
     kids.push(resultsPanel(container, res));
+    kids.push(nextMoves(container, o));
     container.replaceChildren(...kids);
     draw(res, o, container);
   }
@@ -280,6 +282,25 @@
       else out.push(h('code', {class: 'paths-hint', text: host().sub(nx.hint)}));
     }
     return out.length ? h('div', {class: 'paths-next'}, ...out) : null;
+  }
+
+  /* ⚡ Next Moves at the foot of the page (next-ui.js); "Show in graph" puts a suggestion's path on the canvas */
+  function nextMoves(container, o) {
+    if (!A.nextUi) return null;
+    try {
+      return A.nextUi.section({G, owned: o, rerender: () => render(container),
+        showPath: (node, p, title) => {
+          for (const st of p.steps) st.next = A.queries.NEXT[st.kind] || null;
+          view.selected = node; view.target = -1; view.edge = null;
+          view.adhoc = {id: 'next-path', title: 'Next move: ' + title, empty: false, summary: `${p.cost} hop${p.cost === 1 ? '' : 's'}: ${G.describe(p)}`,
+            rows: [{node, label: G.label(node), path: p, detail: `${p.cost} hops`}], paths: [p], highlight: p.nodes};
+          render(container);
+          const cv = container.querySelector('#paths-cy');
+          if (cv && cv.scrollIntoView) cv.scrollIntoView({block: 'center'});
+        }});
+    } catch (e) {
+      return h('p', {class: 'paths-banner paths-warn', text: 'Next Moves failed: ' + e.message});
+    }
   }
 
   /* the result pane as markdown, for the report */

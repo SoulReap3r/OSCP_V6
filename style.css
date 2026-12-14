@@ -2641,3 +2641,23 @@ body.tabs-side .tab-btn.drop-after,body.tabs-side .tab-branch.drop-after{box-sha
 }
 @media (max-width:720px){.paths-grid{grid-template-columns:minmax(0,1fr)}}
 .paths-canvas.paths-hc{background:#000;border-color:#000}
+/* ───────── ⚡ NEXT MOVES (foot of the Paths page) ───────── */
+.next-moves{margin-top:var(--s5);background:var(--s-1);border:1px solid var(--line);border-radius:var(--r-md);padding:var(--s3) var(--s5) var(--s4)}
+.next-head{cursor:pointer;font-weight:700;font-size:var(--fs-md);color:var(--tx-1);padding:var(--s2) 0}
+.next-based{margin:var(--s1) 0 var(--s3);font-size:var(--fs-xs);color:var(--tx-3);font-family:var(--font-mono)}
+.next-tier{margin:var(--s3) 0;border-left:3px solid var(--line);padding-left:var(--s3)}
+.next-tier.next-high{border-left-color:var(--stop)}
+.next-tier.next-med{border-left-color:var(--warn)}
+.next-tier.next-low{border-left-color:var(--idle)}
+.next-tier-head{cursor:pointer;font-family:var(--font-mono);font-size:var(--fs-2xs);letter-spacing:var(--track-label);text-transform:uppercase;font-weight:700;color:var(--tx-2);padding:var(--s1) 0}
+.next-list{list-style:none;margin:var(--s2) 0 0;padding:0;display:flex;flex-direction:column;gap:var(--s2)}
+.next-row{border:1px solid var(--line);border-radius:var(--r-sm);padding:var(--s3)}
+.next-row.next-is-hidden{opacity:.5}
+.next-text{font-size:var(--fs-sm);color:var(--tx-1);line-height:var(--lh-snug)}
+.next-cmd{display:block;margin:var(--s2) 0;font-family:var(--font-mono);font-size:var(--fs-xs);background:var(--s-inv);color:var(--tx-inv);padding:var(--s2) var(--s3);border-radius:var(--r-sm);white-space:pre-wrap;word-break:break-all}
+.next-actions{display:flex;flex-wrap:wrap;gap:var(--s2);align-items:center}
+.next-actions .config-btn{padding:var(--s1) var(--s3);font-size:var(--fs-xs);align-self:center}
+.next-why{margin-top:var(--s2);font-size:var(--fs-xs);color:var(--tx-2)}
+.next-why summary{cursor:pointer;color:var(--tx-3)}
+.next-why p{margin:var(--s1) 0 0}
+.next-all,.next-show-low,.next-hidden{margin-top:var(--s2);font-size:var(--fs-xs)}

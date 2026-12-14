@@ -1,0 +1,94 @@
+#!/usr/bin/env python3
+"""⚡ Next Moves on the Paths page: the section sits under the results, HIGH
+open / MEDIUM folded / LOW behind a button, 3 per tier until "Show all",
+commands substituted by Atlas's own sub() with the rule's cred (and never
+rewritten to the spray lists), Open card / Why? / Show in graph work, Hide
+holds until a new import or a new Loot cred. Fixture: the invented corp.local
+lab (tests/fixtures/paths-ce.zip)."""
+import os, sys
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from pw import atlas, Checks
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+FIX = os.path.join(HERE, 'fixtures', 'paths-ce.zip')
+NT = '31d6cfe0d16ae931b73c59d7e0c089c0'
+
+chk = Checks()
+with atlas(960, 1500) as (page, js, qsa, texts, attrs, errors):
+    js(f"""state={{version:2,active:0,workspaces:[
+          {{...fresh('IP 1 - DC01'),target:'10.0.0.1',domain:'corp.local',role:'dc',ports:[{{port:'445',open:true}}]}},
+          {{...fresh('IP 2 - MS01'),target:'192.168.50.11',domain:'corp.local',role:'member',owned:{{user:true,root:true}},ports:[{{port:'445',open:true}}]}},
+          {{...fresh('IP 3 - MS02'),target:'10.0.0.12',domain:'corp.local',role:'member',ports:[{{port:'1433',open:true}}]}}],
+        loot:{{creds:[{{user:'celia.almeda',secret:'{NT}',kind:'ntlm',scope:'domain',domain:'CORP',machine:'IP 1 - DC01',
+                       probes:[{{host:'IP 3 - MS02',proto:'mssql',result:'login',src:'nxc_plus import'}}]}}],flags:[]}},
+        credVal:{{['celia.almeda\\u0000{NT}']:{{'IP 1 - DC01':{{s:'valid'}},'IP 2 - MS01':{{s:'invalid'}}}}}},
+        domainChecks:{{}},paths:{{enabled:true}}}};save();fields();setPage('paths')""")
+    page.wait_for_function("document.querySelector('#paths-body .paths-import')", timeout=10000)
+    js("fetch('api/paths',{method:'DELETE',headers:apiHeaders()})"); page.wait_for_timeout(300)
+    js("AtlasPaths.ui.reset();renderPaths()"); page.wait_for_timeout(800)
+    chk('without a graph the section still shows, from Loot alone',
+        bool(js("return document.querySelector('.next-moves')")) and 'no BloodHound import' in js("return document.querySelector('.next-based').textContent"))
+
+    page.set_input_files('#paths-body input[type=file]', FIX)
+    page.wait_for_function("document.querySelector('.paths-results') && document.querySelector('.next-moves .next-row')", timeout=10000)
+    order = js("return [...document.querySelectorAll('#paths-body > *')].map(e=>e.className)")
+    chk('the section sits at the foot of the Paths page, under the results',
+        order.index('paths-results') < order.index('next-moves'), str(order))
+    chk('section header word for word', js("return document.querySelector('.next-head').textContent") == '⚡ Next Moves — based on Loot, Paths and Workspace')
+    chk('"Based on" line', js("return document.querySelector('.next-based').textContent") == 'Based on: 1 Loot cred · 1 BloodHound import · 1 box with proof · 2 known logins',
+        js("return document.querySelector('.next-based').textContent"))
+    tiers = js("return [...document.querySelectorAll('.next-tier')].map(d=>[d.className,d.open,d.querySelectorAll('.next-row').length])")
+    chk('HIGH open with 3 rows shown, MEDIUM folded', tiers[0][0].endswith('next-high') and tiers[0][1] and tiers[0][2] == 3
+        and tiers[1][0].endswith('next-med') and not tiers[1][1], str(tiers))
+    chk('LOW sits behind "Show heuristic suggestions"', not js("return !!document.querySelector('.next-low')") or js("return !!document.querySelector('.next-show-low')"))
+    ids = js("return [...document.querySelectorAll('.next-row')].map(r=>r.dataset.rule)")
+    chk('the golden rules fire here: path to DA, MSSQL, LAPS in HIGH', ids[:3] == ['path-to-DA-exists', 'mssql-login-to-xp-cmdshell', 'bh-edge-ReadLAPSPassword'], str(ids))
+    cmd = js("return document.querySelector('.next-row[data-rule=\"mssql-login-to-xp-cmdshell\"] .next-cmd').textContent")
+    chk('pass 2 is Atlas\'s own sub(): celia\'s NT hash becomes -hashes, the box IP is MS02\'s',
+        cmd == f"impacket-mssqlclient 'corp.local'/'celia.almeda'@10.0.0.12 -hashes :{NT} -windows-auth", cmd)
+    js("document.querySelector('.next-row[data-rule=\"mssql-login-to-xp-cmdshell\"] .next-why').open=true")
+    chk('Why? names the rule and the trigger in plain words',
+        js("return document.querySelector('.next-row[data-rule=\"mssql-login-to-xp-cmdshell\"] .next-why p').textContent")
+        == 'mssql-login-to-xp-cmdshell - fires because: celia.almeda logged in on MSSQL at IP 3 - MS02 (10.0.0.12) - from nxc_plus import.')
+
+    # MEDIUM: open it, Show all
+    js("document.querySelector('.next-med').open=true;document.querySelector('.next-med').dispatchEvent(new Event('toggle'))"); page.wait_for_timeout(150)
+    med = js("return document.querySelectorAll('.next-med .next-row').length")
+    js("document.querySelector('.next-med .next-all').click()"); page.wait_for_timeout(250)
+    medAll = js("return document.querySelectorAll('.next-med .next-row').length")
+    chk('MEDIUM shows 3, then all after "Show all"', med == 3 and medAll == 5, f'{med} -> {medAll}')
+
+    # spray list active: a suggestion's nxc line is never rewritten to the lists
+    js("state.loot.spray='du-pw';save();renderPaths()"); page.wait_for_timeout(500)
+    pth = js("return (document.querySelector('.next-row[data-rule=\"ntlm-hash-smb-pth\"] .next-cmd')||{}).textContent||''")
+    chk('a spray pair in Active cred does not rewrite a suggestion', pth == f"nxc smb 10.0.0.1 192.168.50.11 -u 'celia.almeda' -H '{NT}' -d 'corp.local' --continue-on-success", pth)
+    js("state.loot.spray='';save();renderPaths()"); page.wait_for_timeout(400)
+
+    # Hide: holds across renders and a reload, comes back on a new cred
+    js("document.querySelector('.next-row[data-rule=\"mssql-login-to-xp-cmdshell\"] .next-hide').click()"); page.wait_for_timeout(250)
+    gone = not js("return !!document.querySelector('.next-row[data-rule=\"mssql-login-to-xp-cmdshell\"]')")
+    chk('Hide removes the suggestion and says how many are hidden', gone and js("return document.querySelector('.next-hidden').textContent") == '1 hidden - show')
+    page.reload(); page.wait_for_timeout(2500); js("setPage('paths')")
+    page.wait_for_function("document.querySelector('.next-moves .next-row')", timeout=10000)
+    chk('... and stays hidden after a reload', not js("return !!document.querySelector('.next-row[data-rule=\"mssql-login-to-xp-cmdshell\"]')"))
+    js("state.loot.creds.push({user:'sql_svc',secret:'Summer2026!',kind:'password',scope:'domain',domain:'CORP',machine:'IP 1 - DC01'});save();renderPaths()"); page.wait_for_timeout(500)
+    chk('a new Loot cred brings hidden suggestions back', bool(js("return document.querySelector('.next-row[data-rule=\"mssql-login-to-xp-cmdshell\"]')")))
+    js("document.querySelector('.next-row[data-rule=\"mssql-login-to-xp-cmdshell\"] .next-hide').click()"); page.wait_for_timeout(250)
+    js("document.querySelector('.paths-fresh').click()")
+    page.set_input_files('#paths-body input[type=file]', FIX)
+    page.wait_for_function("document.querySelector('.next-row[data-rule=\"mssql-login-to-xp-cmdshell\"]')", timeout=10000)
+    chk('a new import brings them back too', True)
+
+    # Open card, Show in graph
+    js("document.querySelector('.next-row[data-rule=\"path-to-DA-exists\"] .next-graph').click()"); page.wait_for_timeout(400)
+    chk('Show in graph puts the suggestion\'s path on the canvas',
+        js("return document.querySelector('.paths-res-head .paths-label').textContent").startswith('Next move: ') and js("return AtlasPaths.ui.drawn().edges") >= 1)
+    js("document.querySelector('.next-row[data-rule=\"mssql-login-to-xp-cmdshell\"] .next-card').click()"); page.wait_for_timeout(500)
+    chk('Open card jumps to the MSSQL card\'s tab', js("return page") == 'checklist' and js("return phase") == js("return data.find(i=>i.id==='v6-exp-mssql').phase"), js("return phase"))
+
+    js("setPage('paths')"); page.wait_for_timeout(600)
+    chk('page fits 960px', js("return document.documentElement.scrollWidth<=document.documentElement.clientWidth"))
+    js("fetch('api/paths',{method:'DELETE',headers:apiHeaders()});state.paths={};save()"); page.wait_for_timeout(300)
+    real = [e for e in errors if 'fonts.g' not in e]
+    chk('no JS errors', not real, str(real[:3]))
+chk.finish()
