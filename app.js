@@ -1342,6 +1342,7 @@ function pathsHost(){
     // the secrets, for the copy-ready step commands (filled the way every card fills <PASS>)
     secrets:()=>loot().creds.map(c=>({user:c.user,scope:lootScope(c),domain:c.domain||'',kind:c.kind||c.type||'',secret:c.secret||''})),
     dcIp:()=>((state.workspaces.find(w=>w.role==='dc')||{}).target||''),
+    activeCred:()=>{const c=activeCred();return c?{user:c.user,scope:lootScope(c),domain:c.domain||'',kind:c.kind||c.type||''}:null},
     copy:(t,node)=>copyText(t,node),
     /* Next Moves reads (never writes) these: every Loot row with its scope, the boxes, the validity grid */
     lootFull:()=>loot().creds.map(c=>Object.assign({},c,{scope:lootScope(c)})),

@@ -254,20 +254,41 @@
       if (!best.has(i) || (kind === 'password' && best.get(i).kind !== 'password')) best.set(i, {kind, value: v});
     }
     const boxes = hs.boxes ? hs.boxes() : [];
-    return {dcIp: hs.dcIp ? hs.dcIp() : '', secretFor: i => best.get(i) || null,
+    const ac = hs.activeCred ? hs.activeCred() : null;
+    return {dcIp: hs.dcIp ? hs.dcIp() : '', secretFor: i => best.get(i) || null, activeNode: ac ? G.accountOf(ac) : -1,
       ipFor: i => { const b = boxes.find(x => x.target && G.computerFor(x.name) === i); return b ? b.target : null; }};
   }
-  function stepCommands(p) {
-    const cmds = A.queries.stepCommands(G, p, cmdEnv());
+  /* the lines to copy under a path. A group never runs a command: where the
+     path starts at one (DCSync / LAPS holders), each member gets its own
+     line, labelled, with its Loot secret or '<PASS>'; the Active cred first;
+     a member already listed in an earlier row of this result is not repeated.
+     A machine account without its hash in Loot carries the warning. */
+  function stepCommands(p, shown) {
+    const sets = A.queries.stepCommandSets(G, p, cmdEnv());
     const out = [];
     p.steps.forEach((s, k) => {
-      if (!cmds[k]) return;
-      const code = h('code', {class: 'paths-stepcode', text: cmds[k]});
-      const copy = h('button', {type: 'button', class: 'copy-btn paths-copy', onclick: e => { e.stopPropagation(); host().copy(cmds[k], copy); }}, 'Copy');
-      out.push(h('div', {class: 'paths-stepcmd'}, h('div', {class: 'paths-steplabel', text: `${s.kind} → ${G.label(s.to)}`}), h('div', {class: 'paths-stepline'}, code, copy)));
+      const lines = sets[k];
+      if (!lines) return;
+      const fresh = shown ? lines.filter(l => !shown.has(l.who)) : lines;
+      const again = lines.filter(l => !fresh.includes(l));
+      const grouped = !isAccountNode(p.start) && k === 0;
+      const block = [h('div', {class: 'paths-steplabel', text: `${s.kind} → ${G.label(s.to)}` + (grouped ? ` - run as a member of ${G.label(p.start)}` : '')})];
+      for (const l of fresh) {
+        if (shown) shown.add(l.who);
+        const copy = h('button', {type: 'button', class: 'copy-btn paths-copy', onclick: e => { e.stopPropagation(); host().copy(l.command, copy); }}, 'Copy');
+        block.push(h('div', {class: 'paths-memberline' + (l.active ? ' is-active' : '')},
+          grouped || l.warn ? h('div', {class: 'paths-who'}, h('b', {text: l.label}),
+            l.active ? h('span', {class: 'paths-tag paths-tag-active', text: '★ Active cred'}) : null,
+            grouped ? h('span', {class: 'paths-tag' + (l.inLoot ? ' paths-tag-loot' : ''), text: l.inLoot ? 'in Loot - filled' : 'not in Loot - fill <PASS>'}) : null) : null,
+          l.warn ? h('div', {class: 'paths-warnline', text: '⚠ ' + l.warn}) : null,
+          h('div', {class: 'paths-stepline'}, h('code', {class: 'paths-stepcode', text: l.command}), copy)));
+      }
+      if (again.length) block.push(h('div', {class: 'paths-muted paths-again', text: `${again.map(l => l.label).join(', ')} - listed above`}));
+      out.push(h('div', {class: 'paths-stepcmd'}, ...block));
     });
     return out.length ? h('div', {class: 'paths-cmds'}, ...out) : null;
   }
+  const isAccountNode = i => i >= 0 && (G.nodes[i].type === 'User' || G.nodes[i].type === 'Computer');
 
   function nextButtons(p) {
     const seen = new Set(), out = [];
@@ -315,13 +336,14 @@
     return out.join('\n').replace(/\n+$/, '') + '\n';
   }
   function resultsPanel(container, res) {
+    const shown = new Set();             // member lines already listed in this result
     const rows = res.rows.slice(0, 200).map(r => h('li', {class: 'paths-row' + (r.node === view.selected ? ' on' : ''),
       onclick: e => { if (e.target.closest('button,code')) return; if (r.node !== undefined) { view.selected = r.node; render(container); } }},
       h('div', {class: 'paths-row-head'}, h('b', {text: r.label}), r.detail ? h('span', {class: 'paths-detail', text: r.detail}) : null,
         ...(r.tags || []).filter(t => !(r.detail || '').toLowerCase().includes(t.toLowerCase())).map(t => h('span', {class: 'paths-tag', text: t}))),
       r.path && r.path.steps.length ? stepChips(r.path) : null,
       r.path && r.path.steps.length ? nextButtons(r.path) : null,
-      r.path && r.path.steps.length ? stepCommands(r.path) : null));
+      r.path && r.path.steps.length ? stepCommands(r.path, shown) : null));
     const md = h('button', {type: 'button', class: 'copy-btn paths-md', title: 'Copy the title, summary and rows as markdown for the report',
       onclick: () => host().copy(markdown(res), md)}, 'Copy as markdown');
     const hide = res.hideable ? h('label', {class: 'paths-hide', title: 'Steer paths around Domain Users, Authenticated Users, Everyone and the built-in admin / operator groups, so only a non-default ACL shows'},

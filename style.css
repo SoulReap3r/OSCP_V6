@@ -2661,3 +2661,10 @@ body.tabs-side .tab-btn.drop-after,body.tabs-side .tab-branch.drop-after{box-sha
 .next-why summary{cursor:pointer;color:var(--tx-3)}
 .next-why p{margin:var(--s1) 0 0}
 .next-all,.next-show-low,.next-hidden{margin-top:var(--s2);font-size:var(--fs-xs)}
+.paths-memberline{margin-top:var(--s2)}
+.paths-memberline.is-active .paths-stepcode{outline:2px solid var(--brand)}
+.paths-who{display:flex;flex-wrap:wrap;align-items:center;gap:var(--s2);font-size:var(--fs-xs);margin-bottom:2px}
+.paths-tag-loot{background:var(--ok-bg);border-color:var(--ok-line);color:var(--ok)}
+.paths-tag-active{background:var(--c-ad-soft);border-color:var(--c-ad);color:var(--c-ad-deep)}
+.paths-warnline{font-size:var(--fs-xs);color:var(--warn);background:var(--warn-bg);border:1px solid var(--warn-line);border-radius:var(--r-xs);padding:2px var(--s2);margin-bottom:2px}
+.paths-again{font-size:var(--fs-xs);margin-top:var(--s1)}

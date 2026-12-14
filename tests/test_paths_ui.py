@@ -139,6 +139,16 @@ with atlas(960, 1400) as (page, js, qsa, texts, attrs, errors):
     js("document.querySelector('.paths-q[data-q=\"dcsync\"]').click()"); page.wait_for_timeout(150)
     chk('Who can DCSync lists the non-default holders',
         js("return document.querySelector('.paths-summary').textContent").startswith('3 non-default DCSync holders'))
+    who = js("""return [...document.querySelectorAll('.paths-row')].map(r=>({head:r.querySelector('b').textContent,
+        lines:[...r.querySelectorAll('.paths-memberline')].map(m=>({who:(m.querySelector('.paths-who b')||{}).textContent||'',code:m.querySelector('.paths-stepcode').textContent,warn:(m.querySelector('.paths-warnline')||{}).textContent||''})),
+        again:(r.querySelector('.paths-again')||{}).textContent||''}))""")
+    byhead = {x['head']: x for x in who}
+    da = byhead['DOMAIN ADMINS@CORP.LOCAL']
+    chk('a group holder gets one labelled line per member, never the group as the user',
+        [l['who'] for l in da['lines']] == ['administrator', 'tom.admin'] and not any('DOMAIN ADMINS' in l['code'] for x in who for l in x['lines']), str(da))
+    chk('a member already listed is not repeated in a later row', byhead['ENTERPRISE ADMINS@CORP.LOCAL']['again'] == 'administrator - listed above', str(byhead['ENTERPRISE ADMINS@CORP.LOCAL']))
+    chk('a machine-account holder carries the chicken-and-egg warning',
+        byhead['DOMAIN CONTROLLERS@CORP.LOCAL']['lines'][0]['warn'].startswith('⚠ Needs dc01$ machine-account hash'), str(byhead['DOMAIN CONTROLLERS@CORP.LOCAL']))
 
     # ── node panel, Mark Owned, path from here ────────────────────────────────
     js("document.querySelector('.paths-q[data-q=\"kerberoastable\"]').click()"); page.wait_for_timeout(150)

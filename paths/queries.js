@@ -323,9 +323,22 @@
     };
     const hostOf = i => (env.ipFor && env.ipFor(i)) || String(G.nodes[i].name || '').toLowerCase();
     return p.steps.map((s, k) => {
-      let a = s.from;
-      for (let j = k; j >= 0 && !['User', 'Computer'].includes(G.nodes[a].type); j--) a = p.steps[j].from;
-      if (!['User', 'Computer'].includes(G.nodes[a].type)) a = p.start;
+      const a = actorOf(G, p, k);
+      /* a group never runs a command - its members do (stepCommandSets lists them) */
+      if (!isAccount(G, a)) return null;
+      return oneStep(G, s, a, env, reset, dc, nameOf, hostOf);
+    });
+  }
+  const isAccount = (G, i) => i >= 0 && ['User', 'Computer'].includes(G.nodes[i].type);
+  /* the account acting at step k: the last user or computer at or before it, else the start */
+  function actorOf(G, p, k) {
+    let a = p.steps[k].from;
+    for (let j = k; j >= 0 && !isAccount(G, a); j--) a = p.steps[j].from;
+    return isAccount(G, a) ? a : p.start;
+  }
+  function oneStep(G, s, a, env, reset, dc, nameOf, hostOf) {
+    const NEWPW = 'NewPassword123!';
+    {
       const A = nameOf(a), dom = String(G.nodes[a].domain || G.nodes[s.to].domain || '<DOMAIN>').toLowerCase();
       const sec = reset.has(a) ? {kind: 'password', value: NEWPW} : (env.secretFor && env.secretFor(a)) || null;
       const nt = sec && sec.kind === 'nt' ? sec.value : null, pw = sec && sec.kind === 'password' ? sec.value : '<PASS>';
@@ -376,6 +389,42 @@
         default:
           return null;
       }
+    }
+  }
+
+  /* Per step, the lines to copy, each labelled with the account that runs it:
+     [{who, label, command, inLoot, active, warn}] or null. Where the path
+     starts at a group (a DCSync or LAPS holder), every member that can log
+     in gets its own line - the member's Loot secret fills it, else '<PASS>'
+     shows; the Active cred comes first. A machine account without its hash
+     in Loot carries the chicken-and-egg warning. */
+  function stepCommandSets(G, p, env) {
+    env = env || {};
+    if (!p) return [];
+    const dc = env.dcIp || '$DC_IP';
+    const nameOf = i => {
+      const n = G.nodes[i];
+      if (n.type === 'User' || n.type === 'Computer') return n.sam || n.name;
+      return String(n.name || '').split('@')[0];
+    };
+    const hostOf = i => (env.ipFor && env.ipFor(i)) || String(G.nodes[i].name || '').toLowerCase();
+    const reset = new Set();
+    const line = (s, who, r) => {
+      const command = oneStep(G, s, who, env, r, dc, nameOf, hostOf);
+      if (!command) return null;
+      const inLoot = !!(env.secretFor && env.secretFor(who)) || r.has(who);
+      const n = G.nodes[who];
+      const warn = n.type === 'Computer' && !inLoot
+        ? `Needs ${nameOf(who)} machine-account hash - not substitutable from Loot unless you already own ${String(nameOf(who)).replace(/\$$/, '').toUpperCase()} (chicken-and-egg)` : '';
+      return {who, label: nameOf(who), command, inLoot, active: env.activeNode === who, warn};
+    };
+    return p.steps.map((s, k) => {
+      const a = actorOf(G, p, k);
+      if (isAccount(G, a)) { const l = line(s, a, reset); return l ? [l] : null; }
+      const members = [...G.membersOf(a)].filter(m => isAccount(G, m) && G.nodes[m].enabled !== false);
+      const lines = members.map(m => line(s, m, new Set())).filter(Boolean);
+      lines.sort((x, y) => (y.active - x.active) || (y.inLoot - x.inLoot) || (x.warn ? 1 : 0) - (y.warn ? 1 : 0) || x.label.localeCompare(y.label));
+      return lines.length ? lines : null;
     });
   }
 
@@ -387,7 +436,7 @@
     return result(q, q.run(G, ctx), ctx);
   }
 
-  const api = {QUERIES, NEXT, run, diagnose, collectWhy, stepCommands, DEFAULT_TEMPLATE};
+  const api = {QUERIES, NEXT, run, diagnose, collectWhy, stepCommands, stepCommandSets, DEFAULT_TEMPLATE};
   if (typeof module === 'object' && module.exports) module.exports = api;
   else (root.AtlasPaths = root.AtlasPaths || {}).queries = api;
 })(typeof window !== 'undefined' ? window : globalThis);
