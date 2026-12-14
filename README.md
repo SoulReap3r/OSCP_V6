@@ -30,6 +30,7 @@ A path that Certipy or BloodHound CE shows and Paths does not is out of scope, n
 4. **Owned is automatic.** An account counts as Owned when a usable domain or machine credential for it is in Loot. Matching ignores case and any `DOMAIN\` or `@domain` part.
    - **Local creds own nothing.** MS01's local Administrator is not `CORP\Administrator`.
    - **Crack-only hashes own nothing until cracked:** DCC2, NetNTLMv2, Kerberoast and AS-REP hashes.
+   - **A box with its proof captured owns its computer.** If the workbook has the proof/root flag for a box, that box's computer counts as Owned, matched by name (for example "IP 2 - MS01" is `ms01$`).
    - You can also tick **Owned** on any node by hand.
    - A cred added to Loot is Owned the next time the screen redraws. No re-import is needed.
 
@@ -45,7 +46,10 @@ A path that Certipy or BloodHound CE shows and Paths does not is out of scope, n
    - Unconstrained delegation computers
    - High-value targets
 
-   Each query ends in one line saying what it found or, when it finds nothing, the likely cause (for example "0 sessions in collection"). Each step of a path has a button for the Atlas card that does that step.
+   Each query ends in one line saying what it found or, when it finds nothing, the likely cause (for example "0 sessions in collection", or which hosts had no local-admin data and why). Each step of a path has a button for the Atlas card that does that step, and, where a one-liner exists, a copy-ready command.
+   - The command uses the real names and the acting account's secret from Loot: the cleartext password, otherwise the NT hash, otherwise a visible `'<PASS>'` to fill in.
+   - The box's IP comes from the workbook.
+   - A password reset earlier in the path carries forward to the steps after it.
 
    "Domain Admin" includes Domain Admins and Enterprise Admins membership, DCSync, and admin on a DC.
 
