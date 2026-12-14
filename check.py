@@ -528,6 +528,57 @@ def check_paths_queries(data):
      if hit else ok('every Atlas Paths query has its own test and every path-step card exists'))
 
 
+# 2026-12-14: Next Moves rules (paths/rules.json) stay exam-agnostic and tested:
+# every rule has a test titled '<id>: ...' in tests/paths/rules.test.js, uses
+# a condition rules.js knows, opens a card that exists, and no template holds a
+# lab's own value - a domain, host, user, IP - or $IP (the selected box; rules
+# use {target.ip}). Values come only from the state at render time.
+NEXT_LAB_WORDS = re.compile(r'oscp\.exam|corp\.local|celia|almeda|web_svc|sql_svc|mary\.williams|joe\.helpdesk|'
+                            r'\bms0\d\b|\bdc0\d\b|secura|tom_admin', re.I)
+NEXT_FQDN = re.compile(r'\b[a-z0-9-]+\.(local|exam|htb|lab|test|corp|internal|yzx)\b', re.I)
+NEXT_IP = re.compile(r'\b\d{1,3}(\.\d{1,3}){3}\b')
+
+
+def next_rule_gaps(data):
+    rf = os.path.join(HERE, 'paths', 'rules.json')
+    if not os.path.exists(rf):
+        return []
+    try:
+        rules = json.load(open(rf, encoding='utf-8'))
+    except ValueError as exc:
+        return [f'paths/rules.json does not parse: {exc}']
+    tests = open(os.path.join(HERE, 'tests', 'paths', 'rules.test.js'), encoding='utf-8').read()
+    engine = open(os.path.join(HERE, 'paths', 'rules.js'), encoding='utf-8').read()
+    conds = set(re.findall(r'^\s{4}(\w+)\(state', engine, re.M))
+    have = {i['id'] for i in data}
+    hit, ids = [], [r.get('id') for r in rules]
+    hit += [f'duplicate rule id {i}' for i in sorted({i for i in ids if ids.count(i) > 1})]
+    for r in rules:
+        rid = r.get('id', '?')
+        if not re.search(r"test\('" + re.escape(rid) + r":", tests):
+            hit.append(f"{rid}: no test titled '{rid}: ...' in tests/paths/rules.test.js")
+        if r.get('match') not in conds:
+            hit.append(f"{rid}: unknown condition {r.get('match')!r} (rules.js has {', '.join(sorted(conds))})")
+        if r.get('cardId') not in have:
+            hit.append(f"{rid}: cardId {r.get('cardId')!r} is not a card")
+        tpls = [r.get('text', ''), r.get('command', ''), r.get('commandNoCred', '') or ''] + list((r.get('textByResult') or {}).values())
+        for t in tpls:
+            for rx, why in ((NEXT_LAB_WORDS, 'a lab value'), (NEXT_FQDN, 'a domain name'), (NEXT_IP, 'an IP')):
+                m = rx.search(t)
+                if m:
+                    hit.append(f'{rid}: template holds {why} ({m.group(0)!r}) - use a token')
+            if re.search(r'\$IP\b', t):
+                hit.append(f'{rid}: $IP in a template - use {{target.ip}}')
+    return hit
+
+
+def check_next_rules(data):
+    hit = next_rule_gaps(data)
+    n = len(json.load(open(os.path.join(HERE, 'paths', 'rules.json')))) if os.path.exists(os.path.join(HERE, 'paths', 'rules.json')) else 0
+    (bad(f'{len(hit)} Next Moves rule problems', hit)
+     if hit else ok(f'all {n} Next Moves rules tested, exam-agnostic, on known conditions and real cards'))
+
+
 def check_impacket_dc_flags(data):
     hit = impacket_dc_flag_gaps(data)
     (bad(f'{len(hit)} DC-only impacket lines carry a flag the tool rejects (-target-ip/-target/-no-smb belong to @<target> tools)', hit)
@@ -785,6 +836,7 @@ def main():
     check_loot_paths(data)
     check_ad_no_cve_scan(data)
     check_paths_queries(data)
+    check_next_rules(data)
     check_linked_sections(data)
     check_windows_temp(data)
     check_tab_sections(data)
