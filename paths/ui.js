@@ -5,7 +5,8 @@
    queries, ui) the first time the tab opens and hands over a small host
    object, so nothing here reaches into app.js internals:
 
-     window.AtlasPathsHost = {creds(), boxes(), manual(), setManual(id, on|undefined),
+     window.AtlasPathsHost = {creds(), boxes(), secrets(), dcIp(), copy(text, node),
+       manual(), setManual(id, on|undefined),
        serverSync(), headers(), jumpToCard(id), notify(msg), sub(text)}
 
    Entry point: AtlasPaths.ui.render(container). */
@@ -209,6 +210,38 @@
     for (const s of p.steps) out.push(h('span', {class: 'paths-edge', text: `→ ${s.kind} →`}), h('span', {class: 'paths-hop', text: G.label(s.to)}));
     return h('div', {class: 'paths-chain'}, ...out);
   }
+  /* the env the step commands are filled from: DC IP, a box's IP by name,
+     the actor's secret from Loot (cleartext first, then an NT hash; a
+     crack-only hash is useless here) */
+  function cmdEnv() {
+    const hs = host();
+    const best = new Map();
+    for (const c of hs.secrets ? hs.secrets() : []) {
+      const k = String(c.kind || '').toLowerCase();
+      if (A.graph.CRACK_ONLY.has(k) || !c.secret) continue;
+      const i = G.accountOf(c);
+      if (i < 0) continue;
+      let v = String(c.secret).trim(), kind = k === 'password' ? 'password' : (k === 'ntlm' || k === 'hash') ? 'nt' : null;
+      if (kind === 'nt') { const m = /([0-9a-f]{32})$/i.exec(v); if (!m) continue; v = m[1].toLowerCase(); }
+      if (!kind) continue;
+      if (!best.has(i) || (kind === 'password' && best.get(i).kind !== 'password')) best.set(i, {kind, value: v});
+    }
+    const boxes = hs.boxes ? hs.boxes() : [];
+    return {dcIp: hs.dcIp ? hs.dcIp() : '', secretFor: i => best.get(i) || null,
+      ipFor: i => { const b = boxes.find(x => x.target && G.computerFor(x.name) === i); return b ? b.target : null; }};
+  }
+  function stepCommands(p) {
+    const cmds = A.queries.stepCommands(G, p, cmdEnv());
+    const out = [];
+    p.steps.forEach((s, k) => {
+      if (!cmds[k]) return;
+      const code = h('code', {class: 'paths-stepcode', text: cmds[k]});
+      const copy = h('button', {type: 'button', class: 'copy-btn paths-copy', onclick: e => { e.stopPropagation(); host().copy(cmds[k], copy); }}, 'Copy');
+      out.push(h('div', {class: 'paths-stepcmd'}, h('div', {class: 'paths-steplabel', text: `${s.kind} → ${G.label(s.to)}`}), h('div', {class: 'paths-stepline'}, code, copy)));
+    });
+    return out.length ? h('div', {class: 'paths-cmds'}, ...out) : null;
+  }
+
   function nextButtons(p) {
     const seen = new Set(), out = [];
     for (const s of p.steps) {
@@ -230,7 +263,8 @@
       h('div', {class: 'paths-row-head'}, h('b', {text: r.label}), r.detail ? h('span', {class: 'paths-detail', text: r.detail}) : null,
         ...(r.tags || []).filter(t => !(r.detail || '').toLowerCase().includes(t.toLowerCase())).map(t => h('span', {class: 'paths-tag', text: t}))),
       r.path && r.path.steps.length ? stepChips(r.path) : null,
-      r.path && r.path.steps.length ? nextButtons(r.path) : null));
+      r.path && r.path.steps.length ? nextButtons(r.path) : null,
+      r.path && r.path.steps.length ? stepCommands(r.path) : null));
     return h('section', {class: 'paths-results'},
       h('div', {class: 'paths-label', text: res.title}),
       h('p', {class: 'paths-summary' + (res.empty ? ' paths-empty-sum' : ''), role: 'status', text: res.summary}),

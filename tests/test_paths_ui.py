@@ -77,6 +77,11 @@ with atlas(960, 1400) as (page, js, qsa, texts, attrs, errors):
     cards = js("return [...document.querySelectorAll('.paths-card')].map(b=>b.dataset.card)")
     chk('path steps offer their cards: PsExec, then dump the logged-on user', cards[:2] == ['v3-ad-7', 'v3-sa-postwin'], str(cards))
 
+    code = js("return [...document.querySelectorAll('.paths-stepcode')].map(c=>c.textContent)")
+    chk('a copy-ready command under the AdminTo step: celia\'s NT hash from Loot, MS01\'s IP from the workbook',
+        code == ["impacket-psexec -hashes :31d6cfe0d16ae931b73c59d7e0c089c0 'corp.local'/'celia.almeda'@10.0.0.5"], str(code))
+    chk('each command has a Copy button', js("return document.querySelectorAll('.paths-stepcmd .paths-copy').length") == len(code))
+
     # ── all 13 queries render ──────────────────────────────────────────────────
     ids = js("return [...document.querySelectorAll('.paths-q')].map(b=>b.dataset.q)")
     chk('13 queries in the sidebar', len(ids) == 13, str(ids))

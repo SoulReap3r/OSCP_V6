@@ -2619,3 +2619,8 @@ body.tabs-side .tab-btn.drop-after,body.tabs-side .tab-branch.drop-after{box-sha
 .loot-paths-btn{font-size:var(--fs-xs);font-weight:600;padding:2px var(--s2);margin-right:var(--s2);border-radius:var(--r-sm);border:1px solid var(--c-ad);background:var(--c-ad-soft);color:var(--c-ad-deep);cursor:pointer;white-space:nowrap}
 .loot-paths-btn:hover{background:var(--c-ad);color:var(--on-accent)}
 .loot-acts .loot-spray-btn,.loot-acts .loot-paths-btn{display:block;width:100%;margin:0 0 2px;text-align:center}
+.paths-cmds{display:flex;flex-direction:column;gap:var(--s2);margin-top:var(--s3)}
+.paths-steplabel{font-family:var(--font-mono);font-size:var(--fs-2xs);color:var(--tx-3);margin-bottom:2px}
+.paths-stepline{display:flex;gap:var(--s2);align-items:flex-start}
+.paths-stepcode{flex:1;min-width:0;font-family:var(--font-mono);font-size:var(--fs-xs);background:var(--s-inv);color:var(--tx-inv);padding:var(--s2) var(--s3);border-radius:var(--r-sm);white-space:pre-wrap;word-break:break-all}
+.paths-copy{flex:0 0 auto}

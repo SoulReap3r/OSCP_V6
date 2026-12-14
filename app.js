@@ -1337,6 +1337,10 @@ function pathsHost(){
     creds:()=>loot().creds.map(c=>({user:c.user,scope:lootScope(c),domain:c.domain||'',kind:c.kind||c.type||''})),
     // every box, with whether its proof is captured: admin there owns its computer node
     boxes:()=>state.workspaces.map(w=>({name:w.name||'',target:w.target||'',role:w.role||'',root:!!(w.owned&&w.owned.root)})),
+    // the secrets, for the copy-ready step commands (filled the way every card fills <PASS>)
+    secrets:()=>loot().creds.map(c=>({user:c.user,scope:lootScope(c),domain:c.domain||'',kind:c.kind||c.type||'',secret:c.secret||''})),
+    dcIp:()=>((state.workspaces.find(w=>w.role==='dc')||{}).target||''),
+    copy:(t,node)=>copyText(t,node),
     manual:()=>pathsState().manual,
     setManual:(id,on)=>{const m=pathsState().manual;if(on===undefined)delete m[id];else m[id]=!!on;save()},
     serverSync:()=>serverSync,headers:apiHeaders,jumpToCard,notify,sub:t=>sub(t)};
