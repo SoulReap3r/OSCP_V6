@@ -219,6 +219,28 @@ test('step commands: every one generated on the fixture parses in bash and zsh',
   for (const c of cmds) for (const sh of ['bash', 'zsh']) execFileSync(sh, ['-n', '-c', c]);   // throws on a syntax error
 });
 
+test('hide default routes: path queries go around Domain Users and the built-in admin groups', () => {
+  const D = 'S-1-5-21-6-', u = (rid, name, aces) => ({ObjectIdentifier: D + rid, PrimaryGroupSID: D + '513', Properties: {name: name + '@L.LOCAL', enabled: true}, Aces: aces || []});
+  const ace = (rid, right) => ({PrincipalSID: D + rid, PrincipalType: rid === 513 ? 'Group' : 'User', RightName: right});
+  const g = Gr.build(P.parseFiles({
+    'u_users.json': {meta: {type: 'users', version: 5}, data: [
+      u(1100, 'ME'), u(1101, 'X', [ace(513, 'GenericAll')]),          // every domain user owns X: the default route
+      u(1102, 'Y', [ace(1100, 'ForceChangePassword')]), u(1103, 'W', [ace(1102, 'GenericAll')]), u(1104, 'Z', [ace(1103, 'GenericWrite')])]},
+    'g_groups.json': {meta: {type: 'groups', version: 5}, data: [
+      {ObjectIdentifier: D + '513', Properties: {name: 'DOMAIN USERS@L.LOCAL'}},
+      {ObjectIdentifier: D + '512', Properties: {name: 'DOMAIN ADMINS@L.LOCAL'}, Members: [{ObjectIdentifier: D + '1101', ObjectType: 'User'}, {ObjectIdentifier: D + '1104', ObjectType: 'User'}]}]}}));
+  const me = new Set([g.find('me')]);
+  assert.ok(g.defaultGroups().has(g.find('DOMAIN USERS@L.LOCAL')));
+  const all = Q.run('owned-to-da', g, {owned: me});
+  assert.equal(g.describe(all.rows[0].path), 'me -MemberOf-> DOMAIN USERS@L.LOCAL -GenericAll-> x -MemberOf-> DOMAIN ADMINS@L.LOCAL');
+  const hid = Q.run('owned-to-da', g, {owned: me, hideDefault: true});
+  assert.equal(g.describe(hid.rows[0].path), 'me -ForceChangePassword-> y -GenericAll-> w -GenericWrite-> z -MemberOf-> DOMAIN ADMINS@L.LOCAL');
+  assert.match(hid.summary, / \(default-group routes hidden\)$/);
+  assert.equal(Q.run('acl-to-da', g, {owned: me, hideDefault: true}).rows[0].path.cost, 3);
+  assert.equal(hid.hideable, true);
+  assert.equal(Q.run('dcsync', G, {owned, hideDefault: true}).hideable, false, 'non-path queries ignore the switch');
+});
+
 test('every NEXT step names a card or a hint', () => {
   for (const [k, v] of Object.entries(Q.NEXT)) assert.ok(v.card || v.hint, k);
 });

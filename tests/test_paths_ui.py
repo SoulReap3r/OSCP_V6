@@ -74,6 +74,26 @@ with atlas(960, 1400) as (page, js, qsa, texts, attrs, errors):
     chain = js("return document.querySelector('.paths-chain').textContent")
     chk('the path renders hop by hop', chain.startswith('celia.almeda→ MemberOf →IT SUPPORT@CORP.LOCAL→ AdminTo →ms01$→ HasSession →administrator'), chain)
     chk('the graph draws the path: 5 nodes, 4 edges', js("return AtlasPaths.ui.drawn()") == {'nodes': 5, 'edges': 4}, str(js("return AtlasPaths.ui.drawn()")))
+    nc = {x['label']: x['classes'] for x in js("return AtlasPaths.ui.nodeClasses()")}
+    chk('Owned is ticked, not just green', any(l.startswith('✓ celia.almeda') and 'owned' in c for l, c in nc.items()), str(nc))
+    chk('Domain Admins: big goal node labelled with its role', any(l.startswith('DOMAIN ADMINS@CORP.LOCAL') and l.endswith('Domain Admins') and 'goal' in c and 'hv' in c for l, c in nc.items()), str(nc))
+    chk('a Domain Admin member gets the thick red ring', any(l == 'administrator' and 'damember' in c for l, c in nc.items()), str(nc))
+    md = js("return AtlasPaths.ui.markdown()")
+    chk('Copy as markdown: title, summary, rows and the path',
+        md.startswith('### Shortest paths from Owned to Domain Admins\n\n1 of 1 Owned account can reach Domain Admin')
+        and '- **celia.almeda** - 4 hops\n  - `celia.almeda -MemberOf-> IT SUPPORT@CORP.LOCAL -AdminTo-> ms01$ -HasSession-> administrator -MemberOf-> DOMAIN ADMINS@CORP.LOCAL`' in md, md)
+    chk('the markdown button sits by the result heading', bool(js("return document.querySelector('.paths-res-head .paths-md')")))
+    chk('"Hide default routes" shows on a path query', bool(js("return document.querySelector('.paths-hide input')")))
+    js("document.querySelector('.paths-hide input').click()"); page.wait_for_timeout(200)
+    chk('ticking it reruns the query with default routes hidden', js("return document.querySelector('.paths-summary').textContent").endswith('(default-group routes hidden)'))
+    js("document.querySelector('.paths-hide input').click()"); page.wait_for_timeout(200)
+    chk('at 960px the queries are a dropdown and the graph gets the width',
+        js("return getComputedStyle(document.querySelector('.paths-queries')).display") == 'none'
+        and js("return getComputedStyle(document.querySelector('.paths-qselect')).display") == 'block'
+        and js("return document.querySelector('#paths-cy').getBoundingClientRect().width") > 550, str(js("return document.querySelector('#paths-cy').getBoundingClientRect().width")))
+    js("const s=document.querySelector('.paths-qselect');s.value='kerberoastable';s.dispatchEvent(new Event('change'))"); page.wait_for_timeout(200)
+    chk('the dropdown switches the query', js("return document.querySelector('.paths-res-head .paths-label').textContent").startswith('Kerberoastable'))
+    js("const s=document.querySelector('.paths-qselect');s.value='owned-to-da';s.dispatchEvent(new Event('change'))"); page.wait_for_timeout(200)
     cards = js("return [...document.querySelectorAll('.paths-card')].map(b=>b.dataset.card)")
     chk('path steps offer their cards: PsExec, then dump the logged-on user', cards[:2] == ['v3-ad-7', 'v3-sa-postwin'], str(cards))
 
@@ -110,9 +130,13 @@ with atlas(960, 1400) as (page, js, qsa, texts, attrs, errors):
     chk('and the owned count follows', '2 owned' in js("return document.querySelector('.paths-head').textContent"))
     js("document.querySelector('.paths-owned input').click()"); page.wait_for_timeout(250)
     chk('un-marking removes the mark again', js("return Object.keys(state.paths.manual).length") == 0)
-    js("[...document.querySelectorAll('.paths-actions button')].find(b=>b.textContent.includes('from here to Domain Admins')).click()"); page.wait_for_timeout(200)
-    chk('"from here to Domain Admins" runs from the selected node',
+    js("document.querySelector('.paths-run-here').click()"); page.wait_for_timeout(200)
+    chk('"Paths from this node to Domain Admins" runs from the clicked node',
         js("return document.querySelector('.paths-summary').textContent") == 'web_svc reaches Domain Admin in 4 hops')
+    chk('... and switches the active query heading and the target input to that node',
+        js("return document.querySelector('.paths-res-head .paths-label').textContent") == 'Paths from web_svc to Domain Admins'
+        and js("return document.querySelector('.paths-search').value") == 'web_svc'
+        and js("return document.querySelector('.paths-qselect').value") == '', js("return document.querySelector('.paths-res-head .paths-label').textContent"))
 
     # ── target picker ─────────────────────────────────────────────────────────
     js("const i=document.querySelector('.paths-search');i.value='ms02$';i.dispatchEvent(new Event('change'))"); page.wait_for_timeout(200)
@@ -176,14 +200,32 @@ with atlas(960, 1400) as (page, js, qsa, texts, attrs, errors):
     js("AtlasPaths.ui.reset();setPage('paths')")
     page.wait_for_function("document.querySelector('.paths-results')", timeout=10000)
 
-    # ── a collection without sessions: the banner, the diagnosis ──────────────
+    # ── merge: the same domain again adds, never loses ───────────────────────
+    page.set_input_files('#paths-body input[type=file]', no_sessions_zip()); page.wait_for_timeout(1500)
+    note = js("return document.getElementById('notice').textContent")
+    chk('a second zip of the same domain merges: "added 0 users, 0 computers, 0 edges"',
+        'merged paths-nosessions.zip with paths-ce.zip (added 0 users, 0 computers, 0 edges)' in note, note)
+    chk('the merged graph keeps the first zip\'s sessions - no banner',
+        '85 relationships' in js("return document.querySelector('.paths-head').textContent")
+        and not js("return !!document.querySelector('.paths-session-banner')"))
+    chk('the head names both zips', 'merged: paths-ce.zip + paths-nosessions.zip' in js("return document.querySelector('.paths-head').textContent"))
+
+    # ── a collection without sessions, imported fresh: the banner, the diagnosis ─
+    js("document.querySelector('.paths-fresh').click()")   # sets fresh mode and opens the picker; the file is fed below
     page.set_input_files('#paths-body input[type=file]', no_sessions_zip())
     page.wait_for_function("[...document.querySelectorAll('.paths-banner')].some(b=>b.textContent.includes('Session collection empty'))", timeout=10000)
     ban = js("return [...document.querySelectorAll('.paths-banner')].map(b=>b.textContent).join('|')")
     chk('0 sessions: the yellow banner, word for word',
         'Session collection empty - re-run bloodhound-python with admin (SessionLoop) to unlock HasSession paths. Current import will miss lateral-via-logged-in-user routes.' in ban)
-    chk('the newer zip replaced the older one', 'paths-nosessions.zip' in js("return document.querySelector('.paths-head').textContent"))
+    chk('"Clear and import fresh" replaced the graph', 'paths-nosessions.zip' in js("return document.querySelector('.paths-head').textContent")
+        and 'merged:' not in js("return document.querySelector('.paths-head').textContent"))
     chk('the import still works - results show under the banner', bool(js("return document.querySelector('.paths-summary').textContent")))
+    js("document.querySelector('.paths-session-banner .paths-x').click()"); page.wait_for_timeout(200)
+    js("document.querySelector('.paths-q[data-q=\"dcsync\"]').click()"); page.wait_for_timeout(200)
+    chk('× closes the banner and it stays closed across queries', not js("return !!document.querySelector('.paths-session-banner')"))
+    page.reload(); page.wait_for_timeout(2500); js("setPage('paths')")
+    page.wait_for_function("document.querySelector('.paths-results')", timeout=10000)
+    chk('... and after a reload, for this import', not js("return !!document.querySelector('.paths-session-banner')"))
 
     # ── switch off ────────────────────────────────────────────────────────────
     js("setPage('loot')")

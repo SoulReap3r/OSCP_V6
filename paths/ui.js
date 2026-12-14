@@ -17,7 +17,8 @@
   const SESSION_BANNER = 'Session collection empty - re-run bloodhound-python with admin (SessionLoop) to unlock HasSession paths. Current import will miss lateral-via-logged-in-user routes.';
 
   let parsed = null, G = null, fetched = false, fetching = null;
-  const view = {query: 'owned-to-da', target: -1, selected: -1, result: null, adhoc: null, edge: null};
+  const view = {query: 'owned-to-da', target: -1, selected: -1, result: null, adhoc: null, edge: null, hideDefault: false};
+  const BANNER_KEY = 'oscp-atlas-paths-banner-closed';   // importedAt of the import whose banner was closed
   let cy = null;
 
   const host = () => root.AtlasPathsHost;
@@ -71,14 +72,20 @@
     Object.assign(view, {result: null, adhoc: null, selected: -1, target: -1, edge: null});
   }
 
-  async function importZip(file, container) {
+  /* A second zip of the same domain merges by object id (a collection from
+     inside a box adds its sessions to the first); fresh = replace. */
+  async function importZip(file, container, fresh) {
     try {
       const p = await A.parser.parseZip(await file.arrayBuffer(), {name: file.name});
       if (!p.counts.users && !p.counts.computers) throw new Error('no BloodHound users or computers in ' + file.name);
-      await storeGraph(p);
-      setGraph(p);
+      const m = fresh ? {graph: p, mode: 'replaced'} : A.parser.mergeGraphs(parsed, p);
+      await storeGraph(m.graph);
+      setGraph(m.graph);
       fetched = true;
-      host().notify(`Paths: ${p.counts.users} users, ${p.counts.computers} computers, ${p.counts.edges} relationships imported from ${file.name}`);
+      const c = m.graph.counts;
+      host().notify(m.mode === 'merged'
+        ? `Paths: merged ${file.name} with ${m.mergedWith || 'the earlier import'} (added ${m.added.users} users, ${m.added.computers} computers, ${m.added.edges} edges) - now ${c.users} users, ${c.computers} computers, ${c.edges} relationships`
+        : `Paths: ${c.users} users, ${c.computers} computers, ${c.edges} relationships imported from ${file.name}` + (m.reason === 'domain changed' ? ' - replaced, domain changed' : ''));
     } catch (e) {
       host().notify('Paths import failed: ' + e.message);
     }
@@ -90,13 +97,13 @@
   /* ---- the query to show ---- */
   function result() {
     if (view.adhoc) return view.adhoc;
-    return A.queries.run(view.query, G, {owned: owned().set, target: view.target});
+    return A.queries.run(view.query, G, {owned: owned().set, target: view.target, hideDefault: view.hideDefault});
   }
   function fromHereToDA(i) {
     const p = G.shortest([i], G.takeover());
     if (p) for (const s of p.steps) s.next = A.queries.NEXT[s.kind] || null;
     const ctx = {owned: new Set([i])};
-    return {id: 'here-to-da', title: `From ${G.label(i)} to Domain Admin`, empty: !p,
+    return {id: 'here-to-da', title: `Paths from ${G.label(i)} to Domain Admins`, empty: !p,
       summary: p ? `${G.label(i)} reaches Domain Admin in ${p.cost} hop${p.cost === 1 ? '' : 's'}`
         : `No path from ${G.label(i)} to Domain Admin. ` + A.queries.DEFAULT_TEMPLATE.replace('%CAUSES%', A.queries.diagnose(G, ctx).join(' / ')),
       rows: [{node: i, label: G.label(i), path: p, detail: p ? `${p.cost} hops` : 'no path'}], paths: p ? [p] : [], highlight: p ? p.nodes : [i]};
@@ -110,9 +117,13 @@
       fetchGraph().then(() => render(container), e => container.replaceChildren(h('p', {class: 'paths-banner paths-warn', text: 'Could not load the graph: ' + e.message})));
       return;
     }
+    let fresh = false;
     const file = h('input', {type: 'file', accept: '.zip,application/zip', hidden: true,
-      onchange: e => { const f = e.target.files[0]; if (f) importZip(f, container); }});
-    const importBtn = h('button', {class: 'config-btn paths-import', type: 'button', onclick: () => file.click()}, 'Import BloodHound zip');
+      onchange: e => { const f = e.target.files[0]; if (f) importZip(f, container, fresh); }});
+    const importBtn = h('button', {class: 'config-btn paths-import', type: 'button', title: 'A zip of the same domain merges into this one',
+      onclick: () => { fresh = false; file.click(); }}, 'Import BloodHound zip');
+    const freshBtn = h('button', {class: 'config-btn paths-fresh', type: 'button', title: 'Forget the current graph and load only this zip',
+      onclick: () => { fresh = true; file.click(); }}, 'Clear and import fresh');
     const kids = [];
     if (!G) {
       kids.push(h('div', {class: 'paths-head'}, h('span', {class: 'paths-meta', text: 'No BloodHound data imported yet.'}), importBtn, file),
@@ -130,13 +141,20 @@
     kids.push(h('div', {class: 'paths-head'},
       h('span', {class: 'paths-meta'},
         h('b', {text: parsed.source && parsed.source.name || 'BloodHound import'}),
+        (parsed.source && (parsed.source.merged || []).length > 1) ? ` (merged: ${parsed.source.merged.join(' + ')})` : '',
         ` · ${when.toLocaleString()} · ${parsed.counts.users} users, ${parsed.counts.computers} computers, ${parsed.counts.edges} relationships · `,
         h('span', {class: 'paths-owned-count', text: `${o.set.size} owned`})),
-      importBtn, clear, file));
+      importBtn, freshBtn, clear, file));
 
     const sessions = G.edges.filter(e => e[2] === G.K.HasSession).length;
     if (!sessions) {
-      kids.push(h('div', {class: 'paths-banner paths-warn', role: 'status', text: SESSION_BANNER}));
+      let closed = '';
+      try { closed = localStorage.getItem(BANNER_KEY) || ''; } catch (e) { /* private mode */ }
+      if (closed !== String(parsed.importedAt)) {
+        kids.push(h('div', {class: 'paths-banner paths-warn paths-session-banner', role: 'status'}, h('span', {text: SESSION_BANNER}),
+          h('button', {type: 'button', class: 'paths-x', title: 'Hide until the next import', 'aria-label': 'Hide this banner',
+            onclick: () => { try { localStorage.setItem(BANNER_KEY, String(parsed.importedAt)); } catch (e) { /* ignore */ } render(container); }}, '×')));
+      }
       // and where the collector says why, name the hosts
       const failed = G.nodes.map((n, i) => i).filter(i => G.nodes[i].type === 'Computer' && /^failed/.test((G.nodes[i].collect || {}).sessions || ''));
       if (failed.length) kids.push(h('div', {class: 'paths-banner paths-note',
@@ -145,12 +163,19 @@
     for (const w of parsed.warnings || []) kids.push(h('div', {class: 'paths-banner paths-note', text: w}));
 
     const res = view.result = result();
-    kids.push(h('div', {class: 'paths-grid'}, querySide(container), h('div', {class: 'paths-canvas-wrap'}, targetPicker(container), h('div', {class: 'paths-canvas', id: 'paths-cy'})), infoPanel(container, o)));
+    kids.push(h('div', {class: 'paths-grid'}, querySide(container), h('div', {class: 'paths-canvas-wrap'}, queryDropdown(container), targetPicker(container), h('div', {class: 'paths-canvas', id: 'paths-cy'})), infoPanel(container, o)));
     kids.push(resultsPanel(container, res));
     container.replaceChildren(...kids);
     draw(res, o, container);
   }
 
+  /* below 1100px the list becomes a dropdown over the canvas (CSS decides) */
+  function queryDropdown(container) {
+    const sel = h('select', {class: 'paths-qselect', 'aria-label': 'Query', onchange: e => { view.query = e.target.value; view.adhoc = null; view.edge = null; render(container); }},
+      view.adhoc ? h('option', {value: '', selected: true, text: view.adhoc.title}) : null,
+      ...A.queries.QUERIES.map(q => h('option', {value: q.id, selected: !view.adhoc && view.query === q.id, text: q.title})));
+    return sel;
+  }
   function querySide(container) {
     return h('nav', {class: 'paths-queries', 'aria-label': 'Queries'},
       h('div', {class: 'paths-label', text: 'Queries'}),
@@ -199,7 +224,7 @@
       flags.length ? h('div', {class: 'paths-flags'}, ...flags) : null,
       h('div', {class: 'paths-actions'},
         h('button', {type: 'button', class: 'config-btn', onclick: () => { view.target = i; view.query = 'owned-to-target'; view.adhoc = null; render(container); }}, 'Shortest path from Owned to here'),
-        h('button', {type: 'button', class: 'config-btn', onclick: () => { view.adhoc = fromHereToDA(i); render(container); }}, 'Shortest path from here to Domain Admins')),
+        h('button', {type: 'button', class: 'config-btn paths-run-here', onclick: () => { view.target = i; view.adhoc = fromHereToDA(i); render(container); }}, 'Paths from this node to Domain Admins')),
       n.type !== 'Computer' ? list('Local admin on', [...adminOn].map(G.label)) : null,
       list('Member of', [...G.groupsOf(i)].map(G.label)),
       list('Rights over others', rights));
@@ -257,6 +282,17 @@
     return out.length ? h('div', {class: 'paths-next'}, ...out) : null;
   }
 
+  /* the result pane as markdown, for the report */
+  function markdown(res) {
+    res = res || view.result;
+    if (!res) return '';
+    const out = [`### ${res.title}`, '', res.summary, ''];
+    for (const r of res.rows) {
+      out.push(`- **${r.label}**` + (r.detail ? ` - ${r.detail}` : ''));
+      if (r.path && r.path.steps.length) out.push('  - `' + G.describe(r.path) + '`');
+    }
+    return out.join('\n').replace(/\n+$/, '') + '\n';
+  }
   function resultsPanel(container, res) {
     const rows = res.rows.slice(0, 200).map(r => h('li', {class: 'paths-row' + (r.node === view.selected ? ' on' : ''),
       onclick: e => { if (e.target.closest('button,code')) return; if (r.node !== undefined) { view.selected = r.node; render(container); } }},
@@ -265,8 +301,12 @@
       r.path && r.path.steps.length ? stepChips(r.path) : null,
       r.path && r.path.steps.length ? nextButtons(r.path) : null,
       r.path && r.path.steps.length ? stepCommands(r.path) : null));
+    const md = h('button', {type: 'button', class: 'copy-btn paths-md', title: 'Copy the title, summary and rows as markdown for the report',
+      onclick: () => host().copy(markdown(res), md)}, 'Copy as markdown');
+    const hide = res.hideable ? h('label', {class: 'paths-hide', title: 'Steer paths around Domain Users, Authenticated Users, Everyone and the built-in admin / operator groups, so only a non-default ACL shows'},
+      h('input', {type: 'checkbox', checked: view.hideDefault, onchange: e => { view.hideDefault = e.target.checked; render(container); }}), ' Hide default routes') : null;
     return h('section', {class: 'paths-results'},
-      h('div', {class: 'paths-label', text: res.title}),
+      h('div', {class: 'paths-res-head'}, h('div', {class: 'paths-label', text: res.title}), hide, md),
       h('p', {class: 'paths-summary' + (res.empty ? ' paths-empty-sum' : ''), role: 'status', text: res.summary}),
       rows.length ? h('ol', {class: 'paths-rows'}, ...rows) : null,
       res.rows.length > 200 ? h('p', {class: 'paths-muted', text: `+${res.rows.length - 200} more rows`}) : null);
@@ -300,11 +340,17 @@
       rowsAt.set(c, r + 1);
       return vertical ? {x: r * 170, y: c * 85} : {x: c * 170, y: r * 62};
     };
+    const eaUsers = new Set(G.eaGroups().flatMap(g => [...G.membersOf(g)]));
+    /* importance at a glance: the goal is big and red, a DC wears a star,
+       protected groups are big and say their role, DA / EA members get a
+       thick red ring, Owned is green AND ticked (not colour alone) */
     const els = keep.map(n => {
-      const nd = G.nodes[n];
-      const cls = [nd.type.toLowerCase(), o.set.has(n) ? 'owned' : '', takeover.has(n) || daUsers.has(n) ? 'da' : '',
+      const nd = G.nodes[n], role = G.role(n), isOwned = o.set.has(n);
+      const cls = [nd.type.toLowerCase(), isOwned ? 'owned' : '', takeover.has(n) ? 'goal' : '', nd.isdc ? 'dc' : '',
+        role ? 'hv' : '', nd.type !== 'Group' && (daUsers.has(n) || eaUsers.has(n)) ? 'damember' : '',
         nd.hasspn && nd.sam !== 'krbtgt' && nd.enabled !== false ? 'roast' : '', n === view.target ? 'target' : '', n === view.selected ? 'sel' : ''].filter(Boolean).join(' ');
-      return {group: 'nodes', data: {id: 'n' + n, idx: n, label: G.label(n)}, classes: cls, position: res.paths.length ? pos(n) : undefined};
+      const label = (isOwned ? '✓ ' : '') + (nd.isdc ? '★ ' : '') + G.label(n) + (role ? `\n${role}` : '');
+      return {group: 'nodes', data: {id: 'n' + n, idx: n, label}, classes: cls, position: res.paths.length ? pos(n) : undefined};
     });
     const seen = new Set();
     for (const p of res.paths) for (const s of p.steps) {
@@ -319,17 +365,21 @@
       layout: res.paths.length ? {name: 'preset', fit: true, padding: 30} : {name: 'grid', fit: true, padding: 30, avoidOverlap: true},
       style: [
         {selector: 'node', style: {'label': 'data(label)', 'font-size': 11, 'color': ink, 'text-valign': 'bottom', 'text-margin-y': 4,
-          'background-color': cssVar('--idle', '#888'), 'width': 26, 'height': 26, 'border-width': 0, 'text-wrap': 'ellipsis', 'text-max-width': 130}},
+          'background-color': cssVar('--idle', '#888'), 'width': 26, 'height': 26, 'border-width': 0, 'text-wrap': 'wrap', 'text-max-width': 150, 'text-justification': 'center'}},
         {selector: 'node.user', style: {'shape': 'ellipse'}},
         {selector: 'node.computer', style: {'shape': 'round-rectangle'}},
         {selector: 'node.group', style: {'shape': 'hexagon', 'background-color': cssVar('--c-ref', '#6a46ad')}},
         {selector: 'node.domain', style: {'shape': 'star', 'width': 32, 'height': 32}},
         {selector: 'node.gpo, node.ou, node.container', style: {'shape': 'triangle'}},
         {selector: 'node.roast', style: {'background-color': cssVar('--warn', '#c08c16')}},
-        {selector: 'node.da', style: {'background-color': cssVar('--stop', '#b03a30')}},
+        {selector: 'node.hv', style: {'width': 36, 'height': 36, 'font-weight': 600}},
+        {selector: 'node.goal', style: {'background-color': cssVar('--stop', '#b03a30'), 'width': 38, 'height': 38, 'font-weight': 700}},
+        {selector: 'node.dc', style: {'width': 44, 'height': 44, 'font-size': 12, 'font-weight': 700}},
+        {selector: 'node.damember', style: {'border-width': 5, 'border-color': cssVar('--stop', '#b03a30')}},
         {selector: 'node.owned', style: {'background-color': cssVar('--ok', '#1f7a52')}},
         {selector: 'node.target', style: {'background-color': cssVar('--c-standalone', '#11697a')}},
-        {selector: 'node.sel', style: {'border-width': 3, 'border-color': cssVar('--brand-bright', '#c08c16')}},
+        {selector: 'node.sel', style: {'border-width': 3, 'border-color': cssVar('--brand-bright', '#c08c16'), 'border-style': 'double'}},
+        {selector: 'node.sel.damember', style: {'border-width': 6, 'border-color': cssVar('--stop', '#b03a30')}},
         {selector: 'edge', style: {'width': 2, 'line-color': line, 'target-arrow-color': line, 'target-arrow-shape': 'triangle', 'curve-style': 'bezier',
           'label': 'data(kind)', 'font-size': 10, 'color': ink, 'text-opacity': 0, 'text-background-color': cssVar('--s-1', '#fff'),
           'text-background-opacity': 0, 'text-background-padding': 2, 'text-rotation': 'autorotate'}},
@@ -369,7 +419,8 @@
     return true;
   }
 
-  const api = {render, SESSION_BANNER, leafFor, openFor,
+  const api = {render, SESSION_BANNER, leafFor, openFor, markdown: () => markdown(),
+    nodeClasses: () => (cy ? cy.nodes().map(n => ({label: n.data('label'), classes: n.classes()})) : []),
     ensure: () => fetchGraph(), ready: () => fetched, hasGraph: () => !!G,
     /* for tests and Loot: the current graph, owned set, and a direct import */
     graph: () => G, owned: () => (G ? owned() : null),

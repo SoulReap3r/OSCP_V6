@@ -82,12 +82,13 @@
   };
   const plural = (n, one, many) => `${n} ${n === 1 ? one : (many || one + 's')}`;
   const effUsers = (G, i) => (G.nodes[i].type === 'User' ? [i] : [...G.membersOf(i)].filter(m => G.nodes[m].type === 'User'));
-  function result(q, data) {
+  function result(q, data, ctx) {
     const rows = data.rows || [];
     const paths = data.paths || rows.map(r => r.path).filter(Boolean);
     const hl = new Set(data.highlight || rows.map(r => r.node).filter(n => n !== undefined));
     for (const p of paths) for (const n of p.nodes) hl.add(n);
-    return {id: q.id, title: q.title, empty: !!data.empty, summary: data.summary, rows, paths, highlight: [...hl]};
+    const hid = q.hideable && ctx && ctx.hideDefault ? ' (default-group routes hidden)' : '';
+    return {id: q.id, title: q.title, empty: !!data.empty, summary: data.summary + hid, rows, paths, highlight: [...hl], hideable: !!q.hideable};
   }
   /* attach the card to open to every step */
   function withCards(p) {
@@ -98,6 +99,10 @@
   /* shortest path from each Owned node to a target set */
   function fromOwned(G, ctx, targets, opts) {
     const rows = [];
+    if (ctx.hideDefault) {          // route around default groups (never around a target)
+      const tg = targets instanceof Set ? targets : new Set(targets);
+      opts = Object.assign({}, opts, {avoid: new Set([...G.defaultGroups()].filter(g => !tg.has(g)))});
+    }
     for (const o of ctx.owned || []) {
       const p = withCards(G.shortest([o], targets, opts));
       rows.push({node: o, label: G.label(o), path: p, detail: p ? `${plural(p.cost, 'hop')}` : 'no path'});
@@ -107,7 +112,7 @@
   }
 
   const QUERIES = [
-    {id: 'owned-to-da', title: 'Shortest paths from Owned to Domain Admins', needs: ['owned'],
+    {id: 'owned-to-da', hideable: true, title: 'Shortest paths from Owned to Domain Admins', needs: ['owned'],
       run(G, ctx) {
         const rows = fromOwned(G, ctx, G.takeover());
         const hit = rows.filter(r => r.path);
@@ -117,7 +122,7 @@
           `(DA, EA, DCSync or admin on a DC); shortest: ${best.label} in ${plural(best.path.cost, 'hop')}`};
       }},
 
-    {id: 'owned-to-target', title: 'Shortest path from Owned to a target', needs: ['owned', 'target'],
+    {id: 'owned-to-target', hideable: true, title: 'Shortest path from Owned to a target', needs: ['owned', 'target'],
       run(G, ctx) {
         const t = ctx.target;
         if (t === undefined || t < 0) return {empty: true, summary: 'Pick a target node (click one, or search) to find a path to it.'};
@@ -197,7 +202,7 @@
           `try each with an empty password (nxc smb $DC_IP -u users.txt -p '' --continue-on-success). The flag allows a blank password, it does not prove one.`};
       }},
 
-    {id: 'acl-to-da', title: 'ACL path to DA within 4 hops from any Owned', needs: ['owned'],
+    {id: 'acl-to-da', hideable: true, title: 'ACL path to DA within 4 hops from any Owned', needs: ['owned'],
       run(G, ctx) {
         const opts = {kinds: Gr.ACL_KINDS, free: ['MemberOf'], maxCost: 4};
         const rows = fromOwned(G, ctx, G.takeover(), opts);
@@ -207,7 +212,7 @@
         return {rows, summary: `${hit.length} of ${plural(rows.length, 'Owned account')} can reach Domain Admin by ACLs alone; fewest: ${hit[0].label} in ${plural(hit[0].path.cost, 'ACL hop')}`};
       }},
 
-    {id: 'forcechange-chains', title: 'ForceChangePassword chains to a high-value target', needs: ['owned'],
+    {id: 'forcechange-chains', hideable: true, title: 'ForceChangePassword chains to a high-value target', needs: ['owned'],
       run(G, ctx) {
         const hvUsers = new Set([...G.highValue()].filter(i => G.nodes[i].type === 'User'));
         const opts = {kinds: ['ForceChangePassword'], free: ['MemberOf']};
@@ -378,7 +383,8 @@
   function run(id, G, ctx) {
     const q = byId[id];
     if (!q) throw new Error('unknown query ' + id);
-    return result(q, q.run(G, ctx || {}));
+    ctx = ctx || {};
+    return result(q, q.run(G, ctx), ctx);
   }
 
   const api = {QUERIES, NEXT, run, diagnose, collectWhy, stepCommands, DEFAULT_TEMPLATE};

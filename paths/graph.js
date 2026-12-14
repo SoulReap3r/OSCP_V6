@@ -163,6 +163,32 @@
     for (const g of hvGroups) for (const m of membersOf(g)) hv.add(m);
     nodes.forEach((n, i) => { if (n.type === 'Domain' || n.isdc) hv.add(i); });
 
+    /* Groups whose rights every user (or every admin) has by default: Everyone,
+       Authenticated Users, Users, Pre-Windows 2000, Domain Users, Domain
+       Computers, and the built-in admin / operator groups. "Hide default
+       routes" steers paths around them, so only a non-default ACL shows. */
+    const defaultGroups = new Set(nodes.map((n, i) => {
+      if (n.type !== 'Group') return -1;
+      const id = n.id;
+      if (/(^|-)S-1-1-0$|(^|-)S-1-5-11$/i.test(id)) return i;
+      if (isBuiltin(id) && [544, 545, 548, 549, 550, 551, 554].includes(rid(id))) return i;
+      if (isDomainSid(id) && [513, 515].includes(rid(id))) return i;
+      return -1;
+    }).filter(i => i >= 0));
+
+    /* the role a protected group plays, by SID - an English label even when
+       the domain names its groups in another language */
+    const ROLE = {512: 'Domain Admins', 516: 'Domain Controllers', 518: 'Schema Admins', 519: 'Enterprise Admins'};
+    const BROLE = {544: 'Administrators', 548: 'Account Operators', 549: 'Server Operators', 550: 'Print Operators', 551: 'Backup Operators'};
+    function role(i) {
+      const n = nodes[i];
+      if (!n || n.type !== 'Group') return '';
+      if (/(^|-)S-1-5-9$/i.test(n.id)) return 'Enterprise DCs';
+      if (isDomainSid(n.id) && ROLE[rid(n.id)]) return ROLE[rid(n.id)];
+      if (isBuiltin(n.id) && BROLE[rid(n.id)]) return BROLE[rid(n.id)];
+      return '';
+    }
+
     const byRid = (r, builtin) => nodes.map((n, i) => (n.type === 'Group'
       && (builtin ? isBuiltin(n.id) : isDomainSid(n.id)) && rid(n.id) === r ? i : -1)).filter(i => i >= 0);
     const daGroups = byRid(512), eaGroups = byRid(519);
@@ -325,8 +351,9 @@
       nodes, kinds, edges, notes, source: parsed.source, counts: parsed.counts, importedAt: parsed.importedAt,
       out: i => OUT[i], in: i => IN[i], K,
       find, groupsOf, membersOf, accountOf, computerFor, owned, shortest, reach, pathFrom, label, describe,
-      isHighValue: i => hv.has(i), highValue: () => new Set(hv), hvGroups: () => new Set(hvGroups),
-      daGroups: () => daGroups.slice(), eaGroups: () => eaGroups.slice(), takeover: () => new Set(takeover)};
+      isHighValue: i => hv.has(i), role, highValue: () => new Set(hv), hvGroups: () => new Set(hvGroups),
+      daGroups: () => daGroups.slice(), eaGroups: () => eaGroups.slice(), takeover: () => new Set(takeover),
+      defaultGroups: () => new Set(defaultGroups)};
   }
 
   const api = {build, ACL_KINDS, CRACK_ONLY, splitUser, sameDomain};
