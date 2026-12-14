@@ -24,6 +24,8 @@ Shortest Owned -> Domain Admins (4 edges, unique):
   celia.almeda -MemberOf-> IT SUPPORT -AdminTo-> MS01 -HasSession-> Administrator -MemberOf-> DOMAIN ADMINS
 ACL route (5 edges, 2 ACL hops, longer so it never wins):
   celia -MemberOf-> IT SUPPORT -ForceChangePassword-> joe.helpdesk -MemberOf-> HELPDESK -WriteDacl-> TIER0 ADMINS -MemberOf-> DOMAIN ADMINS
+Who can DCSync: DOMAIN ADMINS, ENTERPRISE ADMINS, DOMAIN CONTROLLERS, svc_adsync (both rights),
+  backup_svc (AllExtendedRights), IT OPS ADMINS (GenericAll) - not HELPDESK (GetChanges only).
 """
 
 USERS = {
@@ -40,6 +42,7 @@ USERS = {
     'svc_adsync': (1111, {}),
     'gmsa_web$': (1112, {}),
     'legacy_user': (1113, {}),
+    'ops.lead': (1114, {}),
 }
 COMPUTERS = {
     'DC01': (1000, {'isdc': True, 'unconstraineddelegation': True, 'operatingsystem': 'Windows Server 2022 Standard'}, 516),
@@ -60,6 +63,16 @@ GROUPS = {
     'REMOTE ACCESS': (S(1205), []),
     'ADMINISTRATORS': (B(544), [('Administrator', 'User'), ('DOMAIN ADMINS', 'Group'), ('ENTERPRISE ADMINS', 'Group')]),
     'BACKUP OPERATORS': (B(551), [('backup_svc', 'User')]),
+    # the rest of the protected set, with two levels of nesting: ops.lead is in
+    # ACCOUNT OPERATORS and SERVER OPERATORS only through OPS LEADS -> OPS TEAM
+    'SCHEMA ADMINS': (S(518), [('Administrator', 'User')]),
+    'ACCOUNT OPERATORS': (B(548), [('OPS TEAM', 'Group')]),
+    'SERVER OPERATORS': (B(549), [('OPS TEAM', 'Group')]),
+    'PRINT OPERATORS': (B(550), [('ops.lead', 'User')]),
+    'OPS TEAM': (S(1206), [('OPS LEADS', 'Group')]),
+    'OPS LEADS': (S(1207), [('ops.lead', 'User')]),
+    # a non-admin group with GenericAll on the domain: that is DCSync too
+    'IT OPS ADMINS': (S(1208), [('legacy_user', 'User')]),
 }
 OUS = {'SERVERS': ('A1A1A1A1-0000-0000-0000-000000000001', ['MS01', 'MS02']),
        'DOMAIN CONTROLLERS': ('A1A1A1A1-0000-0000-0000-000000000002', ['DC01'])}
@@ -97,6 +110,7 @@ ACES = [
     (DOM, 'Domain', 'svc_adsync', 'User', 'GetChangesAll'),
     (DOM, 'Domain', 'HELPDESK', 'Group', 'GetChanges'),            # one of the two: NOT DCSync
     (DOM, 'Domain', 'backup_svc', 'User', 'AllExtendedRights'),
+    (DOM, 'Domain', 'IT OPS ADMINS', 'Group', 'GenericAll'),
 ]
 DELEGATE = {'sql_svc': [('DC01', 'Computer')]}          # constrained delegation
 ALLOWED_TO_ACT = {'MS01': [('MS02', 'Computer')]}        # RBCD: MS02$ may act on MS01

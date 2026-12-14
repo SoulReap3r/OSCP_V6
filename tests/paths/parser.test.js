@@ -24,10 +24,10 @@ function edgeSet(g) {
 }
 const byLabel = (g, l) => g.nodes.find(n => label(n) === l);
 
-test('both fixture formats parse: 12 users, 3 computers, 12 groups, 74 edges', async () => {
+test('both fixture formats parse: 13 users, 3 computers, 19 groups, 84 edges', async () => {
   for (const f of ['paths-ce.zip', 'paths-legacy.zip']) {
     const g = await load(f);
-    assert.deepEqual(g.counts, {users: 12, computers: 3, groups: 12, domains: 1, edges: 74}, f);
+    assert.deepEqual(g.counts, {users: 13, computers: 3, groups: 19, domains: 1, edges: 84}, f);
     assert.equal(g.nodes.filter(n => n.stub).length, 0, f + ': no stub nodes on a full collection');
     assert.deepEqual(g.warnings, [], f);
   }
@@ -105,7 +105,7 @@ test('partial collections: missing files, missing fields, junk - no crash', asyn
   // -c Default without computers.json: fewer edges, users and groups intact
   const noComp = Object.fromEntries(Object.entries(files).filter(([n]) => !n.endsWith('computers.json')));
   const g1 = P.parseFiles(noComp);
-  assert.equal(g1.counts.users, 12);
+  assert.equal(g1.counts.users, 13);
   assert.equal(g1.counts.computers, 0);
   assert.ok(!g1.edges.some(x => g1.kinds[x[2]] === 'AdminTo'));
   // computers referenced from OUs / ACEs become stubs, not errors
@@ -117,11 +117,11 @@ test('partial collections: missing files, missing fields, junk - no crash', asyn
     bare[n] = {meta: d.meta, data: d.data.map(o => ({ObjectIdentifier: o.ObjectIdentifier}))};
   }
   const g2 = P.parseFiles(bare);
-  assert.equal(g2.counts.users, 12);
+  assert.equal(g2.counts.users, 13);
   assert.equal(g2.edges.length, 0);
   // junk next to real files
   const g3 = P.parseFiles({...noComp, 'notes_users.json': '{not json', 'readme.txt': 'hi', 'x_users.json': '{}'});
-  assert.equal(g3.counts.users, 12);
+  assert.equal(g3.counts.users, 13);
   assert.ok(g3.warnings.some(w => w.startsWith('notes_users.json: not JSON')));
   // nothing at all
   const g4 = P.parseFiles({});
