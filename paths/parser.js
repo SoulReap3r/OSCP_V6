@@ -278,7 +278,60 @@
     return parseFiles(files, opts);
   }
 
-  const api = {EDGE_KINDS, parseFiles, parseZip};
+  /* Merge a newly imported graph into the one already loaded, by object id.
+     A node seen in both keeps the newer properties (a stub never overwrites
+     a described node, and a per-host collection result the new zip lacks
+     keeps the old one); edges and replication rights are the union, so a
+     second collection from inside a box adds its sessions to the first.
+     Returns {graph, mode: 'merged'|'replaced', added: {users, computers,
+     edges}}. A zip from another domain replaces instead of mixing two. */
+  function mergeGraphs(old, add) {
+    if (!old || !old.nodes) return {graph: add, mode: 'replaced', added: null};
+    const doms = g => new Set(g.nodes.filter(n => n.type === 'Domain' && !n.stub).map(n => n.id));
+    const od = doms(old), nd = doms(add);
+    if (od.size && nd.size && ![...nd].some(d => od.has(d))) return {graph: add, mode: 'replaced', reason: 'domain changed', added: null};
+    const nodes = old.nodes.map(n => Object.assign({}, n));
+    const index = new Map(nodes.map((n, i) => [n.id, i]));
+    const before = {users: 0, computers: 0};
+    for (const n of nodes) if (!n.stub) { if (n.type === 'User') before.users++; if (n.type === 'Computer') before.computers++; }
+    const map = add.nodes.map(n => {
+      let i = index.get(n.id);
+      if (i === undefined) { i = nodes.length; index.set(n.id, i); nodes.push(Object.assign({}, n)); return i; }
+      const cur = nodes[i];
+      if (n.stub && !cur.stub) return i;                              // a stub never overwrites a described node
+      const collect = cur.collect || n.collect ? Object.assign({}, cur.collect || {}) : undefined;
+      if (collect) for (const [k, v] of Object.entries(n.collect || {})) if (v && v !== 'absent') collect[k] = v;
+      nodes[i] = Object.assign({}, n);
+      if (collect) nodes[i].collect = collect;
+      return i;
+    });
+    const kinds = old.kinds.slice();
+    const kmap = add.kinds.map(k => { let j = kinds.indexOf(k); if (j < 0) { j = kinds.length; kinds.push(k); } return j; });
+    const edges = old.edges.map(e => e.slice());
+    const seen = new Set(edges.map(e => e.join(':')));
+    let addedEdges = 0;
+    for (const [s, d, k] of add.edges) {
+      const e = [map[s], map[d], kmap[k]], key = e.join(':');
+      if (!seen.has(key)) { seen.add(key); edges.push(e); addedEdges++; }
+    }
+    const repl = {};
+    for (const g of [old, add]) {
+      const m = g === old ? (i => i) : (i => map[i]);
+      for (const [dom, r] of Object.entries(g.repl || {})) {
+        const t = repl[dom] = repl[dom] || {GetChanges: [], GetChangesAll: []};
+        for (const right of ['GetChanges', 'GetChangesAll']) for (const i of r[right] || []) if (!t[right].includes(m(i))) t[right].push(m(i));
+      }
+    }
+    const count = t => nodes.filter(n => n.type === t && !n.stub).length;
+    const counts = {users: count('User'), computers: count('Computer'), groups: count('Group'), domains: count('Domain'), edges: edges.length};
+    const graph = Object.assign({}, add, {nodes, edges, kinds, repl, counts,
+      warnings: [...new Set([...(old.warnings || []), ...(add.warnings || [])])],
+      source: Object.assign({}, add.source, {merged: [...((old.source && old.source.merged) || [old.source && old.source.name].filter(Boolean)), add.source && add.source.name].filter(Boolean)})});
+    return {graph, mode: 'merged', mergedWith: old.source && old.source.name,
+      added: {users: counts.users - before.users, computers: counts.computers - before.computers, edges: addedEdges}};
+  }
+
+  const api = {EDGE_KINDS, parseFiles, parseZip, mergeGraphs};
   if (typeof module === 'object' && module.exports) module.exports = api;
   else (root.AtlasPaths = root.AtlasPaths || {}).parser = api;
 

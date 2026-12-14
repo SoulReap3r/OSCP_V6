@@ -177,3 +177,55 @@ test('performance: 500 users / 50 computers / ~10k edges parse in well under 1s'
   assert.ok(g.edges.length > 9000, String(g.edges.length));
   assert.ok(ms < 500, `${ms.toFixed(0)} ms for ${g.edges.length} edges`);
 });
+
+// ── merge: a second zip of the same domain adds to the first ────────────────
+async function variant(f, edit) {
+  const files = await unzip(f);
+  for (const n of Object.keys(files)) {
+    const d = JSON.parse(files[n].replace(/^\uFEFF/, ''));
+    edit(d.meta.type, d);
+    files[n] = d;
+  }
+  return P.parseFiles(files);
+}
+test('merge: same domain - edges are the union, a later collection adds its sessions', async () => {
+  const lowpriv = await variant('paths-ce.zip', (t, d) => { if (t === 'computers') for (const c of d.data) { c.Sessions = {Collected: true, Results: []}; c.LocalGroups = []; } });
+  const full = await load('paths-ce.zip');
+  const m = P.mergeGraphs(lowpriv, full);
+  assert.equal(m.mode, 'merged');
+  assert.deepEqual([...edgeSet(m.graph)].sort(), [...edgeSet(full)].sort());
+  assert.deepEqual(m.added, {users: 0, computers: 0, edges: full.edges.length - lowpriv.edges.length});
+  assert.ok(m.added.edges > 0 && edgeSet(m.graph).has('ms01$ -HasSession-> administrator'));
+  // the other way round loses nothing either: the first zip's sessions stay
+  const back = P.mergeGraphs(full, lowpriv);
+  assert.deepEqual([...edgeSet(back.graph)].sort(), [...edgeSet(full)].sort());
+  assert.equal(back.added.edges, 0);
+  assert.deepEqual(m.graph.source.merged, ['paths-ce.zip'], 'the merged-from list names each zip');
+  assert.deepEqual(back.graph.source.merged, ['paths-ce.zip']);
+});
+
+test('merge: newer properties win, a stub never overwrites, collect results are kept', async () => {
+  const full = await load('paths-ce.zip');
+  const newer = await variant('paths-ce.zip', (t, d) => {
+    if (t === 'users') for (const u of d.data) if (u.Properties.samaccountname === 'web_svc') u.Properties.description = 'rotated 2026-12-14';
+    if (t === 'computers') d.data = [];                      // users-only second collection: computers become stubs
+  });
+  const m = P.mergeGraphs(full, newer);
+  const n = m.graph.nodes.find(x => x.sam === 'web_svc');
+  assert.equal(n.description, 'rotated 2026-12-14');
+  const ms01 = m.graph.nodes.find(x => x.sam === 'ms01$');
+  assert.ok(!ms01.stub && ms01.os, 'MS01 keeps its description from the first zip');
+  assert.equal(ms01.collect.sessions, 'ok');
+  assert.equal(m.graph.counts.computers, 3);
+});
+
+test('merge: another domain replaces instead of mixing', async () => {
+  const full = await load('paths-ce.zip');
+  const other = P.parseFiles({'d_domains.json': {meta: {type: 'domains', version: 5}, data: [{ObjectIdentifier: 'S-1-5-21-9', Properties: {name: 'OTHER.LOCAL'}}]},
+    'u_users.json': {meta: {type: 'users', version: 5}, data: [{ObjectIdentifier: 'S-1-5-21-9-1100', Properties: {name: 'X@OTHER.LOCAL'}}]}});
+  const m = P.mergeGraphs(full, other);
+  assert.equal(m.mode, 'replaced');
+  assert.equal(m.reason, 'domain changed');
+  assert.equal(m.graph, other);
+  assert.equal(P.mergeGraphs(null, full).mode, 'replaced');
+});
