@@ -56,13 +56,21 @@
     if (!sessions) causes.push('0 sessions in collection');
     const memberServers = G.nodes.map((n, i) => i).filter(i => G.nodes[i].type === 'Computer' && !G.nodes[i].isdc && !G.nodes[i].stub);
     if (memberServers.length && !memberServers.some(c => G.in(c).some(([, k]) => k === G.K.AdminTo)))
-      causes.push('no local-admin data for member servers');
+      causes.push(`no local-admin data for member servers (${memberServers.slice(0, 4).map(c => `${G.label(c)}: ${collectWhy(G, c, 'admins')}`).join(', ')}${memberServers.length > 4 ? ', ...' : ''})`);
     if (owned.size) {
       const rights = [...owned].some(o => [o, ...G.groupsOf(o)].some(x => G.out(x).some(([, k]) => k !== G.K.MemberOf)));
       if (!rights) causes.push('Owned users have no privileges');
     }
     causes.push('path goes through a box not an ACL');
     return causes;
+  }
+  /* one computer's collection result in words (parser.js collectState) */
+  function collectWhy(G, c, what) {
+    const st = (G.nodes[c].collect || {})[what] || 'absent';
+    if (st === 'ok') return 'only local accounts in it';   // asked only where no domain principal came back
+    if (st === 'empty') return 'collected but empty';
+    if (st === 'absent') return 'not collected';
+    return st.replace(/^failed: /, '');
   }
   const noPath = (G, ctx, lead) => (lead ? lead + ' ' : '') + DEFAULT_TEMPLATE.replace('%CAUSES%', diagnose(G, ctx).join(' / '));
 
@@ -146,7 +154,8 @@
           const eff = new Set(direct.flatMap(p => effUsers(G, p)));
           const owned = [...eff].filter(u => ctx.owned && ctx.owned.has(u));
           rows.push({node: c, label: G.label(c), tags: owned.length ? ['owned admin'] : [],
-            detail: direct.length ? `${list(G, direct, 6)} -> ${plural(eff.size, 'user')}` + (owned.length ? `; Owned: ${list(G, owned)}` : '') : 'no local-admin data'});
+            detail: direct.length ? `${list(G, direct, 6)} -> ${plural(eff.size, 'user')}` + (owned.length ? `; Owned: ${list(G, owned)}` : '')
+              : `no local-admin data (${collectWhy(G, c, 'admins')})`});
         }
         if (!withData) return {empty: true, rows, summary: 'No local-admin data: bloodhound-python as a low-priv user cannot read local groups on Server 2016+. Collect with SharpHound as admin on the box, or check by hand: nxc smb <ip> -u <user> -p <pass> (Pwn3d!).'};
         const ownedHits = rows.filter(r => r.tags.length).length;
@@ -293,7 +302,7 @@
     return result(q, q.run(G, ctx || {}));
   }
 
-  const api = {QUERIES, NEXT, run, diagnose, DEFAULT_TEMPLATE};
+  const api = {QUERIES, NEXT, run, diagnose, collectWhy, DEFAULT_TEMPLATE};
   if (typeof module === 'object' && module.exports) module.exports = api;
   else (root.AtlasPaths = root.AtlasPaths || {}).queries = api;
 })(typeof window !== 'undefined' ? window : globalThis);

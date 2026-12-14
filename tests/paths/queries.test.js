@@ -52,7 +52,7 @@ test('owned-to-da: the hand-worked 4-hop path, with the card for each step', () 
   // empty: the diagnostic names what the collection lacks
   const e = run('owned-to-da', {owned: new Set([I('web_svc')])}, bare);   // celia still has her ACL route; web_svc only had a box route
   assert.equal(e.empty, true);
-  assert.match(e.summary, /^No path found\. Likely cause: 0 sessions in collection \/ no local-admin data for member servers \/ path goes through a box not an ACL\. Dump credentials from compromised boxes and re-import\.$/);
+  assert.equal(e.summary, 'No path found. Likely cause: 0 sessions in collection / no local-admin data for member servers (ms01$: not collected, ms02$: not collected) / path goes through a box not an ACL. Dump credentials from compromised boxes and re-import.');
   const none = run('owned-to-da', {owned: new Set()});
   assert.match(none.summary, /no Owned users \(add a domain cred to Loot or Mark Owned\)/);
   const nopriv = run('owned-to-da', {owned: new Set([I('mary.williams')])}, bare);
@@ -81,7 +81,7 @@ test('local-admin: who is admin where, Owned flagged, missing data said', () => 
   const ms01 = r.rows.find(x => x.label === 'ms01$');
   assert.match(ms01.detail, /-> 4 users; Owned: celia\.almeda/);
   assert.deepEqual(ms01.tags, ['owned admin']);
-  assert.equal(r.rows.find(x => x.label === 'dc01$').detail, 'no local-admin data');
+  assert.equal(r.rows.find(x => x.label === 'dc01$').detail, 'no local-admin data (only local accounts in it)');
   assert.equal(r.summary, 'Local-admin data for 2 of 3 computers; Owned users are admin on 1 computer - 1 without data (check them with nxc)');
   const e = run('local-admin', {}, bare);
   assert.equal(e.empty, true);
@@ -169,6 +169,22 @@ test('high-value: protected groups, nested members, Owned flagged', () => {
   const r = run('high-value', {owned: new Set([I('backup_svc')])});
   assert.match(r.summary, /^9 protected groups, 5 high-value accounts .* - Owned: backup_svc$/);
   assert.match(r.rows.find(x => x.label === 'ACCOUNT OPERATORS@CORP.LOCAL').detail, /1 member: ops\.lead/);
+});
+
+test('collection gaps per host: failed, empty, unreachable, absent', () => {
+  const D = 'S-1-5-21-2-';
+  const g = Gr.build(P.parseFiles({'c_computers.json': {meta: {type: 'computers', version: 5}, data: [
+    {ObjectIdentifier: D + '1101', Properties: {name: 'A.L.LOCAL'}, LocalAdmins: {Collected: false, FailureReason: 'StatusAccessDenied', Results: []}, Sessions: {Collected: true, Results: []}},
+    {ObjectIdentifier: D + '1102', Properties: {name: 'B.L.LOCAL'}, LocalAdmins: {Collected: true, Results: []}},
+    {ObjectIdentifier: D + '1103', Properties: {name: 'C.L.LOCAL'}, Status: {Connectable: false, Error: 'PortNotOpen'}},
+    {ObjectIdentifier: D + '1104', Properties: {name: 'D.L.LOCAL'}}]}}));
+  const why = n => Q.collectWhy(g, g.find(n), 'admins');
+  assert.deepEqual(['a$', 'b$', 'c$', 'd$'].map(why), ['StatusAccessDenied', 'collected but empty', 'PortNotOpen', 'not collected']);
+  assert.equal(Q.collectWhy(g, g.find('a$'), 'sessions'), 'collected but empty');
+  const r = Q.run('local-admin', g, {owned: new Set()});
+  assert.match(r.summary, /^No local-admin data/);
+  assert.equal(r.rows.find(x => x.label === 'a$').detail, 'no local-admin data (StatusAccessDenied)');
+  assert.match(Q.run('owned-to-da', g, {owned: new Set()}).summary, /no local-admin data for member servers \(a\$: StatusAccessDenied, b\$: collected but empty, c\$: PortNotOpen, d\$: not collected\)/);
 });
 
 test('every NEXT step names a card or a hint', () => {

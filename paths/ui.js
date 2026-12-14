@@ -134,7 +134,13 @@
       importBtn, clear, file));
 
     const sessions = G.edges.filter(e => e[2] === G.K.HasSession).length;
-    if (!sessions) kids.push(h('div', {class: 'paths-banner paths-warn', role: 'status', text: SESSION_BANNER}));
+    if (!sessions) {
+      kids.push(h('div', {class: 'paths-banner paths-warn', role: 'status', text: SESSION_BANNER}));
+      // and where the collector says why, name the hosts
+      const failed = G.nodes.map((n, i) => i).filter(i => G.nodes[i].type === 'Computer' && /^failed/.test((G.nodes[i].collect || {}).sessions || ''));
+      if (failed.length) kids.push(h('div', {class: 'paths-banner paths-note',
+        text: 'Session collection failed on: ' + failed.slice(0, 8).map(c => `${G.label(c)} (${A.queries.collectWhy(G, c, 'sessions')})`).join(', ') + (failed.length > 8 ? ', ...' : '')}));
+    }
     for (const w of parsed.warnings || []) kids.push(h('div', {class: 'paths-banner paths-note', text: w}));
 
     const res = view.result = result();

@@ -147,6 +147,8 @@
         }
 
         if (type === 'Computer') {
+          const n = nodes[index.get(id)];
+          n.collect = {admins: collectState(o, 'admins'), sessions: collectState(o, 'sessions')};
           for (const f of SESSION_FIELDS) {
             for (const s of results(o[f])) {
               const u = s && (s.UserSID || s.UserId || s.UserSid);
@@ -214,6 +216,24 @@
       nodes, edges, repl, warnings,
       counts: {users: count('User'), computers: count('Computer'), groups: count('Group'),
         domains: count('Domain'), edges: edges.length}};
+  }
+
+  /* What the collector managed on one computer, so an empty answer can say
+     why per host: 'ok' (data), 'empty' (collected, nothing in it), 'failed:
+     <reason>' (FailureReason, or CE Status not connectable), 'absent' (the
+     field is not in the file - not collected at all, e.g. -c DCOnly). */
+  function collectState(o, what) {
+    const st = o.Status;
+    if (st && typeof st === 'object' && st.Connectable === false) return 'failed: ' + (st.Error || 'not connectable');
+    let fields;
+    if (what === 'admins') {
+      const lg = (o.LocalGroups || []).find(g => /-544$/.test(String(g && g.ObjectIdentifier || '')));
+      fields = lg ? [lg] : (o.LocalAdmins !== undefined ? [o.LocalAdmins] : []);
+    } else fields = SESSION_FIELDS.filter(f => o[f] !== undefined).map(f => o[f]);
+    if (!fields.length) return 'absent';
+    if (fields.some(f => results(f).length)) return 'ok';
+    const why = fields.map(f => f && !Array.isArray(f) && (f.FailureReason || (f.Collected === false ? 'not collected' : ''))).find(Boolean);
+    return why ? 'failed: ' + why : 'empty';
   }
 
   /* Properties -> the flags the queries read. Collector property names are
