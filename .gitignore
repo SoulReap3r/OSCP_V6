@@ -37,3 +37,12 @@ tests/shots/
 !.claude/
 !.claude/agents/
 !.claude/agents/*.md
+
+# Lab output that was committed by mistake (untracked 2026-12-14, copies in
+# ~/lab-archive/atlas-repo-tracked-2026-12-14/): tool loot, scans, session
+# exports and screenshots from the real lab never go in git.
+nxc_plus-loot/
+scans/
+/20[0-9][0-9]-[0-9][0-9]-[0-9][0-9]_*.txt
+/loot_*.png
+/kerberoast.png
