@@ -126,6 +126,13 @@ test('ACL hops with MemberOf free: celia reaches DA in 2 ACL hops', () => {
   assert.equal(G.shortest([I('celia.almeda')], G.daGroups(), {...acl, maxCost: 1}), null);
 });
 
+test('the domain object ends a path and is never a hop', () => {
+  // ops.lead is only "reachable" as domain -Contains-> USERS -Contains-> ops.lead, i.e. after takeover
+  assert.equal(G.shortest([I('legacy_user')], [I('ops.lead')]), null);
+  assert.match(G.describe(G.shortest([I('legacy_user')], [I('CORP.LOCAL')])), /^legacy_user -MemberOf-> IT OPS ADMINS@CORP\.LOCAL -(GenericAll|DCSync)-> CORP\.LOCAL$/);
+  assert.equal(G.reach([I('ops.lead')]).dist[I('legacy_user')], Infinity);
+});
+
 test('a disabled account is never stepped onto', () => {
   const D = 'S-1-5-21-7-';
   const g = Gr.build(P.parseFiles({

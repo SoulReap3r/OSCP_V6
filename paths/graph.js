@@ -12,6 +12,9 @@
    object it has rights over, computer -> the user logged on there. A path is
    a list of steps {from, to, kind}. Cost is 1 per edge unless the kind is in
    opts.free (MemberOf for "ACL hops", where group inheritance is free).
+   The domain object ends a path (DCSync, rights on it) and is never a hop:
+   "domain -Contains-> every user" would make everything reachable after
+   takeover and bury the real routes.
 
    Plain JS, browser (window.AtlasPaths.graph) and node (module.exports). */
 (function (root) {
@@ -237,6 +240,7 @@
       while (front.length || head < dq.length) {
         const x = front.length ? front.pop() : dq[head++];
         if (tgt.has(x)) return path_(x, prev, prevK, dist[x]);
+        if (nodes[x].type === 'Domain' && dist[x] > 0) continue;   // the domain is the end of the game, not a hop
         for (const [d, k] of OUT[x]) {
           if (o.kinds && !o.kinds.has(k) && !o.free.has(k)) continue;
           if (!steppable(d, o)) continue;
@@ -270,6 +274,7 @@
         const x = front.length ? front.pop() : dq[head++];
         if (!steppable(x, o) && dist[x] > 0) continue;
         for (const [s, k] of IN[x]) {
+          if (nodes[s].type === 'Domain') continue;               // never route through the domain object
           if (o.kinds && !o.kinds.has(k) && !o.free.has(k)) continue;
           const w = o.free.has(k) ? 0 : 1, nd = dist[x] + w;
           if (nd < dist[s] && nd <= o.maxCost) {

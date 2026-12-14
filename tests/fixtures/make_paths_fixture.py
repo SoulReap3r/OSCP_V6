@@ -24,6 +24,8 @@ Shortest Owned -> Domain Admins (4 edges, unique):
   celia.almeda -MemberOf-> IT SUPPORT -AdminTo-> MS01 -HasSession-> Administrator -MemberOf-> DOMAIN ADMINS
 ACL route (5 edges, 2 ACL hops, longer so it never wins):
   celia -MemberOf-> IT SUPPORT -ForceChangePassword-> joe.helpdesk -MemberOf-> HELPDESK -WriteDacl-> TIER0 ADMINS -MemberOf-> DOMAIN ADMINS
+ForceChangePassword chain to high value (2 resets):
+  celia -MemberOf-> IT SUPPORT -ForceChangePassword-> joe.helpdesk -MemberOf-> HELPDESK -ForceChangePassword-> backup_svc
 Who can DCSync: DOMAIN ADMINS, ENTERPRISE ADMINS, DOMAIN CONTROLLERS, svc_adsync (both rights),
   backup_svc (AllExtendedRights), IT OPS ADMINS (GenericAll) - not HELPDESK (GetChanges only).
 """
@@ -91,6 +93,7 @@ ACES = [
     ('joe.helpdesk', 'User', 'IT SUPPORT', 'Group', 'ForceChangePassword'),
     ('TIER0 ADMINS', 'Group', 'HELPDESK', 'Group', 'WriteDacl'),
     ('BACKUP OPERATORS', 'Group', 'HELPDESK', 'Group', 'GenericAll'),
+    ('backup_svc', 'User', 'HELPDESK', 'Group', 'ForceChangePassword'),   # 2-reset chain to a high-value account
     ('SERVERS BASELINE', 'GPO', 'HELPDESK', 'Group', 'GenericWrite'),
     ('WEB ADMINS', 'Group', 'HELPDESK', 'Group', 'AddSelf'),
     ('REMOTE ACCESS', 'Group', 'WEB ADMINS', 'Group', 'AddMember'),

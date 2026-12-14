@@ -501,6 +501,33 @@ def check_ad_no_cve_scan(data):
      if hit else ok(f'no AD Set line runs searchmap or -sCV ({len(AD_SCV_KEEP)} kept: {", ".join(AD_SCV_KEEP)})'))
 
 
+# 2026-12-14: Atlas Paths. Every query in paths/queries.js has its own test in
+# tests/paths/queries.test.js, titled '<id>: ...' - no query ships untested.
+# Every card a path step opens (NEXT) must exist.
+def paths_query_gaps(data):
+    qf, tf = os.path.join(HERE, 'paths', 'queries.js'), os.path.join(HERE, 'tests', 'paths', 'queries.test.js')
+    if not os.path.exists(qf):
+        return []
+    src = open(qf, encoding='utf-8').read()
+    body = src[src.index('const QUERIES'):]
+    ids = re.findall(r"\{id: '([a-z0-9-]+)'", body)
+    tests = open(tf, encoding='utf-8').read() if os.path.exists(tf) else ''
+    hit = [f'{q}: no test titled \'{q}: ...\' in tests/paths/queries.test.js' for q in ids
+           if not re.search(r"test\('" + re.escape(q) + r":", tests)]
+    have = {i['id'] for i in data}
+    nxt = src[src.index('const NEXT'):src.index('const DEFAULT_TEMPLATE')]
+    hit += [f'NEXT card {c} does not exist' for c in re.findall(r"card: '([^']+)'", nxt) if c not in have]
+    if not ids:
+        hit.append('no queries found in paths/queries.js (QUERIES moved?)')
+    return hit
+
+
+def check_paths_queries(data):
+    hit = paths_query_gaps(data)
+    (bad(f'{len(hit)} Atlas Paths query / card problems', hit)
+     if hit else ok('every Atlas Paths query has its own test and every path-step card exists'))
+
+
 def check_impacket_dc_flags(data):
     hit = impacket_dc_flag_gaps(data)
     (bad(f'{len(hit)} DC-only impacket lines carry a flag the tool rejects (-target-ip/-target/-no-smb belong to @<target> tools)', hit)
@@ -757,6 +784,7 @@ def main():
     check_impacket_dc_flags(data)
     check_loot_paths(data)
     check_ad_no_cve_scan(data)
+    check_paths_queries(data)
     check_linked_sections(data)
     check_windows_temp(data)
     check_tab_sections(data)

@@ -1,0 +1,299 @@
+/* Atlas Paths - the fixed query set. No Cypher: thirteen questions an OSCP AD
+   set actually asks, each a plain function over graph.js.
+
+     const Q = AtlasPaths.queries
+     Q.run('owned-to-da', G, {owned: G.owned({creds}).set, target: i})
+
+   Every result has the same shape, which the UI renders as-is:
+     {id, title, empty, summary, rows: [{node, label, detail, path?, tags?}],
+      paths: [path], highlight: [node index]}
+   `summary` is one line either way: what was found, or - when `empty` - why
+   nothing was, built from what the collection is missing (diagnose()), so an
+   empty answer still says what to do next.
+
+   Every query id has a test in tests/paths/queries.test.js; check.py fails
+   the build otherwise. */
+(function (root) {
+  'use strict';
+
+  const Gr = root.AtlasPaths && root.AtlasPaths.graph
+    || (typeof require === 'function' ? require('./graph.js') : null);
+
+  /* The Atlas card to open for each step of a path (check.py: every id
+     exists). `hint` covers a step no card teaches. */
+  const NEXT = {
+    AdminTo: {card: 'v3-ad-7', label: 'PsExec / WMI / WinRM'},
+    HasSession: {card: 'v3-sa-postwin', label: 'Admin on the box - dump the logged-on user'},
+    CanRDP: {card: 'v3-ad-9a', label: 'RDP'},
+    CanPSRemote: {card: 'v3-ad-7', label: 'WinRM'},
+    ExecuteDCOM: {card: 'v3-ad-7', label: 'DCOM / WMI'},
+    SQLAdmin: {card: 'v6-exp-mssql', label: 'MSSQL - xp_cmdshell'},
+    Owns: {card: 'v3-ad-10', label: 'ACL abuse'},
+    GenericAll: {card: 'v3-ad-10', label: 'ACL abuse'},
+    GenericWrite: {card: 'v3-ad-10', label: 'ACL abuse'},
+    WriteDacl: {card: 'v3-ad-10', label: 'ACL abuse'},
+    WriteOwner: {card: 'v3-ad-10', label: 'ACL abuse'},
+    AddMember: {card: 'v3-ad-10', label: 'ACL abuse - add to group'},
+    AddSelf: {card: 'v3-ad-10', label: 'ACL abuse - add yourself'},
+    AllExtendedRights: {card: 'v3-ad-10', label: 'ACL abuse'},
+    ForceChangePassword: {card: 'v3-adx-11', label: 'ForceChangePassword'},
+    AllowedToDelegate: {card: 'v3-ad-11', label: 'Constrained delegation'},
+    AllowedToAct: {card: 'v3-ad-15c', label: 'RBCD'},
+    GpLink: {card: 'v3-adx-1', label: 'GPO abuse'},
+    DCSync: {card: 'v3-ad-14', label: 'DCSync'},
+    ReadLAPSPassword: {card: 'v3-ad-15b', label: 'LAPS'},
+    ReadGMSAPassword: {hint: "nxc ldap $DC_IP -u '<USER>' -p '<PASS>' --gmsa prints the gMSA's NT hash - pass it"},
+  };
+
+  const DEFAULT_TEMPLATE = 'No path found. Likely cause: %CAUSES%. Dump credentials from compromised boxes and re-import.';
+
+  /* What the collection lacks, as the causes the empty-result line names. */
+  function diagnose(G, ctx) {
+    const causes = [];
+    const owned = ctx.owned || new Set();
+    const sessions = G.edges.filter(e => e[2] === G.K.HasSession).length;
+    if (!owned.size) causes.push('no Owned users (add a domain cred to Loot or Mark Owned)');
+    if (!sessions) causes.push('0 sessions in collection');
+    const memberServers = G.nodes.map((n, i) => i).filter(i => G.nodes[i].type === 'Computer' && !G.nodes[i].isdc && !G.nodes[i].stub);
+    if (memberServers.length && !memberServers.some(c => G.in(c).some(([, k]) => k === G.K.AdminTo)))
+      causes.push('no local-admin data for member servers');
+    if (owned.size) {
+      const rights = [...owned].some(o => [o, ...G.groupsOf(o)].some(x => G.out(x).some(([, k]) => k !== G.K.MemberOf)));
+      if (!rights) causes.push('Owned users have no privileges');
+    }
+    causes.push('path goes through a box not an ACL');
+    return causes;
+  }
+  const noPath = (G, ctx, lead) => (lead ? lead + ' ' : '') + DEFAULT_TEMPLATE.replace('%CAUSES%', diagnose(G, ctx).join(' / '));
+
+  const users = G => G.nodes.map((n, i) => i).filter(i => G.nodes[i].type === 'User' && !G.nodes[i].stub);
+  const enabled = (G, i) => G.nodes[i].enabled !== false;
+  const list = (G, xs, max) => {
+    const a = [...xs].map(G.label);
+    return a.length > (max || 4) ? a.slice(0, max || 4).join(', ') + ` +${a.length - (max || 4)} more` : a.join(', ');
+  };
+  const plural = (n, one, many) => `${n} ${n === 1 ? one : (many || one + 's')}`;
+  const effUsers = (G, i) => (G.nodes[i].type === 'User' ? [i] : [...G.membersOf(i)].filter(m => G.nodes[m].type === 'User'));
+  function result(q, data) {
+    const rows = data.rows || [];
+    const paths = data.paths || rows.map(r => r.path).filter(Boolean);
+    const hl = new Set(data.highlight || rows.map(r => r.node).filter(n => n !== undefined));
+    for (const p of paths) for (const n of p.nodes) hl.add(n);
+    return {id: q.id, title: q.title, empty: !!data.empty, summary: data.summary, rows, paths, highlight: [...hl]};
+  }
+  /* attach the card to open to every step */
+  function withCards(p) {
+    if (p) for (const s of p.steps) s.next = NEXT[s.kind] || null;
+    return p;
+  }
+
+  /* shortest path from each Owned node to a target set */
+  function fromOwned(G, ctx, targets, opts) {
+    const rows = [];
+    for (const o of ctx.owned || []) {
+      const p = withCards(G.shortest([o], targets, opts));
+      rows.push({node: o, label: G.label(o), path: p, detail: p ? `${plural(p.cost, 'hop')}` : 'no path'});
+    }
+    rows.sort((a, b) => (a.path ? a.path.cost : 1e9) - (b.path ? b.path.cost : 1e9));
+    return rows;
+  }
+
+  const QUERIES = [
+    {id: 'owned-to-da', title: 'Shortest paths from Owned to Domain Admins', needs: ['owned'],
+      run(G, ctx) {
+        const rows = fromOwned(G, ctx, G.takeover());
+        const hit = rows.filter(r => r.path);
+        if (!hit.length) return {empty: true, rows, summary: noPath(G, ctx)};
+        const best = hit[0];
+        return {rows, summary: `${hit.length} of ${plural(rows.length, 'Owned user')} can reach Domain Admin ` +
+          `(DA, EA, DCSync or admin on a DC); shortest: ${best.label} in ${plural(best.path.cost, 'hop')}`};
+      }},
+
+    {id: 'owned-to-target', title: 'Shortest path from Owned to a target', needs: ['owned', 'target'],
+      run(G, ctx) {
+        const t = ctx.target;
+        if (t === undefined || t < 0) return {empty: true, summary: 'Pick a target node (click one, or search) to find a path to it.'};
+        const rows = fromOwned(G, ctx, new Set([t]));
+        const hit = rows.filter(r => r.path);
+        if (!hit.length) return {empty: true, rows, highlight: [t], summary: noPath(G, ctx, `No Owned user reaches ${G.label(t)}.`)};
+        return {rows, highlight: [t], summary: `${hit.length} of ${plural(rows.length, 'Owned user')} can reach ${G.label(t)}; ` +
+          `shortest: ${hit[0].label} in ${plural(hit[0].path.cost, 'hop')}`};
+      }},
+
+    {id: 'da-ea', title: 'Who is Domain Admin / Enterprise Admin',
+      run(G) {
+        const rows = [];
+        for (const [what, groups] of [['Domain Admin', G.daGroups()], ['Enterprise Admin', G.eaGroups()]]) {
+          for (const g of groups) for (const u of effUsers(G, g)) {
+            const via = G.shortest([u], [g], {kinds: [], free: ['MemberOf']});
+            rows.push({node: u, label: G.label(u), detail: what + (enabled(G, u) ? '' : ' (disabled)'), path: via, tags: [what]});
+          }
+        }
+        const da = new Set(rows.filter(r => r.detail.startsWith('Domain')).map(r => r.node));
+        const ea = new Set(rows.filter(r => r.detail.startsWith('Enterprise')).map(r => r.node));
+        if (!rows.length) return {empty: true, summary: 'No Domain Admins or Enterprise Admins members in the collection - is groups.json missing?'};
+        return {rows, summary: `${plural(da.size, 'Domain Admin')} (${list(G, da)}), ${plural(ea.size, 'Enterprise Admin')} (${list(G, ea)})`};
+      }},
+
+    {id: 'local-admin', title: 'Local admin: who is admin where',
+      run(G, ctx) {
+        const rows = [];
+        const comps = G.nodes.map((n, i) => i).filter(i => G.nodes[i].type === 'Computer' && !G.nodes[i].stub);
+        let withData = 0;
+        for (const c of comps) {
+          const direct = G.in(c).filter(([, k]) => k === G.K.AdminTo).map(([s]) => s);
+          if (direct.length) withData++;
+          const eff = new Set(direct.flatMap(p => effUsers(G, p)));
+          const owned = [...eff].filter(u => ctx.owned && ctx.owned.has(u));
+          rows.push({node: c, label: G.label(c), tags: owned.length ? ['owned admin'] : [],
+            detail: direct.length ? `${list(G, direct, 6)} -> ${plural(eff.size, 'user')}` + (owned.length ? `; Owned: ${list(G, owned)}` : '') : 'no local-admin data'});
+        }
+        if (!withData) return {empty: true, rows, summary: 'No local-admin data: bloodhound-python as a low-priv user cannot read local groups on Server 2016+. Collect with SharpHound as admin on the box, or check by hand: nxc smb <ip> -u <user> -p <pass> (Pwn3d!).'};
+        const ownedHits = rows.filter(r => r.tags.length).length;
+        return {rows, summary: `Local-admin data for ${withData} of ${plural(comps.length, 'computer')}` +
+          (ownedHits ? `; Owned users are admin on ${plural(ownedHits, 'computer')}` : '; no Owned user is admin anywhere') +
+          (withData < comps.length ? ` - ${comps.length - withData} without data (check them with nxc)` : '')};
+      }},
+
+    {id: 'kerberoastable', title: 'Kerberoastable users (with/without path to DA)',
+      run(G, ctx) {
+        const r = G.reach(G.takeover());
+        const rows = users(G).filter(i => G.nodes[i].hasspn && enabled(G, i) && G.nodes[i].sam !== 'krbtgt').map(i => {
+          const p = withCards(G.pathFrom(r, i));
+          const hv = G.isHighValue(i);
+          return {node: i, label: G.label(i), path: p, tags: [hv ? 'high value' : '', p ? 'path to DA' : ''].filter(Boolean),
+            detail: (G.nodes[i].spns || []).slice(0, 2).join(', ') + (p ? ` - ${plural(p.cost, 'hop')} to DA` : ' - no path to DA')};
+        });
+        rows.sort((a, b) => (a.path ? a.path.cost : 1e9) - (b.path ? b.path.cost : 1e9));
+        if (!rows.length) return {empty: true, summary: 'No kerberoastable accounts: no enabled user carries an SPN (krbtgt does not count).'};
+        const withPath = rows.filter(x => x.path).length;
+        const reachable = ctx.owned && ctx.owned.size ? ` Any domain user can roast them - you hold ${plural(ctx.owned.size, 'Owned account')}.` : '';
+        return {rows, summary: `${plural(rows.length, 'kerberoastable account')} (${list(G, rows.map(x => x.node))}) - ${withPath} with a path to Domain Admin.${reachable}`};
+      }},
+
+    {id: 'asrep', title: 'AS-REP roastable users',
+      run(G) {
+        const rows = users(G).filter(i => G.nodes[i].asrep && enabled(G, i))
+          .map(i => ({node: i, label: G.label(i), detail: 'DONT_REQ_PREAUTH' + (G.isHighValue(i) ? ' - high value' : ''), tags: G.isHighValue(i) ? ['high value'] : []}));
+        if (!rows.length) return {empty: true, summary: 'No AS-REP roastable accounts: no enabled user has DONT_REQ_PREAUTH set.'};
+        return {rows, summary: `${plural(rows.length, 'AS-REP roastable account')}: ${list(G, rows.map(x => x.node), 6)} - no credential needed to roast them.`};
+      }},
+
+    {id: 'pwnotreqd', title: 'Password-not-required accounts',
+      run(G) {
+        const rows = users(G).filter(i => G.nodes[i].pwnotreqd && enabled(G, i))
+          .map(i => ({node: i, label: G.label(i), detail: 'PASSWD_NOTREQD' + (G.isHighValue(i) ? ' - high value' : ''), tags: G.isHighValue(i) ? ['high value'] : []}));
+        if (!rows.length) return {empty: true, summary: 'No enabled account has PASSWD_NOTREQD set.'};
+        return {rows, summary: `${plural(rows.length, 'account')} may have an empty password (${list(G, rows.map(x => x.node), 4)}) - ` +
+          `try each with an empty password (nxc smb $DC_IP -u users.txt -p '' --continue-on-success). The flag allows a blank password, it does not prove one.`};
+      }},
+
+    {id: 'acl-to-da', title: 'ACL path to DA within 4 hops from any Owned', needs: ['owned'],
+      run(G, ctx) {
+        const opts = {kinds: Gr.ACL_KINDS, free: ['MemberOf'], maxCost: 4};
+        const rows = fromOwned(G, ctx, G.takeover(), opts);
+        for (const r of rows) if (r.path) r.detail = `${plural(r.path.cost, 'ACL hop')} (group membership counted free)`;
+        const hit = rows.filter(r => r.path);
+        if (!hit.length) return {empty: true, rows, summary: noPath(G, ctx, 'No ACL-only path to Domain Admin within 4 hops.')};
+        return {rows, summary: `${hit.length} of ${plural(rows.length, 'Owned user')} can reach Domain Admin by ACLs alone; fewest: ${hit[0].label} in ${plural(hit[0].path.cost, 'ACL hop')}`};
+      }},
+
+    {id: 'forcechange-chains', title: 'ForceChangePassword chains to a high-value target', needs: ['owned'],
+      run(G, ctx) {
+        const hvUsers = new Set([...G.highValue()].filter(i => G.nodes[i].type === 'User'));
+        const opts = {kinds: ['ForceChangePassword'], free: ['MemberOf']};
+        const rows = fromOwned(G, ctx, hvUsers, opts);
+        for (const r of rows) if (r.path) r.detail = `${plural(r.path.cost, 'password reset')} to ${G.label(r.path.end)}`;
+        // every reset right on a high-value account, owned or not: the chain may start from a user you get later
+        const all = G.edges.filter(e => e[2] === G.K.ForceChangePassword && hvUsers.has(e[1]));
+        const extra = all.map(([s, d]) => ({node: d, label: G.label(d), detail: `${G.label(s)} can reset it`, tags: ['reset right']}));
+        const hit = rows.filter(r => r.path);
+        if (!hit.length) {
+          return {empty: true, rows: [...rows, ...extra],
+            summary: all.length ? `No Owned user can reset a high-value password yet, but ${plural(all.length, 'principal')} can (${list(G, all.map(e => e[0]))}) - own one of them.`
+              : noPath(G, ctx, 'No ForceChangePassword right on any high-value account.')};
+        }
+        return {rows: [...rows, ...extra], summary: `${hit.length} of ${plural(rows.length, 'Owned user')} can reset their way to a high-value account; shortest: ${hit[0].label} -> ${G.label(hit[0].path.end)}`};
+      }},
+
+    {id: 'dcsync', title: 'Who can DCSync',
+      run(G, ctx) {
+        const rows = [];
+        const DEFAULT = i => {
+          const n = G.nodes[i], rid = Number(String(n.id).split('-').pop());
+          return n.isdc || /(^|-)S-1-5-9$/i.test(n.id) || (n.type === 'Group' && ([512, 516, 519].includes(rid) && /^S-1-5-21-/i.test(n.id)
+            || /S-1-5-32-544$/i.test(n.id)));
+        };
+        const doms = G.nodes.map((n, i) => i).filter(i => G.nodes[i].type === 'Domain');
+        for (const d of doms) {
+          for (const [s, k] of G.in(d)) {
+            if (k !== G.K.DCSync) continue;
+            const eff = (G.nodes[s].type === 'Group' ? [...G.membersOf(s)].filter(m => G.nodes[m].type === 'User' || G.nodes[m].type === 'Computer') : [s]).filter(u => enabled(G, u));
+            const def = DEFAULT(s);
+            const owned = eff.filter(u => ctx.owned && ctx.owned.has(u));
+            rows.push({node: s, label: G.label(s), tags: [def ? 'default' : 'non-default', owned.length ? 'owned' : ''].filter(Boolean),
+              detail: (def ? 'default holder' : 'NON-DEFAULT') + (G.nodes[s].type === 'Group' ? ` - ${plural(eff.length, 'member')}${eff.length ? ': ' + list(G, eff) : ''}` : '')
+                + (owned.length ? ` - Owned: ${list(G, owned)}` : ''),
+              path: withCards({start: s, end: d, cost: 1, steps: [{from: s, to: d, kind: 'DCSync'}], nodes: [s, d]})});
+          }
+        }
+        rows.sort((a, b) => (a.tags.includes('default') ? 1 : 0) - (b.tags.includes('default') ? 1 : 0));
+        const odd = rows.filter(r => !r.tags.includes('default'));
+        if (!rows.length) return {empty: true, summary: 'No DCSync holder in the collection - domains.json or its ACEs are missing; re-collect with -c All (or DCOnly).'};
+        const ownedHit = rows.filter(r => r.tags.includes('owned'));
+        if (!odd.length) return {rows, summary: `Domain only has the default DCSync holders (${list(G, rows.map(r => r.node), 6)}) - no non-default holders found.` +
+          (ownedHit.length ? ' An Owned account is among them: DCSync now.' : '')};
+        return {rows, summary: `${plural(odd.length, 'non-default DCSync holder')}: ${list(G, odd.map(r => r.node))}` +
+          (ownedHit.length ? ' - an Owned account can DCSync now.' : ' - own one and DCSync the domain.')};
+      }},
+
+    {id: 'laps-gmsa', title: 'Who can ReadLAPSPassword / ReadGMSAPassword',
+      run(G, ctx) {
+        const rows = G.edges.filter(e => e[2] === G.K.ReadLAPSPassword || e[2] === G.K.ReadGMSAPassword).map(([s, d, k]) => {
+          const eff = effUsers(G, s);
+          const owned = eff.filter(u => ctx.owned && ctx.owned.has(u));
+          return {node: s, label: G.label(s), tags: owned.length ? ['owned'] : [],
+            detail: `${G.kinds[k] === 'ReadLAPSPassword' ? 'LAPS on' : 'gMSA password of'} ${G.label(d)}` + (G.nodes[s].type === 'Group' ? ` (${plural(eff.length, 'user')})` : '') + (owned.length ? ` - Owned: ${list(G, owned)}` : ''),
+            path: withCards({start: s, end: d, cost: 1, steps: [{from: s, to: d, kind: G.kinds[k]}], nodes: [s, d]})};
+        });
+        if (!rows.length) return {empty: true, summary: 'No ReadLAPSPassword or ReadGMSAPassword rights collected - LAPS / gMSA not deployed, or not readable by the account that collected.'};
+        const owned = rows.filter(r => r.tags.length).length;
+        return {rows, summary: `${plural(rows.length, 'LAPS / gMSA read right')}` + (owned ? `; ${owned} held by an Owned user - read it now.` : '; none held by an Owned user yet.')};
+      }},
+
+    {id: 'unconstrained', title: 'Unconstrained delegation computers',
+      run(G) {
+        const all = G.nodes.map((n, i) => i).filter(i => G.nodes[i].type === 'Computer' && G.nodes[i].unconstrained);
+        const rows = all.filter(i => !G.nodes[i].isdc).map(i => ({node: i, label: G.label(i), detail: (G.nodes[i].os || 'computer') + ' - TRUSTED_FOR_DELEGATION'}));
+        const dcs = all.length - rows.length;
+        if (!rows.length) return {empty: true, summary: `Only ${dcs ? 'the DCs have' : 'no computer has'} unconstrained delegation (normal) - nothing to abuse here.`};
+        return {rows, summary: `${plural(rows.length, 'non-DC computer')} with unconstrained delegation: ${list(G, rows.map(r => r.node))} - admin there captures any TGT that authenticates to it (DCs excluded: ${dcs}).`};
+      }},
+
+    {id: 'high-value', title: 'High-value targets (DAs + nested + protected groups)',
+      run(G, ctx) {
+        const rows = [];
+        for (const g of G.hvGroups()) {
+          const eff = [...G.membersOf(g)].filter(m => G.nodes[m].type === 'User' || G.nodes[m].type === 'Computer');
+          rows.push({node: g, label: G.label(g), detail: eff.length ? `${plural(eff.length, 'member')}: ${list(G, eff, 6)}` : 'no members', tags: ['group']});
+        }
+        const accounts = [...G.highValue()].filter(i => (G.nodes[i].type === 'User' || G.nodes[i].type === 'Computer') && enabled(G, i));
+        const owned = accounts.filter(i => ctx.owned && ctx.owned.has(i));
+        for (const i of accounts) rows.push({node: i, label: G.label(i), detail: G.nodes[i].isdc ? 'domain controller' : 'in a protected group', tags: ctx.owned && ctx.owned.has(i) ? ['owned'] : []});
+        if (!rows.length) return {empty: true, summary: 'No protected groups in the collection - is groups.json missing?'};
+        return {rows, summary: `${plural(G.hvGroups().size, 'protected group')}, ${plural(accounts.length, 'high-value account')} (${list(G, accounts, 5)})` +
+          (owned.length ? ` - Owned: ${list(G, owned)}` : '')};
+      }},
+  ];
+
+  const byId = Object.fromEntries(QUERIES.map(q => [q.id, q]));
+  function run(id, G, ctx) {
+    const q = byId[id];
+    if (!q) throw new Error('unknown query ' + id);
+    return result(q, q.run(G, ctx || {}));
+  }
+
+  const api = {QUERIES, NEXT, run, diagnose, DEFAULT_TEMPLATE};
+  if (typeof module === 'object' && module.exports) module.exports = api;
+  else (root.AtlasPaths = root.AtlasPaths || {}).queries = api;
+})(typeof window !== 'undefined' ? window : globalThis);
