@@ -188,6 +188,8 @@
        creds: [{user, scope, domain?, kind?}] as Loot keeps them. A LOCAL cred
        owns nothing: MS01's own Administrator is not CORP\Administrator. A
        crack-only hash owns nothing until its cleartext is in Loot.
+       boxes: [{name, root}] - Atlas workspaces; one with its proof captured
+       owns its computer node (matched by name, computerFor).
        manual: {nodeId: true|false} - false un-owns a node a cred would own. */
     /* The domain account a Loot cred is for, or -1: a local cred is not in
        the domain graph at all. Ignores the kind - a crack-only hash is still
@@ -199,15 +201,29 @@
       const want = c.scope === 'machine' && !user.endsWith('$') ? user + '$' : user;
       return nodes.findIndex(n => (n.type === 'User' || n.type === 'Computer') && n.sam === want && sameDomain(dom, n.domain));
     }
+    /* The computer an Atlas workspace is, by its name: "IP 2 - MS01" -> ms01$.
+       A word of the name must equal the computer's short name. -1 if none. */
+    function computerFor(boxName) {
+      const words = new Set(String(boxName || '').toLowerCase().split(/[^a-z0-9-]+/).filter(w => w.length > 1));
+      if (!words.size) return -1;
+      return nodes.findIndex(n => n.type === 'Computer' && !n.stub
+        && (words.has(String(n.sam || '').replace(/\$$/, '')) || words.has(String(n.name || '').toLowerCase().split('.')[0])));
+    }
     function owned(opt) {
       opt = opt || {};
       const set = new Set(), why = new Map();
+      /* a box whose proof is captured (admin / SYSTEM there): its computer is owned */
+      for (const b of opt.boxes || []) {
+        if (!b || !b.root) continue;
+        const i = computerFor(b.name);
+        if (i >= 0) { set.add(i); why.set(i, 'box'); }
+      }
       for (const c of opt.creds || []) {
         if (!c || CRACK_ONLY.has(String(c.kind || c.type || '').toLowerCase())) continue;
         const i = accountOf(c);
         if (i < 0) continue;
-        set.add(i);
         if (!why.has(i)) why.set(i, 'loot');
+        set.add(i);
       }
       for (const [id, on] of Object.entries(opt.manual || {})) {
         const i = index.get(String(id).toUpperCase());
@@ -308,7 +324,7 @@
     return {
       nodes, kinds, edges, notes, source: parsed.source, counts: parsed.counts, importedAt: parsed.importedAt,
       out: i => OUT[i], in: i => IN[i], K,
-      find, groupsOf, membersOf, accountOf, owned, shortest, reach, pathFrom, label, describe,
+      find, groupsOf, membersOf, accountOf, computerFor, owned, shortest, reach, pathFrom, label, describe,
       isHighValue: i => hv.has(i), highValue: () => new Set(hv), hvGroups: () => new Set(hvGroups),
       daGroups: () => daGroups.slice(), eaGroups: () => eaGroups.slice(), takeover: () => new Set(takeover)};
   }

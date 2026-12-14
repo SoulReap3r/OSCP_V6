@@ -70,7 +70,7 @@ with atlas(960, 1400) as (page, js, qsa, texts, attrs, errors):
 
     # ── the default query: Owned -> DA ─────────────────────────────────────────
     summ = js("return document.querySelector('.paths-summary').textContent")
-    chk('Owned -> DA is the first query and its one-line summary shows', summ.startswith('1 of 1 Owned user can reach Domain Admin'), summ)
+    chk('Owned -> DA is the first query and its one-line summary shows', summ.startswith('1 of 1 Owned account can reach Domain Admin'), summ)
     chain = js("return document.querySelector('.paths-chain').textContent")
     chk('the path renders hop by hop', chain.startswith('celia.almeda→ MemberOf →IT SUPPORT@CORP.LOCAL→ AdminTo →ms01$→ HasSession →administrator'), chain)
     chk('the graph draws the path: 5 nodes, 4 edges', js("return AtlasPaths.ui.drawn()") == {'nodes': 5, 'edges': 4}, str(js("return AtlasPaths.ui.drawn()")))
@@ -111,7 +111,7 @@ with atlas(960, 1400) as (page, js, qsa, texts, attrs, errors):
 
     # ── target picker ─────────────────────────────────────────────────────────
     js("const i=document.querySelector('.paths-search');i.value='ms02$';i.dispatchEvent(new Event('change'))"); page.wait_for_timeout(200)
-    chk('a picked target runs Owned -> target', js("return document.querySelector('.paths-summary').textContent").startswith('1 of 1 Owned user can reach ms02$'))
+    chk('a picked target runs Owned -> target', js("return document.querySelector('.paths-summary').textContent").startswith('1 of 1 Owned account can reach ms02$'))
 
     # ── a card button opens the card ──────────────────────────────────────────
     js("document.querySelector('.paths-q[data-q=\"owned-to-da\"]').click()"); page.wait_for_timeout(150)
@@ -143,6 +143,15 @@ with atlas(960, 1400) as (page, js, qsa, texts, attrs, errors):
     after = js("return document.querySelector('.paths-owned-count').textContent")
     chk('a cracked cred added to Loot is Owned at once (no reload)', before == '1 owned' and after == '2 owned', f'{before} -> {after}')
     js("state.loot.creds=state.loot.creds.filter(c=>!(c.user==='web_svc'&&c.kind==='password'));save();renderAll()")
+
+    # ── a box with its proof captured owns its computer node ──────────────────
+    js("state.workspaces[0].owned={user:true,root:true};save();setPage('paths')")
+    page.wait_for_function("document.querySelector('.paths-results')", timeout=10000)
+    js("document.querySelector('.paths-q[data-q=\"owned-to-da\"]').click()"); page.wait_for_timeout(200)
+    s2 = js("return document.querySelector('.paths-summary').textContent")
+    chk('proof captured on MS01: ms01$ is Owned and is the shortest way in (2 hops)',
+        '2 owned' in js("return document.querySelector('.paths-head').textContent") and s2.endswith('shortest: ms01$ in 2 hops'), s2)
+    js("state.workspaces[0].owned={user:false,root:false};save();renderAll()")
 
     # ── reload: the graph comes back from the server ──────────────────────────
     page.reload(); page.wait_for_timeout(2500)

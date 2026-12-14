@@ -48,7 +48,7 @@ test('owned-to-da: the hand-worked 4-hop path, with the card for each step', () 
   assert.equal(G.describe(r.rows[0].path),
     'celia.almeda -MemberOf-> IT SUPPORT@CORP.LOCAL -AdminTo-> ms01$ -HasSession-> administrator -MemberOf-> DOMAIN ADMINS@CORP.LOCAL');
   assert.deepEqual(r.rows[0].path.steps.map(s => s.next && s.next.card), [null, 'v3-ad-7', 'v3-sa-postwin', null]);
-  assert.match(r.summary, /^1 of 1 Owned user can reach Domain Admin .* shortest: celia\.almeda in 4 hops$/);
+  assert.match(r.summary, /^1 of 1 Owned account can reach Domain Admin .* shortest: celia\.almeda in 4 hops$/);
   // empty: the diagnostic names what the collection lacks
   const e = run('owned-to-da', {owned: new Set([I('web_svc')])}, bare);   // celia still has her ACL route; web_svc only had a box route
   assert.equal(e.empty, true);
@@ -66,7 +66,7 @@ test('owned-to-target: path to a picked node; asks for a target when none is pic
   assert.match(run('owned-to-target').summary, /^Pick a target node/);
   const e = run('owned-to-target', {target: I('ops.lead')});
   assert.equal(e.empty, true);
-  assert.match(e.summary, /^No Owned user reaches ops\.lead\. No path found\. Likely cause: /);
+  assert.match(e.summary, /^No Owned account reaches ops\.lead\. No path found\. Likely cause: /);
 });
 
 test('da-ea: nested Domain Admins and Enterprise Admins', () => {
@@ -82,7 +82,7 @@ test('local-admin: who is admin where, Owned flagged, missing data said', () => 
   assert.match(ms01.detail, /-> 4 users; Owned: celia\.almeda/);
   assert.deepEqual(ms01.tags, ['owned admin']);
   assert.equal(r.rows.find(x => x.label === 'dc01$').detail, 'no local-admin data (only local accounts in it)');
-  assert.equal(r.summary, 'Local-admin data for 2 of 3 computers; Owned users are admin on 1 computer - 1 without data (check them with nxc)');
+  assert.equal(r.summary, 'Local-admin data for 2 of 3 computers; Owned accounts are admin on 1 computer - 1 without data (check them with nxc)');
   const e = run('local-admin', {}, bare);
   assert.equal(e.empty, true);
   assert.match(e.summary, /^No local-admin data: bloodhound-python as a low-priv user cannot read local groups/);
@@ -129,7 +129,7 @@ test('forcechange-chains: two resets to a high-value account', () => {
   assert.equal(r.rows[0].path.steps[1].next.card, 'v3-adx-11');
   const e = run('forcechange-chains', {owned: new Set([I('web_svc')])});
   assert.equal(e.empty, true);
-  assert.equal(e.summary, 'No Owned user can reset a high-value password yet, but 1 principal can (HELPDESK@CORP.LOCAL) - own one of them.');
+  assert.equal(e.summary, 'No Owned account can reset a high-value password yet, but 1 principal can (HELPDESK@CORP.LOCAL) - own one of them.');
 });
 
 test('dcsync: non-default holders first, default-only domains said plainly', () => {
@@ -154,7 +154,7 @@ test('laps-gmsa: read rights, Owned holder flagged', () => {
   const r = run('laps-gmsa');
   assert.equal(r.rows.length, 2);
   assert.match(r.rows.find(x => x.detail.startsWith('LAPS')).detail, /LAPS on ms02\$ \(1 user\) - Owned: celia\.almeda/);
-  assert.equal(r.summary, '2 LAPS / gMSA read rights; 1 held by an Owned user - read it now.');
+  assert.equal(r.summary, '2 LAPS / gMSA read rights; 1 held by an Owned account - read it now.');
   const gm = r.rows.find(x => x.detail.startsWith('gMSA')).path.steps[0].next;
   assert.match(gm.hint, /nxc ldap \$DC_IP .* --gmsa/);
 });

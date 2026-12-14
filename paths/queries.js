@@ -113,7 +113,7 @@
         const hit = rows.filter(r => r.path);
         if (!hit.length) return {empty: true, rows, summary: noPath(G, ctx)};
         const best = hit[0];
-        return {rows, summary: `${hit.length} of ${plural(rows.length, 'Owned user')} can reach Domain Admin ` +
+        return {rows, summary: `${hit.length} of ${plural(rows.length, 'Owned account')} can reach Domain Admin ` +
           `(DA, EA, DCSync or admin on a DC); shortest: ${best.label} in ${plural(best.path.cost, 'hop')}`};
       }},
 
@@ -123,8 +123,8 @@
         if (t === undefined || t < 0) return {empty: true, summary: 'Pick a target node (click one, or search) to find a path to it.'};
         const rows = fromOwned(G, ctx, new Set([t]));
         const hit = rows.filter(r => r.path);
-        if (!hit.length) return {empty: true, rows, highlight: [t], summary: noPath(G, ctx, `No Owned user reaches ${G.label(t)}.`)};
-        return {rows, highlight: [t], summary: `${hit.length} of ${plural(rows.length, 'Owned user')} can reach ${G.label(t)}; ` +
+        if (!hit.length) return {empty: true, rows, highlight: [t], summary: noPath(G, ctx, `No Owned account reaches ${G.label(t)}.`)};
+        return {rows, highlight: [t], summary: `${hit.length} of ${plural(rows.length, 'Owned account')} can reach ${G.label(t)}; ` +
           `shortest: ${hit[0].label} in ${plural(hit[0].path.cost, 'hop')}`};
       }},
 
@@ -160,7 +160,7 @@
         if (!withData) return {empty: true, rows, summary: 'No local-admin data: bloodhound-python as a low-priv user cannot read local groups on Server 2016+. Collect with SharpHound as admin on the box, or check by hand: nxc smb <ip> -u <user> -p <pass> (Pwn3d!).'};
         const ownedHits = rows.filter(r => r.tags.length).length;
         return {rows, summary: `Local-admin data for ${withData} of ${plural(comps.length, 'computer')}` +
-          (ownedHits ? `; Owned users are admin on ${plural(ownedHits, 'computer')}` : '; no Owned user is admin anywhere') +
+          (ownedHits ? `; Owned accounts are admin on ${plural(ownedHits, 'computer')}` : '; no Owned account is admin anywhere') +
           (withData < comps.length ? ` - ${comps.length - withData} without data (check them with nxc)` : '')};
       }},
 
@@ -204,7 +204,7 @@
         for (const r of rows) if (r.path) r.detail = `${plural(r.path.cost, 'ACL hop')} (group membership counted free)`;
         const hit = rows.filter(r => r.path);
         if (!hit.length) return {empty: true, rows, summary: noPath(G, ctx, 'No ACL-only path to Domain Admin within 4 hops.')};
-        return {rows, summary: `${hit.length} of ${plural(rows.length, 'Owned user')} can reach Domain Admin by ACLs alone; fewest: ${hit[0].label} in ${plural(hit[0].path.cost, 'ACL hop')}`};
+        return {rows, summary: `${hit.length} of ${plural(rows.length, 'Owned account')} can reach Domain Admin by ACLs alone; fewest: ${hit[0].label} in ${plural(hit[0].path.cost, 'ACL hop')}`};
       }},
 
     {id: 'forcechange-chains', title: 'ForceChangePassword chains to a high-value target', needs: ['owned'],
@@ -219,10 +219,10 @@
         const hit = rows.filter(r => r.path);
         if (!hit.length) {
           return {empty: true, rows: [...rows, ...extra],
-            summary: all.length ? `No Owned user can reset a high-value password yet, but ${plural(all.length, 'principal')} can (${list(G, all.map(e => e[0]))}) - own one of them.`
+            summary: all.length ? `No Owned account can reset a high-value password yet, but ${plural(all.length, 'principal')} can (${list(G, all.map(e => e[0]))}) - own one of them.`
               : noPath(G, ctx, 'No ForceChangePassword right on any high-value account.')};
         }
-        return {rows: [...rows, ...extra], summary: `${hit.length} of ${plural(rows.length, 'Owned user')} can reset their way to a high-value account; shortest: ${hit[0].label} -> ${G.label(hit[0].path.end)}`};
+        return {rows: [...rows, ...extra], summary: `${hit.length} of ${plural(rows.length, 'Owned account')} can reset their way to a high-value account; shortest: ${hit[0].label} -> ${G.label(hit[0].path.end)}`};
       }},
 
     {id: 'dcsync', title: 'Who can DCSync',
@@ -267,7 +267,7 @@
         });
         if (!rows.length) return {empty: true, summary: 'No ReadLAPSPassword or ReadGMSAPassword rights collected - LAPS / gMSA not deployed, or not readable by the account that collected.'};
         const owned = rows.filter(r => r.tags.length).length;
-        return {rows, summary: `${plural(rows.length, 'LAPS / gMSA read right')}` + (owned ? `; ${owned} held by an Owned user - read it now.` : '; none held by an Owned user yet.')};
+        return {rows, summary: `${plural(rows.length, 'LAPS / gMSA read right')}` + (owned ? `; ${owned} held by an Owned account - read it now.` : '; none held by an Owned account yet.')};
       }},
 
     {id: 'unconstrained', title: 'Unconstrained delegation computers',

@@ -5,7 +5,7 @@
    queries, ui) the first time the tab opens and hands over a small host
    object, so nothing here reaches into app.js internals:
 
-     window.AtlasPathsHost = {creds(), manual(), setManual(id, on|undefined),
+     window.AtlasPathsHost = {creds(), boxes(), manual(), setManual(id, on|undefined),
        serverSync(), headers(), jumpToCard(id), notify(msg), sub(text)}
 
    Entry point: AtlasPaths.ui.render(container). */
@@ -84,7 +84,7 @@
     render(container);
   }
 
-  const owned = () => G.owned({creds: host().creds(), manual: host().manual()});
+  const owned = () => G.owned({creds: host().creds(), boxes: host().boxes ? host().boxes() : [], manual: host().manual()});
 
   /* ---- the query to show ---- */
   function result() {
@@ -174,7 +174,7 @@
     const isOwned = o.set.has(i);
     const toggle = h('input', {type: 'checkbox', checked: isOwned, onchange: e => {
       // store the mark only where it differs from what Loot already says
-      const fromLoot = G.owned({creds: host().creds()}).set.has(i);
+      const fromLoot = G.owned({creds: host().creds(), boxes: host().boxes ? host().boxes() : []}).set.has(i);
       host().setManual(n.id, e.target.checked === fromLoot ? undefined : e.target.checked);
       render(container);
     }});
@@ -194,7 +194,7 @@
     return h('aside', {class: 'paths-info'},
       h('div', {class: 'paths-node-name'}, h('span', {class: 'paths-type', text: n.type}), h('b', {text: G.label(i)})),
       n.name !== G.label(i) ? h('div', {class: 'paths-muted', text: n.name}) : null,
-      h('label', {class: 'paths-owned'}, toggle, ` Owned${why === 'loot' ? ' (from Loot)' : why === 'manual' ? ' (marked)' : ''}`),
+      h('label', {class: 'paths-owned'}, toggle, ` Owned${why === 'loot' ? ' (from Loot)' : why === 'box' ? ' (proof captured on this box)' : why === 'manual' ? ' (marked)' : ''}`),
       flags.length ? h('div', {class: 'paths-flags'}, ...flags) : null,
       h('div', {class: 'paths-actions'},
         h('button', {type: 'button', class: 'config-btn', onclick: () => { view.target = i; view.query = 'owned-to-target'; view.adhoc = null; render(container); }}, 'Shortest path from Owned to here'),

@@ -70,6 +70,16 @@ test('accountOf: the domain account a Loot cred is for - kind ignored, local cre
   assert.equal(G.accountOf({user: 'nobody', scope: 'domain'}), -1);
 });
 
+test('computerFor / owned boxes: a workspace with its proof captured owns its computer', () => {
+  assert.equal(G.label(G.computerFor('IP 2 - MS01')), 'ms01$');
+  assert.equal(G.label(G.computerFor('ms02')), 'ms02$');
+  assert.equal(G.computerFor('Practice lab'), -1);
+  const o = G.owned({creds: CELIA, boxes: [{name: 'IP 2 - MS01', root: true}, {name: 'IP 3 - MS02', root: false}]});
+  assert.deepEqual(names(o.set), ['celia.almeda', 'ms01$'], 'MS02 only has local.txt (root false) - not owned');
+  assert.equal(o.why.get(I('ms01$')), 'box');
+  assert.equal(G.describe(G.shortest([I('ms01$')], G.daGroups())), 'ms01$ -HasSession-> administrator -MemberOf-> DOMAIN ADMINS@CORP.LOCAL');
+});
+
 test('owned: manual marks add, and false un-owns what a cred would own', () => {
   const web = G.nodes[I('web_svc')].id, celia = G.nodes[I('celia.almeda')].id;
   const o = G.owned({creds: CELIA, manual: {[web]: true, [celia]: false}});
