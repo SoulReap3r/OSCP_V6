@@ -1,0 +1,12 @@
+[
+ {
+  "id": "mssql-login-to-xp-cmdshell",
+  "tier": "definite",
+  "confidence": "high",
+  "match": "credProbe",
+  "where": {"protocol": "mssql", "result": ["login", "admin"]},
+  "text": "{cred.user} can authenticate to MSSQL on {target.name}. MSSQL often runs as a service account with SeImpersonatePrivilege - if xp_cmdshell works, a Potato takes it to SYSTEM.",
+  "command": "impacket-mssqlclient {cred.prefix}'<USER>':'<PASS>'@{target.ip} -windows-auth",
+  "cardId": "v6-exp-mssql"
+ }
+]
