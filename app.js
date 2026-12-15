@@ -1393,14 +1393,19 @@ function probeCreds(L,s){
 }
 function importProbes(successes,failures){
   const L=loot();let probes=0,fails=0,newCreds=0,unmatched=0,matched=new Set();
+  // what happened, line by line, for the result panel under the import buttons
+  const added=[],refused=[],credsAdded=[],noCred=new Set(),known={logins:0,refusals:0};
+  const where=s=>(s.host&&s.host!==s.ip?s.host:s.ip||s.host);
   for(const s of successes){
     let hit=probeCreds(L,s);
     if(!hit.length){
       const c={user:s.user,secret:s.secret,kind:s.hash?'ntlm':'password',scope:s.local?'local':'domain',domain:s.local?'':(s.domain||''),
         machine:s.local?(s.host||''):'',source:s.src||'nxc_plus'};
-      L.creds.push(c);hit=[c];newCreds++;
+      L.creds.push(c);hit=[c];newCreds++;credsAdded.push(s.user);
     }
-    for(const c of hit){matched.add(c);if(addProbe(c,{host:s.ip||s.host,hostname:s.host,proto:s.proto,result:s.admin?'admin':'login',src:s.src}))probes++}
+    for(const c of hit){matched.add(c);
+      if(addProbe(c,{host:s.ip||s.host,hostname:s.host,proto:s.proto,result:s.admin?'admin':'login',src:s.src})){probes++;added.push({user:c.user,box:where(s),proto:s.proto,admin:!!s.admin})}
+      else known.logins++}
   }
   /* A refusal lands only on a cred of the same scope: nxc_plus tries every
      account both as a domain and a local login, and "MS01\celia refused"
@@ -1409,11 +1414,13 @@ function importProbes(successes,failures){
   for(const f of (failures||[])){
     const WIN=['smb','winrm','wmi','rdp','mssql','ldap'].includes(f.proto);
     const hit=probeCreds(L,f).filter(c=>f.anyScope||!WIN||(lootScope(c)==='local')===!!f.local);
-    if(!hit.length){unmatched++;continue}
-    for(const c of hit){matched.add(c);if(addProbe(c,{host:f.ip||f.host,hostname:f.host,proto:f.proto,result:'fail',src:f.src}))fails++}
+    if(!hit.length){unmatched++;noCred.add(f.user);continue}
+    for(const c of hit){matched.add(c);
+      if(addProbe(c,{host:f.ip||f.host,hostname:f.host,proto:f.proto,result:'fail',src:f.src})){fails++;refused.push({user:c.user,box:where(f),proto:f.proto})}
+      else known.refusals++}
   }
   save();
-  return {probes,fails,newCreds,unmatched,creds:matched.size};
+  return {probes,fails,newCreds,unmatched,creds:matched.size,added,refused,credsAdded,noCred:[...noCred],known};
 }
 function loadPaths(){
   if(pathsReady)return pathsReady;

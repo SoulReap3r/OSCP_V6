@@ -126,12 +126,28 @@ with atlas(960, 1500) as (page, js, qsa, texts, attrs, errors):
     chk('the paste is read: one login, one refusal, on sql_svc',
         note == 'nxc_plus import (summary): 1 login(s) and 1 refusal(s) read from pasted text - 1 new login(s), 1 new refusal(s) on 1 Loot cred(s)', note)
     chk('... the box closes after a good read', not js("return !!document.querySelector('.next-paste-text')"))
+    res = js("return document.querySelector('.next-import-result').innerText")
+    chk('a result panel under the buttons says what the paste did, line by line',
+        js("return document.querySelector('.next-import-result').className") == 'next-import-result is-ok'
+        and 'Read 1 login(s) and 1 refusal(s) from pasted text (summary)' in res
+        and 'sql_svc: MS01 smb ★' in res and 'sql_svc: MS01 winrm' in res and 'HIGH' in res, res)
+    chk('... in view, not off screen like the top notice',
+        js("const r=document.querySelector('.next-import-result').getBoundingClientRect();return r.top>=0&&r.bottom<=innerHeight"))
     chk('... and the SMB admin login fires the psexec suggestion', bool(js("return document.querySelector('.next-row[data-rule=\"smb-admin-to-psexec\"]')")))
     js("document.querySelector('.next-paste-btn').click()"); page.wait_for_timeout(200)
     page.fill('.next-paste-text', 'nothing useful here'); js("document.querySelector('.next-paste-read').click()"); page.wait_for_timeout(300)
-    chk('a paste with no logins says so and keeps the box open',
-        js("return document.getElementById('notice').textContent").startswith('nxc_plus import: nothing to read in pasted text')
-        and bool(js("return document.querySelector('.next-paste-text')")))
+    chk('a paste with no logins says so in the panel and keeps the box and its text',
+        js("return document.getElementById('notice').textContent").startswith('nxc_plus import: Nothing read from pasted text')
+        and js("return document.querySelector('.next-import-result').className") == 'next-import-result is-bad'
+        and js("return document.querySelector('.next-paste-text').value") == 'nothing useful here')
+    # the same paste again: the panel says nothing new
+    page.fill('.next-paste-text', console); js("document.querySelector('.next-paste-read').click()"); page.wait_for_timeout(400)
+    chk('pasting the same run again: "all already in Loot, nothing new"',
+        js("return document.querySelector('.next-import-result').className") == 'next-import-result is-same'
+        and 'nothing new' in js("return document.querySelector('.next-import-result strong').textContent"))
+    js("document.querySelector('.next-import-result-x').click()"); page.wait_for_timeout(200)
+    chk('× closes the panel', not js("return !!document.querySelector('.next-import-result')"))
+    js("document.querySelector('.next-paste-btn').click()"); page.wait_for_timeout(200)
     js("document.querySelector('.next-paste-cancel').click()"); page.wait_for_timeout(200)
     js("setPage('loot')"); page.wait_for_timeout(600)
     fails = js("return [...document.querySelectorAll('.loot-probe.is-fail')].map(c=>c.firstChild.textContent)")

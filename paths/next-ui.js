@@ -108,15 +108,41 @@
     return sec;
   }
 
-  /* nxc_plus results -> Loot probes: the text log or the --json-output file */
-  /* one path for a file and a paste: parse, apply to Loot, say what happened */
+  /* nxc_plus results -> Loot probes: the text log, the --json-output file or a terminal paste.
+     One path for all three: parse, apply to Loot, then say what happened twice - the
+     notice at the top, and a result panel under the buttons that stays until closed
+     (the notice is off screen when you are down here at the foot of the page). */
+  let last = null;       // the result panel's content, kept across re-renders
+  const tierCount = ctx => {
+    try {
+      const {out} = suggestions(ctx);
+      return {high: out.filter(s => s.confidence === 'high').length, med: out.filter(s => s.confidence === 'med').length};
+    } catch (e) { return null; }
+  };
+  /* "web_svc: MS02 mssql, smb · DC01 ldap ★" - grouped by cred, then box */
+  function grouped(items, star) {
+    const by = new Map();
+    for (const x of items) {
+      if (!by.has(x.user)) by.set(x.user, new Map());
+      const b = by.get(x.user);
+      if (!b.has(x.box)) b.set(x.box, []);
+      b.get(x.box).push(x.proto + (star && x.admin ? ' ★' : ''));
+    }
+    return [...by].map(([u, b]) => `${u}: ${[...b].map(([box, ps]) => `${box} ${ps.join(', ')}`).join(' · ')}`);
+  }
   function applyImport(ctx, text, name) {
     const hs = host();
     const r = A.probeImport.parse(text, name);
     if (!r.successes.length && !r.failures.length) {
-      hs.notify(`nxc_plus import: nothing to read in ${name} - no nxc [+]/[-] login lines and no nxc_plus LOGINS block`);
+      const msg = `Nothing read from ${name}: no nxc login lines ([+] / [-]) and no nxc_plus LOGINS block in it.`;
+      hs.notify('nxc_plus import: ' + msg);
+      last = {ok: false, fresh: true, head: msg, lines: [String(text || '').trim()
+        ? 'Paste the per-host blocks nxc_plus prints at the end of a run (the " MS01  10.x.x.x" header and its "── LOGINS" section), or the raw nxc lines, or the --json-output file.'
+        : 'The box was empty.']};
+      ctx.rerender();
       return false;
     }
+    const before = tierCount(ctx);
     const a = hs.importProbes(r.successes, r.failures);
     const parts = [`${r.successes.length} login(s)`];
     if (r.failures.length) parts.push(`${r.failures.length} refusal(s)`);
@@ -125,8 +151,38 @@
       + (a.newCreds ? `, ${a.newCreds} new cred(s) added to Loot` : '')
       + (a.unmatched ? `, ${a.unmatched} refusal(s) for creds not in Loot skipped` : '')
       + (r.skipped ? `, ${r.skipped} guest line(s) skipped` : ''));
+    const after = tierCount(ctx);
+    const lines = [];
+    if (a.added.length) lines.push(['New logins', grouped(a.added, true)]);
+    if (a.refused.length) lines.push(['New refusals', grouped(a.refused, false)]);
+    if (a.credsAdded.length) lines.push(['Added to Loot', [`${a.credsAdded.join(', ')} - not in Loot before, nxc found it`]]);
+    const known = a.known.logins + a.known.refusals;
+    if (known) lines.push(['Already known', [`${a.known.logins} login(s)` + (a.known.refusals ? `, ${a.known.refusals} refusal(s)` : '') + ' - nothing changed for them']]);
+    if (a.unmatched) lines.push(['Skipped', [`${a.unmatched} refusal(s) for ${a.noCred.join(', ')}: the password tried is not the one Loot holds for them, so they say nothing about your creds`]]);
+    if (r.skipped) lines.push(['Skipped', [`${r.skipped} guest login(s)`]]);
+    if (before && after) {
+      const d = (x, y) => (y === x ? `${y}` : `${x} → ${y}`);
+      lines.push(['Next Moves', [`HIGH ${d(before.high, after.high)} · MEDIUM ${d(before.med, after.med)}`
+        + (after.high > before.high ? ' - new HIGH suggestion below' : '')]]);
+    }
+    const changed = a.probes + a.fails + a.newCreds;
+    last = {ok: true, fresh: true, changed: !!changed,
+      head: `Read ${parts.join(' and ')} from ${name} (${r.format})` + (changed ? '' : ' - all already in Loot, nothing new'), lines};
     ctx.rerender();
     return true;
+  }
+  function resultPanel(ctx) {
+    if (!last) return null;
+    const panel = h('div', {class: 'next-import-result' + (last.ok ? (last.changed ? ' is-ok' : ' is-same') : ' is-bad'), role: 'status'},
+      h('div', {class: 'next-import-result-head'},
+        h('strong', {text: (last.ok ? (last.changed ? '✓ ' : '= ') : '✗ ') + last.head}),
+        h('button', {type: 'button', class: 'loot-via-x next-import-result-x', title: 'Close', onclick: () => { last = null; ctx.rerender(); }}, '×')),
+      ...last.lines.map(l => Array.isArray(l)
+        ? h('div', {class: 'next-import-result-line'}, h('span', {class: 'next-import-result-k', text: l[0]}),
+          h('span', {}, ...l[1].map((t, i) => [i ? h('br') : null, t])))
+        : h('p', {class: 'paths-muted', text: l})));
+    if (last.fresh) { last.fresh = false; setTimeout(() => { if (panel.isConnected && panel.scrollIntoView) panel.scrollIntoView({block: 'nearest'}); }, 0); }
+    return panel;
   }
 
   const paste = {open: false, text: ''};
@@ -155,7 +211,7 @@
         h('button', {type: 'button', class: 'config-btn next-paste-btn', title: 'Paste what nxc_plus or nxc printed in the terminal',
           onclick: () => { paste.open = !paste.open; ctx.rerender(); }}, paste.open ? 'Close paste' : 'Paste output'),
         h('span', {class: 'paths-muted', text: ' log, --json-output or terminal paste; each login (and refusal) lands on its Loot cred'})),
-      box);
+      box, resultPanel(ctx));
   }
 
   function row(s, isHidden, ctx, hid) {

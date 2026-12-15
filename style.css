@@ -2680,6 +2680,14 @@ body.tabs-side .tab-btn.drop-after,body.tabs-side .tab-branch.drop-after{box-sha
 .next-paste-text{width:100%;box-sizing:border-box;font-family:var(--font-mono);font-size:var(--fs-xs);line-height:var(--lh-snug);
   padding:var(--s2) var(--s3);border:1px solid var(--line);border-radius:var(--r-sm);background:var(--s-2);color:inherit;resize:vertical;white-space:pre;overflow:auto}
 .next-paste-actions{display:flex;gap:var(--s2)}
+/* what the last nxc_plus import did - stays until closed, since the top notice is off screen down here */
+.next-import-result{margin-top:var(--s2);padding:var(--s2) var(--s3);border:1px solid var(--line);border-left:3px solid var(--ok);
+  border-radius:var(--r-sm);background:var(--s-2);font-size:var(--fs-xs);line-height:var(--lh-snug)}
+.next-import-result.is-same{border-left-color:var(--idle)}
+.next-import-result.is-bad{border-left-color:var(--stop)}
+.next-import-result-head{display:flex;justify-content:space-between;align-items:flex-start;gap:var(--s2);margin-bottom:var(--s1)}
+.next-import-result-line{display:grid;grid-template-columns:7.5rem 1fr;gap:var(--s2);padding:2px 0;font-family:var(--font-mono);overflow-wrap:anywhere}
+.next-import-result-k{color:var(--tx-2);font-family:var(--font-ui);font-weight:600}
 .next-import .config-btn{padding:var(--s1) var(--s3);font-size:var(--fs-xs);align-self:center}
 .loot-probes{display:flex;flex-wrap:wrap;gap:var(--s1);margin-top:var(--s1)}
 .loot-probe.is-admin{background:var(--c-ad-soft);color:var(--c-ad-deep)}
