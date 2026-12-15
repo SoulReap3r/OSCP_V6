@@ -1394,7 +1394,7 @@ function probeCreds(L,s){
 function importProbes(successes,failures){
   const L=loot();let probes=0,fails=0,newCreds=0,unmatched=0,matched=new Set();
   // what happened, line by line, for the result panel under the import buttons
-  const added=[],refused=[],credsAdded=[],noCred=new Set(),known={logins:0,refusals:0};
+  const added=[],refused=[],credsAdded=[],noCred=new Set(),known={logins:0,refusals:0},otherScope={n:0,users:new Set(),local:false};
   const where=s=>(s.host&&s.host!==s.ip?s.host:s.ip||s.host);
   for(const s of successes){
     let hit=probeCreds(L,s);
@@ -1413,14 +1413,19 @@ function importProbes(successes,failures){
      on" rows carry no scope, so they land on either. Never a new cred. */
   for(const f of (failures||[])){
     const WIN=['smb','winrm','wmi','rdp','mssql','ldap'].includes(f.proto);
-    const hit=probeCreds(L,f).filter(c=>f.anyScope||!WIN||(lootScope(c)==='local')===!!f.local);
-    if(!hit.length){unmatched++;noCred.add(f.user);continue}
+    const same=probeCreds(L,f);
+    const hit=same.filter(c=>f.anyScope||!WIN||(lootScope(c)==='local')===!!f.local);
+    if(!hit.length){
+      // the cred is in Loot, but as the other scope: nxc_plus's local try of a domain account (or the reverse)
+      if(same.length){otherScope.n++;otherScope.users.add(f.user);otherScope.local=!!f.local}
+      else{unmatched++;noCred.add(f.user)}
+      continue}
     for(const c of hit){matched.add(c);
       if(addProbe(c,{host:f.ip||f.host,hostname:f.host,proto:f.proto,result:'fail',src:f.src})){fails++;refused.push({user:c.user,box:where(f),proto:f.proto})}
       else known.refusals++}
   }
   save();
-  return {probes,fails,newCreds,unmatched,creds:matched.size,added,refused,credsAdded,noCred:[...noCred],known};
+  return {probes,fails,newCreds,unmatched,creds:matched.size,added,refused,credsAdded,noCred:[...noCred],known,otherScope:{n:otherScope.n,users:[...otherScope.users],local:otherScope.local}};
 }
 function loadPaths(){
   if(pathsReady)return pathsReady;

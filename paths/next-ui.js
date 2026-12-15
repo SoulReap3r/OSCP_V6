@@ -159,6 +159,8 @@
     const known = a.known.logins + a.known.refusals;
     if (known) lines.push(['Already known', [`${a.known.logins} login(s)` + (a.known.refusals ? `, ${a.known.refusals} refusal(s)` : '') + ' - nothing changed for them']]);
     if (a.unmatched) lines.push(['Skipped', [`${a.unmatched} refusal(s) for ${a.noCred.join(', ')}: the password tried is not the one Loot holds for them, so they say nothing about your creds`]]);
+    if (a.otherScope.n) lines.push(['Skipped', [`${a.otherScope.n} refusal(s) for ${a.otherScope.users.join(', ')} as the other login type (local vs domain): `
+      + `nxc_plus tries an account both ways, and the way Loot does not hold it failing is expected`]]);
     if (r.skipped) lines.push(['Skipped', [`${r.skipped} guest login(s)`]]);
     if (before && after) {
       const d = (x, y) => (y === x ? `${y}` : `${x} → ${y}`);
