@@ -109,22 +109,53 @@
   }
 
   /* nxc_plus results -> Loot probes: the text log or the --json-output file */
-  function importControls(ctx) {
+  /* one path for a file and a paste: parse, apply to Loot, say what happened */
+  function applyImport(ctx, text, name) {
     const hs = host();
+    const r = A.probeImport.parse(text, name);
+    if (!r.successes.length && !r.failures.length) {
+      hs.notify(`nxc_plus import: nothing to read in ${name} - no nxc [+]/[-] login lines and no nxc_plus LOGINS block`);
+      return false;
+    }
+    const a = hs.importProbes(r.successes, r.failures);
+    const parts = [`${r.successes.length} login(s)`];
+    if (r.failures.length) parts.push(`${r.failures.length} refusal(s)`);
+    hs.notify(`nxc_plus import (${r.format}): ${parts.join(' and ')} read from ${name} - ${a.probes} new login(s)`
+      + (r.failures.length ? `, ${a.fails} new refusal(s)` : '') + ` on ${a.creds} Loot cred(s)`
+      + (a.newCreds ? `, ${a.newCreds} new cred(s) added to Loot` : '')
+      + (a.unmatched ? `, ${a.unmatched} refusal(s) for creds not in Loot skipped` : '')
+      + (r.skipped ? `, ${r.skipped} guest line(s) skipped` : ''));
+    ctx.rerender();
+    return true;
+  }
+
+  const paste = {open: false, text: ''};
+  function importControls(ctx) {
     const file = h('input', {type: 'file', accept: '.txt,.log,.json,text/plain,application/json', hidden: true, onchange: async e => {
       const f = e.target.files[0];
-      if (!f) return;
-      const r = A.probeImport.parse(await f.text(), f.name);
-      if (!r.successes.length) { hs.notify(`nxc_plus import: no successful logins found in ${f.name}`); return; }
-      const a = hs.importProbes(r.successes);
-      hs.notify(`nxc_plus import (${r.format}): ${r.successes.length} login(s) read from ${f.name} - ${a.probes} new on ${a.creds} Loot cred(s)`
-        + (a.newCreds ? `, ${a.newCreds} new cred(s) added to Loot` : '') + (r.skipped ? `, ${r.skipped} guest line(s) skipped` : ''));
-      ctx.rerender();
+      if (f) applyImport(ctx, await f.text(), f.name);
     }});
+    const box = paste.open ? (() => {
+      const ta = h('textarea', {class: 'next-paste-text', rows: 7, spellcheck: 'false',
+        placeholder: 'Paste nxc_plus output from the terminal - the LOGINS blocks, or raw nxc lines with [+] / [-]. The JSON from --json-output works too.',
+        oninput: e => { paste.text = e.target.value; }});
+      ta.value = paste.text;
+      setTimeout(() => ta.focus(), 0);
+      return h('div', {class: 'next-paste'}, ta,
+        h('div', {class: 'next-paste-actions'},
+          h('button', {type: 'button', class: 'copy-btn next-paste-read', onclick: () => {
+            if (applyImport(ctx, ta.value, 'pasted text')) { paste.open = false; paste.text = ''; ctx.rerender(); }
+          }}, 'Read logins'),
+          h('button', {type: 'button', class: 'config-btn next-paste-cancel', onclick: () => { paste.open = false; paste.text = ''; ctx.rerender(); }}, 'Cancel')));
+    })() : null;
     return h('div', {class: 'next-import'},
-      h('button', {type: 'button', class: 'config-btn next-import-btn', title: 'Read the logins from an nxc_plus run - its text log (~/YYYY-MM-DD_HH-MM-SS.txt) or its --json-output file',
-        onclick: () => file.click()}, 'Import nxc_plus results'), file,
-      h('span', {class: 'paths-muted', text: ' text log or --json-output; each login becomes a probe on its Loot cred'}));
+      h('div', {class: 'next-import-row'},
+        h('button', {type: 'button', class: 'config-btn next-import-btn', title: 'Read the logins from an nxc_plus run - its text log (~/YYYY-MM-DD_HH-MM-SS.txt) or its --json-output file',
+          onclick: () => file.click()}, 'Import nxc_plus results'), file,
+        h('button', {type: 'button', class: 'config-btn next-paste-btn', title: 'Paste what nxc_plus or nxc printed in the terminal',
+          onclick: () => { paste.open = !paste.open; ctx.rerender(); }}, paste.open ? 'Close paste' : 'Paste output'),
+        h('span', {class: 'paths-muted', text: ' log, --json-output or terminal paste; each login (and refusal) lands on its Loot cred'})),
+      box);
   }
 
   function row(s, isHidden, ctx, hid) {

@@ -61,7 +61,9 @@ A section at the foot of the Paths page that suggests what to try next, using wh
 
 **What it reads.** A line under the header lists the inputs, for example "Based on: 7 Loot creds · 1 BloodHound import · 2 boxes with proof · 6 known logins". A *known login* is a cred that worked on a box over a protocol. Atlas gets them from three places:
 
-- **Import nxc_plus results.** Press the button in the section and pick an nxc_plus text log or its `--json-output` file. Every `[+]` line becomes a login on the matching Loot cred (`(Pwn3d!)` marks it admin). Failures, guest logins and Kerberos ticket logins are skipped, and repeats are counted once. A login for a cred that is not in Loot adds that cred.
+- **Import nxc_plus results** or **Paste output.** Pick an nxc_plus text log or its `--json-output` file, or paste what nxc_plus printed in the terminal (its LOGINS blocks, or raw nxc lines). Every `[+]` login lands on the matching Loot cred (`(Pwn3d!)` marks it admin; SSH's "Pwn3d! with UAC" is not taken as admin, because nxc only guesses it there). A login for a cred that is not in Loot adds that cred.
+  - **Refusals count too.** A `[-]` line, or a "no auth on smb, wmi" row, is recorded as tried and refused on that box, so Next Moves stops telling you to try that cred there. A refusal lands only on a Loot cred with the same secret and the same scope (nxc_plus tries each account as a local and a domain login), never adds a cred, and never overrides a login already known there. Loot shows the refusals as one ✗ chip per box.
+  - Skipped: guest logins, null sessions, timeouts and refused connections (the box did not answer, which says nothing about the password), Kerberos ticket logins, and repeats.
 - **+ login on a Loot row.** Record one by hand: pick the box, the protocol and whether it was admin. Each cred row shows its logins as chips (★ admin, ✗ failed); × removes one.
 - **What Loot already had:** the "works on" field and the credential validation grid.
 

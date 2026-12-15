@@ -97,7 +97,7 @@ with atlas(960, 1500) as (page, js, qsa, texts, attrs, errors):
     page.set_input_files('.next-import input[type=file]', log); page.wait_for_timeout(800)
     note = js("return document.getElementById('notice').textContent")
     chk('the import reports what it read and where it went',
-        note == 'nxc_plus import (log): 3 login(s) read from nxc_plus-sample.txt - 3 new on 2 Loot cred(s), 1 new cred(s) added to Loot, 1 guest line(s) skipped', note)
+        note == 'nxc_plus import (log): 3 login(s) read from nxc_plus-sample.txt - 3 new login(s) on 2 Loot cred(s), 1 new cred(s) added to Loot, 1 guest line(s) skipped', note)
     chk('a login whose cred was not in Loot adds it (domain scope, with its probe)',
         js("return state.loot.creds.filter(c=>c.user==='newbie').map(c=>[c.scope,c.kind,c.probes.length])") == [['domain', 'password', 1]])
     probes = js("return state.loot.creds.find(c=>c.user==='sql_svc').probes.map(p=>[p.host,p.hostname,p.proto,p.result])")
@@ -107,6 +107,36 @@ with atlas(960, 1500) as (page, js, qsa, texts, attrs, errors):
     js("setPage('loot')"); page.wait_for_timeout(600)
     chips = js("return [...document.querySelectorAll('.loot-probe')].map(c=>c.firstChild.textContent)")
     chk('Loot shows the logins on the cred row', 'MS02 · mssql' in chips and 'MS02 · winrm ★' in chips, str(chips))
+    # ── paste nxc_plus's terminal output: LOGINS block + a refusal ──
+    js("setPage('paths')"); page.wait_for_timeout(600)
+    js("document.querySelector('.next-paste-btn').click()"); page.wait_for_timeout(200)
+    chk('"Paste output" opens a text box', bool(js("return document.querySelector('.next-paste-text')")))
+    console = '\n'.join([
+        '━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━',
+        ' MS01  192.168.50.11  Windows 10 / Server 2019 Build 19041',
+        '━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━',
+        '── LOGINS ·  password Summer2026! ──────────────────────',
+        '  [+] SMB     445  corp.local\\sql_svc   Pwn3d!  LOCAL ADMIN · Pwn3d on smb/wmi is the real admin test',
+        '  [-] sql_svc — no auth on winrm (STATUS_LOGON_FAILURE)',
+        '── NEXT: USE THE CREDS ·  what the logins above let you run ───',
+        "      impacket-psexec 'corp.local/sql_svc:Summer2026!@192.168.50.11'"])
+    page.fill('.next-paste-text', console)
+    js("document.querySelector('.next-paste-read').click()"); page.wait_for_timeout(500)
+    note = js("return document.getElementById('notice').textContent")
+    chk('the paste is read: one login, one refusal, on sql_svc',
+        note == 'nxc_plus import (summary): 1 login(s) and 1 refusal(s) read from pasted text - 1 new login(s), 1 new refusal(s) on 1 Loot cred(s)', note)
+    chk('... the box closes after a good read', not js("return !!document.querySelector('.next-paste-text')"))
+    chk('... and the SMB admin login fires the psexec suggestion', bool(js("return document.querySelector('.next-row[data-rule=\"smb-admin-to-psexec\"]')")))
+    js("document.querySelector('.next-paste-btn').click()"); page.wait_for_timeout(200)
+    page.fill('.next-paste-text', 'nothing useful here'); js("document.querySelector('.next-paste-read').click()"); page.wait_for_timeout(300)
+    chk('a paste with no logins says so and keeps the box open',
+        js("return document.getElementById('notice').textContent").startswith('nxc_plus import: nothing to read in pasted text')
+        and bool(js("return document.querySelector('.next-paste-text')")))
+    js("document.querySelector('.next-paste-cancel').click()"); page.wait_for_timeout(200)
+    js("setPage('loot')"); page.wait_for_timeout(600)
+    fails = js("return [...document.querySelectorAll('.loot-probe.is-fail')].map(c=>c.firstChild.textContent)")
+    chk('Loot shows the refusal as one chip per box', 'MS01 ✗ winrm' in fails, str(fails))
+
     # manual "+ login"
     js("[...document.querySelectorAll('.loot-cred-table tbody tr')].find(r=>(r.querySelector('.loot-user-name')||{}).textContent==='newbie').querySelector('.loot-probe-add').click()")
     js("""const f=document.querySelector('.loot-probe-form');f.querySelectorAll('select')[0].value='IP 3 - MS02';

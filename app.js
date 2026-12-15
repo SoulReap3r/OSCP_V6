@@ -1369,17 +1369,32 @@ function pathsHost(){
    row. A login whose cred is not in Loot yet adds it (nxc found it). */
 function addProbe(c,p){
   if(!Array.isArray(c.probes))c.probes=[];
-  const k=[p.host,p.proto,p.result].join('|');
-  if(c.probes.some(x=>[x.host,x.proto,x.result].join('|')===k))return false;
+  const same=x=>x.host===p.host&&x.proto===p.proto;
+  if(p.result==='fail'){
+    // a refusal never overrides a login already known on that box and protocol
+    if(c.probes.some(x=>same(x)))return false;
+  }else{
+    if(c.probes.some(x=>same(x)&&x.result===p.result))return false;
+    // a login replaces an older refusal there (the other scope, or the password changed)
+    c.probes=c.probes.filter(x=>!(same(x)&&x.result==='fail'));
+    // admin and plain login on one box and protocol: keep the stronger
+    if(p.result==='login'&&c.probes.some(x=>same(x)&&x.result==='admin'))return false;
+    c.probes=c.probes.filter(x=>!(same(x)&&p.result==='admin'&&x.result==='login'));
+  }
   c.probes.push({host:p.host,hostname:p.hostname||'',proto:p.proto,result:p.result,src:p.src||'manual',t:new Date().toISOString()});
   return true;
 }
-function importProbes(successes){
-  const L=loot();let probes=0,newCreds=0,matched=new Set();
+/* Which Loot rows an nxc result belongs to: same bare user, and the same
+   secret (or the same NT hash against an LM:NT pair). */
+function probeCreds(L,s){
+  const nt=s.hash?String(s.secret).split(':').pop().toLowerCase():'';
+  return L.creds.filter(c=>lootBareUser(c.user).toLowerCase()===String(s.user).toLowerCase()
+    &&((c.secret||'').trim()===s.secret||(nt&&String(c.secret||'').trim().toLowerCase().split(':').pop()===nt)));
+}
+function importProbes(successes,failures){
+  const L=loot();let probes=0,fails=0,newCreds=0,unmatched=0,matched=new Set();
   for(const s of successes){
-    const nt=s.hash?String(s.secret).split(':').pop().toLowerCase():'';
-    let hit=L.creds.filter(c=>lootBareUser(c.user).toLowerCase()===String(s.user).toLowerCase()
-      &&((c.secret||'').trim()===s.secret||(nt&&String(c.secret||'').trim().toLowerCase().split(':').pop()===nt)));
+    let hit=probeCreds(L,s);
     if(!hit.length){
       const c={user:s.user,secret:s.secret,kind:s.hash?'ntlm':'password',scope:s.local?'local':'domain',domain:s.local?'':(s.domain||''),
         machine:s.local?(s.host||''):'',source:s.src||'nxc_plus'};
@@ -1387,8 +1402,18 @@ function importProbes(successes){
     }
     for(const c of hit){matched.add(c);if(addProbe(c,{host:s.ip||s.host,hostname:s.host,proto:s.proto,result:s.admin?'admin':'login',src:s.src}))probes++}
   }
+  /* A refusal lands only on a cred of the same scope: nxc_plus tries every
+     account both as a domain and a local login, and "MS01\celia refused"
+     says nothing about CORP\celia. SSH and the console summary's "no auth
+     on" rows carry no scope, so they land on either. Never a new cred. */
+  for(const f of (failures||[])){
+    const WIN=['smb','winrm','wmi','rdp','mssql','ldap'].includes(f.proto);
+    const hit=probeCreds(L,f).filter(c=>f.anyScope||!WIN||(lootScope(c)==='local')===!!f.local);
+    if(!hit.length){unmatched++;continue}
+    for(const c of hit){matched.add(c);if(addProbe(c,{host:f.ip||f.host,hostname:f.host,proto:f.proto,result:'fail',src:f.src}))fails++}
+  }
   save();
-  return {probes,newCreds,creds:matched.size};
+  return {probes,fails,newCreds,unmatched,creds:matched.size};
 }
 function loadPaths(){
   if(pathsReady)return pathsReady;
@@ -6143,12 +6168,25 @@ function lootCredRow(items){
   /* Next Moves (Paths on): the logins this cred is known to have, and "+ login" to record one by hand */
   if(pathsEnabled()){
     const pr=el('div',null,'loot-probes');
-    for(const {c} of items)for(const p of (c.probes||[])){
-      const chip=el('span',`${p.hostname||p.host} · ${p.proto}${p.result==='admin'?' ★':p.result==='fail'?' ✗':''}`,'loot-host loot-probe'+(p.result==='admin'?' is-admin':p.result==='fail'?' is-fail':''));
-      chip.title=`${p.result} on ${p.proto} at ${p.host}${p.hostname&&p.hostname!==p.host?' ('+p.hostname+')':''} - ${p.src||'manual'}`;
-      const x=el('button','×','loot-via-x');x.title='Forget this login';
-      x.onclick=e=>{e.stopPropagation();c.probes=c.probes.filter(q=>q!==p);save();renderAll()};
-      chip.append(x);pr.append(chip);
+    for(const {c} of items){
+      const ps=c.probes||[];
+      for(const p of ps.filter(q=>q.result!=='fail')){
+        const chip=el('span',`${p.hostname||p.host} · ${p.proto}${p.result==='admin'?' ★':''}`,'loot-host loot-probe'+(p.result==='admin'?' is-admin':''));
+        chip.title=`${p.result} on ${p.proto} at ${p.host}${p.hostname&&p.hostname!==p.host?' ('+p.hostname+')':''} - ${p.src||'manual'}`;
+        const x=el('button','×','loot-via-x');x.title='Forget this login';
+        x.onclick=e=>{e.stopPropagation();c.probes=c.probes.filter(q=>q!==p);save();renderAll()};
+        chip.append(x);pr.append(chip);
+      }
+      // refusals, one chip per box: an nxc_plus run refuses on many protocols at once
+      const byBox=new Map();
+      for(const p of ps.filter(q=>q.result==='fail')){const k=p.hostname||p.host;if(!byBox.has(k))byBox.set(k,[]);byBox.get(k).push(p)}
+      for(const [box,fs] of byBox){
+        const chip=el('span',`${box} ✗ ${fs.map(p=>p.proto).join(', ')}`,'loot-host loot-probe is-fail');
+        chip.title=`refused on ${fs.map(p=>p.proto).join(', ')} at ${fs[0].host} - ${fs[0].src||'manual'}`;
+        const x=el('button','×','loot-via-x');x.title='Forget these refusals';
+        x.onclick=e=>{e.stopPropagation();c.probes=c.probes.filter(q=>!fs.includes(q));save();renderAll()};
+        chip.append(x);pr.append(chip);
+      }
     }
     const add=el('button','+ login','loot-probe-add');add.title='Record a login that works: box, protocol, admin';
     add.onclick=ev=>{ev.stopPropagation();

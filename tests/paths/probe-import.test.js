@@ -17,20 +17,90 @@ const LOG = [
   'SMB                      10.0.0.1   445    DC01             [+] corp.local\\svc_web:Spring2026 ',   // a second run: same login
 ].join('\n');
 
-test('text log: every [+] line, flags, local auth, hashes; guests, failures and repeats skipped', () => {
+test('text log: every [+] line, flags, local auth, hashes; guests and repeats skipped', () => {
   const r = I.parse(LOG, 'run.txt');
   assert.equal(r.format, 'log');
   assert.equal(r.skipped, 1, 'the guest line');
   assert.deepEqual(r.successes.map(s => [s.proto, s.ip, s.host, s.user, s.admin, s.local, s.hash]), [
     ['smb', '10.0.0.1', 'DC01', 'svc_web', false, false, false],
     ['ldap', '10.0.0.1', 'DC01', 'svc_web', false, false, false],
-    ['ssh', '10.0.0.11', '10.0.0.11', 'svc_web', true, true, false],
+    ['ssh', '10.0.0.11', '10.0.0.11', 'svc_web', false, true, false],   // "Pwn3d! with UAC" on ssh is nxc's guess, not admin
     ['mssql', '10.0.0.12', 'MS02', 'svc_web', false, false, false],
     ['smb', '10.0.0.12', 'MS02', 'Administrator', true, true, true],
     ['winrm', '10.0.0.12', 'MS02', 'svc_web', true, false, false]]);
   assert.equal(r.successes[0].secret, 'Spring2026', 'trailing space and flags gone');
   assert.equal(r.successes[2].secret, 'Spring2026', '"with UAC - Windows - Shell access!" gone');
   assert.equal(r.successes[0].src, 'nxc_plus run.txt');
+  assert.deepEqual(r.failures.map(f => [f.proto, f.ip, f.user, f.secret, f.local]), [['smb', '10.0.0.12', 'bob', 'wrong', false]], 'the [-] line is a refusal');
+});
+
+test('refusals: auth failures kept with their scope; null sessions, timeouts and the other scope of a success dropped', () => {
+  const r = I.parse([
+    '2026-12-15 03:31:30 | smb.py:474 - INFO - SMB    10.0.0.11  445   MS01  [-] MS01\\celia:Summer1 STATUS_LOGON_FAILURE ',
+    '2026-12-15 03:31:30 | smb.py:474 - INFO - SMB    10.0.0.11  445   MS01  [-] corp.local\\celia:Summer1 STATUS_LOGON_FAILURE ',
+    '2026-12-15 03:31:30 | wmi.py:302 - INFO - RPC    10.0.0.11  135   MS01  [-] corp.local\\celia:Summer1 (RPC_S_ACCESS_DENIED)',
+    '2026-12-15 03:31:30 | winrm.py:186 - INFO - WINRM 10.0.0.11 5985  MS01  [-] corp.local\\celia:Summer1',
+    '2026-12-15 03:31:30 | ssh.py:129 - INFO - SSH    10.0.0.11  22    10.0.0.11  [-] celia:Summer1',
+    '2026-12-15 03:31:30 | mssql.py:1 - INFO - MSSQL  10.0.0.12  1433  SQL01 [-] SQL01\\celia:Summer1 (Login failed for user \'celia\'.)',
+    '2026-12-15 03:31:30 | smb.py:474 - INFO - SMB    10.0.0.11  445   MS01  [-] corp.local\\: STATUS_ACCESS_DENIED ',
+    "2026-12-15 03:32:00 | winrm.py:188 - INFO - WINRM 10.0.0.11 5985  MS01  [-] MS01\\celia:Summer1 HTTPConnectionPool(host='10.0.0.11', port=5985): Max retries exceeded (connect timeout=30)",
+    '2026-12-15 03:33:00 | smb.py:474 - INFO - SMB    10.0.0.12  445   SQL01 [-] SQL01\\svc:Pw1 STATUS_LOGON_FAILURE ',
+    '2026-12-15 03:33:00 | smb.py:458 - INFO - SMB    10.0.0.12  445   SQL01 [+] corp.local\\svc:Pw1 ',
+  ].join('\n'), 'run.txt');
+  assert.deepEqual(r.failures.map(f => [f.proto, f.host, f.domain, f.local]), [
+    ['smb', 'MS01', 'MS01', true], ['smb', 'MS01', 'corp.local', false], ['wmi', 'MS01', 'corp.local', false],
+    ['winrm', 'MS01', 'corp.local', false], ['ssh', '10.0.0.11', '', true], ['mssql', 'SQL01', 'SQL01', true]]);
+  assert.deepEqual(r.successes.map(s => [s.proto, s.user]), [['smb', 'svc']]);
+});
+
+/* what nxc_plus prints in the terminal (rendered by its own print_target_block, invented hosts and secrets) */
+const CONSOLE = [
+  '\x1b[1m\x1b[36m━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\x1b[0m',
+  ' \x1b[1mMS01\x1b[0m  10.0.0.11  Windows 10 / Server 2019 Build 19041',
+  '━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━',
+  '',
+  '── LOGINS ·  password Passw0rd! ────────────────────────────────────────────',
+  '  \x1b[32m[+]\x1b[0m SMB     445  corp.local\\svc_web          valid user',
+  '  [+] SSH      22  svc_web             Pwn3d!  SHELL · user, not admin (SMB and WMI agree; ignore',
+  "                                              nxc's UAC guess)",
+  '  [+] WMI     135  corp.local\\svc_web  Pwn3d!  LOCAL ADMIN · Pwn3d on smb/wmi is the real admin test',
+  '  [-] bob — no auth on smb, wmi (RPC_S_ACCESS_DENIED / STATUS_LOGON_FAILURE)',
+  '',
+  '── NEXT: USE THE CREDS ·  what the logins above let you run ─────────────────',
+  '  SMB',
+  '    # spider shares for creds',
+  "      nxc smb 10.0.0.11 -u svc_web -p 'Passw0rd!' -M spider_plus",
+  '',
+  '━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━',
+  ' SQL01  10.0.0.12',
+  '━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━',
+  '── LOGINS ──────────────────────────────────────────────────────────────────',
+  '  [+] SMB     445  Administrator (local):aad3b435b51404eeaad3b435b51404ee:8846f7eaee8fb117ad06bdd830b7586c  (hash)  Pwn3d!  LOCAL ADMIN · Pwn3d on smb/wmi',
+  '                                                                        is the real admin test',
+  '  [+] WINRM  5985  corp.local\\alice:Spring2026                   Pwn3d!  SHELL · user, via Remote',
+  '  [+] MSSQL  1433  corp.local\\svc_web:Passw0rd!                          valid user',
+].join('\n');
+
+test('terminal paste: nxc_plus LOGINS blocks, host from the header, the shared secret from the section line', () => {
+  const r = I.parse(CONSOLE, 'pasted text');
+  assert.equal(r.format, 'summary');
+  assert.deepEqual(r.successes.map(s => [s.proto, s.ip, s.host, s.domain, s.user, s.secret, s.admin, s.local, s.hash]), [
+    ['smb', '10.0.0.11', 'MS01', 'corp.local', 'svc_web', 'Passw0rd!', false, false, false],
+    ['ssh', '10.0.0.11', 'MS01', '', 'svc_web', 'Passw0rd!', false, true, false],
+    ['wmi', '10.0.0.11', 'MS01', 'corp.local', 'svc_web', 'Passw0rd!', true, false, false],
+    ['smb', '10.0.0.12', 'SQL01', '', 'Administrator', 'aad3b435b51404eeaad3b435b51404ee:8846f7eaee8fb117ad06bdd830b7586c', true, true, true],
+    ['winrm', '10.0.0.12', 'SQL01', 'corp.local', 'alice', 'Spring2026', true, false, false],
+    ['mssql', '10.0.0.12', 'SQL01', 'corp.local', 'svc_web', 'Passw0rd!', false, false, false]]);
+  assert.deepEqual(r.failures.map(f => [f.proto, f.host, f.user, f.secret, f.anyScope]),
+    [['smb', 'MS01', 'bob', 'Passw0rd!', true], ['wmi', 'MS01', 'bob', 'Passw0rd!', true]], '"no auth on" rows: the section\'s shared secret, either scope');
+  assert.ok(!r.successes.some(s => /nxc smb/.test(s.user)), 'the NEXT commands are not logins');
+});
+
+test('a paste of raw nxc lines and the summary of the same run reads each login once', () => {
+  const raw = 'SMB         10.0.0.11  445    MS01   [+] corp.local\\svc_web:Passw0rd! ';
+  const r = I.parse(raw + '\n' + CONSOLE, 'pasted text');
+  assert.equal(r.format, 'log + summary');
+  assert.equal(r.successes.filter(s => s.proto === 'smb' && s.ip === '10.0.0.11').length, 1);
 });
 
 test('--json-output: targets[].successes with is_admin; guests and kerberos skipped', () => {
