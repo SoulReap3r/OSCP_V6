@@ -2696,3 +2696,8 @@ body.tabs-side .tab-btn.drop-after,body.tabs-side .tab-branch.drop-after{box-sha
 .loot-probe-form{display:flex;flex-wrap:wrap;gap:var(--s1);align-items:center;font-size:var(--fs-xs)}
 .loot-probe-form select{padding:1px var(--s1);font-size:var(--fs-xs);width:auto}
 .loot-probe-admin input{width:auto!important;margin:0 2px 0 0!important}
+
+/* Loot crack ladder (2026-12-15): end note + the per-hash crack state. */
+.loot-crack-end{margin:var(--s2) 0}
+.loot-crack-state{display:inline-flex;align-items:center;gap:var(--s2);font-size:var(--fs-sm);margin-top:var(--s1)}
+.loot-crack-sel{font:inherit;font-size:var(--fs-sm)}

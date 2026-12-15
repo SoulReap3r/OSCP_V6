@@ -254,8 +254,28 @@ test('kerberoast-cracked-to-spray: a cleartext for an SPN account; not for a has
 });
 test('dcc2-on-path: a DCC2 for an account with a path to DA; not without the path', () => {
   const x = fires(stateFor([{user: 'web_svc', secret: '$DCC2$10240#web_svc#5f1c', kind: 'dcc2', scope: 'domain', domain: 'CORP'}]), 'dcc2-on-path');
-  assert.equal(x[0].command, "echo '$DCC2$10240#web_svc#5f1c' > web_svc.2100.hash && hashcat -m 2100 web_svc.2100.hash /usr/share/wordlists/rockyou.txt -r /usr/share/john/rules/best64.rule");
+  assert.equal(x[0].command, "echo '$DCC2$10240#web_svc#5f1c' > web_svc.2100.hash && hashcat -m 2100 web_svc.2100.hash /usr/share/wordlists/rockyou.txt || hashcat -m 2100 web_svc.2100.hash /usr/share/wordlists/rockyou.txt -r /usr/share/hashcat/rules/best66.rule -O || hashcat -m 2100 web_svc.2100.hash /usr/share/wordlists/rockyou.txt -r /usr/share/hashcat/rules/rockyou-30000.rule -O");
+  assert.equal(x[0].confidence, 'med');
   assert.equal(fires(stateFor([{user: 'mary.williams', secret: '$DCC2$10240#m#1', kind: 'dcc2', scope: 'domain'}]), 'dcc2-on-path').length, 0);
+});
+test('dcc2-on-path: crack state - exhausted demotes to LOW with no command, cracked drops it, unknown values read as not_attempted', () => {
+  const dc = crack => ({user: 'web_svc', secret: '$DCC2$10240#web_svc#5f1c', kind: 'dcc2', scope: 'domain', domain: 'CORP', crack});
+  const ex = fires(stateFor([dc('exhausted')]), 'dcc2-on-path');
+  assert.equal(ex.length, 1);
+  assert.equal(ex[0].confidence, 'low');
+  assert.equal(ex[0].command, '');
+  assert.match(ex[0].text, /already ran the whole ladder \(rockyou, best66, rockyou-30000\) and did not crack/);
+  assert.match(ex[0].text, /not the intended route/);
+  assert.match(ex[0].why, /ladder already ran on this hash and exhausted$/);
+  assert.equal(fires(stateFor([dc('cracked')]), 'dcc2-on-path').length, 0);
+  const odd = fires(stateFor([dc('maybe')]), 'dcc2-on-path');
+  assert.equal(odd[0].confidence, 'med');
+  assert.equal(S.build({creds: [dc('maybe')]}).creds[0].crack, 'not_attempted');
+  assert.equal(S.build({creds: [dc('exhausted')]}).creds[0].crack, 'exhausted');
+});
+test('ladder: every hashcat line in rules.json uses only the shipped rockyou / best66 / rockyou-30000 rungs', () => {
+  for (const r of RULES) for (const m of (r.command || '').matchAll(/-r (\S+)/g))
+    assert.ok(['/usr/share/hashcat/rules/best66.rule', '/usr/share/hashcat/rules/rockyou-30000.rule'].includes(m[1]), r.id + ': ' + m[1]);
 });
 test('ntlm-hash-smb-pth: an NT hash, to the SMB boxes; local scope gets --local-auth', () => {
   assert.match(fires(stateFor([{user: 'Administrator', secret: 'aad3b435b51404eeaad3b435b51404ee', kind: 'ntlm', scope: 'local'}]), 'ntlm-hash-smb-pth')[0].command, / --local-auth --continue-on-success$/);

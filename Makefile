@@ -67,7 +67,7 @@ PW_TESTS:= tests/test_service_split.py tests/test_service_in_adset.py \
            tests/test_service_panel.py tests/test_nmap_import.py \
            tests/test_nmap_duplicate_target.py tests/test_substitution_tokens.py \
            tests/test_service_port_order.py tests/test_instances_and_gating.py \
-           tests/test_decision_paths.py tests/test_exam_rules.py tests/test_loose_ends.py tests/test_postex_workflow.py tests/test_drag_edit.py tests/test_tab_drag.py tests/test_tab_sections.py tests/test_loot.py tests/test_loot_spray.py tests/test_paths_ui.py tests/test_paths_snapshot.py tests/test_next_moves.py
+           tests/test_decision_paths.py tests/test_exam_rules.py tests/test_loose_ends.py tests/test_postex_workflow.py tests/test_drag_edit.py tests/test_tab_drag.py tests/test_tab_sections.py tests/test_loot.py tests/test_loot_spray.py tests/test_crack_ladder.py tests/test_paths_ui.py tests/test_paths_snapshot.py tests/test_next_moves.py
 
 # Atlas Paths unit tests (parser / graph / queries) - plain node, no browser
 test-paths:

@@ -124,8 +124,12 @@ window.CUSTOM_PHASES = [
             text: "Also try cracking it — might reveal a password reused elsewhere",
             p: "MED",
             commands: [
-              { cmd: "hashcat -m 1000 hash.txt /usr/share/wordlists/rockyou.txt -r /usr/share/hashcat/rules/best64.rule",
-                explanation: "NTLM = hashcat mode 1000" },
+              { cmd: "hashcat -m 1000 hash.txt /usr/share/wordlists/rockyou.txt",
+                explanation: "NTLM = hashcat mode 1000. Step 1: straight rockyou" },
+              { cmd: "hashcat -m 1000 hash.txt /usr/share/wordlists/rockyou.txt -r /usr/share/hashcat/rules/best66.rule -O",
+                explanation: "Step 2: rockyou + hashcat's shipped best66.rule" },
+              { cmd: "hashcat -m 1000 hash.txt /usr/share/wordlists/rockyou.txt -r /usr/share/hashcat/rules/rockyou-30000.rule -O",
+                explanation: "Step 3, the last rung: rockyou-30000. Exhausted = per OffSec, not the intended route - pass the hash instead" },
               { cmd: "john --format=NT hash.txt --wordlist=/usr/share/wordlists/rockyou.txt",
                 explanation: "john format = NT" }
             ]
@@ -273,11 +277,15 @@ window.CUSTOM_PHASES = [
             ]
           },
           {
-            text: "Crack it — start with rockyou + best64 rule",
+            text: "Crack it — the OffSec ladder: rockyou, then best66, then rockyou-30000",
             p: "HIGH",
             commands: [
-              { cmd: "hashcat -m <MODE> hash.txt /usr/share/wordlists/rockyou.txt -r /usr/share/hashcat/rules/best64.rule",
-                explanation: "hashid2 tells you the -m mode. Common: 1000=NTLM, 5600=NTLMv2, 13100=Kerberoast, 18200=AS-REP, 1800=shadow" }
+              { cmd: "hashcat -m <MODE> hash.txt /usr/share/wordlists/rockyou.txt",
+                explanation: "Step 1. hashid2 tells you the -m mode. Common: 1000=NTLM, 5600=NTLMv2, 13100=Kerberoast, 18200=AS-REP, 1800=shadow" },
+              { cmd: "hashcat -m <MODE> hash.txt /usr/share/wordlists/rockyou.txt -r /usr/share/hashcat/rules/best66.rule -O",
+                explanation: "Step 2: rockyou + hashcat's shipped best66.rule" },
+              { cmd: "hashcat -m <MODE> hash.txt /usr/share/wordlists/rockyou.txt -r /usr/share/hashcat/rules/rockyou-30000.rule -O",
+                explanation: "Step 3, the last rung. Per OffSec, exam hashes crack with rockyou + shipped rules - exhausted here means re-examine the attack path" }
             ]
           },
           {

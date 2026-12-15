@@ -336,8 +336,10 @@ with atlas(960, 1500) as (page, js, qsa, texts, attrs, errors):
     pth = [c for c in cmds if 'e728ecbadfb02f51ce8eed753f3ff3fd' in c]
     chk('every line carrying celia\'s hash names celia, never Administrator',
         pth and all('celia.almeda' in c and 'Administrator' not in c for c in pth), str(pth))
-    chk('the hashcat line cracks both scoped hash lists with an installed rule file',
-        any(c.startswith('cat hashes_*.txt') and 'hashcat -m 1000 nt.txt' in c and 'best64.rule' in c for c in cmds), str([c for c in cmds if 'hashcat' in c]))
+    hc = [c for c in cmds if 'hashcat -m 1000 nt.txt' in c]
+    chk('the crack line: both scoped hash lists through the whole ladder - rockyou || best66 -O || rockyou-30000 -O',
+        len(hc) == 1 and hc[0].startswith('cat hashes_*.txt | sort -u > nt.txt && ( hashcat -m 1000 nt.txt /usr/share/wordlists/rockyou.txt || ')
+        and '-r /usr/share/hashcat/rules/best66.rule -O ||' in hc[0] and hc[0].endswith('-r /usr/share/hashcat/rules/rockyou-30000.rule -O )'), str(hc))
     js("""state.loot.creds.forEach(c=>c.active=c.user==='Administrator');save();renderAll();
           document.querySelector('""" + PH + """').classList.remove('collapsed');renderAll()""")
     page.wait_for_timeout(300)
@@ -396,12 +398,12 @@ with atlas(960, 1500) as (page, js, qsa, texts, attrs, errors):
     chk('Kerberoasting: REQUEST, CRACK, ONCE CRACKED, SERVICE ACCOUNT TYPES in order',
         kr['secs'] == ['REQUEST', 'CRACK', 'ONCE CRACKED', 'SERVICE ACCOUNT TYPES'], str(kr['secs']))
     ladder = [c for c in kr['all'] if c.startswith('hashcat -m 13100 kerberoast.txt /usr/share/wordlists/rockyou.txt')]
-    chk('crack ladder: plain, best64, rockyou-30000, OneRuleToRuleThemAll - each its own line, in order',
-        len(ladder) == 5 and '-r' not in ladder[0] and 'best64.rule' in ladder[1] and 'rockyou-30000.rule' in ladder[2]
-        and '-r ~/rules/OneRuleToRuleThemAll.rule' in ladder[3] and '-r /usr/share/john/rules/OneRuleToRuleThemAll.rule' in ladder[4], str(ladder))
-    chk('the OneRule download comes right before the ~/rules run',
-        any(c.startswith('mkdir -p ~/rules && wget -qO ~/rules/OneRuleToRuleThemAll.rule') for c in kr['all'])
-        and [i for i, c in enumerate(kr['all']) if 'wget -qO ~/rules/' in c][0] + 1 == kr['all'].index(ladder[3]))
+    chk('crack ladder: rockyou, best66 -O, rockyou-30000 -O - each its own line, in order, nothing past it',
+        len(ladder) == 3 and '-r' not in ladder[0] and ladder[1].endswith('/usr/share/hashcat/rules/best66.rule -O')
+        and ladder[2].endswith('/usr/share/hashcat/rules/rockyou-30000.rule -O'), str(ladder))
+    chk('no OneRule download or run left on the card', not any('OneRule' in c or 'wget' in c for c in kr['all']))
+    chk('the last rung carries the OffSec wrong-path note',
+        "re-examine the attack path - this hash is likely not the intended route" in kr['text'])
     import re as _re, os as _os
     rules = [m for c in ladder for m in _re.findall(r'-r (\S+)', c)]
     chk('every rule file on the card exists on this Kali', rules and all(_os.path.exists(_os.path.expanduser(r)) for r in rules), str(rules))

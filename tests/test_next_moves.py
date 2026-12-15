@@ -186,6 +186,27 @@ with atlas(960, 1500) as (page, js, qsa, texts, attrs, errors):
     chk('Paths switched off: no ⚡ line', not js("return !!document.querySelector('#loose-ends .loose-end-next')"))
     js("state.paths.enabled=true;save();renderAll()"); page.wait_for_timeout(300)
 
+    # crack state (2026-12-15): Loot's per-hash crack field demotes / drops the DCC2 crack move
+    def dcc2_row(crack):
+        js("""state.loot.creds=state.loot.creds.filter(c=>c.user!=='web_svc');
+              state.loot.creds.push(Object.assign({user:'web_svc',secret:'$DCC2$10240#web_svc#5f1c',kind:'dcc2',scope:'domain',domain:'CORP',machine:'IP 2 - MS01'},
+                arguments[0]?{crack:arguments[0]}:{}));save();setPage('paths');renderPaths()""", crack)
+        page.wait_for_timeout(700)
+        if js("return !!document.querySelector('.next-show-low')"):
+            js("document.querySelector('.next-show-low').click()"); page.wait_for_timeout(300)
+        js("document.querySelectorAll('.next-tier').forEach(d=>d.open=true);document.querySelectorAll('.next-all').forEach(b=>b.click())"); page.wait_for_timeout(300)
+        return js("""const r=document.querySelector('.next-row[data-rule="dcc2-on-path"]');if(!r)return null;
+            return {tier:(r.closest('.next-tier')||{}).className||'',cmd:(r.querySelector('.next-cmd')||{}).textContent||'',text:r.textContent}""")
+    r = dcc2_row(None)
+    chk('DCC2 on a path, never laddered: MEDIUM "crack it first" with the three-rung ladder command',
+        r and r['tier'].endswith('next-med') and 'best66.rule -O ||' in r['cmd'] and r['cmd'].endswith('rockyou-30000.rule -O'), str(r))
+    r = dcc2_row('exhausted')
+    chk('ladder exhausted on that hash: demoted to LOW, no command, says it is likely not the intended route',
+        r and r['tier'].endswith('next-low') and not r['cmd'] and 'not the intended route' in r['text'], str(r))
+    r = dcc2_row('cracked')
+    chk('cracked: the crack move is gone', r is None, str(r))
+    js("state.loot.creds=state.loot.creds.filter(c=>c.user!=='web_svc');save()")
+
     js("setPage('paths')"); page.wait_for_timeout(600)
     chk('page fits 960px', js("return document.documentElement.scrollWidth<=document.documentElement.clientWidth"))
     js("fetch('api/paths',{method:'DELETE',headers:apiHeaders()});state.paths={};save()"); page.wait_for_timeout(300)

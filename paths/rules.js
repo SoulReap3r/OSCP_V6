@@ -8,7 +8,12 @@
    A rule (paths/rules.json):
      {id, tier: definite|heuristic, confidence: high|med|low,
       match: <condition>, where: {...}, require: {...},
-      text, command, cardId}
+      text, command, cardId,
+      crack: true, textExhausted}     <- a "crack this hash" rule
+   A crack rule reads the bound cred's Loot crack state: 'cracked' drops the
+   suggestion (nothing left to crack), 'exhausted' (the whole rockyou / best66
+   / rockyou-30000 ladder ran clean) demotes it to LOW, swaps in textExhausted
+   and drops the command - per OffSec it is the wrong path, not a bigger run.
    `match` names one condition below; it yields one binding per thing it
    found (a cred on a box, an owned node, ...), and each binding becomes one
    suggestion. `require` holds facts about the whole state (graph loaded,
@@ -282,12 +287,16 @@
       if (!cond || !requireOk(state, r.require)) return;
       for (const b of cond(state, r.where || {})) {
         /* textByResult: the same rule says more when the probe was admin (Pwn3d!) than a plain login */
-        const text = (b.probe && r.textByResult && r.textByResult[b.probe.result]) || r.text;
-        const cmd = !b.cred && r.commandNoCred !== undefined ? r.commandNoCred : r.command;
+        const cs = r.crack && b.cred ? b.cred.crack : null;
+        if (cs === 'cracked') continue;
+        const done = cs === 'exhausted';
+        const text = done ? (r.textExhausted || r.text) : (b.probe && r.textByResult && r.textByResult[b.probe.result]) || r.text;
+        const cmd = done ? '' : !b.cred && r.commandNoCred !== undefined ? r.commandNoCred : r.command;
         if (r.command && /\{step\.command\}/.test(r.command) && !b.stepCommand && !r.commandNoCred) b.stepCommand = '';
-        out.push({id: r.id, key: r.id + '|' + b.key, tier: r.tier, confidence: r.confidence, order,
+        out.push({id: r.id, key: r.id + '|' + b.key, tier: r.tier, confidence: done ? 'low' : r.confidence, order,
           text: fill(text, b, state), short: fill(r.short, b, state), command: fill(cmd, b, state), cardId: r.cardId,
-          why: b.why, cred: b.cred ? b.cred.raw : null, node: b.node, path: b.path || null});
+          why: done ? b.why + ' - the crack ladder already ran on this hash and exhausted' : b.why,
+          cred: b.cred ? b.cred.raw : null, node: b.node, path: b.path || null});
       }
     });
     out.sort((a, b) => (RANK[a.confidence] - RANK[b.confidence]) || (a.order - b.order) || a.key.localeCompare(b.key));

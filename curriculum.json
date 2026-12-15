@@ -22515,9 +22515,10 @@
     "explanation": "For a DOMAIN account hash. Using this form with a local account fails as though the hash were wrong, which is the usual confusion on this card"
    },
    {
-    "cmd": "cat hashes_*.txt | sort -u > nt.txt && hashcat -m 1000 nt.txt /usr/share/wordlists/rockyou.txt -r /usr/share/john/rules/best64.rule",
-    "explanation": "Crack the NT hash instead of passing it",
-    "note": "A different workflow. Mode 1000 is NTLM. You do not need the plaintext to authenticate - crack only when you need the password itself, for a web login, a service, or reuse outside the domain."
+    "cmd": "cat hashes_*.txt | sort -u > nt.txt && ( hashcat -m 1000 nt.txt /usr/share/wordlists/rockyou.txt || hashcat -m 1000 nt.txt /usr/share/wordlists/rockyou.txt -r /usr/share/hashcat/rules/best66.rule -O || hashcat -m 1000 nt.txt /usr/share/wordlists/rockyou.txt -r /usr/share/hashcat/rules/rockyou-30000.rule -O )",
+    "explanation": "Crack the NT hashes instead of passing them, over both scoped hash lists. The whole OffSec ladder in one line: rockyou, then rockyou + best66, then rockyou + rockyou-30000 (-O = optimized kernels). Each rung runs only while hashes are left - hashcat exits 1 on Exhausted and 0 once every hash is cracked",
+    "note": "A different workflow. Mode 1000 is NTLM. You do not need the plaintext to authenticate - crack only when you need the password itself, for a web login, a service, or reuse outside the domain.",
+    "callout": "Exhausted clean? Per OffSec, exam hashes crack with rockyou + shipped rules. If you've reached here, re-examine the attack path - this hash is likely not the intended route."
    }
   ],
   "links": [
@@ -22802,7 +22803,7 @@
    },
    {
     "set": "review",
-    "when": "Hashes obtained but rockyou exhausted - start the rules lines (best64, rockyou-30000, OneRuleToRuleThemAll) in another terminal, and work another path meanwhile."
+    "when": "Hashes obtained but rockyou exhausted - run the best66 then rockyou-30000 lines in another terminal and work another path meanwhile. Both exhausted = not the intended route: pick a different attack."
    },
    {
     "set": "blocked",
@@ -22852,7 +22853,7 @@
    {
     "cmd": "hashcat -m 13100 kerberoast.txt /usr/share/wordlists/rockyou.txt",
     "explanation": "Plain rockyou first - it cracks most exam service accounts",
-    "callout": "Status: Exhausted with Recovered: 1/2 = some cracked; the uncracked ones need the rules below",
+    "callout": "Status: Exhausted with Recovered: 1/2 = some cracked; the uncracked ones go to the best66 and rockyou-30000 lines below",
     "section": "CRACK",
     "env": "kali"
    },
@@ -22863,36 +22864,17 @@
     "env": "kali"
    },
    {
-    "cmd": "hashcat -m 13100 kerberoast.txt /usr/share/wordlists/rockyou.txt -r /usr/share/john/rules/best64.rule",
-    "explanation": "Rockyou with best64 - the obvious mutations (Password1!, Summer2024). On this Kali the file is /usr/share/john/rules/best64.rule",
+    "cmd": "hashcat -m 13100 kerberoast.txt /usr/share/wordlists/rockyou.txt -r /usr/share/hashcat/rules/best66.rule -O",
+    "explanation": "Step 2: rockyou + hashcat's shipped best66.rule (66 rules: Password1!, Summer2024). -O = optimized kernels, much faster; it caps passwords at 31 characters, which rockyou never reaches",
     "section": "CRACK",
     "env": "kali"
    },
    {
-    "cmd": "hashcat -m 13100 kerberoast.txt /usr/share/wordlists/rockyou.txt -r /usr/share/hashcat/rules/rockyou-30000.rule",
-    "explanation": "Heavier: the top 30,000 rockyou-derived rules. Leave it in another terminal",
-    "section": "CRACK",
-    "env": "kali"
-   },
-   {
-    "cmd": "mkdir -p ~/rules && wget -qO ~/rules/OneRuleToRuleThemAll.rule https://raw.githubusercontent.com/NotSoSecure/password_cracking_rules/master/OneRuleToRuleThemAll.rule",
-    "explanation": "Heaviest ladder rung: OneRuleToRuleThemAll (52k rules). Download it once, from the NotSoSecure repo",
-    "section": "CRACK",
-    "env": "kali"
-   },
-   {
-    "cmd": "hashcat -m 13100 kerberoast.txt /usr/share/wordlists/rockyou.txt -r ~/rules/OneRuleToRuleThemAll.rule",
-    "explanation": "OneRuleToRuleThemAll run - slow but broad. Background it and work another path",
-    "section": "CRACK",
-    "env": "kali"
-   },
-   {
-    "cmd": "hashcat -m 13100 kerberoast.txt /usr/share/wordlists/rockyou.txt -r /usr/share/john/rules/OneRuleToRuleThemAll.rule",
-    "explanation": "The same OneRule run from the copy some john packages ship - slow but broad",
+    "cmd": "hashcat -m 13100 kerberoast.txt /usr/share/wordlists/rockyou.txt -r /usr/share/hashcat/rules/rockyou-30000.rule -O",
+    "explanation": "Step 3, the last rung: rockyou + the shipped rockyou-30000.rule (30,000 rules). Slower - leave it running in another terminal",
     "section": "CRACK",
     "env": "kali",
-    "fallback": true,
-    "useWhen": "your Kali already has it at this path (check: ls /usr/share/john/rules/OneRule*) - skips the download"
+    "callout": "Exhausted clean? Per OffSec, exam hashes crack with rockyou + shipped rules. If you've reached here, re-examine the attack path - this hash is likely not the intended route."
    },
    {
     "cmd": "hashcat -m 13100 kerberoast.txt --show",
@@ -23166,15 +23148,24 @@
     "section": "CRACK",
     "env": "kali",
     "cmd": "hashcat -m 13100 ~/evil/markroast_hashes.m13100.txt /usr/share/wordlists/rockyou.txt",
-    "explanation": "RC4 TGS first. Plain rockyou cracks most exam service accounts"
+    "explanation": "RC4 TGS first. Step 1: straight rockyou - it cracks most exam passwords"
    },
    {
     "section": "CRACK",
     "env": "kali",
     "fallback": true,
     "useWhen": "rockyou is exhausted",
-    "cmd": "hashcat -m 13100 ~/evil/markroast_hashes.m13100.txt /usr/share/wordlists/rockyou.txt -r /usr/share/john/rules/best64.rule",
-    "explanation": "best64 for the obvious mutations (Password1!, Summer2024). OneRuleToRuleThemAll is the heavier follow-up - background it"
+    "cmd": "hashcat -m 13100 ~/evil/markroast_hashes.m13100.txt /usr/share/wordlists/rockyou.txt -r /usr/share/hashcat/rules/best66.rule -O",
+    "explanation": "Step 2: rockyou + hashcat's shipped best66.rule (66 rules: Password1!, Summer2024). -O = optimized kernels, much faster; it caps passwords at 31 characters, which rockyou never reaches"
+   },
+   {
+    "cmd": "hashcat -m 13100 ~/evil/markroast_hashes.m13100.txt /usr/share/wordlists/rockyou.txt -r /usr/share/hashcat/rules/rockyou-30000.rule -O",
+    "explanation": "Step 3, the last rung: rockyou + the shipped rockyou-30000.rule (30,000 rules). Slower - leave it running in another terminal",
+    "section": "CRACK",
+    "env": "kali",
+    "fallback": true,
+    "useWhen": "best66 is exhausted",
+    "callout": "Exhausted clean? Per OffSec, exam hashes crack with rockyou + shipped rules. If you've reached here, re-examine the attack path - this hash is likely not the intended route."
    },
    {
     "section": "CRACK",
@@ -23183,10 +23174,44 @@
     "explanation": "AES256 TGS, if any came back. Use -m 19600 for AES128"
    },
    {
+    "cmd": "hashcat -m 19700 ~/evil/markroast_hashes.m19700.txt /usr/share/wordlists/rockyou.txt -r /usr/share/hashcat/rules/best66.rule -O",
+    "explanation": "Step 2: rockyou + hashcat's shipped best66.rule (66 rules: Password1!, Summer2024). -O = optimized kernels, much faster; it caps passwords at 31 characters, which rockyou never reaches",
+    "fallback": true,
+    "useWhen": "rockyou is exhausted",
+    "section": "CRACK",
+    "env": "kali"
+   },
+   {
+    "cmd": "hashcat -m 19700 ~/evil/markroast_hashes.m19700.txt /usr/share/wordlists/rockyou.txt -r /usr/share/hashcat/rules/rockyou-30000.rule -O",
+    "explanation": "Step 3, the last rung: rockyou + the shipped rockyou-30000.rule (30,000 rules). Slower - leave it running in another terminal",
+    "fallback": true,
+    "useWhen": "best66 is exhausted",
+    "callout": "Exhausted clean? Per OffSec, exam hashes crack with rockyou + shipped rules. If you've reached here, re-examine the attack path - this hash is likely not the intended route.",
+    "section": "CRACK",
+    "env": "kali"
+   },
+   {
     "section": "CRACK",
     "env": "kali",
     "cmd": "hashcat -m 18200 ~/evil/markroast_hashes.m18200.txt /usr/share/wordlists/rockyou.txt",
     "explanation": "AS-REP. Same $krb5...$23$ prefix as Kerberoast RC4 but a different mode - markroast keeps them in separate files"
+   },
+   {
+    "cmd": "hashcat -m 18200 ~/evil/markroast_hashes.m18200.txt /usr/share/wordlists/rockyou.txt -r /usr/share/hashcat/rules/best66.rule -O",
+    "explanation": "Step 2: rockyou + hashcat's shipped best66.rule (66 rules: Password1!, Summer2024). -O = optimized kernels, much faster; it caps passwords at 31 characters, which rockyou never reaches",
+    "fallback": true,
+    "useWhen": "rockyou is exhausted",
+    "section": "CRACK",
+    "env": "kali"
+   },
+   {
+    "cmd": "hashcat -m 18200 ~/evil/markroast_hashes.m18200.txt /usr/share/wordlists/rockyou.txt -r /usr/share/hashcat/rules/rockyou-30000.rule -O",
+    "explanation": "Step 3, the last rung: rockyou + the shipped rockyou-30000.rule (30,000 rules). Slower - leave it running in another terminal",
+    "fallback": true,
+    "useWhen": "best66 is exhausted",
+    "callout": "Exhausted clean? Per OffSec, exam hashes crack with rockyou + shipped rules. If you've reached here, re-examine the attack path - this hash is likely not the intended route.",
+    "section": "CRACK",
+    "env": "kali"
    },
    {
     "section": "NEXT",
@@ -23209,7 +23234,7 @@
    },
    {
     "set": "review",
-    "when": "Hashes exfiltrated but rockyou exhausted on both RC4 and AES - start best64 and OneRuleToRuleThemAll in a second terminal, work another path meanwhile and come back."
+    "when": "Hashes exfiltrated but rockyou exhausted on both RC4 and AES - run the best66 then rockyou-30000 lines in a second terminal, work another path meanwhile. Both exhausted = not the intended route: pick a different attack."
    },
    {
     "set": "blocked",
@@ -23280,8 +23305,9 @@
     "note": "users.txt comes from the Loot page: Export for spraying builds it from your saved credentials plus any usernames you paste in, and \"Copy as file\" gives you a heredoc to run in Kali. Fill it first with the --users-export command, or the list will only contain accounts you already have a credential for — which are the ones least worth spraying."
    },
    {
-    "cmd": "hashcat -m 18200 asrep.txt /usr/share/wordlists/rockyou.txt",
-    "explanation": "Mode 18200 is AS-REP. This is not the same mode as Kerberoasting, which is 13100"
+    "cmd": "( hashcat -m 18200 asrep.txt /usr/share/wordlists/rockyou.txt || hashcat -m 18200 asrep.txt /usr/share/wordlists/rockyou.txt -r /usr/share/hashcat/rules/best66.rule -O || hashcat -m 18200 asrep.txt /usr/share/wordlists/rockyou.txt -r /usr/share/hashcat/rules/rockyou-30000.rule -O )",
+    "explanation": "Mode 18200 is AS-REP, not the Kerberoasting 13100. The whole OffSec ladder in one line: rockyou, then rockyou + best66, then rockyou + rockyou-30000 (-O = optimized kernels). Each rung runs only while hashes are left - hashcat exits 1 on Exhausted and 0 once every hash is cracked",
+    "callout": "Exhausted clean? Per OffSec, exam hashes crack with rockyou + shipped rules. If you've reached here, re-examine the attack path - this hash is likely not the intended route."
    }
   ],
   "links": [
@@ -26985,11 +27011,17 @@
    },
    {
     "cmd": "hashcat -m 1000 hashes.txt /usr/share/wordlists/rockyou.txt",
-    "explanation": "NTLM (mode 1000) — what you get out of the SAM or impacket-secretsdump. Straight rockyou pass"
+    "explanation": "NTLM (mode 1000) - what you get out of the SAM or impacket-secretsdump. Step 1: straight rockyou - it cracks most exam passwords"
    },
    {
-    "cmd": "cat hashes_*.txt | sort -u > nt.txt && hashcat -m 1000 nt.txt /usr/share/wordlists/rockyou.txt -r /usr/share/john/rules/best64.rule",
-    "explanation": "Same NTLM hash with a rule file. best64 mutates every candidate, so it costs ~66x the time but catches Password1!, Summer2024 and friends"
+    "cmd": "hashcat -m 1000 hashes.txt /usr/share/wordlists/rockyou.txt -r /usr/share/hashcat/rules/best66.rule -O",
+    "explanation": "Step 2: rockyou + hashcat's shipped best66.rule (66 rules: Password1!, Summer2024). -O = optimized kernels, much faster; it caps passwords at 31 characters, which rockyou never reaches"
+   },
+   {
+    "cmd": "hashcat -m 1000 hashes.txt /usr/share/wordlists/rockyou.txt -r /usr/share/hashcat/rules/rockyou-30000.rule -O",
+    "explanation": "Step 3, the last rung: rockyou + the shipped rockyou-30000.rule (30,000 rules). Slower - leave it running in another terminal",
+    "env": "kali",
+    "callout": "Exhausted clean? Per OffSec, exam hashes crack with rockyou + shipped rules. If you've reached here, re-examine the attack path - this hash is likely not the intended route."
    }
   ],
   "links": [
@@ -27030,7 +27062,7 @@
   "objective": "Pick the hashcat mode that matches the hash in front of you, and decide whether rules are worth the extra time.",
   "env": "kali",
   "expected": "hashcat prints a status block and, on a hit, the hash followed by a colon and the plaintext, then \"Status...: Cracked\". A completed run with no hit says \"Exhausted\". A wrong mode usually gives \"Token length exception\" or \"No hashes loaded\" rather than a silent failure.",
-  "interpretation": "The mode number is the whole game here: hashcat refuses a hash that does not fit the mode's shape, so \"Token length exception\" means you chose the wrong -m or your hash file has extra text in it (a header, a username column, a colour escape from a pipe). The dangerous case is the one where the shape fits but the algorithm is wrong — a 32-hex string is valid for both MD5 (0) and NTLM (1000), so context decides: out of a SAM dump or secretsdump it is NTLM, out of a web database it is MD5. Note that mode 1000 (NTLM) and mode 5600 (NetNTLMv2) are different things that are easy to confuse: 1000 is the stored account hash you can also pass with pass-the-hash, 5600 is a network authentication capture that is only useful cracked or relayed. Some hashes are not worth attacking at all. A machine account hash (the account name ends in $) is a long random machine-generated password — it will not crack, so pass it or use it for Kerberos instead. Rules are the single biggest win on human-chosen passwords, but they multiply runtime, so apply them to NTLM and skip them on bcrypt. \"Exhausted\" is a real result: rockyou plus best64 failing usually means the password is not in the wordlist, and the intended path is pass-the-hash or another credential, not a bigger wordlist.",
+  "interpretation": "The mode number is the whole game here: hashcat refuses a hash that does not fit the mode's shape, so \"Token length exception\" means you chose the wrong -m or your hash file has extra text in it (a header, a username column, a colour escape from a pipe). The dangerous case is the one where the shape fits but the algorithm is wrong — a 32-hex string is valid for both MD5 (0) and NTLM (1000), so context decides: out of a SAM dump or secretsdump it is NTLM, out of a web database it is MD5. Note that mode 1000 (NTLM) and mode 5600 (NetNTLMv2) are different things that are easy to confuse: 1000 is the stored account hash you can also pass with pass-the-hash, 5600 is a network authentication capture that is only useful cracked or relayed. Some hashes are not worth attacking at all. A machine account hash (the account name ends in $) is a long random machine-generated password — it will not crack, so pass it or use it for Kerberos instead. Rules are the single biggest win on human-chosen passwords, but they multiply runtime, so apply them to NTLM and skip them on bcrypt. \"Exhausted\" is a real result: rockyou, then best66, then rockyou-30000 all failing means the password is not meant to be cracked, and the intended path is pass-the-hash or another credential - not a bigger wordlist or a bigger rule set.",
   "alternatives": [
    {
     "cmd": "hashcat -m 0 hashes.txt /usr/share/wordlists/rockyou.txt",
@@ -27079,7 +27111,7 @@
     "explanation": "Scrape the target web site for candidate words, including ones with digits in them. Depth 3, minimum length 5"
    },
    {
-    "cmd": "hashcat -m 1000 hashes.txt custom-words.txt -r /usr/share/john/rules/best64.rule -r /usr/share/hashcat/rules/toggles1.rule",
+    "cmd": "hashcat -m 1000 hashes.txt custom-words.txt -r /usr/share/hashcat/rules/best66.rule -r /usr/share/hashcat/rules/toggles1.rule",
     "explanation": "Crack with the scraped list and two stacked rule files. A few hundred relevant words plus heavy mutation beats rockyou on a company-flavoured password"
    },
    {
@@ -27105,10 +27137,6 @@
    {
     "label": "CeWL",
     "url": "https://github.com/digininja/CeWL"
-   },
-   {
-    "label": "OneRuleToRuleThemStill",
-    "url": "https://github.com/stealthsploit/OneRuleToRuleThemStill"
    },
    {
     "label": "crunch / wordlist tools",
@@ -27165,7 +27193,7 @@
    },
    {
     "cmd": "hashid2 -c '<HASH>'",
-    "explanation": "Identify and crack in one shot (rockyou plus best64 rules). Prints the plaintext, or tells you to pass the hash instead. It writes the hash file itself so there is nothing to fumble"
+    "explanation": "Identify and crack in one shot (rockyou, then rockyou + hashcat's best66.rule). Prints the plaintext, or tells you to pass the hash instead. It writes the hash file itself so there is nothing to fumble"
    }
   ],
   "links": [
@@ -27203,7 +27231,7 @@
    }
   ],
   "expected": "hashid2 prints the identified type, the hashcat mode and a suggested command; with -c it either prints the recovered plaintext or states that it was not cracked. hashcat --identify prints a list of candidate modes. The shape itself is the result: $6$... is sha512crypt, 32 hex is NTLM or MD5, user::DOMAIN:<challenge>:<blob> is NetNTLMv2, $krb5tgs$ / $krb5asrep$ are Kerberos.",
-  "interpretation": "The decision this card exists for is not \"which mode\" but \"crack, pass, or leave it\". An NT hash can be used directly with pass-the-hash, so cracking it is optional and often a waste of exam time. A machine account hash (account name ending in $) is a random machine-generated password and will not crack — treat identifying one as a completed check with a negative cracking answer. Domain cached credentials (DCC2/mscash2) are deliberately slow and at any realistic scale will not finish inside the exam, so note them and move on. bcrypt is the same story in a web context. The ambiguity that actually bites is 32 hex characters: MD5 and NTLM are indistinguishable by shape, so let the source decide — SAM or secretsdump means NTLM, a web application table means MD5. The other recurring self-inflicted failure is documented in this task's own note: hashid2 prints formatted, coloured text, so redirecting it into a hash file produces a file hashcat rejects with \"Token length exception\". Use -c when you want it to write the hash file itself.\n\nWork out the cost before you start. Keyspace is charset to the power of length; divide by the rate hashcat -b reports on your own hardware and you have the time estimate. A crack that will take a week is a decision, not a background task - note the hash and move on. For formats hashcat does not handle, John takes custom rules in /etc/john/john.conf under a [List.Rules:name] header, used with --rules=name.\n\nOne thing to check before the exam rather than during it: best64.rule is not in hashcat's own rules directory on this build - it sits under /usr/share/john/rules, and the cards use that path. A command that names a file that is not there fails in a way that reads like the hash being wrong.\n\nKeePass databases are worth the detour: keepass2john turns a .kdbx into a hash, hashcat -m 13400 cracks it against rockyou more often than you would expect, and the contents are usually credentials for everything else on the network. kpcli reads the database afterwards but is not installed here - the KeePassXC GUI or a Python reader does the same job.",
+  "interpretation": "The decision this card exists for is not \"which mode\" but \"crack, pass, or leave it\". An NT hash can be used directly with pass-the-hash, so cracking it is optional and often a waste of exam time. A machine account hash (account name ending in $) is a random machine-generated password and will not crack — treat identifying one as a completed check with a negative cracking answer. Domain cached credentials (DCC2/mscash2) are deliberately slow and at any realistic scale will not finish inside the exam, so note them and move on. bcrypt is the same story in a web context. The ambiguity that actually bites is 32 hex characters: MD5 and NTLM are indistinguishable by shape, so let the source decide — SAM or secretsdump means NTLM, a web application table means MD5. The other recurring self-inflicted failure is documented in this task's own note: hashid2 prints formatted, coloured text, so redirecting it into a hash file produces a file hashcat rejects with \"Token length exception\". Use -c when you want it to write the hash file itself.\n\nWork out the cost before you start. Keyspace is charset to the power of length; divide by the rate hashcat -b reports on your own hardware and you have the time estimate. A crack that will take a week is a decision, not a background task - note the hash and move on. For formats hashcat does not handle, John takes custom rules in /etc/john/john.conf under a [List.Rules:name] header, used with --rules=name.\n\nOne thing to check before the exam rather than during it: hashcat 7 ships best66.rule (best64 is gone) and rockyou-30000.rule in /usr/share/hashcat/rules. John's copy under /usr/share/john/rules is not a drop-in: hashcat silently skips the john-syntax rules it cannot run (77 rule lines in, 20 candidates out on this Kali). A command that names a file that is not there fails in a way that reads like the hash being wrong.\n\nKeePass databases are worth the detour: keepass2john turns a .kdbx into a hash, hashcat -m 13400 cracks it against rockyou more often than you would expect, and the contents are usually credentials for everything else on the network. kpcli reads the database afterwards but is not installed here - the KeePassXC GUI or a Python reader does the same job.",
   "decision": [
    {
     "set": "done_find",
@@ -27236,8 +27264,8 @@
     "explanation": "See what a rule actually produces before spending hours on it. Rules on one line apply together; on separate lines they are separate candidates"
    },
    {
-    "cmd": "ls /usr/share/hashcat/rules/ && hashcat -m <MODE> hashes.txt /usr/share/wordlists/rockyou.txt -r /usr/share/john/rules/best64.rule --force",
-    "explanation": "best64 first - on this Kali it lives under /usr/share/john/rules, not in hashcat's own rules folder. Match the rule set to the password policy you found"
+    "cmd": "ls /usr/share/hashcat/rules/ && hashcat -m <MODE> hashes.txt /usr/share/wordlists/rockyou.txt -r /usr/share/hashcat/rules/best66.rule -O",
+    "explanation": "Check the shipped rules are there (best66.rule, rockyou-30000.rule), then rockyou + best66. An empty folder = the one-time setup on the Offline cracking workflow card"
    },
    {
     "cmd": "hash-identifier",
@@ -27384,7 +27412,7 @@
     "note": "NetNTLMv1 is rare on anything current. If you have it, it is because the host was configured to accept the downgrade."
    },
    {
-    "cmd": "hashcat -m 1000 hash.txt wordlist.txt -r /usr/share/john/rules/best64.rule -r /usr/share/hashcat/rules/toggles1.rule",
+    "cmd": "hashcat -m 1000 hash.txt wordlist.txt -r /usr/share/hashcat/rules/best66.rule -r /usr/share/hashcat/rules/toggles1.rule",
     "explanation": "Stacked rules on an NTLM hash — two rule files, so the candidate count is the product of both",
     "note": "Stacking is for the fast modes. On a Kerberos or NetNTLMv2 hash it is far slower per candidate than on raw NTLM."
    }
@@ -27399,19 +27427,16 @@
   "commands": [
    {
     "cmd": "hashcat -m <MODE> hash.txt /usr/share/wordlists/rockyou.txt",
-    "explanation": "Step 1: straight rockyou. Cheap, fast on the fast modes, and it is what the majority of deliberately weak passwords are drawn from"
+    "explanation": "Step 1: straight rockyou - it cracks most exam passwords. Cheap, and fast on the fast modes"
    },
    {
-    "cmd": "hashcat -m <MODE> hash.txt /usr/share/wordlists/rockyou.txt -r /usr/share/john/rules/best64.rule",
-    "explanation": "Step 2: rockyou plus best64, which covers the obvious mutations (Password1!, p@ssw0rd, Summer2024)"
+    "cmd": "hashcat -m <MODE> hash.txt /usr/share/wordlists/rockyou.txt -r /usr/share/hashcat/rules/best66.rule -O",
+    "explanation": "Step 2: rockyou + hashcat's shipped best66.rule (66 rules: Password1!, Summer2024). -O = optimized kernels, much faster; it caps passwords at 31 characters, which rockyou never reaches"
    },
    {
-    "cmd": "cewl http://$IP -d 3 -m 5 --with-numbers -w cewl-words.txt",
-    "explanation": "Step 3: build a wordlist out of the target's own web site — company, product and place names rockyou has never heard of"
-   },
-   {
-    "cmd": "hashcat -m <MODE> hash.txt cewl-words.txt -r /usr/share/john/rules/best64.rule",
-    "explanation": "Step 4: the custom list with rules, which is what catches CompanyName2024!"
+    "cmd": "hashcat -m <MODE> hash.txt /usr/share/wordlists/rockyou.txt -r /usr/share/hashcat/rules/rockyou-30000.rule -O",
+    "explanation": "Step 3, the last rung: rockyou + the shipped rockyou-30000.rule (30,000 rules). Slower - leave it running in another terminal",
+    "callout": "Exhausted clean? Per OffSec, exam hashes crack with rockyou + shipped rules. If you've reached here, re-examine the attack path - this hash is likely not the intended route."
    }
   ],
   "links": [
@@ -27436,10 +27461,6 @@
    {
     "label": "SecLists",
     "url": "https://github.com/danielmiessler/SecLists"
-   },
-   {
-    "label": "OneRuleToRuleThemStill",
-    "url": "https://github.com/stealthsploit/OneRuleToRuleThemStill"
    }
   ],
   "guides": [
@@ -27463,9 +27484,12 @@
   "interpretation": "<MODE> is a placeholder you fill in from the hash identification step — leaving it literal is an error, not a token the app substitutes. The point of the ordering is that each step costs much more than the one before it, so run them in order and read the estimated completion time rather than letting a run sit. Step 3 is the step people skip and the one that actually wins on exam machines, because a password built from the company name is not in any public wordlist but is trivially derived from the target's own web pages. The honest limit: none of this promises a crack. If steps 1 to 4 have all come back exhausted on a fast mode, the password is not in reach of a wordlist and you should be looking for the credential somewhere else — a config file, a share, a pass-the-hash path — instead of escalating the keyspace further. A slow hash (bcrypt, sha512crypt) changes the arithmetic completely: on those, step 1 may be the only step you can afford.",
   "alternatives": [
    {
-    "cmd": "john --wordlist=combined.txt --rules=All hash.txt",
-    "explanation": "Step 5: John with its full rule set on a combined list — the most expensive option, and the point at which to ask whether this hash is meant to be cracked",
-    "note": "If step 5 is where you are, consider that the intended path may be pass-the-hash or a credential from somewhere else entirely."
+    "cmd": "hashcat -m <MODE> hash.txt /usr/share/wordlists/rockyou.txt -r /usr/share/hashcat/rules/rockyou-30000.rule -O -w 3",
+    "explanation": "Speed tip (optional, off by default): -w 3 is hashcat's high workload profile - it finishes sooner but makes the Kali desktop lag. Only when nothing else is running; the ladder lines above leave it out on purpose"
+   },
+   {
+    "cmd": "sudo mkdir -p /usr/share/hashcat/rules && cd /tmp && wget -q https://github.com/hashcat/hashcat/archive/refs/heads/master.tar.gz -O hc.tar.gz && tar xzf hc.tar.gz && sudo cp hashcat-master/rules/*.rule /usr/share/hashcat/rules/",
+    "explanation": "One-time setup, only if /usr/share/hashcat/rules/ is empty (stock Kali ships it in hashcat-data): best66.rule and rockyou-30000.rule from hashcat's own repo"
    }
   ],
   "seeAlso": null
@@ -29940,8 +29964,9 @@
     "explanation": "Net-NTLMv2 from a captured auth"
    },
    {
-    "cmd": "hashcat -m 1000 ntlm.txt /usr/share/wordlists/rockyou.txt -r /usr/share/john/rules/best64.rule",
-    "explanation": "The rules pass when the plain list fails"
+    "cmd": "( hashcat -m 1000 ntlm.txt /usr/share/wordlists/rockyou.txt || hashcat -m 1000 ntlm.txt /usr/share/wordlists/rockyou.txt -r /usr/share/hashcat/rules/best66.rule -O || hashcat -m 1000 ntlm.txt /usr/share/wordlists/rockyou.txt -r /usr/share/hashcat/rules/rockyou-30000.rule -O )",
+    "explanation": "The rules pass when the plain list fails. The whole OffSec ladder in one line: rockyou, then rockyou + best66, then rockyou + rockyou-30000 (-O = optimized kernels). Each rung runs only while hashes are left - hashcat exits 1 on Exhausted and 0 once every hash is cracked",
+    "callout": "Exhausted clean? Per OffSec, exam hashes crack with rockyou + shipped rules. If you've reached here, re-examine the attack path - this hash is likely not the intended route."
    }
   ],
   "alternatives": [

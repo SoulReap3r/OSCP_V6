@@ -564,7 +564,7 @@ def next_rule_gaps(data):
         # a HIGH rule also shows as one line in the loose-ends strip on the card tabs: it needs a short form
         if r.get('confidence') == 'high' and not (r.get('short') or '').strip():
             hit.append(f"{rid}: HIGH rule with no 'short' (the one line the card tabs' loose-ends strip shows)")
-        tpls = [r.get('text', ''), r.get('short', '') or '', r.get('command', ''), r.get('commandNoCred', '') or ''] + list((r.get('textByResult') or {}).values())
+        tpls = [r.get('text', ''), r.get('short', '') or '', r.get('command', ''), r.get('commandNoCred', '') or '', r.get('textExhausted', '') or ''] + list((r.get('textByResult') or {}).values())
         for t in tpls:
             for rx, why in ((NEXT_LAB_WORDS, 'a lab value'), (NEXT_FQDN, 'a domain name'), (NEXT_IP, 'an IP')):
                 m = rx.search(t)
@@ -688,15 +688,42 @@ def check_prose_cmd(data):
      if hit else ok('no prose in a command box (instructions are step:true)'))
 
 
-# 2026-12-11 audit: best66.rule is banned by name - the cards use
-# /usr/share/john/rules/best64.rule (the only best64 on this Kali; hashcat's
-# own folder has none). check_rule_files proves the path exists.
-def check_best66(data):
-    hit = [f"{i['id']}: {(c.get('cmd') or c.get('explanation') or '')[:70]}" for i, c in all_cmds(data)
-           if isinstance(c, dict) and 'best66' in (c.get('cmd') or '') + (c.get('explanation') or '')]
-    hit += [f"{i['id']}: {k}" for i in data for k in ('interpretation', 'expected', 'description') if 'best66' in (i.get(k) or '')]
-    (bad(f'{len(hit)} mentions of best66 (use /usr/share/john/rules/best64.rule)', hit)
-     if hit else ok('no best66 anywhere'))
+# 2026-12-15: the crack ladder is OffSec's "rockyou + shipped rules" and
+# nothing past it: rockyou, rockyou + best66.rule -O, rockyou +
+# rockyou-30000.rule -O, then "wrong path". hashcat 7 ships best66 (best64 is
+# gone); john's best64 is not a drop-in (hashcat skips the john-syntax rules:
+# 77 lines in, 20 candidates out). Bigger third-party rule sets and online
+# crackers are not the exam's answer. Also covers Next Moves' rules.json.
+CRACK_BANNED = re.compile(r'OneRule|best64\.rule|weakpass|crackstation|hashmob', re.I)
+CRACK_BANNED_TEXT = re.compile(r'OneRule|NotSoSecure|password_cracking_rules|weakpass|crackstation|hashmob', re.I)
+RULE_DIRS = ('/usr/share/hashcat/rules/', '/usr/share/john/rules/')
+def hashcat_segments(cmd):
+    return [seg.strip() for seg in re.split(r'&&|\|\||;|\|', cmd or '') if re.match(r'\s*(sudo\s+)?hashcat\b', seg)]
+def check_crack_ladder(data):
+    lines = [(i['id'], c) for i, c in all_cmds(data) if isinstance(c, dict)]
+    try:
+        lines += [('rules.json:' + r['id'], {'cmd': r.get('command') or ''}) for r in json.load(open('paths/rules.json'))]
+    except FileNotFoundError:
+        pass
+    banned, badrule, w3 = [], [], []
+    for cid, c in lines:
+        cmd = c.get('cmd') or ''
+        if CRACK_BANNED.search(cmd):
+            banned.append(f"{cid}: {cmd[:80]}")
+        for seg in hashcat_segments(cmd):
+            if '--stdout' not in seg:   # a rule preview, not a crack
+                badrule += [f"{cid}: -r {r}" for r in (x.strip("'\"") for x in RULE_ARG.findall(seg))
+                            if not r.startswith(RULE_DIRS)]
+            if re.search(r'(^|\s)-w\s*3\b', seg) and 'optional' not in ((c.get('explanation') or '') + (c.get('useWhen') or '')).lower():
+                w3.append(f"{cid}: {seg[:80]}")
+    banned += [f"{i['id']}: card text" for i in data
+               if CRACK_BANNED_TEXT.search(json.dumps({k: v for k, v in i.items() if k not in ('commands', 'alternatives', 'attack')}))]
+    (bad(f'{len(banned)} lines name OneRule / best64.rule / an online cracker (ladder: rockyou, best66, rockyou-30000)', banned)
+     if banned else ok('no OneRule, best64.rule, weakpass, crackstation or hashmob anywhere'))
+    (bad(f'{len(badrule)} hashcat -r paths outside /usr/share/hashcat/rules or /usr/share/john/rules', badrule)
+     if badrule else ok('every hashcat -r rule is under /usr/share/hashcat/rules or /usr/share/john/rules'))
+    (bad(f'{len(w3)} hashcat lines use -w 3 without saying it is optional', w3)
+     if w3 else ok('-w 3 only on lines that say it is optional'))
 
 
 # winPEAS has one home card (v3-sa-37): every other card links to it instead
@@ -824,6 +851,7 @@ def main():
     check_tokens(data)
     check_links(data)
     check_rule_files(data)
+    check_crack_ladder(data)
     check_dup_titles(data)
     check_empty_cmd(data)
     check_served(data)

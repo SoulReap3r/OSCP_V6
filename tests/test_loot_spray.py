@@ -79,15 +79,27 @@ with atlas(960, 1500) as (page, js, qsa, texts, attrs, errors):
         return (js("return [...document.querySelectorAll('.loot-spray-row .cmd-code')].map(c=>c.textContent)"),
                 js("return document.querySelector('.loot-spray-row').textContent"))
     cmds, txt = open_panel('web_svc', 'domain')
-    RULE = '/usr/share/wordlists/rockyou.txt -r /usr/share/john/rules/best64.rule'
-    chk('DCC2: the one-way / crack-first message, no nxc or nxc_plus line',
-        "Crack first — the DCC2 hash is one-way; it can't authenticate. Run: hashcat -m 2100 <hashfile> " + RULE
-        + '. Once cracked, add the cleartext to Loot.' in txt and not any(c.startswith('nxc') for c in cmds), txt[:300])
-    chk('DCC2: the crack line writes the hash quoted and runs -m 2100 with best64',
-        any("echo '$DCC2$10240#web_svc#" in c and 'hashcat -m 2100 ' in c and c.endswith(RULE) for c in cmds), str(cmds))
+    RY = '/usr/share/wordlists/rockyou.txt'
+    chk('DCC2: the one-way / crack-first message names the ladder, no nxc or nxc_plus line',
+        "Crack first — the DCC2 hash is one-way; it can't authenticate. Run the ladder top to bottom: rockyou, then best66, then rockyou-30000."
+        in txt and not any(c.startswith('nxc') for c in cmds), txt[:300])
+    hc = [c for c in cmds if 'hashcat -m 2100 ' in c]
+    chk('DCC2: three rungs - the hash written quoted + rockyou, then best66 -O, then rockyou-30000 -O',
+        len(hc) == 3 and "echo '$DCC2$10240#web_svc#" in hc[0] and hc[0].endswith(RY)
+        and hc[1].endswith(RY + ' -r /usr/share/hashcat/rules/best66.rule -O')
+        and hc[2].endswith(RY + ' -r /usr/share/hashcat/rules/rockyou-30000.rule -O'), str(cmds))
+    chk('DCC2: the OffSec wrong-path note and the crack-state picker sit under the ladder',
+        'this hash is likely not the intended route' in txt
+        and js("return [...document.querySelectorAll('.loot-spray-row .loot-crack-sel option')].map(o=>o.value)") == ['not_attempted', 'exhausted', 'cracked'])
+    js("const s=document.querySelector('.loot-spray-row .loot-crack-sel');s.value='exhausted';s.dispatchEvent(new Event('change'))")
+    chk('picking "ladder exhausted" stores crack:exhausted on that Loot row only',
+        js("return state.loot.creds.filter(c=>c.crack).map(c=>c.user+'='+c.crack)") == ['web_svc=exhausted'],
+        str(js("return state.loot.creds.map(c=>c.user+'='+(c.crack||''))")))
+    js("const s=document.querySelector('.loot-spray-row .loot-crack-sel');s.value='not_attempted';s.dispatchEvent(new Event('change'))")
+    chk('back to "not attempted" clears the field', js("return state.loot.creds.some(c=>c.crack)") is False)
     cmds, txt = open_panel('sql_svc', 'domain')
-    chk('Kerberoast $krb5tgs$: crack first with -m 13100 + best64, no nxc line',
-        'Crack first' in txt and 'hashcat -m 13100 <hashfile> ' + RULE in txt and not any(c.startswith('nxc') for c in cmds), txt[:300])
+    chk('Kerberoast $krb5tgs$: crack first with -m 13100, three rungs, no nxc line',
+        'Crack first' in txt and len([c for c in cmds if 'hashcat -m 13100 ' in c]) == 3 and not any(c.startswith('nxc') for c in cmds), txt[:300])
     chk('AS-REP $krb5asrep$23 maps to -m 18200', js("return lootCrackMode({secret:'$krb5asrep$23$x@OSCP.EXAM:aa$bb'})") == '18200')
     cmds, txt = open_panel('celia.almeda', 'domain')
     smb = next((c for c in cmds if c.startswith('nxc smb')), '')

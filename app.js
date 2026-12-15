@@ -6015,6 +6015,32 @@ function lootCredLabel(c,dups){
   return (c.user||'cred')+(dups.has(lootBareUser(c.user).toLowerCase())?' ('+lootScope(c)+', '+lootKindLabel(c)+')':'');
 }
 const lootSq=s=>"'"+String(s).replace(/'/g,"'\\''")+"'";
+/* 2026-12-15: the OffSec crack ladder - rockyou, rockyou + hashcat's shipped
+   best66.rule, rockyou + rockyou-30000.rule - and nothing past it. Exhausted
+   clean means wrong path, not bigger rules. check.py check_crack_ladder holds
+   the cards to the same three rungs. */
+const CRACK_LADDER_END="Per OffSec, exam hashes crack with rockyou + shipped rules. If you've reached here, re-examine the attack path - this hash is likely not the intended route.";
+function lootCrackLadder(mode,file,secret){
+  const base=`hashcat -m ${mode} ${file} /usr/share/wordlists/rockyou.txt`;
+  return [
+    [`echo ${lootSq(secret)} > ${file} && ${base}`,'Step 1: write the hash to a file, then straight rockyou.'],
+    [`${base} -r /usr/share/hashcat/rules/best66.rule -O`,'Step 2: rockyou + best66 (the obvious mutations). -O = optimized kernels.'],
+    [`${base} -r /usr/share/hashcat/rules/rockyou-30000.rule -O`,'Step 3, the last rung: rockyou + rockyou-30000. Leave it in another terminal.'],
+  ];
+}
+/* Loot's per-hash crack state (cred.crack): has the ladder run on this hash.
+   Next Moves reads it - an exhausted hash's "crack it" suggestion drops to LOW. */
+const CRACK_STATE_LABEL={not_attempted:'not attempted',exhausted:'ladder exhausted',cracked:'cracked'};
+function lootCrackStatePicker(cred){
+  const lab=el('label',null,'loot-crack-state');
+  lab.append(el('span','Crack ladder: ','muted'));
+  const sel=el('select',null,'loot-crack-sel');
+  for(const [v,t] of Object.entries(CRACK_STATE_LABEL)){const o=el('option',t);o.value=v;sel.append(o)}
+  sel.value=CRACK_STATE_LABEL[cred.crack]?cred.crack:'not_attempted';
+  sel.onchange=()=>{if(sel.value==='not_attempted')delete cred.crack;else cred.crack=sel.value;save()};
+  lab.append(sel);
+  return lab;
+}
 /* One secret's block in the Spray panel. Domain (and machine) scope sprays the
    DC with -d <DOMAIN>; local scope sweeps every box with --local-auth. */
 function lootSprayBlock(cred,ips){
@@ -6029,15 +6055,18 @@ function lootSprayBlock(cred,ips){
   const ci=lootCrackInfo(cred);
   if(ci){
     const {mode,name}=ci;
-    const RULE='/usr/share/wordlists/rockyou.txt -r /usr/share/john/rules/best64.rule';
     wrap.append(el('div',`${user} · ${name}`,'loot-spray-head'));
-    wrap.append(el('div',`Crack first — the ${name} hash ${name==='DCC2'?'is one-way':'is crack-only'}; it can't authenticate. Run: hashcat -m ${mode} <hashfile> ${RULE}. Once cracked, add the cleartext to Loot.`,'loot-spray-crack'));
+    wrap.append(el('div',`Crack first — the ${name} hash ${name==='DCC2'?'is one-way':'is crack-only'}; it can't authenticate. Run the ladder top to bottom: rockyou, then best66, then rockyou-30000. Once cracked, add the cleartext to Loot.`,'loot-spray-crack'));
     const f=lootBareUser(user).replace(/[^\w.-]/g,'_')+'.'+mode+'.hash';
-    const cmd=`echo ${lootSq((cred.secret||'').trim())} > ${f} && hashcat -m ${mode} ${f} ${RULE}`;
-    const row=el('div',null,'cmd-row loot-spray-cmd');
-    const code=el('code',null,'cmd-code');code.append(highlightCmd(cmd));
-    const copy=el('button','Copy','copy-btn');copy.onclick=()=>copyText(cmd,copy);
-    row.append(code,copy);wrap.append(row);
+    for(const [cmd,explain] of lootCrackLadder(mode,f,(cred.secret||'').trim())){
+      const row=el('div',null,'cmd-row loot-spray-cmd');
+      const code=el('code',null,'cmd-code');code.append(highlightCmd(cmd));
+      const copy=el('button','Copy','copy-btn');copy.onclick=()=>copyText(cmd,copy);
+      row.append(code,copy);
+      wrap.append(row,el('div',explain,'muted loot-spray-exp'));
+    }
+    wrap.append(el('div',CRACK_LADDER_END,'cmd-callout loot-crack-end'));
+    wrap.append(lootCrackStatePicker(cred));
     return wrap;
   }
   const k=cred.kind||cred.type||'';

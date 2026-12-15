@@ -73,11 +73,13 @@ A section at the foot of the Paths page that suggests what to try next, using wh
 |---|---|---|
 | HIGH | open | The data says it works: a DCSync right or a path to Domain Admin from an Owned account, an ACL edge or a LAPS/gMSA read to something high value, membership of Backup, Server or Account Operators, an admin or WinRM login that gives a shell, an MSSQL login. |
 | MEDIUM | folded | Worth doing, but it may fail: dump an admin box not dumped yet, collect sessions again, spray a cracked password, pass a hash, crack a DCC2 hash, roast an account, try a cred on boxes it has not been tested on. |
-| LOW | behind **Show heuristic suggestions** | Guesses from account names only (`sql_svc` is probably admin on the SQL box). Verify before you trust them. |
+| LOW | behind **Show heuristic suggestions** | Guesses from account names only (`sql_svc` is probably admin on the SQL box), and a "crack it" move for a hash whose crack ladder already ran and exhausted. Verify before you trust them. |
 
 **On the card tabs too.** The top HIGH suggestion also shows as the first line of the loose-ends strip under the progress bar, for example "⚡ web_svc → MSSQL on IP 3 - MS02 (Paths)". Clicking it opens Paths on that suggestion. Hiding it on the Paths page moves the strip to the next HIGH one; with no HIGH suggestion, or Paths switched off, the line is not there.
 
 Each tier shows 3 until **Show all**. When two rules end in the same command for the same cred, only the higher one shows.
+
+**Cracked or exhausted hashes.** Every crack-only hash in Loot carries a crack state (**not attempted**, **ladder exhausted**, **cracked**), set from the picker under its crack ladder in the Spray panel. A "crack it" suggestion for a hash marked **ladder exhausted** drops to LOW, loses its command and says the hash is likely not the intended route. One marked **cracked** does not show at all.
 
 **Each suggestion** has **Copy** (the command with the rule's own cred filled in, never rewritten to the spray lists), **Open card →**, **Show in graph** (when it has a path), **Why?** (the rule's id and the facts that made it fire) and **Hide**.
 
@@ -103,3 +105,23 @@ A path that goes through a box (credentials found on disk, a reused local passwo
 | The tab | `paths/ui.js` |
 | Next Moves | `paths/rules.json` (24 rules), `paths/rules.js` (the engine), `paths/state-adapter.js` (reads Loot, workbook and graph), `paths/next-ui.js` (the section), `paths/probe-import.js` (nxc_plus logs and JSON). check.py fails the build if a rule has no test in `tests/paths/rules.test.js`, names an unknown condition or a missing card, or has a lab name, IP or `$IP` in its text (use `{target.ip}`). |
 | Tests | `make test-paths` (node unit tests on the invented corp.local fixture in `tests/fixtures/`) and `tests/test_paths_ui.py`, `tests/test_next_moves.py` (browser) |
+
+## Crack ladder
+
+Atlas recommends one ladder for every hash, and nothing past it. It follows OffSec's "rockyou + shipped rules" guidance:
+
+```sh
+hashcat -m <MODE> hash.txt /usr/share/wordlists/rockyou.txt
+hashcat -m <MODE> hash.txt /usr/share/wordlists/rockyou.txt -r /usr/share/hashcat/rules/best66.rule -O
+hashcat -m <MODE> hash.txt /usr/share/wordlists/rockyou.txt -r /usr/share/hashcat/rules/rockyou-30000.rule -O
+```
+
+If step 3 exhausts clean, re-examine the attack path: the hash is likely not the intended route. Bigger rule sets (OneRuleToRuleThemAll) and online crackers are not the answer, and `check.py` fails any card that names them.
+
+- hashcat 7 replaced `best64.rule` with `best66.rule`. John's `/usr/share/john/rules/best64.rule` is not a drop-in: hashcat skips the John-syntax rules it cannot run, so 77 rule lines give 20 candidates.
+- `-w 3` is left out on purpose because it makes the Kali desktop lag. It appears only as an optional speed tip on the Offline cracking workflow card.
+- One-time setup, if `/usr/share/hashcat/rules/` is empty:
+
+  ```sh
+  sudo mkdir -p /usr/share/hashcat/rules && cd /tmp && wget -q https://github.com/hashcat/hashcat/archive/refs/heads/master.tar.gz -O hc.tar.gz && tar xzf hc.tar.gz && sudo cp hashcat-master/rules/*.rule /usr/share/hashcat/rules/
+  ```

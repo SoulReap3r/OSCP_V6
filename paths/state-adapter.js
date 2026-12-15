@@ -5,7 +5,8 @@
      AtlasPaths.nextState.build({creds, boxes, credVal, G, owned})
 
    creds: Loot rows {user, secret, kind, scope, domain, machine|source,
-          works, via, probes: [{host, proto, result, src, t}]}
+          works, via, probes: [{host, proto, result, src, t}],
+          crack: cracked|exhausted|not_attempted (the crack ladder on this hash)}
    boxes: workspaces {name, target, ifaces: [{ip}], role, owned: {user,
           root}, access, ports: [{port, open}]}
    credVal: state.credVal - {credKey: {host: {s: valid|invalid|locked}}}
@@ -18,6 +19,9 @@
   'use strict';
 
   const CRACK_ONLY = new Set(['dcc2', 'net-ntlmv2', 'kerberoast', 'as-rep', 'shadow']);
+  /* Loot's per-hash crack state: has the OffSec ladder (rockyou, best66,
+     rockyou-30000) run on this hash, and how did it end. */
+  const CRACK_STATES = new Set(['cracked', 'exhausted', 'not_attempted']);
   const PROTO = {smb: 'smb', winrm: 'winrm', wsman: 'winrm', rdp: 'rdp', ssh: 'ssh', mssql: 'mssql', sql: 'mssql',
     ldap: 'ldap', ldaps: 'ldap', wmi: 'wmi', rpc: 'wmi', ftp: 'ftp', vnc: 'vnc', mysql: 'mysql', postgresql: 'postgresql',
     http: 'http', https: 'http', any: 'any'};
@@ -56,6 +60,7 @@
       const out = {i, raw: c, key: credKey(c), user: String(c.user || '').trim(), bare: bare(c.user), secret, kind,
         scope: c.scope || 'local', domain: String(c.domain || '').trim(), foundOn: String(c.machine || c.source || '').trim(),
         usable: !CRACK_ONLY.has(kind) && !!secret && !/^\?/.test(String(c.user || '')), hash: !!nt, nt, probes: [],
+        crack: CRACK_STATES.has(c.crack) ? c.crack : 'not_attempted',
         node: G ? G.accountOf({user: c.user, scope: c.scope, domain: c.domain}) : -1};
       const add = (host, p, result, src, alt) => {
         const box = boxFor(host) || (alt ? boxFor(alt) : null);
@@ -80,7 +85,7 @@
       importedAt: G ? G.importedAt : null};
   }
 
-  const api = {build, proto, CRACK_ONLY};
+  const api = {build, proto, CRACK_ONLY, CRACK_STATES};
   if (typeof module === 'object' && module.exports) module.exports = api;
   else (root.AtlasPaths = root.AtlasPaths || {}).nextState = api;
 })(typeof window !== 'undefined' ? window : globalThis);

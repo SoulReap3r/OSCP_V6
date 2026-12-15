@@ -117,7 +117,9 @@
   "id": "dcc2-on-path", "tier": "definite", "confidence": "med",
   "match": "credOnGraph", "require": {"graph": true}, "where": {"flag": "pathToDA", "kinds": ["dcc2"]},
   "text": "Loot has a cached DCC2 hash for {cred.user}, whose account has a path to Domain Admin in {hops.label} - crack it first.",
-  "command": "echo '{cred.secret}' > {cred.bare}.2100.hash && hashcat -m 2100 {cred.bare}.2100.hash /usr/share/wordlists/rockyou.txt -r /usr/share/john/rules/best64.rule",
+  "command": "echo '{cred.secret}' > {cred.bare}.2100.hash && hashcat -m 2100 {cred.bare}.2100.hash /usr/share/wordlists/rockyou.txt || hashcat -m 2100 {cred.bare}.2100.hash /usr/share/wordlists/rockyou.txt -r /usr/share/hashcat/rules/best66.rule -O || hashcat -m 2100 {cred.bare}.2100.hash /usr/share/wordlists/rockyou.txt -r /usr/share/hashcat/rules/rockyou-30000.rule -O",
+  "crack": true,
+  "textExhausted": "{cred.user}'s DCC2 hash already ran the whole ladder (rockyou, best66, rockyou-30000) and did not crack. Per OffSec, exam hashes crack with rockyou + shipped rules - this hash is likely not the intended route; work the path to Domain Admin another way.",
   "cardId": "v3-ad-6"
  },
  {
