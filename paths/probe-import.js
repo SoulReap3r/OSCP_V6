@@ -138,6 +138,10 @@
     const sum = summary(lines, src);
     ok.push(...sum.ok); fail.push(...sum.fail);
     const format = sum.ok.length || sum.fail.length ? (raw ? 'log + summary' : 'summary') : 'log';
+    /* nxc ssh prints the IP where the other protocols print the hostname: borrow it */
+    const names = new Map();
+    for (const x of ok.concat(fail)) if (x.host && x.host !== x.ip) names.set(x.ip, x.host);
+    for (const x of ok.concat(fail)) if (x.host === x.ip && names.has(x.ip)) x.host = names.get(x.ip);
     const successes = dedupe(ok);
     /* a refusal next to a success for the same user, secret, box and protocol is the other scope (local vs domain): not news */
     const won = new Set(successes.map(s => key(s)));

@@ -24,7 +24,7 @@ test('text log: every [+] line, flags, local auth, hashes; guests and repeats sk
   assert.deepEqual(r.successes.map(s => [s.proto, s.ip, s.host, s.user, s.admin, s.local, s.hash]), [
     ['smb', '10.0.0.1', 'DC01', 'svc_web', false, false, false],
     ['ldap', '10.0.0.1', 'DC01', 'svc_web', false, false, false],
-    ['ssh', '10.0.0.11', '10.0.0.11', 'svc_web', false, true, false],   // "Pwn3d! with UAC" on ssh is nxc's guess, not admin
+    ['ssh', '10.0.0.11', '10.0.0.11', 'svc_web', false, true, false],   // no other line names 10.0.0.11   // "Pwn3d! with UAC" on ssh is nxc's guess, not admin
     ['mssql', '10.0.0.12', 'MS02', 'svc_web', false, false, false],
     ['smb', '10.0.0.12', 'MS02', 'Administrator', true, true, true],
     ['winrm', '10.0.0.12', 'MS02', 'svc_web', true, false, false]]);
@@ -49,7 +49,7 @@ test('refusals: auth failures kept with their scope; null sessions, timeouts and
   ].join('\n'), 'run.txt');
   assert.deepEqual(r.failures.map(f => [f.proto, f.host, f.domain, f.local]), [
     ['smb', 'MS01', 'MS01', true], ['smb', 'MS01', 'corp.local', false], ['wmi', 'MS01', 'corp.local', false],
-    ['winrm', 'MS01', 'corp.local', false], ['ssh', '10.0.0.11', '', true], ['mssql', 'SQL01', 'SQL01', true]]);
+    ['winrm', 'MS01', 'corp.local', false], ['ssh', 'MS01', '', true], ['mssql', 'SQL01', 'SQL01', true]], 'ssh borrows MS01 from the other lines on 10.0.0.11');
   assert.deepEqual(r.successes.map(s => [s.proto, s.user]), [['smb', 'svc']]);
 });
 
