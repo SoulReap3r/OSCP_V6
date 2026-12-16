@@ -119,3 +119,54 @@ test('nothing usable: empty result, no throw', () => {
   assert.deepEqual(I.parse('just some text\n[*] Windows 10', 'x').successes, []);
   assert.equal(I.parse('{"targets": []}', 'x').format, 'json');
 });
+
+/* 2026-12-16: the loot nxc_plus dumps on an admin login. The fixture is printed
+   by nxc_plus's own functions with invented values (tests/fixtures/make_nxcplus_fixture.py). */
+const fs = require('fs');
+const path = require('path');
+const FIX = fs.readFileSync(path.join(__dirname, '..', 'fixtures', 'nxcplus-loot.txt'), 'utf8');
+
+test('nxc_plus loot: 8 SAM hashes (empty-password ones skipped), 3 LSA + 2 GPP plaintexts, sessions, one pivot', () => {
+  const r = I.parse(FIX, 'paste');
+  assert.equal(r.successes.length, 4, 'the logins still read');
+  const L = r.loot;
+  assert.deepEqual(L.hashes.map(h => h.user), ['Administrator', 'WDAGUtilityAccount', 'Mary.Williams', 'support', 'svc_backup', 'web_svc', 'helpdesk', 'labadmin']);
+  assert.ok(L.hashes.every(h => h.scope === 'local' && h.host === 'MS01' && h.ip === '192.168.50.141' && h.from === 'SAM' && !h.nt.startsWith('31d6')));
+  assert.equal(L.hashes[0].secret, 'aad3b435b51404eeaad3b435b51404ee:' + '3c'.repeat(16), 'LM:NT kept, as the dump importer stores it');
+  const lsa = L.secrets.filter(s => s.from === 'LSA').map(s => [s.user, s.scope, s.domain, s.host, s.secret]);
+  assert.deepEqual(lsa, [['Mary.Williams', 'local', '', 'MS01', 'FakeMaryPw2024'], ['cloudbase-init', 'local', '', 'MS01', 'FakeCbiPw0123456789'],
+    ['celia.almeda', 'domain', 'oscp.exam', 'MS01', 'FakeCeliaPw77']], 'DOMAIN\\user is domain, a bare name local; host = the one LSA block that harvested');
+  const gpp = L.secrets.filter(s => s.from !== 'LSA').map(s => [s.user, s.scope, s.domain, s.host, s.secret, s.from]);
+  assert.deepEqual(gpp, [['svc_gpp', 'local', '', 'DC01', 'FakeGppPw1', 'GPP'], ['autoadmin', 'domain', 'oscp.exam', 'DC01', 'FakeAutoPw2', 'GPP autologin']]);
+  assert.ok(!L.secrets.some(s => /^(Password|Passwords)$/i.test(s.user)), 'the "Password: x" GPP echo in the end list is not a user');
+  assert.deepEqual(L.sessions.map(s => [s.domain, s.user, s.logonServer, s.isDomain, s.isMachine, s.host]),
+    [['OSCP', 'celia.almeda', 'DC01', true, false, 'MS01'], ['MS01', 'Mary.Williams', 'MS01', false, false, 'MS01'], ['OSCP', 'MS01$', '', true, true, 'MS01']]);
+  assert.deepEqual(L.pivots.map(p => [p.host, p.ip, p.subnet, p.via]), [['MS01', '192.168.50.141', '10.10.50.0/24', '10.10.50.141']],
+    'the interfaces line and the end-of-run PIVOT line are one pivot');
+});
+
+test('nxc_plus loot: the same output pasted twice reads the same, nothing doubled', () => {
+  const once = I.parse(FIX, 'paste').loot, twice = I.parse(FIX + '\n' + FIX, 'paste').loot;
+  for (const k of ['hashes', 'secrets', 'sessions', 'pivots']) assert.equal(twice[k].length, once[k].length, k);
+});
+
+test('nxc_plus loot: a truncated paste (SAM block, no LSA / sessions / end list) reads what is there', () => {
+  const cut = FIX.slice(0, FIX.indexOf('── LOOT: LSA SECRETS'));
+  const r = I.parse(cut, 'paste');
+  assert.equal(r.loot.hashes.length, 8);
+  assert.equal(r.loot.secrets.length, 0);
+  assert.equal(r.loot.pivots.length, 1, 'the interfaces block came before SAM');
+  // every section on its own, and every prefix of the output, parses without throwing
+  const lines = FIX.split('\n');
+  for (let n = 0; n <= lines.length; n += 7) I.parse(lines.slice(0, n).join('\n'), 'cut');
+  assert.equal(I.lootCount(I.parse('nothing here', 'x').loot), 0);
+});
+
+test('nxc_plus loot: raw nxc lines carry their own host (SAM, logged-on users)', () => {
+  const raw = ['SMB         10.0.0.12  445    MS02   Administrator:500:aad3b435b51404eeaad3b435b51404ee:' + 'ab'.repeat(16) + ':::',
+    'SMB         10.0.0.12  445    MS02   Guest:501:aad3b435b51404eeaad3b435b51404ee:31d6cfe0d16ae931b73c59d7e0c089c0:::',
+    'SMB         10.0.0.12  445    MS02   CORP\\joe.helpdesk          logon_server: DC01'].join('\n');
+  const L = I.parse(raw, 'log').loot;
+  assert.deepEqual(L.hashes.map(h => [h.user, h.host, h.ip]), [['Administrator', 'MS02', '10.0.0.12']]);
+  assert.deepEqual(L.sessions.map(s => [s.domain, s.user, s.host, s.isDomain]), [['CORP', 'joe.helpdesk', 'MS02', true]]);
+});

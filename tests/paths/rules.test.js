@@ -153,7 +153,7 @@ test('golden state: each HIGH rule has its short line, filled from this state', 
     ['mssql-login-to-xp-cmdshell', 'celia.almeda → MSSQL on IP 3 - MS02'],
     ['bh-edge-ReadLAPSPassword', 'celia.almeda → LAPS password of ms02$']]);
   assert.ok(out.filter(x => x.confidence !== 'high').every(x => x.short === ''), 'MEDIUM and LOW carry no short line');
-  for (const r of RULES.filter(x => x.confidence === 'high')) assert.ok(r.short && !/\{(?!node|to|cred\.user|target\.name|edge\.kind|hops\.label)[a-z.]+\}/.test(r.short), r.id + ': short uses only name tokens');
+  for (const r of RULES.filter(x => x.confidence === 'high')) assert.ok(r.short && !/\{(?!node|to|cred\.user|target\.name|edge\.kind|hops\.label|pivot\.subnet)[a-z.]+\}/.test(r.short), r.id + ': short uses only name tokens');
 });
 
 /* lab B: the same lab with every name, domain, SID and hash changed */
@@ -334,4 +334,39 @@ test('performance: all rules, 500 Loot creds, a ~10k-edge graph, under 50 ms', (
   const ms = Number(process.hrtime.bigint() - t0) / 1e6;
   assert.ok(out.length > 100, String(out.length));
   assert.ok(ms < 50, ms.toFixed(1) + ' ms');
+});
+
+/* 2026-12-16: rules fed by an nxc_plus paste - sessions and pivots on a box.
+   The state comes from the nxc_plus fixture through the paste parser, placed on
+   the box the way app.js importLoot places it (by hostname word). */
+const I = require('../../paths/probe-import.js');
+const NXC_FIX = fs.readFileSync(path.join(__dirname, '..', 'fixtures', 'nxcplus-loot.txt'), 'utf8');
+function boxesFromPaste() {
+  const L = I.parse(NXC_FIX, 'paste').loot;
+  const boxes = [{name: 'IP 1 - DC01', target: '10.10.50.140', role: 'dc', ports: []},
+    {name: 'IP 2 - MS01', target: '192.168.50.141', role: 'member', ports: []}];
+  const on = h => boxes.find(b => b.name.toLowerCase().split(/[^a-z0-9-]+/).includes(String(h).toLowerCase()));
+  for (const x of L.sessions) { const b = on(x.host); (b.sessions = b.sessions || []).push(x); }
+  for (const p of L.pivots) { const b = on(p.host); (b.pivots = b.pivots || []).push({subnet: p.subnet, via: p.via}); }
+  return boxes;
+}
+
+test('session-on-box-ptt: a domain user logged on to a box (nxcplus-loot fixture), not the machine account or a local logon', () => {
+  const s = S.build({boxes: boxesFromPaste(), creds: []});
+  const out = R.evaluate(rule('session-on-box-ptt'), s);
+  assert.equal(out.length, 1, 'celia only: MS01$ is the machine account, MS01\\Mary.Williams a local logon');
+  assert.equal(out[0].text, 'Session on IP 2 - MS01: OSCP\\celia.almeda is logged in with Kerberos TGT in LSASS - try Pass-the-Ticket with sekurlsa::tickets /export after you own the box.');
+  assert.equal(out[0].command, '.\\mimikatz.exe "privilege::debug" "sekurlsa::tickets /export" "exit"');
+  assert.equal(out[0].confidence, 'med');
+  assert.equal(R.evaluate(rule('session-on-box-ptt'), S.build({boxes: BOXES_A, creds: []})).length, 0, 'no sessions recorded, nothing');
+});
+
+test('pivot-subnet-reachable: a dual-homed box (nxcplus-loot fixture) gives a HIGH route line for Ligolo', () => {
+  const s = S.build({boxes: boxesFromPaste(), creds: []});
+  const out = R.evaluate(rule('pivot-subnet-reachable'), s);
+  assert.equal(out.length, 1);
+  assert.equal(out[0].text, 'Pivot available via IP 2 - MS01: subnet 10.10.50.0/24 is reachable via Ligolo/Chisel through this host.');
+  assert.equal(out[0].short, 'Pivot via IP 2 - MS01 → 10.10.50.0/24');
+  assert.equal(out[0].command, 'sudo ip route add 10.10.50.0/24 dev ligolo');
+  assert.equal(out[0].confidence, 'high');
 });

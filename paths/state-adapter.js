@@ -8,7 +8,9 @@
           works, via, probes: [{host, proto, result, src, t}],
           crack: cracked|exhausted|not_attempted (the crack ladder on this hash)}
    boxes: workspaces {name, target, ifaces: [{ip}], role, owned: {user,
-          root}, access, ports: [{port, open}]}
+          root}, access, ports: [{port, open}],
+          sessions: [{user, domain, logonServer, isDomain, isMachine}],
+          pivots: [{subnet, via}]}   (both from an nxc_plus paste)
    credVal: state.credVal - {credKey: {host: {s: valid|invalid|locked}}}
    G: graph.js object or null; owned: G.owned(...).set or null
 
@@ -41,7 +43,11 @@
       const ports = new Set((w.ports || []).filter(p => p && p.open !== false).map(p => String(p.port)));
       const o = w.owned || {};
       return {i, name: String(w.name || '').trim(), ip: ips[0] || '', ips, role: w.role || '', proof: !!o.root, userFlag: !!o.user,
-        access: w.access || '', ports, node: G ? G.computerFor(w.name) : -1};
+        access: w.access || '', ports, node: G ? G.computerFor(w.name) : -1,
+        /* 2026-12-16: from an nxc_plus paste - who is logged on, which subnets sit behind it */
+        sessions: (w.sessions || []).filter(x => x && x.user).map(x => ({user: String(x.user), domain: String(x.domain || ''),
+          logonServer: String(x.logonServer || ''), isDomain: !!x.isDomain, isMachine: !!x.isMachine || /\$$/.test(String(x.user))})),
+        pivots: (w.pivots || []).filter(x => x && x.subnet).map(x => ({subnet: String(x.subnet), via: String(x.via || '')}))};
     });
     /* a probe's host -> a box: by name, by any of its IPs, or by a word of
        the name ("MS02" finds "IP 3 - MS02"; nxc logs the internal IP) */

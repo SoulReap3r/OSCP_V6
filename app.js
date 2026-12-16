@@ -1445,6 +1445,7 @@ function pathsHost(){
     // a suggestion's command: the rule's own cred (undefined -> the active one), never rewritten to the spray lists
     subRule:(t,c)=>sub(t,c,undefined,{noSpray:true}),
     importProbes,
+    importLoot,
     hidden:()=>pathsState().nextHidden||null,
     setHidden:v=>{pathsState().nextHidden=v;save()},
     manual:()=>pathsState().manual,
@@ -1515,6 +1516,63 @@ function importProbes(successes,failures){
   }
   save();
   return {probes,fails,newCreds,unmatched,creds:matched.size,added,refused,credsAdded,noCred:[...noCred],known,otherScope:{n:otherScope.n,users:[...otherScope.users],local:otherScope.local}};
+}
+/* 2026-12-16: nxc_plus loot -> Loot rows and workspace intel. parse().loot
+   (paths/probe-import.js) is applied here: SAM NT hashes and LSA / GPP
+   plaintexts become Loot rows (merged into a row that already holds the same
+   user + scope + secret, the key Loot itself dedupes on), logged-on users go
+   to the box's w.sessions, dual-homed subnets to its w.pivots. A host is
+   matched to a workspace the way Next Moves matches probes: by name, by any
+   of its IPs, or by a word of the name ("MS01" finds "IP 2 - MS01"). */
+function wsForHost(host,ip){
+  const ws=state.workspaces||[];
+  const hl=String(host||'').trim().toLowerCase(),short=hl.split('.')[0],ipv=String(ip||'').trim();
+  const ips=w=>[w.target,...((w.ifaces||[]).map(f=>f&&f.ip))].map(x=>String(x||'').trim()).filter(Boolean);
+  return (hl&&ws.find(w=>String(w.name||'').trim().toLowerCase()===hl))||(ipv&&ws.find(w=>ips(w).includes(ipv)))
+    ||(short&&ws.find(w=>String(w.name||'').toLowerCase().split(/[^a-z0-9-]+/).includes(short)))||null;
+}
+function importLoot(lt){
+  const L=loot();
+  const out={hashes:{n:0,added:0},secrets:{n:0,added:0},sessions:{n:0,added:0,boxes:[]},pivots:[],unplaced:new Set(),addedUsers:[]};
+  if(!lt)return out;
+  const keyOf=c=>lootBareUser(c.user).toLowerCase()+'|'+lootScope(c)+'|'+(lootShownSecret(c)||'').toLowerCase();
+  const have=new Map(L.creds.map(c=>[keyOf(c),c]));
+  const place=x=>{const w=wsForHost(x.host,x.ip);if(!w&&(x.host||x.ip))out.unplaced.add(x.host||x.ip);return w};
+  const add=(x,kind,bucket)=>{
+    bucket.n++;
+    const w=place(x);
+    const c={user:x.user,secret:x.secret,kind:kind,scope:x.scope,domain:x.domain||'',machine:w?w.name:(x.host||''),source:w?w.name:(x.host||''),
+      works:'',via:'',time:new Date().toISOString(),from:'nxc_plus '+x.from};
+    const k=keyOf(c),old=have.get(k);
+    if(old){if(!old.machine&&c.machine){old.machine=c.machine;old.source=old.source||c.source}return}
+    L.creds.push(c);have.set(k,c);bucket.added++;out.addedUsers.push(x.user);
+  };
+  for(const h of lt.hashes||[])add(h,'ntlm',out.hashes);
+  for(const p of lt.secrets||[])add(p,'password',out.secrets);
+  const t=new Date().toISOString(),sessBoxes=new Set();
+  for(const x of lt.sessions||[]){
+    const w=place(x);if(!w)continue;
+    if(!x.isMachine)out.sessions.n++;
+    if(!Array.isArray(w.sessions))w.sessions=[];
+    const k=(x.domain+'\\'+x.user).toLowerCase();
+    if(w.sessions.some(y=>(y.domain+'\\'+y.user).toLowerCase()===k))continue;
+    w.sessions.push({user:x.user,domain:x.domain,logonServer:x.logonServer||'',isDomain:!!x.isDomain,isMachine:!!x.isMachine,src:x.src||'nxc_plus',t});
+    if(!x.isMachine){out.sessions.added++;sessBoxes.add(w.name)}
+  }
+  for(const x of lt.sessions||[]){const w=wsForHost(x.host,x.ip);if(w&&!x.isMachine)sessBoxes.add(w.name)}
+  out.sessions.boxes=[...sessBoxes];
+  for(const x of lt.pivots||[]){
+    const w=place(x);if(!w)continue;
+    if(!Array.isArray(w.pivots))w.pivots=[];
+    const old=w.pivots.find(y=>y.subnet===x.subnet);
+    if(old){if(!old.via&&x.via)old.via=x.via;out.pivots.push({subnet:x.subnet,box:w.name,added:false});continue}
+    w.pivots.push({subnet:x.subnet,via:x.via||'',src:x.src||'nxc_plus',t});
+    out.pivots.push({subnet:x.subnet,box:w.name,added:true});
+  }
+  reconcileLootScopes();
+  save();
+  out.unplaced=[...out.unplaced];
+  return out;
 }
 function loadPaths(){
   if(pathsReady)return pathsReady;

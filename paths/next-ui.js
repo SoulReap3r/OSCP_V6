@@ -133,8 +133,9 @@
   function applyImport(ctx, text, name) {
     const hs = host();
     const r = A.probeImport.parse(text, name);
-    if (!r.successes.length && !r.failures.length) {
-      const msg = `Nothing read from ${name}: no nxc login lines ([+] / [-]) and no nxc_plus LOGINS block in it.`;
+    const lootN = r.loot ? A.probeImport.lootCount(r.loot) : 0;
+    if (!r.successes.length && !r.failures.length && !lootN) {
+      const msg = `Nothing read from ${name}: no nxc login lines ([+] / [-]), no nxc_plus LOGINS block and no LOOT / LOGGED-ON USERS / NETWORK INTERFACES section in it.`;
       hs.notify('nxc_plus import: ' + msg);
       last = {ok: false, fresh: true, head: msg, lines: [String(text || '').trim()
         ? 'Paste the per-host blocks nxc_plus prints at the end of a run (the " MS01  10.x.x.x" header and its "── LOGINS" section), or the raw nxc lines, or the --json-output file.'
@@ -144,13 +145,27 @@
     }
     const before = tierCount(ctx);
     const a = hs.importProbes(r.successes, r.failures);
+    /* 2026-12-16: the dumps nxc_plus ran on an admin login - SAM, LSA, GPP, sessions, pivots */
+    const b = lootN && hs.importLoot ? hs.importLoot(r.loot) : null;
     const parts = [`${r.successes.length} login(s)`];
     if (r.failures.length) parts.push(`${r.failures.length} refusal(s)`);
+    const lootParts = [];
+    if (b) {
+      const dumped = [];
+      if (b.hashes.n) dumped.push(`${b.hashes.n} NT hash${b.hashes.n === 1 ? '' : 'es'} (${b.hashes.added} new)`);
+      if (b.secrets.n) dumped.push(`${b.secrets.n} plaintext secret${b.secrets.n === 1 ? '' : 's'} (${b.secrets.added} new)`);
+      if (dumped.length) lootParts.push('dumped ' + dumped.join(', '));
+      if (b.sessions.n) lootParts.push(`captured ${b.sessions.n} user session${b.sessions.n === 1 ? '' : 's'} on ${b.sessions.boxes.join(', ')}`);
+      const nets = new Map();
+      for (const p of b.pivots) { if (!nets.has(p.subnet)) nets.set(p.subnet, p.box); }
+      if (nets.size) lootParts.push('noted pivot subnet' + (nets.size > 1 ? 's ' : ' ') + [...nets].map(([n, bx]) => `${n} via ${bx}`).join(', '));
+    }
+    const readText = parts.join(' and ') + (lootParts.length ? '; ' + lootParts.join('; ') : '');
     hs.notify(`nxc_plus import (${r.format}): ${parts.join(' and ')} read from ${name} - ${a.probes} new login(s)`
       + (r.failures.length ? `, ${a.fails} new refusal(s)` : '') + ` on ${a.creds} Loot cred(s)`
       + (a.newCreds ? `, ${a.newCreds} new cred(s) added to Loot` : '')
       + (a.unmatched ? `, ${a.unmatched} refusal(s) for creds not in Loot skipped` : '')
-      + (r.skipped ? `, ${r.skipped} guest line(s) skipped` : ''));
+      + (r.skipped ? `, ${r.skipped} guest line(s) skipped` : '') + (lootParts.length ? '; ' + lootParts.join('; ') : ''));
     const after = tierCount(ctx);
     const lines = [];
     if (a.added.length) lines.push(['New logins', grouped(a.added, true)]);
@@ -162,14 +177,22 @@
     if (a.otherScope.n) lines.push(['Skipped', [`${a.otherScope.n} refusal(s) for ${a.otherScope.users.join(', ')} as the other login type (local vs domain): `
       + `nxc_plus tries an account both ways, and the way Loot does not hold it failing is expected`]]);
     if (r.skipped) lines.push(['Skipped', [`${r.skipped} guest login(s)`]]);
+    if (b) {
+      if (b.addedUsers.length) lines.push(['Loot from the dumps', [`${b.addedUsers.length} new row(s): ${[...new Set(b.addedUsers)].join(', ')}`
+        + (b.hashes.n + b.secrets.n - b.addedUsers.length ? ` - ${b.hashes.n + b.secrets.n - b.addedUsers.length} already in Loot, merged` : '')]]);
+      else if (b.hashes.n + b.secrets.n) lines.push(['Loot from the dumps', [`${b.hashes.n + b.secrets.n} secret(s), all already in Loot - merged, nothing doubled`]]);
+      if (b.sessions.n) lines.push(['Sessions', [`${b.sessions.n} user(s) logged on (${b.sessions.added} new) - stored on ${b.sessions.boxes.join(', ')}`]]);
+      if (b.pivots.length) lines.push(['Pivots', b.pivots.map(p => `${p.subnet} via ${p.box}` + (p.added ? '' : ' (already noted)'))]);
+      if (b.unplaced.length) lines.push(['No workspace', [`${b.unplaced.join(', ')}: no box in the workbook by that name or IP - the Loot rows keep the host name; add the box to place its sessions and pivots`]]);
+    }
     if (before && after) {
       const d = (x, y) => (y === x ? `${y}` : `${x} → ${y}`);
       lines.push(['Next Moves', [`HIGH ${d(before.high, after.high)} · MEDIUM ${d(before.med, after.med)}`
         + (after.high > before.high ? ' - new HIGH suggestion below' : '')]]);
     }
-    const changed = a.probes + a.fails + a.newCreds;
+    const changed = a.probes + a.fails + a.newCreds + (b ? b.hashes.added + b.secrets.added + b.sessions.added + b.pivots.filter(p => p.added).length : 0);
     last = {ok: true, fresh: true, changed: !!changed,
-      head: `Read ${parts.join(' and ')} from ${name} (${r.format})` + (changed ? '' : ' - all already in Loot, nothing new'), lines};
+      head: `Read ${readText} from ${name} (${r.format})` + (changed ? '' : ' - all already in Loot, nothing new'), lines};
     ctx.rerender();
     return true;
   }
@@ -195,7 +218,7 @@
     }});
     const box = paste.open ? (() => {
       const ta = h('textarea', {class: 'next-paste-text', rows: 7, spellcheck: 'false',
-        placeholder: 'Paste nxc_plus output from the terminal - the LOGINS blocks, or raw nxc lines with [+] / [-]. The JSON from --json-output works too.',
+        placeholder: 'Paste nxc_plus output from the terminal - the whole run: LOGINS, LOOT (SAM / LSA / GPP), LOGGED-ON USERS, NETWORK INTERFACES and the end-of-run loot list. Raw nxc lines and the --json-output file work too.',
         oninput: e => { paste.text = e.target.value; }});
       ta.value = paste.text;
       setTimeout(() => ta.focus(), 0);
@@ -203,7 +226,7 @@
         h('div', {class: 'next-paste-actions'},
           h('button', {type: 'button', class: 'copy-btn next-paste-read', onclick: () => {
             if (applyImport(ctx, ta.value, 'pasted text')) { paste.open = false; paste.text = ''; ctx.rerender(); }
-          }}, 'Read logins'),
+          }}, 'Read output'),
           h('button', {type: 'button', class: 'config-btn next-paste-cancel', onclick: () => { paste.open = false; paste.text = ''; ctx.rerender(); }}, 'Cancel')));
     })() : null;
     return h('div', {class: 'next-import'},
@@ -212,7 +235,7 @@
           onclick: () => file.click()}, 'Import nxc_plus results'), file,
         h('button', {type: 'button', class: 'config-btn next-paste-btn', title: 'Paste what nxc_plus or nxc printed in the terminal',
           onclick: () => { paste.open = !paste.open; ctx.rerender(); }}, paste.open ? 'Close paste' : 'Paste output'),
-        h('span', {class: 'paths-muted', text: ' log, --json-output or terminal paste; each login (and refusal) lands on its Loot cred'})),
+        h('span', {class: 'paths-muted', text: ' log, --json-output or terminal paste; each login (and refusal) lands on its Loot cred, and the SAM / LSA / GPP dumps, sessions and pivot subnets land in Loot and on the box'})),
       box, resultPanel(ctx));
   }
 

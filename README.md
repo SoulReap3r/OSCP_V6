@@ -62,6 +62,16 @@ A section at the foot of the Paths page that suggests what to try next, using wh
 **What it reads.** A line under the header lists the inputs, for example "Based on: 7 Loot creds · 1 BloodHound import · 2 boxes with proof · 6 known logins". A *known login* is a cred that worked on a box over a protocol. Atlas gets them from three places:
 
 - **Import nxc_plus results** or **Paste output.** Pick an nxc_plus text log or its `--json-output` file, or paste what nxc_plus printed in the terminal (its LOGINS blocks, or raw nxc lines). Every `[+]` login lands on the matching Loot cred (`(Pwn3d!)` marks it admin; SSH's "Pwn3d! with UAC" is not taken as admin, because nxc only guesses it there). A login for a cred that is not in Loot adds that cred.
+  - **The dumps count too.** A paste of the whole run also reads what nxc_plus dumped on an admin login:
+    - `── LOOT: SAM HASHES` adds local NT hashes. The empty-password hash `31d6cfe0…` is skipped.
+    - The end-of-run `[+] PLAINTEXT` list, from LSA, adds cleartexts. `DOMAIN\user` is a domain account and a bare name is local.
+    - `── LOOT: GPP PASSWORDS / AUTOLOGIN` adds the SYSVOL creds.
+    - `── LOGGED-ON USERS` is stored as the box's sessions.
+    - `── NETWORK INTERFACES` stores the box's pivot subnet when the host is dual-homed.
+
+    A secret Loot already holds is merged, not doubled, so pasting the same run twice changes nothing. A truncated paste reads whatever sections it has. Two Next Moves rules then fire:
+    - Pass-the-Ticket for a domain user logged on to a box (MEDIUM).
+    - The Ligolo route for a pivot subnet (HIGH).
   - **Refusals count too.** A `[-]` line, or a "no auth on smb, wmi" row, is recorded as tried and refused on that box, so Next Moves stops telling you to try that cred there. A refusal lands only on a Loot cred with the same secret and the same scope (nxc_plus tries each account as a local and a domain login), never adds a cred, and never overrides a login already known there. Loot shows the refusals as one ✗ chip per box.
   - Skipped: guest logins, null sessions, timeouts and refused connections (the box did not answer, which says nothing about the password), Kerberos ticket logins, and repeats.
 - **+ login on a Loot row.** Record one by hand: pick the box, the protocol and whether it was admin. Each cred row shows its logins as chips (★ admin, ✗ failed); × removes one.
@@ -103,7 +113,7 @@ A path that goes through a box (credentials found on disk, a reused local passwo
 | Graph (nested groups, high value, Owned, shortest path) | `paths/graph.js` |
 | The 13 queries | `paths/queries.js`. check.py fails the build if a query has no test in `tests/paths/queries.test.js`. |
 | The tab | `paths/ui.js` |
-| Next Moves | `paths/rules.json` (24 rules), `paths/rules.js` (the engine), `paths/state-adapter.js` (reads Loot, workbook and graph), `paths/next-ui.js` (the section), `paths/probe-import.js` (nxc_plus logs and JSON). check.py fails the build if a rule has no test in `tests/paths/rules.test.js`, names an unknown condition or a missing card, or has a lab name, IP or `$IP` in its text (use `{target.ip}`). |
+| Next Moves | `paths/rules.json` (26 rules), `paths/rules.js` (the engine), `paths/state-adapter.js` (reads Loot, workbook and graph), `paths/next-ui.js` (the section), `paths/probe-import.js` (nxc_plus logs, JSON and terminal pastes, loot included; fixture `tests/fixtures/nxcplus-loot.txt`). check.py fails the build if a rule has no test in `tests/paths/rules.test.js`, names an unknown condition or a missing card, or has a lab name, IP or `$IP` in its text (use `{target.ip}`). |
 | Tests | `make test-paths` (node unit tests on the invented corp.local fixture in `tests/fixtures/`) and `tests/test_paths_ui.py`, `tests/test_next_moves.py` (browser) |
 
 ## Crack ladder

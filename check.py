@@ -929,6 +929,61 @@ def check_smb_tiers(data):
      if hit else ok("smbmap only as a noted fallback; Service-tab exec lines carry needs:'admin'"))
 
 
+# 2026-12-16: the nxc_plus paste reads loot (SAM / LSA / GPP), sessions and
+# pivots, and two Next Moves rules fire on what it stores. Guards:
+# - a rule on a paste-fed condition is tested on the nxc_plus fixture
+#   (its '<id>: ...' test reads tests/fixtures/nxcplus-loot.txt), and that
+#   fixture holds the section the condition reads;
+# - the parser survives a truncated paste (every prefix of the fixture, and
+#   the fixture with each section cut out) and dedupes a double paste on
+#   (user, hash or password, scope, box).
+PASTE_CONDS = {'boxSession': 'LOGGED-ON USERS', 'boxPivot': 'NETWORK INTERFACES'}
+NXC_FIXTURE = os.path.join(HERE, 'tests', 'fixtures', 'nxcplus-loot.txt')
+def paste_loot_gaps():
+    hit = []
+    rf = os.path.join(HERE, 'paths', 'rules.json')
+    tests = open(os.path.join(HERE, 'tests', 'paths', 'rules.test.js'), encoding='utf-8').read()
+    fx = open(NXC_FIXTURE, encoding='utf-8').read() if os.path.exists(NXC_FIXTURE) else ''
+    if not fx:
+        return ['tests/fixtures/nxcplus-loot.txt is missing (make it with tests/fixtures/make_nxcplus_fixture.py)']
+    for r in json.load(open(rf, encoding='utf-8')):
+        sec = PASTE_CONDS.get(r.get('match'))
+        if not sec:
+            continue
+        m = re.search(r"\ntest\('" + re.escape(r['id']) + r":(.*?)(?=\ntest\(|\Z)", tests, re.S)
+        if not m or not re.search(r'NXC_FIX|boxesFromPaste\(', m.group(1).split('\n', 1)[-1]):
+            hit.append(f"{r['id']}: its test does not read the nxc_plus fixture (tests/fixtures/nxcplus-loot.txt)")
+        if '── ' + sec not in fx:
+            hit.append(f"{r['id']}: the nxc_plus fixture has no '── {sec}' section for {r['match']} to read")
+    js = r"""
+const I = require(process.argv[1] + '/paths/probe-import.js');
+const fx = require('fs').readFileSync(process.argv[2], 'utf8'), lines = fx.split('\n'), bad = [];
+const n = l => ['hashes', 'secrets', 'sessions', 'pivots'].map(k => l[k].length).join('/');
+for (let i = 0; i <= lines.length; i++) { try { I.parse(lines.slice(0, i).join('\n'), 'x'); } catch (e) { bad.push('prefix of ' + i + ' lines throws: ' + e.message); break; } }
+const heads = lines.map((l, i) => /^\s*── /.test(l) ? i : -1).filter(i => i >= 0);
+for (let k = 0; k < heads.length; k++) {
+  const cut = lines.slice(0, heads[k]).concat(lines.slice(heads[k + 1] || lines.length));
+  try { I.parse(cut.join('\n'), 'x'); } catch (e) { bad.push('without "' + lines[heads[k]].trim().slice(0, 40) + '" throws: ' + e.message); }
+}
+const one = I.parse(fx, 'x').loot, two = I.parse(fx + '\n' + fx, 'x').loot;
+if (n(one) !== n(two)) bad.push('a double paste reads ' + n(two) + ', a single one ' + n(one) + ' (hashes/secrets/sessions/pivots)');
+if (!one.hashes.length || !one.secrets.length || !one.sessions.length || !one.pivots.length) bad.push('the fixture reads ' + n(one) + ': a section is not parsed');
+console.log(JSON.stringify(bad));
+"""
+    try:
+        out = subprocess.run(['node', '-e', js, HERE, NXC_FIXTURE], capture_output=True, text=True, timeout=60)
+        hit += json.loads(out.stdout.strip() or '["node produced no output: ' + out.stderr.strip()[:120].replace('"', "'") + '"]')
+    except (OSError, ValueError, subprocess.TimeoutExpired) as exc:
+        hit.append(f'could not run the paste parser under node: {exc}')
+    return hit
+
+
+def check_paste_loot(data):
+    hit = paste_loot_gaps()
+    (bad(f'{len(hit)} nxc_plus paste-import problems', hit)
+     if hit else ok('nxc_plus paste: paste-fed rules tested on the fixture; truncated and double pastes parse cleanly'))
+
+
 def main():
     quick = '--quick' in sys.argv
     data = json.load(io.open(CURR_JSON, encoding='utf-8'))
@@ -959,6 +1014,7 @@ def main():
     check_ad_no_cve_scan(data)
     check_paths_queries(data)
     check_next_rules(data)
+    check_paste_loot(data)
     check_linked_sections(data)
     check_windows_temp(data)
     check_tab_sections(data)

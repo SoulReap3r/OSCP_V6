@@ -22,7 +22,8 @@
    Templates are filled in two passes. Here: the engine's own {tokens} from
    the binding - {cred.user} {cred.bare} {cred.prefix} {cred.scopeflag}
    {cred.secret} {cred.scopeflag} {target.name} {target.ip} {probe.proto} {probe.result} {node} {to} {edge.kind} {hops}
-   {path} {count} {names} {boxes.ips} {boxes.names} {step.command}. Then the
+   {path} {count} {names} {boxes.ips} {boxes.names} {step.command}
+   {session.user} {session.server} {pivot.subnet} {pivot.via}. Then the
    page runs Atlas's own sub() with the binding's cred, so <USER> <PASS>
    <DOMAIN> <NTHASH> $DC_IP and the pass-the-hash switches behave exactly as
    on cards. $IP never appears in a rule: on a card it is the box you have
@@ -229,6 +230,27 @@
       return [{key: G.nodes[best].id, node: best, path, cred: credFor(state, best), stepCommand: firstCommand(state, path),
         why: `the Paths graph has a ${path.cost}-hop path from ${G.label(best)} (Owned) to Domain Admin`}];
     },
+    /* 2026-12-16: a domain user logged on to a box (nxc --loggedon-users, from an
+       nxc_plus paste): their Kerberos tickets sit in that box's LSASS. Machine
+       accounts and local logons are left out - no domain TGT to take. */
+    boxSession(state) {
+      const out = [];
+      for (const b of state.boxes) for (const x of b.sessions || []) {
+        if (x.isMachine || !x.isDomain) continue;
+        out.push({key: `${b.name}|${x.domain.toLowerCase()}\\${x.user.toLowerCase()}`, box: b, session: x,
+          why: `nxc_plus saw ${x.domain}\\${x.user} logged on to ${b.name}${x.logonServer ? ' (logon server ' + x.logonServer + ')' : ''}`});
+      }
+      return out;
+    },
+    /* 2026-12-16: a dual-homed box (nxc --interfaces, from an nxc_plus paste): a subnet only reachable through it */
+    boxPivot(state) {
+      const out = [];
+      for (const b of state.boxes) for (const p of b.pivots || []) {
+        out.push({key: `${b.name}|${p.subnet}`, box: b, pivot: p,
+          why: `nxc_plus found a second interface on ${b.name}${p.via ? ' (' + p.via + ')' : ''} in ${p.subnet}`});
+      }
+      return out;
+    },
     /* a cred not yet tried on some boxes (no probe and no ✓/✗ in the validity grid) */
     credUntested(state, w) {
       const scopes = asList(w.scopes);
@@ -275,6 +297,8 @@
       count: b.count !== undefined ? String(b.count) : undefined,
       names: b.names, 'boxes.ips': b.boxes && b.boxes.map(x => x.ip || x.name).join(' '),
       'boxes.names': b.boxes && b.boxes.map(x => x.name).join(', '), 'step.command': b.stepCommand,
+      'session.user': b.session && `${b.session.domain}\\${b.session.user}`, 'session.server': b.session && b.session.logonServer,
+      'pivot.subnet': b.pivot && b.pivot.subnet, 'pivot.via': b.pivot && b.pivot.via,
     };
     return tpl.replace(/\{([a-z.]+)\}/g, (m, k) => (tokens[k] !== undefined && tokens[k] !== null ? String(tokens[k]) : m));
   }
