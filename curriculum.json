@@ -20934,7 +20934,7 @@
   "commands": [
    {
     "cmd": "bloodhound-python -u 'user' -p 'password' -d domain.local -ns $DC_IP -c All --zip",
-    "explanation": "Collects the graph from Kali and writes a zip ready to upload",
+    "explanation": "Collects the graph from Kali and writes a zip. This is the LEGACY collector: the zip loads in Atlas Paths and legacy BloodHound 4.x, but BloodHound CE's File Ingest rejects it - for CE collect with bloodhound-ce-python (below)",
     "section": "FROM KALI"
    },
    {
@@ -20952,10 +20952,10 @@
    },
    {
     "cmd": "bloodhound-ce-python -u 'user' -p 'password' -d domain.local -ns $DC_IP -c All --zip",
-    "explanation": "CE-specific collector, if your distribution ships it separately from bloodhound-python",
+    "explanation": "The CE collector: same flags, but its zip is the format BloodHound CE (sudo bloodhound-start) ingests. Atlas Paths reads it too. Missing? sudo apt install bloodhound-ce-python",
     "section": "FROM KALI",
     "fallback": true,
-    "useWhen": "your distribution ships the CE collector separately"
+    "useWhen": "you will upload to BloodHound CE - a bloodhound-python zip does not ingest there"
    },
    {
     "cmd": "bloodhound-python -u 'user' -p 'password' -d domain.local -ns $DC_IP -c Session,LoggedOn,LocalAdmin --zip",
@@ -20981,7 +20981,7 @@
     "when": "Collection fails against the DC — check name resolution, clock skew and that LDAP is reachable."
    }
   ],
-  "install": "BloodHound CE and legacy BloodHound are different products with different ingestors and are not interchangeable. CE (current) runs as a web app and ingests the zip through its own UI; legacy BloodHound 4.x is a desktop app backed by neo4j. Check which one you have before collecting.",
+  "install": "BloodHound CE and legacy BloodHound are different products with different ingestors and are not interchangeable. CE (current) runs as a web app and ingests the zip through its own UI; legacy BloodHound 4.x is a desktop app backed by neo4j. On this Kali: bloodhound-python writes LEGACY data, bloodhound-ce-python (sudo apt install bloodhound-ce-python) and SharpHound 2.x write CE data. Atlas Paths reads both; CE's File Ingest takes only the CE ones.",
   "alternatives": [
    {
     "cmd": "",
@@ -21099,7 +21099,7 @@
    {
     "cmd": "sudo bloodhound-start",
     "section": "AFTER COLLECTION",
-    "explanation": "BloodHound CE is the bloodhound package on current Kali - no Docker. Starts neo4j and the CE web app on http://127.0.0.1:8080 (the first run offers bloodhound-setup, which sets the admin password). Upload the zip under Administration → File Ingest. sudo bloodhound-stop shuts it down again.",
+    "explanation": "BloodHound CE is the bloodhound package on current Kali - no Docker. Starts neo4j and the CE web app on http://127.0.0.1:8080 (the first run offers bloodhound-setup, which sets the admin password). Upload a bloodhound-ce-python or SharpHound zip under Administration → File Ingest - a bloodhound-python zip is legacy format and CE will not ingest it. sudo bloodhound-stop shuts it down again.",
     "fallback": true,
     "useWhen": "you need what Paths leaves out (ADCS, Azure, trusts) or the full BloodHound UI"
    },

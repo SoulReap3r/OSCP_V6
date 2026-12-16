@@ -7,7 +7,7 @@ nothing ships without passing these. Exit code is non-zero if any check fails.
   python3 -I check.py          run everything
   python3 -I check.py --quick  skip the per-command shell parsing (the slow one)
 """
-import json, io, os, re, sys, subprocess
+import json, io, os, re, shutil, sys, subprocess
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 CURR_JSON = os.path.join(HERE, 'curriculum.json')
@@ -644,6 +644,25 @@ def check_rule_files(data):
      if hit else ok('every hashcat/john -r rule file exists on this Kali'))
 
 
+# BloodHound CE's File Ingest takes only CE-format zips (bloodhound-ce-python,
+# SharpHound 2.x); bloodhound-python writes legacy data and CE rejects it. A
+# line that sends you to CE must name a CE collector, and the CE collector
+# must be installed here.
+def check_bh_formats(data):
+    hit = []
+    for i, c in all_cmds(data):
+        if not isinstance(c, dict):
+            continue
+        text = (c.get('cmd') or '') + ' ' + (c.get('explanation') or '')
+        if (re.match(r'\s*(sudo\s+)?bloodhound-start\b', c.get('cmd') or '') or 'File Ingest' in text) \
+                and not re.search(r'bloodhound-ce-python|SharpHound', text):
+            hit.append(f"{i['id']}: sends you to BloodHound CE without naming a CE collector")
+        if re.match(r'\s*bloodhound-ce-python\b', c.get('cmd') or '') and not shutil.which('bloodhound-ce-python'):
+            hit.append(f"{i['id']}: bloodhound-ce-python is not installed (sudo apt install bloodhound-ce-python)")
+    (bad(f'{len(hit)} BloodHound CE lines would get a legacy zip', hit)
+     if hit else ok('every BloodHound CE line names a CE collector, and bloodhound-ce-python is installed'))
+
+
 # Two cards with the same title in one phase render as a duplicate - unless
 # they are role twins (forRole 'ad' vs 'standalone'), which the role gate shows
 # one at a time.
@@ -995,6 +1014,7 @@ def main():
     check_tokens(data)
     check_links(data)
     check_rule_files(data)
+    check_bh_formats(data)
     check_crack_ladder(data)
     check_cred_groups(data)
     check_smb_tiers(data)
