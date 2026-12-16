@@ -33,9 +33,10 @@ BASE = os.environ.get('ATLAS_BASE', 'v10')
 SUITE_TIMEOUT = 600
 # A heavy suite renders every card (~94k DOM nodes): its renderer reached 2.1 GB
 # RSS and the kernel OOM-killed it when three ran beside another session's
-# tests (2026-12-16). So: two heavy at a time, and a memory check per launch.
+# tests, and again with just two of them (phase2 + postex) on an idle 6-core /
+# 11 GB box, load 24 (2026-12-16). So: one heavy at a time, a memory check per launch.
 HEAVY_SECS = 100                                  # a suite this slow (recorded) counts as heavy
-HEAVY_MAX = int(os.environ.get('ATLAS_HEAVY_MAX', 2))
+HEAVY_MAX = int(os.environ.get('ATLAS_HEAVY_MAX', 1))
 MEM_NEED = {True: 3_000_000, False: 1_200_000}    # kB of MemAvailable to launch a heavy / light suite
 SLOT_DIR = '/tmp/atlas-test-slots'
 
