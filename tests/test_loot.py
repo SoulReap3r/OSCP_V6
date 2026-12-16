@@ -358,7 +358,11 @@ with atlas(960, 1500) as (page, js, qsa, texts, attrs, errors):
     page.wait_for_timeout(400)
     sp = js("""return [...document.querySelectorAll('""" + PS + """ code.cmd-code')].map(c=>c.textContent)""")
     secs = js("""return [...document.querySelectorAll('""" + PS + """ .wf-section')].map(e=>e.textContent)""")
-    chk('Password spraying: DOMAIN SPRAY then LOCAL SPRAY sections', secs == ['DOMAIN SPRAY', 'LOCAL SPRAY'], str(secs))
+    chk('Password spraying: DOMAIN SPRAY, LOCAL SPRAY, then SPRAY PATTERNS sections', secs == ['DOMAIN SPRAY', 'LOCAL SPRAY', 'SPRAY PATTERNS'], str(secs))
+    chk('SPRAY PATTERNS: users x one password, one user x passwords.txt, users x passwords - IP and values filled, list files literal',
+        "nxc smb 10.0.0.1 -u users.txt -p 'Cel1aPw!' --continue-on-success" in sp
+        and "nxc smb 10.0.0.1 -u 'celia.almeda' -p passwords.txt --continue-on-success" in sp
+        and "nxc smb 10.0.0.1 -u users.txt -p passwords.txt --continue-on-success" in sp, str(sp[-3:]))
     dp = next((c for c in sp if c.startswith('nxc_plus -t 10.0.0.1')), '')
     dn = next((c for c in sp if c.startswith('nxc smb 10.0.0.1 -u users_domain.txt') and 'Password123' not in c), '')
     chk('Password spraying: nxc_plus is the domain spray, plain nxc folded under it',
@@ -378,6 +382,10 @@ with atlas(960, 1500) as (page, js, qsa, texts, attrs, errors):
     chk('a domain list pair leaves the policy read and the LOCAL SPRAY lists alone',
         any(c.endswith('--pass-pol') and '~/loot' not in c for c in sp2) and any('-p passwords_local.txt --local-auth' in c for c in sp2)
         and any(c.startswith('nxc_plus -t 10.0.0.1 -U users_domain.txt -P passwords_domain.txt') for c in sp2), str(sp2))
+    chk('a list pair leaves the SPRAY PATTERNS on their own users.txt / passwords.txt',
+        "nxc smb 10.0.0.1 -u users.txt -p '<PASS>' --continue-on-success" in sp2
+        and "nxc smb 10.0.0.1 -u '<USER>' -p passwords.txt --continue-on-success" in sp2
+        and "nxc smb 10.0.0.1 -u users.txt -p passwords.txt --continue-on-success" in sp2, str(sp2[-3:]))
     js("state.loot.spray='';save();renderAll()")
     csv = js(r"""return sub('nxc_plus -t $ALL_IPS_CSV -u x -p y')""")
     chk('$ALL_IPS_CSV gives nxc_plus one comma-separated -t', '-t 10.0.0.1,10.0.0.2 ' in csv, csv)

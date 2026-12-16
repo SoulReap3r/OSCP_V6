@@ -675,6 +675,10 @@ function sprayListSub(cmd,p){
      own users AND secrets files (LOCAL SPRAY on v3-ad-5) chose its lists. */
   if(/--pass-pol\b/.test(cmd))return cmd;
   if(/-[uU]\s+\S+\.txt\b/.test(cmd)&&/-[pPH]\s+\S+\.txt\b/.test(cmd))return cmd;
+  /* 2026-12-16: users.txt / passwords.txt are your own lists (not Loot's
+     _domain / _local downloads): a line that names one keeps it, so the
+     SPRAY PATTERNS on v3-ad-5 stay one-password / one-user / cartesian. */
+  if(/-[uU]\s+users\.txt\b/.test(cmd)||/-[pP]\s+passwords\.txt\b/.test(cmd))return cmd;
   const U=p.users,S=p.secrets;   // 2026-12-13: plain file names, run from their folder
   const V="(?:'[^']*'|\"[^\"]*\"|\\S+)";
   let out=cmd
