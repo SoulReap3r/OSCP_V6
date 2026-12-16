@@ -2718,3 +2718,13 @@ body.tabs-side .tab-btn.drop-after,body.tabs-side .tab-branch.drop-after{box-sha
   color:var(--warn);background:var(--warn-bg);border-left:3px solid var(--warn);border-radius:var(--r-sm)}
 .loot-kind-set{font-size:var(--fs-xs);padding:0 var(--s1);margin:0;height:1.5em;width:auto;max-width:7.5em;
   border:1px dashed var(--warn-line);color:var(--warn);background:var(--warn-bg);border-radius:var(--r-sm)}
+/* 2026-12-16: tab prerequisite callout (Service Enumeration / Exploitation)
+   and the NEEDS LOCAL ADMIN tag on exec lines, greyed for a login-only cred. */
+.pb-prereq{flex-basis:100%;display:flex;flex-wrap:wrap;align-items:center;gap:var(--s2)}
+.pb-prereq-tag{font-size:var(--fs-xs);font-weight:800;letter-spacing:.08em;padding:0 var(--s2);border-radius:var(--r-sm);
+  color:var(--warn);background:var(--warn-bg);border:1px solid var(--warn-line)}
+.pb-prereq-text{flex:1 1 30em;font-weight:600}
+.cmd-needs{display:inline-block;margin:0 0 var(--s1);padding:0 var(--s2);font-size:var(--fs-xs);font-weight:800;letter-spacing:.06em;
+  color:var(--stop);background:var(--stop-bg);border:1px solid var(--stop-line);border-radius:var(--r-sm)}
+.cmd-needs.ok{color:var(--ok);background:var(--ok-bg);border-color:var(--ok-line)}
+.cmd-block.cmd-needs-blocked .cmd-code{opacity:.45;font-style:italic}

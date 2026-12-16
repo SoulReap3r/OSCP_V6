@@ -899,6 +899,36 @@ def check_cred_groups(data):
      if gaps else ok('every Loot cred gets a scope and a type, and every type has one Active cred group'))
 
 
+# 2026-12-16: smbmap is deprecated (it often resets the connection on
+# SMB-signed targets). It may stay as a fallback, never as a primary, and every
+# smbmap line says so. On the two Service tabs every line that runs commands
+# through SMB/WMI (psexec, smbexec, wmiexec, atexec, nxc -x/-X) carries
+# needs:'admin', so it gets the NEEDS LOCAL ADMIN tag and greys for a cred that
+# only has a login on the box.
+SMBMAP_NOTE = 'smbmap often fails on SMB-signed targets with ECONNRESET (error 104)'
+EXEC_LINE = re.compile(r'^\s*(?:sudo\s+|proxychains4\s+(?:-q\s+)?)?(?:impacket-(?:psexec|smbexec|wmiexec|atexec)\b|nxc\s+(?:smb|wmi)\b.*\s-[xX]\s)')
+def smb_tier_gaps(data):
+    hit = []
+    for i in data:
+        for k, c in [('primary', c) for c in i.get('commands') or []] + [('alt', c) for c in i.get('alternatives') or []]:
+            cmd = c.get('cmd') or ''
+            if re.match(r'\s*smbmap\b', cmd):
+                if k == 'primary':
+                    hit.append(f"{i['id']}: smbmap as a primary :: {cmd[:60]}")
+                if SMBMAP_NOTE not in (c.get('explanation') or ''):
+                    hit.append(f"{i['id']}: smbmap line without the signing note :: {cmd[:60]}")
+            if i['phase'] in ('Standalone: Service Exploitation', 'Standalone: Service Enumeration') \
+                    and EXEC_LINE.search(cmd) and c.get('needs') != 'admin':
+                hit.append(f"{i['id']}: exec line without needs:'admin' :: {cmd[:60]}")
+    return hit
+
+
+def check_smb_tiers(data):
+    hit = smb_tier_gaps(data)
+    (bad(f'{len(hit)} smbmap / admin-exec lines out of line', hit)
+     if hit else ok("smbmap only as a noted fallback; Service-tab exec lines carry needs:'admin'"))
+
+
 def main():
     quick = '--quick' in sys.argv
     data = json.load(io.open(CURR_JSON, encoding='utf-8'))
@@ -912,6 +942,7 @@ def main():
     check_rule_files(data)
     check_crack_ladder(data)
     check_cred_groups(data)
+    check_smb_tiers(data)
     check_dup_titles(data)
     check_empty_cmd(data)
     check_served(data)

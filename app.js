@@ -939,6 +939,19 @@ function activeCred(){
   const forBox=creds.filter(c=>(c.works===(w&&w.name))||((c.machine||c.source)===(w&&w.name)));
   return forBox[0]||null;
 }
+/* 2026-12-16: what a cred is known to have on box w - 'admin' (Pwn3d! on SMB
+   or WMI: a probe from an nxc_plus import or "+ login" with admin), 'user' (a
+   login is recorded there, or the validity grid / works-on says valid, but no
+   admin), '' (nothing known). Drives the NEEDS LOCAL ADMIN tag. */
+function credAccessOn(c,w){
+  if(!c||!w)return '';
+  const ids=new Set([w.name,w.target,...((w.ifaces||[]).map(i=>i&&i.ip))].map(v=>String(v||'').trim().toLowerCase()).filter(Boolean));
+  const ps=(c.probes||[]).filter(p=>ids.has(String(p.host||'').toLowerCase())||ids.has(String(p.hostname||'').toLowerCase()));
+  if(ps.some(p=>p.result==='admin'&&/^(smb|wmi)$/i.test(p.proto||'')))return 'admin';
+  if(ps.some(p=>p.result==='login'||p.result==='admin')||getCredVal(c,w.name)==='valid'||getCredVal(c,w.target)==='valid'
+     ||(c.works&&(c.works===w.name||c.works===w.target)))return 'user';
+  return '';
+}
 function cmdHasCreds(cmd){
   return /'user'/.test(cmd)||/'password'/.test(cmd)||/\buser:password\b/.test(cmd)
     ||/\buser%password\b/.test(cmd)||/-u user\b/.test(cmd)||/-p password\b/.test(cmd)
@@ -1169,9 +1182,15 @@ const PHASE_BANNERS={
   'AD Set: 6 Spray & Paths':{text:'Spray every dumped credential and hash across every internal host first - then BloodHound paths.'},
   'AD Set: 8 Move to next host':{text:'Loop: once you are on the new host, switch the workbook to it and go back to 2 Escalate.',
     go:['Standalone: Windows Privilege Escalation','↻ Back to 2 Escalate'],cls:'loop'},
-  'Standalone: Service Enumeration':{text:'7 If spray fails: nothing you hold opens the next host, so attack its services directly.',adOnly:true},
+  /* 2026-12-16: prereq = what a credential has to be for this tab, shown on
+     the standalone and the AD view alike (the text line stays AD-only). */
+  'Standalone: Service Enumeration':{text:'7 If spray fails: nothing you hold opens the next host, so attack its services directly.',adOnly:true,
+    prereq:'Most of this tab needs no credential - null sessions and anonymous reads come first. Where a line takes one, ANY valid credential works - standard user is enough. For admin-level actions (run commands, dump SAM, PtH exec), see Service Exploitation.',
+    prereqGo:['Standalone: Service Exploitation','Service Exploitation →']},
   'Standalone: Web Attacks':{text:'7 If spray fails: nothing you hold opens the next host, so attack its web app directly.',adOnly:true},
-  'Standalone: Service Exploitation':{text:'7 If spray fails: exploit the service you enumerated. A shell here goes to 8 Move to next host, then back to 2 Escalate.',adOnly:true},
+  'Standalone: Service Exploitation':{text:'7 If spray fails: exploit the service you enumerated. A shell here goes to 8 Move to next host, then back to 2 Escalate.',adOnly:true,
+    prereq:"Lines tagged NEEDS LOCAL ADMIN (psexec, smbexec, wmiexec, nxc -x) require LOCAL ADMIN on the target - Pwn3d! on SMB/WMI in Loot. If the cred has only a valid login there, not Pwn3d!, you'll get 'ADMIN$ is not writable' or rpc_s_access_denied. The rest of the tab needs no admin (NFS, Redis, Tomcat, anonymous FTP, EternalBlue). For enumeration with a non-admin cred, see Service Enumeration.",
+    prereqGo:['Standalone: Service Enumeration','← Service Enumeration']},
 };
 function jumpToCard(id){
   const hit=data.find(i=>i.id===id);if(!hit)return;
@@ -1184,9 +1203,18 @@ function renderPhaseBanner(checks,w){
   if(!pb){pb=el('div',null,'phase-banner');pb.id='phase-banner';(checks.closest('.content-wrap')||checks).before(pb)}
   const b=PHASE_BANNERS[phase];
   const ad=!!w&&(w.role==='member'||w.role==='dc');
-  if(!b||(b.adOnly&&!ad)){pb.hidden=true;pb.replaceChildren();return}
+  const showText=!!b&&!(b.adOnly&&!ad);
+  if(!b||(!showText&&!b.prereq)){pb.hidden=true;pb.replaceChildren();return}
   pb.hidden=false;pb.className='phase-banner'+(b.cls?' pb-'+b.cls:'');
-  const kids=[el('span',renumberText(b.text),'pb-text')];
+  const kids=[];
+  if(b.prereq){
+    const pr=el('div',null,'pb-prereq');
+    pr.append(el('span','PREREQUISITE','pb-prereq-tag'),el('span',b.prereq,'pb-prereq-text'));
+    if(b.prereqGo){const g=el('button',b.prereqGo[1],'pb-btn');g.type='button';g.onclick=()=>{setPhase(b.prereqGo[0]);renderAll();window.scrollTo(0,0)};pr.append(g)}
+    kids.push(pr);
+  }
+  if(!showText){pb.replaceChildren(...kids);return}
+  kids.push(el('span',renumberText(b.text),'pb-text'));
   if(b.go){const g=el('button',renumberText(b.go[1]),'pb-btn');g.type='button';g.onclick=()=>{setPhase(b.go[0]);renderAll();window.scrollTo(0,0)};kids.push(g)}
   for(const [id,lab] of (b.links||[])){const l=el('button',lab,'pb-btn pb-link');l.type='button';l.onclick=()=>jumpToCard(id);kids.push(l)}
   pb.replaceChildren(...kids);
@@ -3294,6 +3322,20 @@ function renderChecklist(){
       if(cmd.env==='kali'&&kaliMinority){cmdBlock.classList.add('cmd-kali');cmdBlock.append(el('div','RUN ON KALI','kali-badge'))}
       cmdBlock.append(cmdRow);
       if(cmd.callout)cmdBlock.append(el('div',cmd.callout,'cmd-callout'));
+      /* 2026-12-16: needs:'admin' - the line runs commands through SMB/WMI and
+         only works where the cred is local admin (Pwn3d!). Greyed with a note
+         while the Active cred is known to have a plain login on this box. */
+      if(cmd.needs==='admin'){
+        const ac=cred===undefined?activeCred():cred;
+        const acc=credAccessOn(ac,w);
+        const tag=el('div',acc==='admin'?'NEEDS LOCAL ADMIN · ✓ Pwn3d! for this cred':'NEEDS LOCAL ADMIN · Pwn3d! on SMB','cmd-needs'+(acc==='admin'?' ok':''));
+        tag.title='Runs commands on the target: only works where nxc printed (Pwn3d!) for this cred';
+        cmdRow.before(tag);
+        if(acc==='user'){
+          cmdBlock.classList.add('cmd-needs-blocked');
+          cmdBlock.append(el('div',`${(ac.user||'This cred').trim()} has only a valid login on ${w.name||'this box'}, no Pwn3d! - this line fails with 'ADMIN$ is not writable' or rpc_s_access_denied. Browse the shares with the lines above, or escalate first.`,'cmd-cred-block cmd-needs-note'));
+        }
+      }
       /* 2026-12-16: a crack-only Active cred (DCC2, Kerberos, NetNTLMv2) cannot
          fire a spray / PtH line - sub() leaves its secret unfilled, and this says why. */
       const fireCred=cred===undefined?activeCred():cred;
