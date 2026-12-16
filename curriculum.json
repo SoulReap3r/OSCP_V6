@@ -20951,8 +20951,8 @@
     ]
    },
    {
-    "cmd": "bloodhound-ce-python -u 'user' -p 'password' -d domain.local -ns $DC_IP -c All --zip",
-    "explanation": "The CE collector: same flags, but its zip is the format BloodHound CE (sudo bloodhound-start) ingests. Atlas Paths reads it too. Missing? sudo apt install bloodhound-ce-python",
+    "cmd": "bloodhound-ce-python -u 'user' -p 'password' -d domain.local -ns $DC_IP --dns-tcp -c All --zip",
+    "explanation": "The CE collector: same flags, but its zip is the format BloodHound CE (sudo bloodhound-start) ingests. Atlas Paths reads it too. --dns-tcp for a tunnel. Over a pivot its DNS SRV lookup can still fail even with --dns-tcp; if it does, run SharpHound CE on the box (ON THE BOX below). Missing? sudo apt install bloodhound-ce-python",
     "section": "FROM KALI",
     "fallback": true,
     "useWhen": "you will upload to BloodHound CE - a bloodhound-python zip does not ingest there"
@@ -24708,10 +24708,6 @@
    {
     "cmd": "nxc smb $ALL_IPS -u user -p 'password' -d domain.local --continue-on-success",
     "explanation": "Fallback: plain nxc if nxc_plus is missing or errors."
-   },
-   {
-    "cmd": "Re-collect BloodHound as the new identity and re-read the path to Domain Admin",
-    "explanation": "New privileges reveal edges the first collection could not see"
    }
   ],
   "expected": "A [+] or (Pwn3d!) for at least one credential on at least one host you could not previously reach — or confirmation that none of the dumped credentials work anywhere new.",
@@ -24741,6 +24737,11 @@
     "id": "v3-ad-16",
     "title": "AD set proof capture — ALL machines",
     "why": "capture proof on each host before moving on"
+   },
+   {
+    "id": "v3-ad-1",
+    "title": "BloodHound collection and relationship analysis",
+    "why": "re-collect as the new identity — new privileges reveal edges the first pass could not see"
    }
   ],
   "links": [],
