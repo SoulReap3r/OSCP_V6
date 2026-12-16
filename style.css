@@ -2728,3 +2728,61 @@ body.tabs-side .tab-btn.drop-after,body.tabs-side .tab-branch.drop-after{box-sha
   color:var(--stop);background:var(--stop-bg);border:1px solid var(--stop-line);border-radius:var(--r-sm)}
 .cmd-needs.ok{color:var(--ok);background:var(--ok-bg);border-color:var(--ok-line)}
 .cmd-block.cmd-needs-blocked .cmd-code{opacity:.45;font-style:italic}
+
+/* ── Loot catalog (2026-12-16): filter bar, bulk bar, sections, folds ── */
+.loot-filter{display:flex;flex-wrap:wrap;gap:var(--s2);align-items:center;margin:var(--s4) 0 var(--s3)}
+.loot-filter select,.loot-filter input{font-size:var(--fs-xs);padding:var(--s1) var(--s2);background:var(--s-1);border:1px solid var(--line);border-radius:var(--r-sm);color:var(--tx-1);max-width:13em}
+.loot-filter .loot-f-q{flex:1 1 12em;max-width:none;min-width:9em}
+.loot-view-seg{display:inline-flex;margin-left:auto;border:1px solid var(--line);border-radius:var(--r-sm);overflow:hidden}
+.loot-view-btn{font-size:var(--fs-xs);padding:var(--s1) var(--s3);border:none;border-radius:0;background:var(--s-1);color:var(--tx-2);cursor:pointer}
+.loot-view-btn.on{background:var(--brand);color:var(--on-accent);font-weight:700}
+.loot-filter-note{font-size:var(--fs-xs);color:var(--tx-2);margin:0 0 var(--s2)}
+.loot-filter-clear{font-size:var(--fs-xs);padding:0 var(--s2);background:none;border:1px solid var(--line);border-radius:var(--r-sm);color:var(--brand);cursor:pointer}
+.loot-bulk-bar{display:flex;flex-wrap:wrap;gap:var(--s2);align-items:center;position:sticky;top:0;z-index:5;margin:0 0 var(--s3);padding:var(--s2) var(--s3);background:var(--s-1);border:1px solid var(--brand);border-radius:var(--r-md)}
+.loot-bulk-bar[hidden]{display:none}
+.loot-bulk-bar>button,.loot-bulk-bar>select{font-size:var(--fs-xs);padding:var(--s1) var(--s2);border-radius:var(--r-sm)}
+.loot-bulk-n{font-size:var(--fs-xs);font-weight:700;color:var(--brand)}
+.loot-bulk-del{color:var(--stop);border-color:var(--stop-line)}
+.loot-bulk-panel{flex-basis:100%;max-height:60vh;overflow:auto}
+.loot-cat>.page-section-head{font-size:var(--fs-sm)}
+.loot-cat-wins{border-left:3px solid var(--c-ad)}
+.loot-cat-crack{border-left:3px solid var(--warn-line)}
+.loot-cat-unres{border-left:3px solid var(--stop-line)}
+.loot-wins{display:flex;flex-direction:column;gap:2px;margin:var(--s2) 0 var(--s3)}
+.loot-win{display:flex;flex-wrap:wrap;align-items:center;gap:var(--s1) var(--s3);font-size:var(--fs-xs);padding:var(--s1) var(--s2);border-bottom:1px solid var(--line)}
+.loot-win-user{font-family:var(--font-mono);font-weight:700;font-size:var(--fs-sm);background:none;border:none;padding:0;color:var(--tx-1);cursor:pointer;text-decoration:underline dotted}
+.loot-win-secret{max-width:12em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.loot-win-pwn{color:var(--c-ad-deep);background:var(--c-ad-soft);padding:0 var(--s2);border-radius:var(--r-sm);font-weight:700}
+.loot-win-valid{color:var(--ok)}
+.loot-scope-tag{color:var(--tx-3)}
+.loot-new{display:inline-block;margin-left:var(--s1);padding:0 4px;font-size:var(--fs-2xs);font-weight:800;letter-spacing:.06em;color:var(--on-accent);background:var(--brand);border-radius:var(--r-sm);vertical-align:middle}
+.loot-sel-cell{text-align:center;padding-left:var(--s2)!important;padding-right:0!important}
+.loot-sel-cell input{margin:0;cursor:pointer}
+.loot-cred-table .loot-user{white-space:normal}
+.loot-cred-table .loot-user-name{white-space:nowrap}
+.loot-sline .loot-secret{flex:1 1 auto;min-width:0}
+.loot-sline .loot-kind{flex:none;font-size:var(--fs-2xs)}
+.loot-sline.is-crack .loot-secret{color:var(--tx-3)}
+.loot-sline[hidden],.loot-host[hidden]{display:none}
+.loot-more{font-size:var(--fs-2xs);padding:0 var(--s2);margin:1px 0;background:none;border:1px dashed var(--line-strong);border-radius:var(--r-sm);color:var(--tx-2);cursor:pointer;white-space:nowrap}
+.loot-more:hover{color:var(--brand);border-color:var(--brand)}
+.loot-tags{display:flex;flex-wrap:wrap;gap:2px;margin-top:2px}
+.loot-tag{font-size:var(--fs-2xs);padding:0 var(--s1);border-radius:var(--r-sm);background:var(--s-2);color:var(--tx-2);white-space:nowrap}
+.loot-hint-btn{margin-left:var(--s1);width:1.5em;height:1.5em;padding:0;font-size:var(--fs-2xs);font-weight:800;border-radius:50%;border:1px solid var(--warn-line);background:var(--warn-bg);color:var(--warn);cursor:pointer;vertical-align:middle}
+.loot-hint-row[hidden]{display:none}
+.loot-acts .loot-spray-btn,.loot-acts .loot-paths-btn,.loot-acts .loot-edit{display:inline-block;width:auto;min-width:1.7em;margin:0 2px 2px 0;padding:1px 4px;font-size:var(--fs-sm);line-height:1.2;text-align:center}
+.loot-crack-row.is-cracked td{opacity:.55}
+.loot-crack-row.is-cracked .loot-crack-status{color:var(--ok);opacity:1;cursor:copy}
+.loot-crack-status{font-size:var(--fs-xs);color:var(--tx-2)}
+.loot-crack-table .loot-secret{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;user-select:none;color:var(--tx-2)}
+.loot-crack-table{table-layout:fixed}
+.loot-set-h{font-size:var(--fs-xs);text-transform:uppercase;letter-spacing:.1em;color:var(--tx-3);margin:var(--s3) 0 0}
+.loot-cat-bulk .loot-spray>summary{display:none}
+tr.loot-flash td{animation:loot-flash 1.6s ease-out}
+@keyframes loot-flash{0%{background:color-mix(in srgb,var(--brand) 35%,transparent)}100%{background:transparent}}
+.loot-filter select{width:auto;flex:0 1 auto}
+.loot-crack-kind{white-space:nowrap;font-size:var(--fs-xs)}
+.loot-cred-table .loot-acts,.loot-crack-table .loot-acts{white-space:normal;padding-left:var(--s2);padding-right:var(--s2)}
+.loot-sline{flex-wrap:wrap}
+.loot-sline .loot-secret{flex:1 1 6em;min-width:5em}
+.loot-bulk-bar select{width:auto;max-width:16em}

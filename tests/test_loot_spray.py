@@ -34,12 +34,12 @@ with atlas(960, 1500) as (page, js, qsa, texts, attrs, errors):
     chk('a SAM Administrator hash (no domain, member box) is local; the DCC2 one stays domain',
         sorted(sc) == [['dcc2', 'domain'], ['ntlm', 'local']], str(sc))
     def row(user, scope):
-        return js("""return [...document.querySelectorAll('.loot-group-ad .loot-cred-table tbody tr:not(.loot-box-row)')]
-          .filter(r=>{const u=r.querySelector('.loot-user-name'),s=r.querySelector('.loot-scope-sel');
-            return u&&s&&u.textContent.trim()===arguments[0][0]&&s.value===arguments[0][1]}).length""", [user, scope])
+        return js("""return [...document.querySelectorAll('#loot-body tr[data-acct]')]
+          .filter(r=>{const u=r.querySelector('.loot-user-name');
+            return u&&u.textContent.trim()===arguments[0][0]&&r.dataset.scope===arguments[0][1]}).length""", [user, scope])
     chk('Administrator renders as two rows: local SAM and domain cache',
         row('Administrator', 'local') == 1 and row('Administrator', 'domain') == 1)
-    js("""const r=[...document.querySelectorAll('.loot-group-ad tr')].find(r=>r.querySelector&&r.querySelector('.loot-user-name')&&r.querySelector('.loot-user-name').textContent.trim()==='support');
+    js("""const r=[...document.querySelectorAll('#loot-body tr[data-acct]')].find(r=>r.querySelector&&r.querySelector('.loot-user-name')&&r.querySelector('.loot-user-name').textContent.trim()==='support');
           const s=r.querySelector('.loot-scope-sel');s.value='domain';s.dispatchEvent(new Event('change'))""")
     page.wait_for_timeout(200)
     js("reconcileLootScopes()")
@@ -71,9 +71,9 @@ with atlas(960, 1500) as (page, js, qsa, texts, attrs, errors):
     # ── spray panel ────────────────────────────────────────────────────────────
     def open_panel(user, scope):
         js("""document.querySelectorAll('.loot-spray-row').forEach(r=>r.remove());
-          const r=[...document.querySelectorAll('.loot-group-ad .loot-cred-table tbody tr:not(.loot-box-row)')]
-          .find(r=>{const u=r.querySelector('.loot-user-name'),s=r.querySelector('.loot-scope-sel');
-            return u&&s&&u.textContent.trim()===arguments[0][0]&&s.value===arguments[0][1]});
+          const r=[...document.querySelectorAll('#loot-body tr[data-acct]')]
+          .find(r=>{const u=r.querySelector('.loot-user-name');
+            return u&&u.textContent.trim()===arguments[0][0]&&r.dataset.scope===arguments[0][1]});
           r.querySelector('.loot-spray-btn').click()""", [user, scope])
         page.wait_for_timeout(150)
         return (js("return [...document.querySelectorAll('.loot-spray-row .cmd-code')].map(c=>c.textContent)"),
@@ -133,14 +133,14 @@ with atlas(960, 1500) as (page, js, qsa, texts, attrs, errors):
     chk('picker: the two Administrators read (local, NTLM) and (domain, DCC2)',
         '2 · Administrator (local, NTLM)' in labs and '3 · Administrator (domain, DCC2)' in labs, str(labs))
     chk('picker: a user seen once keeps the bare name', '4 · web_svc' in labs and '1 · celia.almeda' in labs, str(labs))
-    tags = js("""return [...document.querySelectorAll('.loot-group-ad .loot-cred-table tbody tr')].filter(r=>r.querySelector('.loot-user-name'))
+    tags = js("""return [...document.querySelectorAll('#loot-body tr[data-acct]')].filter(r=>r.querySelector('.loot-user-name'))
               .map(r=>r.querySelector('.loot-user').textContent.trim())""")
     chk('Loot table: the same label on both Administrator rows',
         'Administrator (local, NTLM)' in tags and 'Administrator (domain, DCC2)' in tags, str(tags))
     js("""state.loot.creds.push({user:'celia.almeda',secret:'$DCC2$10240#celia.almeda#66666666666666666666666666666666',kind:'dcc2',domain:'OSCP',machine:'MS01'});
           state.loot.creds.find(c=>c.user==='celia.almeda'&&c.kind==='dcc2').active=true;save();renderAll()""")
     page.wait_for_timeout(200)
-    tags = js("""return [...document.querySelectorAll('.loot-group-ad .loot-cred-table tbody tr')].filter(r=>r.querySelector('.loot-user-name'))
+    tags = js("""return [...document.querySelectorAll('#loot-body tr[data-acct]')].filter(r=>r.querySelector('.loot-user-name'))
               .map(r=>r.querySelector('.loot-user').textContent.trim())""")
     chk('a merged row of one user lists both types: celia (domain, NTLM + DCC2)', 'celia.almeda (domain, NTLM + DCC2)' in tags, str(tags))
     out = js("""return sub("nxc smb $IP -u '<USER>' -p '<PASS>'")""")

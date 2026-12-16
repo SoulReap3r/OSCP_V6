@@ -6095,14 +6095,8 @@ function renderLoot(){
   addSec.append(cForm);
   body.append(addSec);
 
-  for(const g of order){
-    const sec=lootSec('group-'+g,NAME[g],true,'loot-group loot-group-'+g);
-    sec.dataset.group=g;
-    const creds=L.creds.map((c,idx)=>({c,idx})).filter(({c})=>{const k=lootGroupOf(c);return k===g||k==='none'});
-    sec.append(lootCredTable(creds,g));
-    sec.append(lootSpray(creds.map(x=>x.c),g));
-    body.append(sec);
-  }
+  // ----- the vault: filter bar, bulk bar, sections (see lootCatalog) -----
+  body.append(lootCatalog(order));
 
 }
 
@@ -6139,42 +6133,382 @@ function lootImportSection(lootSec){
   return sec;
 }
 
-/* One table per section, one header row per source box. Rows merge by
-   user+scope, so a password and an NT hash for the same account sit on one
-   row. "Works on" shows the box you picked plus every host the validity grid
-   on Findings has marked valid. Scope is a dropdown - auto, fix it if wrong. */
-function lootCredTable(rows,g){
+/* ───────── Loot catalog (2026-12-16) ─────────
+   The vault as sections, not one flat list per set:
+     ⚡ Admin / Pwn3d! wins - a summary of every account nxc printed (Pwn3d!) for
+     🔑 Local accounts   - sprayable with --local-auth
+     🌐 Domain accounts  - sprayable at the DC (domain + machine scope)
+     🔥 Crack-only       - DCC2 / Kerberos / NetNTLMv2: a crack queue, never sprayed
+     📋 Bulk lists       - the users_ / passwords_ / hashes_ files + the list spray
+     ❓ Unresolved       - autologon secrets with no owner yet
+   One row per account (user + scope, and the box for a local account), every
+   secret nested in it: the primary one shows, the rest fold under "N secrets".
+   A filter bar narrows every section; "By box" swaps the category sections for
+   one section per source box (pivot planning). Ticking rows opens a bulk bar:
+   spray them all at a box, copy them as text, tag or delete them. */
+const LOOT_UI={view:null,q:'',type:'',scope:'',status:'',box:'',sort:'pwn3d'};
+const LOOT_SEL=new Set();    // ticked cred objects
+const LOOT_OPEN=new Set();   // unfolded: 'sec|'+key, 'chips|'+key, 'hint|'+key
+const LOOT_NEW_MS=30*60*1000;
+function lootView(){
+  if(!LOOT_UI.view){try{LOOT_UI.view=localStorage.getItem('oscp-atlas-loot-view')==='box'?'box':'category'}catch(e){LOOT_UI.view='category'}}
+  return LOOT_UI.view;
+}
+function lootSection(key,titleText,dflt,cls){
+  const LS_KEY='oscp-atlas-loot-open';
+  let ls={};try{ls=JSON.parse(localStorage.getItem(LS_KEY)||'{}')}catch(e){}
+  const d=document.createElement('details');d.className='page-section loot-section '+(cls||'');
+  d.dataset.key=key;
+  if(ls[key]!==undefined?ls[key]:dflt)d.open=true;
+  d.ontoggle=()=>{let s={};try{s=JSON.parse(localStorage.getItem(LS_KEY)||'{}')}catch(e){}s[key]=d.open;try{localStorage.setItem(LS_KEY,JSON.stringify(s))}catch(e){}};
+  const s=document.createElement('summary');s.className='page-section-head';s.textContent=titleText;
+  d.append(s);return d;
+}
+/* one account per user + scope; a local account also per box (two SAMs) */
+function lootAcctKey(c){
+  const s=lootScope(c),u=lootBareUser(c.user).toLowerCase();
+  return s==='local'?u+'|local|'+(c.machine||c.source||'').trim().toLowerCase():u+'|'+s;
+}
+/* a probe host / hostname / box name -> its workspace, and the short label
+   ("IP 2 - MS01" -> MS01) the chips and the wins list show */
+function lootWsOf(h){
+  const v=String(h||'').trim().toLowerCase();if(!v)return null;
+  const ids=w=>[w.name,w.target,...((w.ifaces||[]).map(i=>i&&i.ip))].map(x=>String(x||'').trim().toLowerCase());
+  return state.workspaces.find(w=>ids(w).includes(v))
+    ||state.workspaces.find(w=>{const n=(w.name||'').trim().toLowerCase();return n.endsWith(' '+v)||n.endsWith('-'+v)})||null;
+}
+function lootBoxLabel(w){const n=((w&&w.name)||'').trim();const m=n.match(/-\s*([^\s-][^-]*)$/);return m?m[1].trim():n}
+const lootTypeKey=c=>{const k=credKind(c);return k==='password'?'password':(k==='ntlm'||k==='hash')?'ntlm':k==='dcc2'?'dcc2':credIsCrackOnly(c)?'crack':'other'};
+function lootIsNew(c){const t=Date.parse(c.time||'');const d=Date.now()-t;return !!t&&d<LOOT_NEW_MS&&d>-60000}
+function lootAccounts(rows){
+  const m=new Map();
+  for(const r of rows){const k=lootAcctKey(r.c);if(!m.has(k))m.set(k,{key:k,items:[]});m.get(k).items.push(r)}
+  return [...m.values()].map(a=>{
+    const cs=a.items.map(x=>x.c),c0=cs[0];
+    a.user=c0.user||'';a.scope=lootScope(c0);
+    a.admin=new Map();a.valid=new Map();a.fail=new Map();
+    const put=(mp,lab,p)=>{if(!lab)return;if(!mp.has(lab))mp.set(lab,new Set());if(p)mp.get(lab).add(p)};
+    for(const c of cs){
+      for(const p of c.probes||[]){
+        const w=lootWsOf(p.hostname)||lootWsOf(p.host);
+        put(p.result==='admin'?a.admin:p.result==='fail'?a.fail:a.valid,w?lootBoxLabel(w):(p.hostname||p.host),p.proto);
+      }
+      for(const w of state.workspaces)
+        if(getCredVal(c,w.name)==='valid'||getCredVal(c,w.target)==='valid'||(c.works&&c.works===w.name))put(a.valid,lootBoxLabel(w),'');
+    }
+    for(const k of a.admin.keys())a.valid.delete(k);
+    for(const k of [...a.admin.keys(),...a.valid.keys()])a.fail.delete(k);
+    a.status=a.admin.size?'pwn3d':a.valid.size?'valid':a.fail.size?'refused':'untested';
+    a.time=Math.max(0,...cs.map(c=>Date.parse(c.time||'')||0));
+    a.isNew=cs.some(lootIsNew);
+    a.unresolved=/^\?/.test((a.user||'').trim());
+    a.boxes=new Set(cs.map(c=>(c.machine||c.source||'').trim()).filter(Boolean));
+    /* primary secret: the active one, then the one nxc proved (admin, then a
+       login), then any usable secret over a crack-only one, newest first */
+    const score=({c})=>(c.active?1e4:0)+(credIsCrackOnly(c)?-5e3:0)+(/^former/i.test(c.note||'')?-50:0)
+      +((c.probes||[]).some(p=>p.result==='admin')?400:0)+((c.probes||[]).some(p=>p.result==='login')?200:0)
+      +(state.workspaces.some(w=>getCredVal(c,w.name)==='valid')?200:0)+(Date.parse(c.time||'')||0)/1e13;
+    a.items=[...a.items].sort((x,y)=>score(y)-score(x));
+    a.primary=a.items[0];
+    a.usable=a.items.filter(x=>!credIsCrackOnly(x.c));
+    a.crack=a.items.filter(x=>credIsCrackOnly(x.c));
+    return a;
+  });
+}
+/* does an account pass the filter bar; `items` are the secrets the type filter looks at */
+function lootMatch(a,items){
+  const U=LOOT_UI,cs=items.map(x=>x.c);
+  if(!cs.length)return false;
+  if(U.q){const q=U.q.toLowerCase();
+    if(!a.items.some(({c})=>[c.user,c.secret,c.machine,c.source,c.domain,c.note,...(c.tags||[])].some(v=>String(v||'').toLowerCase().includes(q))))return false}
+  if(U.type&&!cs.some(c=>lootTypeKey(c)===U.type))return false;
+  if(U.scope&&a.scope!==U.scope)return false;
+  if(U.status&&a.status!==U.status)return false;
+  if(U.box){const w=state.workspaces.find(x=>x.name===U.box);
+    if(!w||!(a.boxes.has(w.name)||a.items.some(({c})=>credAccessOn(c,w))||a.admin.has(lootBoxLabel(w))||a.valid.has(lootBoxLabel(w))))return false}
+  return true;
+}
+function lootFiltered(){const U=LOOT_UI;return !!(U.q||U.type||U.scope||U.status||U.box)}
+function lootSort(list){
+  const rank={pwn3d:0,valid:1,refused:2,untested:3};
+  const nm=(x,y)=>lootBareUser(x.user).localeCompare(lootBareUser(y.user),undefined,{sensitivity:'base'});
+  const by={
+    pwn3d:(x,y)=>rank[x.status]-rank[y.status]||y.time-x.time||nm(x,y),
+    added:(x,y)=>y.time-x.time||nm(x,y),
+    box:(x,y)=>[...x.boxes].join().localeCompare([...y.boxes].join())||nm(x,y),
+    type:(x,y)=>lootTypeKey(x.primary.c).localeCompare(lootTypeKey(y.primary.c))||nm(x,y),
+    name:nm};
+  return [...list].sort(by[LOOT_UI.sort]||by.pwn3d);
+}
+
+function lootCatalog(order){
+  const wrap=el('div',null,'loot-catalog');
+  const bar=el('div',null,'loot-filter');
+  const bulk=el('div',null,'loot-bulk-bar');bulk.hidden=true;
+  const list=el('div',null,'loot-list');
+  const redraw=()=>lootRenderList(list,bulk,order);
+  const pick=(key,label,opts)=>{
+    const s=el('select',null,'loot-f-'+key);s.title=label;
+    for(const [v,t] of opts){const o=el('option',t);o.value=v;s.append(o)}
+    s.value=LOOT_UI[key];if(s.value!==LOOT_UI[key])s.value='';
+    s.onchange=()=>{LOOT_UI[key]=s.value;redraw()};
+    return s;
+  };
+  const q=el('input',null,'loot-f-q');q.type='search';q.placeholder='Search user, secret, box, tag…';q.value=LOOT_UI.q;
+  q.oninput=()=>{LOOT_UI.q=q.value.trim();redraw()};
+  bar.append(q,
+    pick('type','Secret type',[['','Type: all'],['password','password'],['ntlm','NTLM'],['dcc2','DCC2'],['crack','Kerberos / other crack-only'],['other','other']]),
+    pick('scope','Scope',[['','Scope: all'],['domain','domain'],['local','local'],['machine','machine']]),
+    pick('status','What nxc said',[['','Status: all'],['pwn3d','Pwn3d!'],['valid','valid login'],['refused','refused'],['untested','untested']]),
+    pick('box','Box: from it, or works on it',[['','Box: all'],...state.workspaces.map(w=>[w.name,lootBoxLabel(w)])]),
+    pick('sort','Sort',[['pwn3d','Sort: Pwn3d! first'],['added','Sort: newest'],['box','Sort: box'],['type','Sort: type'],['name','Sort: name']]));
+  const seg=el('div',null,'loot-view-seg');
+  for(const [v,t] of [['category','By category'],['box','By box']]){
+    const b=el('button',t,'loot-view-btn'+(lootView()===v?' on':''));b.dataset.view=v;
+    b.onclick=()=>{LOOT_UI.view=v;try{localStorage.setItem('oscp-atlas-loot-view',v)}catch(e){}
+      seg.querySelectorAll('button').forEach(x=>x.classList.toggle('on',x.dataset.view===v));redraw()};
+    seg.append(b);
+  }
+  bar.append(seg);
+  wrap.append(bar,bulk,list);
+  redraw();
+  return wrap;
+}
+
+function lootRenderList(list,bulk,order){
+  const L=loot();
+  for(const c of [...LOOT_SEL])if(!L.creds.includes(c))LOOT_SEL.delete(c);
+  list.replaceChildren();
+  const ctx={refresh:()=>lootBulkBar(bulk,list,order),redraw:()=>lootRenderList(list,bulk,order)};
+  const rows=L.creds.map((c,idx)=>({c,idx}));
+  const all=lootAccounts(rows);
+  if(lootFiltered()){
+    const n=all.filter(a=>lootMatch(a,a.items)).length;
+    const f=el('div',`Filtered: ${n} of ${all.length} accounts match. `,'loot-filter-note');
+    const clr=el('button','Clear filters','loot-filter-clear');
+    clr.onclick=()=>{Object.assign(LOOT_UI,{q:'',type:'',scope:'',status:'',box:''});renderLoot()};
+    f.append(clr);list.append(f);
+  }
+  /* ⚡ wins: a summary on top in both views; the full rows stay in their sections */
+  const wins=lootSort(all.filter(a=>a.status==='pwn3d'&&!a.unresolved&&lootMatch(a,a.items)));
+  const ws=lootSection('wins',`⚡ Admin / Pwn3d! wins (${wins.length})`,true,'loot-cat loot-cat-wins');
+  ws.append(wins.length?lootWinsList(wins):el('p','No Pwn3d! yet. An account lands here when nxc prints (Pwn3d!) for it: import an nxc_plus run in Next Moves, or "+ login" with admin on its row.','loot-empty'));
+  list.append(ws);
+
+  if(lootView()==='box'){
+    const byBox=new Map();
+    for(const w of state.workspaces)byBox.set(w.name,[]);
+    for(const r of rows){const k=(r.c.machine||r.c.source||'').trim();const kk=byBox.has(k)?k:'';if(!byBox.has(kk))byBox.set(kk,[]);byBox.get(kk).push(r)}
+    for(const [box,rs] of byBox){
+      if(!rs.length)continue;
+      const accts=lootSort(lootAccounts(rs).filter(a=>lootMatch(a,a.items)));
+      const w=state.workspaces.find(x=>x.name===box);
+      const sec=lootSection('box-'+(box||'none'),`🖥 ${box||'No box'}${w&&w.role?' · '+w.role:''} (${accts.length})`,true,'loot-cat loot-cat-box');
+      sec.dataset.box=box;
+      sec.append(lootAccountTable(accts,ctx,{empty:'Nothing from this box matches the filter.'}));
+      list.append(sec);
+    }
+  }else{
+    const loc=lootSort(all.filter(a=>!a.unresolved&&a.usable.length&&a.scope==='local'&&lootMatch(a,a.usable)));
+    const dom=lootSort(all.filter(a=>!a.unresolved&&a.usable.length&&a.scope!=='local'&&lootMatch(a,a.usable)));
+    const crack=[];
+    for(const a of lootSort(all.filter(a=>!a.unresolved)))for(const it of a.crack)if(lootMatch(a,[it]))crack.push({a,it});
+    const unres=all.filter(a=>a.unresolved&&lootMatch(a,a.items));
+    const s1=lootSection('cat-local',`🔑 Local accounts · spray with --local-auth (${loc.length})`,true,'loot-cat loot-cat-local');
+    s1.append(lootAccountTable(loc,ctx,{empty:lootFiltered()?'No local account matches the filter.':'No local accounts yet. A SAM dump (nxc --sam, secretsdump, lsadump::sam) lands here.'}));
+    const s2=lootSection('cat-domain',`🌐 Domain accounts · spray at the DC, no --local-auth (${dom.length})`,true,'loot-cat loot-cat-domain');
+    s2.append(lootAccountTable(dom,ctx,{empty:lootFiltered()?'No domain account matches the filter.':'No domain accounts with a usable secret yet.'}));
+    list.append(s1,s2);
+    if(all.some(a=>a.crack.length)){
+      const s3=lootSection('cat-crack',`🔥 Crack-only · DCC2 / Kerberos / NetNTLMv2 - crack first, cannot spray or pass (${crack.length})`,true,'loot-cat loot-cat-crack');
+      s3.append(lootCrackTable(crack,ctx));
+      list.append(s3);
+    }
+    if(all.some(a=>a.unresolved)){
+      const s4=lootSection('cat-unres',`❓ Unresolved · whose secret is this? (${unres.length})`,true,'loot-cat loot-cat-unres');
+      s4.append(lootAccountTable(unres,ctx,{empty:'Nothing unresolved matches the filter.'}));
+      list.append(s4);
+    }
+  }
+
+  /* 📋 the spray lists, per set (standalone / AD) as before */
+  const NAME={sa:'Standalone machines',ad:'AD set'};
+  const sets=order.map(g=>[g,L.creds.filter(c=>{const k=lootGroupOf(c);return k===g||k==='none'})]).filter(([,cs])=>cs.length);
+  const nLists=sets.reduce((n,[g,cs])=>n+Object.values(sprayListsOf(cs,g==='ad')).filter(v=>Array.isArray(v)&&v.length).length,0);
+  const bs=lootSection('cat-bulk',`📋 Bulk lists · users_ / passwords_ / hashes_ for nxc (${nLists})`,false,'loot-cat loot-cat-bulk');
+  if(!sets.length)bs.append(el('p','No credentials yet.','loot-empty'));
+  for(const [g,cs] of sets){
+    const gw=el('div',null,'loot-group loot-group-'+g);gw.dataset.group=g;
+    if(sets.length>1)gw.append(el('h4',NAME[g],'loot-set-h'));
+    const sp=lootSpray(cs,g);sp.open=true;sp.ontoggle=null;
+    gw.append(sp);bs.append(gw);
+  }
+  list.append(bs);
+  ctx.refresh();
+}
+
+/* the ⚡ summary: one line per Pwn3d! account - where it is admin, where it is
+   only a login. The name jumps to the account's full row. */
+function lootWinsList(wins){
+  const L=loot();
+  const box=el('div',null,'loot-wins');
+  for(const a of wins){
+    const p=a.primary.c;
+    const r=el('div',null,'loot-win');
+    const star=el('button',p.active?'★':'☆','loot-star'+(p.active?' on':''));
+    star.title=p.active?'Active cred - commands use this one':'Set as the cred commands use';
+    star.onclick=()=>{const was=p.active;L.creds.forEach(x=>x.active=false);p.active=!was;save();renderAll()};
+    const nm=el('button',(p.domain&&a.scope!=='local'?p.domain+'\\':'')+lootBareUser(a.user),'loot-win-user');
+    nm.title='Show the full row';
+    nm.onclick=()=>{
+      const tr=[...document.querySelectorAll('#loot-body tr[data-acct]')].find(t=>t.dataset.acct===a.key);
+      if(!tr)return;
+      let d=tr.closest('details');while(d){d.open=true;d=d.parentElement&&d.parentElement.closest('details')}
+      tr.scrollIntoView({block:'center'});tr.classList.add('loot-flash');setTimeout(()=>tr.classList.remove('loot-flash'),1600);
+    };
+    const sh=lootShownSecret(p);
+    const sec=el('span',sh.length>18?sh.slice(0,8)+'…'+sh.slice(-6):sh,'loot-secret loot-win-secret');
+    sec.title=(p.secret||'')+'\nClick to copy';sec.onclick=()=>copyText(p.secret||'',sec);
+    r.append(star,nm,el('span',a.scope,'loot-scope-tag'),el('span',lootKindLabel(p),'loot-kind '+credKind(p)),sec);
+    r.append(el('span','Pwn3d! '+[...a.admin].map(([b,ps])=>b+(ps.size?' ('+[...ps].join(', ')+')':'')).join(' · '),'loot-win-pwn'));
+    if(a.valid.size)r.append(el('span','valid on '+[...a.valid.keys()].join(', '),'loot-win-valid'));
+    if(a.isNew)r.append(el('span','NEW','loot-new'));
+    box.append(r);
+  }
+  return box;
+}
+
+/* account rows; the header box ticks every secret in the table */
+function lootAccountTable(accts,ctx,opt){
+  opt=opt||{};
   const wrap=el('div',null,'loot-creds');
-  wrap.append(el('h3','Credentials ('+rows.length+')','loot-h'));
-  if(!rows.length){wrap.append(el('p','No credentials from these boxes yet.','loot-empty'));return wrap}
-  const groups=new Map();
-  for(const r of rows){const k=(r.c.machine||r.c.source||'').trim()||'No box';if(!groups.has(k))groups.set(k,[]);groups.get(k).push(r)}
+  if(!accts.length){wrap.append(el('p',opt.empty||'None yet.','loot-empty'));return wrap}
   const tbl=el('table','','loot-table loot-cred-table');
   const cg=document.createElement('colgroup');
-  // the last column stacks the actions (Spray, Paths, edit) - 3em cut them off at 960px
-  for(const w of ['14%','','5.2em','8.5em','14%','6.6em']){const c=document.createElement('col');if(w)c.style.width=w;cg.append(c)}
+  for(const w of ['1.9em','18%','','7.6em','24%','6.9em']){const c=document.createElement('col');if(w)c.style.width=w;cg.append(c)}
   tbl.append(cg);
   const thead=el('thead');const htr=el('tr');
-  for(const h of ['User','Secret','Type','Scope','Works on',''])htr.append(el('th',h));
+  const allCs=accts.flatMap(a=>a.items.map(x=>x.c));
+  const th0=el('th',null,'loot-sel-cell');const cb=document.createElement('input');cb.type='checkbox';cb.className='loot-sel-all';
+  cb.title='Tick every secret in this table';cb.checked=allCs.length&&allCs.every(c=>LOOT_SEL.has(c));
+  cb.onchange=()=>{allCs.forEach(c=>cb.checked?LOOT_SEL.add(c):LOOT_SEL.delete(c));
+    wrap.querySelectorAll('input.loot-sel').forEach(x=>x.checked=cb.checked);ctx.refresh()};
+  th0.append(cb);htr.append(th0);
+  for(const h of ['User','Secret','Scope','Works on',''])htr.append(el('th',h));
   thead.append(htr);tbl.append(thead);
   const tb=el('tbody');
-  for(const [box,list] of groups){
-    const gh=el('tr',null,'loot-box-row');const gtd=el('td',box+' ('+list.length+')');gtd.colSpan=6;gh.append(gtd);tb.append(gh);
-    // merge the box's creds by user + scope
-    const merged=new Map();
-    for(const it of list){
-      const key=(it.c.user||'').toLowerCase().replace(/\$$/,'')+'\u0000'+lootScope(it.c);
-      if(!merged.has(key))merged.set(key,[]);
-      merged.get(key).push(it);
+  for(const a of accts)tb.append(lootCredRow(a.items,a,ctx));
+  tbl.append(tb);wrap.append(tbl);
+  return wrap;
+}
+
+/* 🔥 the crack queue: one row per crack-only secret. Greyed once the account
+   has a cleartext (cracked, or found elsewhere). ⚡ opens the ladder. */
+function lootCrackTable(list,ctx){
+  const L=loot();
+  const wrap=el('div',null,'loot-creds');
+  if(!list.length){wrap.append(el('p','No crack-only hash matches the filter.','loot-empty'));return wrap}
+  const tbl=el('table','','loot-table loot-crack-table');
+  const cg=document.createElement('colgroup');
+  for(const w of ['1.9em','18%','','9.6em','22%','6.6em']){const c=document.createElement('col');if(w)c.style.width=w;cg.append(c)}
+  tbl.append(cg);
+  const thead=el('thead');const htr=el('tr');
+  htr.append(el('th',null,'loot-sel-cell'));
+  for(const h of ['User','Hash','Type','Status',''])htr.append(el('th',h));
+  thead.append(htr);tbl.append(thead);
+  const tb=el('tbody');
+  for(const {a,it} of list){
+    const c=it.c;
+    const u=lootBareUser(c.user).toLowerCase();
+    const clear=L.creds.find(x=>x!==c&&credKind(x)==='password'&&lootBareUser(x.user).toLowerCase()===u&&lootScope(x)===lootScope(c));
+    const tr=el('tr',null,'loot-crack-row'+(clear||c.crack==='cracked'?' is-cracked':''));
+    tr.dataset.acct=a.key;tr.dataset.scope=lootScope(c);
+    const std=el('td',null,'loot-sel-cell');const cb=document.createElement('input');cb.type='checkbox';cb.className='loot-sel';
+    cb.checked=LOOT_SEL.has(c);cb.onchange=()=>{cb.checked?LOOT_SEL.add(c):LOOT_SEL.delete(c);ctx.refresh()};
+    std.append(cb);
+    const utd=el('td',null,'mono loot-user');
+    utd.append(el('span',c.user||'—','loot-user-name'),el('span',' ('+lootScope(c)+', '+lootKindLabel(c)+')','loot-user-tag'));
+    if(lootIsNew(c))utd.append(el('span','NEW','loot-new'));
+    const pui=pathsForLoot();
+    const leaf=pui&&pui.leafFor({user:c.user,scope:lootScope(c),domain:c.domain||'',kind:credKind(c)});
+    if(leaf){
+      const lf=el('span','🌿','loot-paths-leaf');
+      lf.title=`Paths: a path to Domain Admin in ${leaf.cost} hop${leaf.cost===1?'':'s'} - crack this hash first, it cannot authenticate yet`;
+      utd.prepend(lf);
     }
-    for(const [,items] of merged)tb.append(lootCredRow(items));
+    const htd=el('td');
+    const sp=el('span',lootShownSecret(c)||'—','loot-secret');sp.title=(c.secret||'')+'\nClick to copy';sp.onclick=()=>copyText(c.secret||'',sp);
+    htd.append(sp);
+    const ci=lootCrackInfo(c);
+    const ktd=el('td');ktd.append(el('span',lootKindLabel(c),'loot-kind '+credKind(c)));
+    if(ci)ktd.append(el('span',' -m '+ci.mode,'muted loot-crack-mode'));ktd.className='loot-crack-kind';
+    const short=s=>{s=(s||'').trim();return s.length>14?s.slice(0,12)+'…':s};
+    const sttd=el('td',clear?'cracked → '+short(clear.secret):c.crack==='cracked'?'cracked - add the cleartext to Loot':c.crack==='exhausted'?'ladder exhausted - wrong path?':'not cracked yet','loot-crack-status');
+    if(clear){sttd.title='Click to copy the cleartext';sttd.onclick=()=>copyText(clear.secret||'',sttd)}
+    const atd=el('td',null,'loot-acts');
+    const go=el('button','⚡','loot-spray-btn');go.title='Crack it: the hashcat ladder for this hash';
+    go.onclick=ev=>{ev.stopPropagation();lootSprayCred(tr,[c])};
+    const del=el('button','✕','loot-del');del.title='Delete this hash';
+    del.onclick=()=>{const i=L.creds.indexOf(c);if(i>=0)L.creds.splice(i,1);save();renderAll()};
+    atd.append(go);
+    if(pathsEnabled()&&lootScope(c)!=='local'){
+      const pb=el('button','⛓','loot-paths-btn');
+      pb.title='Paths: open this account and show its shortest path to Domain Admin';
+      pb.onclick=ev=>{ev.stopPropagation();openPathsFor(c)};
+      atd.append(pb);
+    }
+    atd.append(del);
+    tr.append(std,utd,htd,ktd,sttd,atd);tb.append(tr);
   }
   tbl.append(tb);wrap.append(tbl);
   return wrap;
 }
 
-/* A single merged row: one user+scope, its secret(s) stacked in the Secret
-   cell with a star and a delete each, one Scope dropdown, one Works-on cell. */
+/* the bulk bar: shows once a row is ticked */
+function lootBulkBar(bar,list,order){
+  const L=loot();
+  const sel=L.creds.filter(c=>LOOT_SEL.has(c));
+  bar.replaceChildren();
+  bar.hidden=!sel.length;
+  if(!sel.length)return;
+  bar.append(el('span',`☑ ${sel.length} secret${sel.length>1?'s':''} selected`,'loot-bulk-n'));
+  const tgt=el('select',null,'loot-bulk-target');tgt.title='Spray at';
+  const o0=el('option','every box (domain creds: the DC)');o0.value='';tgt.append(o0);
+  state.workspaces.filter(w=>(w.target||'').trim()).forEach(w=>{const o=el('option',lootBoxLabel(w)+' '+w.target.trim());o.value=w.target.trim();tgt.append(o)});
+  const spray=el('button','⚡ Spray all against','loot-bulk-spray');
+  const panel=el('div',null,'loot-spray-panel loot-bulk-panel');panel.hidden=true;
+  spray.onclick=()=>{
+    if(!panel.hidden){panel.hidden=true;return}
+    const ips=tgt.value?[tgt.value]:[...new Set(state.workspaces.map(m=>(m.target||'').trim()).filter(Boolean))];
+    if(!ips.length){notify('No box has a Target IP yet');return}
+    panel.replaceChildren();
+    for(const c of sel)panel.append(lootSprayBlock(c,ips,tgt.value||''));
+    panel.hidden=false;
+  };
+  const exp=el('button','Export to text','loot-bulk-export');
+  exp.title='Copy as user:secret lines (DOMAIN\\user for a domain cred)';
+  exp.onclick=()=>copyText(sel.map(c=>{
+    const u=lootBareUser(c.user);const d=lootScope(c)!=='local'&&(c.domain||'').trim();
+    return (d?d+'\\':'')+u+':'+lootShownSecret(c);
+  }).join('\n'),exp);
+  const tag=el('button','Tag…','loot-bulk-tag');
+  tag.onclick=()=>{
+    const t=prompt(`Tag for ${sel.length} secret${sel.length>1?'s':''} (e.g. reuse, try-MS02). Empty clears their tags.`,'');
+    if(t===null)return;
+    const v=t.trim();
+    sel.forEach(c=>{if(!v){delete c.tags;return}c.tags=[...new Set([...(c.tags||[]),v])]});
+    save();renderAll();
+  };
+  const del=el('button','Delete','loot-bulk-del');
+  del.onclick=()=>{
+    if(!confirm(`Delete ${sel.length} secret${sel.length>1?'s':''} from Loot?`))return;
+    L.creds=L.creds.filter(c=>!LOOT_SEL.has(c));LOOT_SEL.clear();save();renderAll();
+  };
+  const none=el('button','Clear','loot-bulk-clear');none.title='Untick everything';
+  none.onclick=()=>{LOOT_SEL.clear();list.querySelectorAll('input.loot-sel,input.loot-sel-all').forEach(x=>x.checked=false);lootBulkBar(bar,list,order)};
+  bar.append(spray,tgt,exp,tag,del,none,panel);
+}
+
 /* 2026-12-12 (v9): Spray-this-cred panel. Builds nxc smb/winrm/rdp lines
    across every known workspace IP, substituting the cred's user + secret and
    choosing -H for a hash / -p for a password. --continue-on-success so a hit
@@ -6236,7 +6570,7 @@ function lootCrackStatePicker(cred){
 }
 /* One secret's block in the Spray panel. Domain (and machine) scope sprays the
    DC with -d <DOMAIN>; local scope sweeps every box with --local-auth. */
-function lootSprayBlock(cred,ips){
+function lootSprayBlock(cred,ips,force){
   const wrap=el('div',null,'loot-spray-one');
   const user=(cred.user||'').trim();
   const shown=lootShownSecret(cred);
@@ -6267,12 +6601,12 @@ function lootSprayBlock(cred,ips){
   const dom=lootScope(cred)!=='local';
   const dcBox=state.workspaces.find(m=>m.role==='dc'&&(m.target||'').trim());
   const domain=((lootBoxOf(cred)||{}).domain||'').trim()||((dcBox||{}).domain||'').trim()||(cred.domain||'').trim()||'<DOMAIN>';
-  const target=dom?sub('$DC_IP'):ips.join(' ');   // nxc takes space-separated targets; a,b is one hostname to it
+  const target=dom?(force||sub('$DC_IP')):ips.join(' ');   // nxc takes space-separated targets; a,b is one hostname to it
   const auth=isHash?`-H ${lootSq(shown)}`:`-p ${lootSq((cred.secret||'').trim())}`;
   const flag=dom?`-d ${lootSq(domain)}`:'--local-auth';
   const u=lootSq(lootBareUser(user));
   wrap.append(el('div',`Spray ${user} ${isHash?'NT hash':'password'} - `+(dom
-    ?`domain cred: DC ${target}, -d ${domain}`
+    ?`domain cred: ${force?'':'DC '}${target}, -d ${domain}`
     :`local cred: ${ips.length} IP${ips.length>1?'s':''}, --local-auth`),'loot-spray-head'));
   const lines=[
     [`nxc smb ${target} -u ${u} ${auth} ${flag} --continue-on-success`,
@@ -6300,7 +6634,7 @@ function lootSprayCred(rowEl, creds){
   const ips=[...new Set(state.workspaces.map(m=>(m.target||'').trim()).filter(Boolean))];
   if(!ips.length){alert('No workspace IPs recorded yet - set target on at least one machine.');return}
   const panel=el('tr',null,'loot-spray-row');
-  const td=el('td');td.colSpan=6;
+  const td=el('td');td.colSpan=rowEl.children.length||6;
   const box=el('div',null,'loot-spray-panel');
   for(const c of creds)box.append(lootSprayBlock(c,ips));
   box.append(el('div','Record every hit as a new cred (Loot auto-dedups) and mark the box (Pwn3d!) via its state picker - the dashboard score updates on the next render.','muted loot-spray-note'));
@@ -6309,23 +6643,48 @@ function lootSprayCred(rowEl, creds){
 }
 
 
-function lootCredRow(items){
+/* A single account row: its secrets stacked in the Secret cell (the primary one
+   shows, the rest fold under "N secrets ▸"), one Scope dropdown, one Works-on
+   cell (three chips, the rest under "+N more ▸"), and ⚡ ⛓ ✎ actions. */
+function lootCredRow(items,acct,ctx){
   const L=loot();
   const c0=items[0].c;
+  const key=acct?acct.key:lootAcctKey(c0);
+  ctx=ctx||{refresh(){}};
   const isAutologon=/^\? \(autologon\)/.test(c0.user||'');
   // the representative cred for works/via editing: the one with a known host
   const cw=(items.map(x=>x.c).find(c=>c.works&&c.works!=='unknown'))||c0;
-  const tr=el('tr');
+  const tr=el('tr');tr.dataset.acct=key;tr.dataset.scope=lootScope(c0);
   if(items.some(it=>it.c.active))tr.classList.add('cred-active');
+
+  // tick box: every secret of the row
+  const ctd=el('td',null,'loot-sel-cell');
+  const cb=document.createElement('input');cb.type='checkbox';cb.className='loot-sel';
+  cb.title='Tick for the bulk bar (spray, export, tag, delete)';
+  cb.checked=items.every(({c})=>LOOT_SEL.has(c));
+  cb.onchange=()=>{items.forEach(({c})=>cb.checked?LOOT_SEL.add(c):LOOT_SEL.delete(c));ctx.refresh()};
+  ctd.append(cb);tr.append(ctd);
 
   // User
   const utd=el('td',null,'mono loot-user');
   utd.append(el('span',c0.user||'—','loot-user-name'));
   if(lootDupUsers().has(lootBareUser(c0.user).toLowerCase())){
-    const kinds=[...new Set(items.map(({c})=>lootKindLabel(c)))].join(' + ');
+    const kinds=[...new Set([...items].sort((x,y)=>credIsCrackOnly(x.c)-credIsCrackOnly(y.c)).map(({c})=>lootKindLabel(c)))].join(' + ');
     utd.append(el('span',' ('+lootScope(c0)+', '+kinds+')','loot-user-tag'));
   }
-  if(c0.note){const n=el('span',' ⚠','loot-note');n.title=c0.note;utd.append(n)}
+  if(items.some(({c})=>lootIsNew(c))){const n=el('span','NEW','loot-new');n.title='Added in the last 30 minutes';utd.append(n)}
+  if(c0.note&&!isAutologon){const n=el('span',' ⚠','loot-note');n.title=c0.note;utd.append(n)}
+  const tags=[...new Set(items.flatMap(({c})=>c.tags||[]))];
+  if(tags.length){
+    const tw=el('span',null,'loot-tags');
+    for(const t of tags){
+      const chip=el('span',t,'loot-tag');
+      const x=el('button','×','loot-via-x');x.title='Remove tag '+t;
+      x.onclick=e=>{e.stopPropagation();items.forEach(({c})=>{if(c.tags){c.tags=c.tags.filter(v=>v!==t);if(!c.tags.length)delete c.tags}});save();renderAll()};
+      chip.append(x);tw.append(chip);
+    }
+    utd.append(tw);
+  }
   /* Paths: a leaf on any cred whose account has a path to Domain Admin in
      the imported BloodHound graph - the one to work, or to crack first */
   const pui=pathsForLoot();
@@ -6338,37 +6697,50 @@ function lootCredRow(items){
   }
   tr.append(utd);
 
-  // Secret + Type: one stacked line per secret
+  // Secret: one line per secret, type badge inline; past the first, folded
   const std=el('td',null,'loot-secret-cell');
-  const ttd=el('td',null,'loot-type-cell');
-  for(const {c,idx} of items){
-    const line=el('div',null,'loot-sline');
+  const open=LOOT_OPEN.has('sec|'+key);
+  items.forEach(({c,idx},i)=>{
+    const line=el('div',null,'loot-sline'+(credIsCrackOnly(c)?' is-crack':''));
+    if(i>0&&!open)line.hidden=true;
     const star=el('button',c.active?'★':'☆','loot-star'+(c.active?' on':''));
     star.title=c.active?'Active cred — commands use this one':'Set as the cred commands use';
     star.onclick=()=>{const was=c.active;L.creds.forEach(x=>x.active=false);c.active=!was;save();renderAll()};
     const sp=el('span',lootShownSecret(c)||'—','loot-secret');
     sp.title=(c.secret||'')+'\nClick to copy'+(lootShownSecret(c)!==(c.secret||'').trim()?' (full LM:NT pair)':'');
     sp.onclick=()=>copyText(c.secret||'',sp);
+    let kind;
+    if(credGroup(c)==='unknown'){
+      kind=el('select',null,'loot-kind-set');kind.title='No type yet - pick one so Active cred can group this cred';
+      const o0=el('option','set type…');o0.value='';kind.append(o0);
+      for(const k of LOOT_KINDS){const o=el('option',k);o.value=k;kind.append(o)}
+      kind.onchange=()=>{if(!kind.value)return;c.kind=kind.value;delete c.type;save();renderAll()};
+    }else{
+      kind=el('span',lootKindLabel(c),'loot-kind '+(c.kind||c.type||''));
+      if(credIsCrackOnly(c))kind.title='Crack-only: it cannot authenticate - see Crack-only below';
+    }
     const del=el('button','✕','loot-del');del.title='Delete this secret';
-    del.onclick=()=>{L.creds.splice(idx,1);save();renderAll()};
-    line.append(star,sp,del);
+    del.onclick=()=>{const j=L.creds.indexOf(c);L.creds.splice(j>=0?j:idx,1);save();renderAll()};
+    line.append(star,sp,kind,del);
     if(/^cloudbase-init$/i.test(lootBareUser(c.user))&&!LOOT_HASH_KINDS.has(c.kind||c.type||'')){
       const v=el('span','⚠ may rotate on reboot','loot-volatile');
       v.title='cloudbase-init resets this account\'s password every time its service starts (each boot or revert), so this cleartext may stop working after the next reboot or revert. Use it now; do not build on it.';
       line.append(v);
     }
     std.append(line);
-    const tl=el('div',null,'loot-tline');
-    if(credGroup(c)==='unknown'){
-      const ks=el('select',null,'loot-kind-set');ks.title='No type yet - pick one so Active cred can group this cred';
-      const o0=el('option','set type…');o0.value='';ks.append(o0);
-      for(const k of LOOT_KINDS){const o=el('option',k);o.value=k;ks.append(o)}
-      ks.onchange=()=>{if(!ks.value)return;c.kind=ks.value;delete c.type;save();renderAll()};
-      tl.append(ks);
-    }else tl.append(el('span',c.kind||c.type||'—','loot-kind '+(c.kind||c.type||'')));
-    ttd.append(tl);
-  }
-  tr.append(std,ttd);
+    if(i===0&&items.length>1){
+      const more=el('button',open?'▴ fold':`${items.length} secrets ▸`,'loot-more');
+      more.title=items.map(({c})=>lootKindLabel(c)).join(' + ');
+      more.onclick=ev=>{ev.stopPropagation();
+        if(LOOT_OPEN.has('sec|'+key))LOOT_OPEN.delete('sec|'+key);else LOOT_OPEN.add('sec|'+key);
+        const now=LOOT_OPEN.has('sec|'+key);
+        std.querySelectorAll('.loot-sline').forEach((l,j)=>{if(j>0)l.hidden=!now});
+        more.textContent=now?'▴ fold':`${items.length} secrets ▸`;
+      };
+      std.append(more);
+    }
+  });
+  tr.append(std);
 
   // Scope
   const sctd=el('td',null,'loot-scope-cell');
@@ -6378,36 +6750,25 @@ function lootCredRow(items){
   scSel.onchange=()=>{items.forEach(({c})=>{c.scope=scSel.value;c.scopeHand=true});save();renderAll()};
   sctd.append(scSel);tr.append(sctd);
 
-  // Works on
+  // Works on: the box picked / validity grid, then the nxc logins (admin first,
+  // refusals last); three chips show, the rest fold under "+N more"
   const wtd=el('td');const wbox=el('div',null,'loot-works');wtd.append(wbox);
+  const chips=[];
   const valid=state.workspaces.filter(m=>getCredVal(cw,m.name||m.target)==='valid'||getCredVal(cw,m.target)==='valid').map(m=>m.name);
   const hosts=[...new Set([(cw.works&&cw.works!=='unknown')?cw.works:'',...valid].filter(Boolean))];
-  if(hosts.length){
-    hosts.forEach(h=>{
-      const vias=h===cw.works?lootVias(cw):[];
-      if(!vias.length){wbox.append(el('span',h,'loot-host'));return}
-      vias.forEach(v=>{
-        const chip=el('span',h+' · '+v,'loot-host loot-host-via');
-        const x=el('button','×','loot-via-x');x.title='Remove '+v;
-        x.onclick=e=>{e.stopPropagation();lootRemoveVia(cw,v)};
-        chip.append(x);wbox.append(chip);
-      });
+  hosts.forEach(h=>{
+    const vias=h===cw.works?lootVias(cw):[];
+    if(!vias.length){chips.push(el('span',h,'loot-host'));return}
+    vias.forEach(v=>{
+      const chip=el('span',h+' · '+v,'loot-host loot-host-via');
+      const x=el('button','×','loot-via-x');x.title='Remove '+v;
+      x.onclick=e=>{e.stopPropagation();lootRemoveVia(cw,v)};
+      chip.append(x);chips.push(chip);
     });
-    if(cw.works&&cw.works!=='unknown'){
-      const add=document.createElement('select');add.className='loot-via-add';add.title='Also works over…';
-      const o0=el('option','+ protocol');o0.value='';add.append(o0);
-      LOOT_VIA.filter(v=>!lootVias(cw).includes(v)).forEach(v=>{const o=el('option',v);o.value=v;add.append(o)});
-      const oOther=el('option','other…');oOther.value='__other';add.append(oOther);
-      add.onchange=()=>{
-        if(add.value==='__other'){const v=prompt('Service / port this credential also works on:');lootAddVia(cw,v);add.value='';return}
-        lootAddVia(cw,add.value);
-      };
-      wbox.append(add);
-    }
-  }else wbox.append(el('span',cw.works==='unknown'?'untested':'—','muted'));
+  });
   /* Next Moves (Paths on): the logins this cred is known to have, and "+ login" to record one by hand */
   if(pathsEnabled()){
-    const pr=el('div',null,'loot-probes');
+    const good=[],bad=[];
     for(const {c} of items){
       const ps=c.probes||[];
       for(const p of ps.filter(q=>q.result!=='fail')){
@@ -6415,7 +6776,7 @@ function lootCredRow(items){
         chip.title=`${p.result} on ${p.proto} at ${p.host}${p.hostname&&p.hostname!==p.host?' ('+p.hostname+')':''} - ${p.src||'manual'}`;
         const x=el('button','×','loot-via-x');x.title='Forget this login';
         x.onclick=e=>{e.stopPropagation();c.probes=c.probes.filter(q=>q!==p);save();renderAll()};
-        chip.append(x);pr.append(chip);
+        chip.append(x);good.push([p.result==='admin'?0:1,chip]);
       }
       // refusals, one chip per box: an nxc_plus run refuses on many protocols at once
       const byBox=new Map();
@@ -6425,9 +6786,38 @@ function lootCredRow(items){
         chip.title=`refused on ${fs.map(p=>p.proto).join(', ')} at ${fs[0].host} - ${fs[0].src||'manual'}`;
         const x=el('button','×','loot-via-x');x.title='Forget these refusals';
         x.onclick=e=>{e.stopPropagation();c.probes=c.probes.filter(q=>!fs.includes(q));save();renderAll()};
-        chip.append(x);pr.append(chip);
+        chip.append(x);bad.push(chip);
       }
     }
+    good.sort((x,y)=>x[0]-y[0]);
+    chips.push(...good.map(x=>x[1]),...bad);
+  }
+  if(!chips.length)wbox.append(el('span',cw.works==='unknown'?'untested':'—','muted'));
+  const cOpen=LOOT_OPEN.has('chips|'+key);
+  chips.forEach((ch,i)=>{if(i>=3&&!cOpen)ch.hidden=true;wbox.append(ch)});
+  if(chips.length>3){
+    const more=el('button',cOpen?'▴ fewer':`+ ${chips.length-3} more ▸`,'loot-more loot-chips-more');
+    more.onclick=ev=>{ev.stopPropagation();
+      if(LOOT_OPEN.has('chips|'+key))LOOT_OPEN.delete('chips|'+key);else LOOT_OPEN.add('chips|'+key);
+      const now=LOOT_OPEN.has('chips|'+key);
+      chips.forEach((ch,i)=>{if(i>=3)ch.hidden=!now});
+      more.textContent=now?'▴ fewer':`+ ${chips.length-3} more ▸`;
+    };
+    wbox.append(more);
+  }
+  if(cw.works&&cw.works!=='unknown'){
+    const add=document.createElement('select');add.className='loot-via-add';add.title='Also works over…';
+    const o0=el('option','+ protocol');o0.value='';add.append(o0);
+    LOOT_VIA.filter(v=>!lootVias(cw).includes(v)).forEach(v=>{const o=el('option',v);o.value=v;add.append(o)});
+    const oOther=el('option','other…');oOther.value='__other';add.append(oOther);
+    add.onchange=()=>{
+      if(add.value==='__other'){const v=prompt('Service / port this credential also works on:');lootAddVia(cw,v);add.value='';return}
+      lootAddVia(cw,add.value);
+    };
+    wbox.append(add);
+  }
+  if(pathsEnabled()){
+    const pr=el('div',null,'loot-probes');
     const add=el('button','+ login','loot-probe-add');add.title='Record a login that works: box, protocol, admin';
     add.onclick=ev=>{ev.stopPropagation();
       const f=el('div',null,'loot-probe-form');
@@ -6442,21 +6832,16 @@ function lootCredRow(items){
   }
   tr.append(wtd);
 
-  // Actions: edit the representative cred's user / works / via
+  // Actions: ⚡ spray, ⛓ Paths, ✎ edit the representative cred's user / works / via
   const dtd=el('td',null,'loot-acts');
-  /* 2026-12-12 (v9): Spray button - builds nxc smb/winrm/rdp lines across every
-     known workspace IP and either copies them to the clipboard OR opens an
-     inline panel under the row with each command. Faster than typing nxc from
-     scratch every time a new cred lands, which is the single biggest time
-     drain on exam day. */
-  const sprayBtn=el('button','Spray →','loot-spray-btn');
-  sprayBtn.title='Build nxc smb/winrm/rdp lines for this cred against every box in Loot';
+  const sprayBtn=el('button','⚡','loot-spray-btn');
+  sprayBtn.title='Spray: nxc smb/winrm/rdp + nxc_plus lines for this account against every box in Loot (a crack-only hash shows its hashcat ladder)';
   sprayBtn.onclick=(ev)=>{ev.stopPropagation();lootSprayCred(tr,items.map(x=>x.c))};
   dtd.append(sprayBtn);
   /* Paths: domain and machine accounts only - a local account is not in the domain graph */
   if(pathsEnabled()&&(lootScope(c0)==='domain'||lootScope(c0)==='machine')){
-    const pb=el('button','Paths →','loot-paths-btn');
-    pb.title='Open Paths on this account and show its shortest path to Domain Admin';
+    const pb=el('button','⛓','loot-paths-btn');
+    pb.title='Paths: open this account and show its shortest path to Domain Admin';
     pb.onclick=ev=>{ev.stopPropagation();openPathsFor(c0)};
     dtd.append(pb);
   }
@@ -6485,10 +6870,11 @@ function lootCredRow(items){
   };
   dtd.append(editBtn);tr.append(dtd);
   if(!isAutologon)return tr;
-  // "Find the owner" hint under an autologon row: two reg queries to run on the
-  // box the dump came from, so you can name the account behind DefaultPassword.
+  /* "Find the owner" for an autologon row: two reg queries to run on the box
+     the dump came from. Folded behind the (?) on the row, not a box in the list. */
   const hintTr=el('tr',null,'loot-hint-row');
-  const htd=el('td');htd.colSpan=6;
+  hintTr.hidden=!LOOT_OPEN.has('hint|'+key);
+  const htd=el('td');htd.colSpan=tr.children.length;
   const box=el('div',null,'loot-hint');
   box.append(el('div','Find the owner — run on the box the dump came from:','loot-hint-lab'));
   for(const cmd of ['reg query "HKLM\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Winlogon" /v DefaultUserName',
@@ -6498,8 +6884,14 @@ function lootCredRow(items){
     const copy=el('button','Copy','copy-btn');copy.onclick=()=>copyText(cmd,copy);
     row.append(code,copy);box.append(row);
   }
-  box.append(el('div','DefaultDomainName = the domain → set scope Domain; = the hostname → Local. Empty → leave as is.','muted loot-hint-note'));
+  box.append(el('div','DefaultDomainName = the domain → set scope Domain; = the hostname → Local. Empty → leave as is. Then ✎ the row to the real username.','muted loot-hint-note'));
   htd.append(box);hintTr.append(htd);
+  const q=el('button','?','loot-hint-btn');q.title='Whose is this? Show the two reg queries that name the autologon account';
+  q.onclick=ev=>{ev.stopPropagation();
+    if(LOOT_OPEN.has('hint|'+key))LOOT_OPEN.delete('hint|'+key);else LOOT_OPEN.add('hint|'+key);
+    hintTr.hidden=!LOOT_OPEN.has('hint|'+key);
+  };
+  utd.querySelector('.loot-user-name').after(q);
   const frag=document.createDocumentFragment();frag.append(tr,hintTr);return frag;
 }
 

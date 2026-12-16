@@ -53,7 +53,7 @@ A path that Certipy or BloodHound CE shows and Paths does not is out of scope, n
 
    "Domain Admin" includes Domain Admins and Enterprise Admins membership, DCSync, and admin on a DC.
 
-6. **From Loot.** Every domain cred row has a **Paths →** button that opens that account's path to Domain Admin. A 🌿 marks accounts that have a path. On a crack-only hash the 🌿 means "crack this one first".
+6. **From Loot.** Every domain cred row has a **⛓** (Paths) button that opens that account's path to Domain Admin. A 🌿 marks accounts that have a path. On a crack-only hash the 🌿 means "crack this one first".
 
 ### ⚡ Next Moves
 
@@ -153,5 +153,21 @@ The Active cred picker in the header groups Loot by what each credential can do.
 Each entry keeps its Loot number.
 
 - **Crack-only.** These entries are greyed and italic. Picking one shows a "crack it first" tooltip. Every card line that needs the secret is greyed and says the cred can't fire it, and the secret is never filled in.
-- **Unknown type.** A cred with no type triggers a warning line at the top of Loot, and its Type cell becomes a picker.
+- **Unknown type.** A cred with no type triggers a warning line at the top of Loot, and its type badge on the row becomes a picker.
 - **check.py** fails the build if a Loot type has no group, if app.js's crack-only list differs from the Paths engine's, or if any code path adds a cred without a kind and a scope.
+
+## Loot page
+
+The vault is split into sections. Each one folds, and the open/closed state is remembered.
+
+1. **⚡ Admin / Pwn3d! wins**: one line per account that nxc printed `(Pwn3d!)` for, with where it is admin and where it is only a valid login. The name jumps to the full row.
+2. **🔑 Local accounts**: spray these with `--local-auth`.
+3. **🌐 Domain accounts**: spray these at the DC, without `--local-auth`. Machine accounts (`$`) are here too.
+4. **🔥 Crack-only**: DCC2, Kerberoast, AS-REP and NetNTLMv2 hashes. They are a crack queue and never get an nxc line. A hash is greyed once its account has a cleartext.
+5. **❓ Unresolved**: autologon secrets with no owner yet. The **?** on the row shows the two Winlogon reg queries that name the owner.
+6. **📋 Bulk lists**: the `users_` / `passwords_` / `hashes_` files and the list spray, per set.
+
+- **One row per account.** An account is the user plus its scope, plus the box for a local account. Every secret for it sits in the row. The proven one shows first (admin, then a valid login, then newest), and the rest fold under **N secrets ▸**. Login chips past the third fold under **+N more ▸**.
+- **Row actions:** ⚡ spray (or the crack ladder for a hash), ⛓ Paths (domain and machine accounts only), ✎ edit. **NEW** marks a cred added in the last 30 minutes.
+- **Filter bar:** search (user, secret, box, tag, note), type, scope, status (Pwn3d! / valid / refused / untested), box (the box it came from or works on) and sort. **By box** swaps the sections for one section per source box, for pivot planning.
+- **Bulk bar:** tick rows (or a table's header box) to spray them all at one box or every box, copy them as `user:secret` lines, tag them, or delete them.

@@ -183,7 +183,7 @@ with atlas(960, 1400) as (page, js, qsa, texts, attrs, errors):
     js("""state.loot.creds.push({user:'web_svc',secret:'$DCC2$10240#web_svc#abc',kind:'dcc2',scope:'domain',domain:'CORP'},
           {user:'mary.williams',secret:'Pw1',kind:'password',scope:'local',machine:'MS01'});save();setPage('loot')""")
     page.wait_for_function("document.querySelector('.loot-paths-leaf')", timeout=10000)
-    rows = js("""return [...document.querySelectorAll('.loot-cred-table tbody tr')].filter(r=>r.querySelector('.loot-user-name')).map(r=>({
+    rows = js("""return [...document.querySelectorAll('#loot-body tr[data-acct]')].filter(r=>r.querySelector('.loot-user-name')).map(r=>({
         user:r.querySelector('.loot-user-name').textContent, leaf:(r.querySelector('.loot-paths-leaf')||{}).title||'',
         btn:!!r.querySelector('.loot-paths-btn')}))""")
     by = {r['user']: r for r in rows}
@@ -192,7 +192,7 @@ with atlas(960, 1400) as (page, js, qsa, texts, attrs, errors):
     chk('Loot: local accounts get no leaf and no Paths button',
         not by['Administrator']['leaf'] and not by['Administrator']['btn'] and not by['mary.williams']['btn'], str([by['Administrator'], by['mary.williams']]))
     chk('Loot: domain creds get a Paths button', by['celia.almeda']['btn'] and by['web_svc']['btn'])
-    js("[...document.querySelectorAll('.loot-cred-table tbody tr')].find(r=>(r.querySelector('.loot-user-name')||{}).textContent==='celia.almeda').querySelector('.loot-paths-btn').click()")
+    js("[...document.querySelectorAll('#loot-body tr[data-acct]')].find(r=>(r.querySelector('.loot-user-name')||{}).textContent==='celia.almeda').querySelector('.loot-paths-btn').click()")
     page.wait_for_function("document.querySelector('.paths-results')", timeout=10000)
     chk('Paths -> opens the tab on that account and runs its path to DA',
         js("return page") == 'paths' and js("return document.querySelector('.paths-summary').textContent") == 'celia.almeda reaches Domain Admin in 4 hops'

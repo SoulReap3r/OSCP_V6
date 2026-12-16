@@ -37,23 +37,23 @@ with atlas(960, 1500) as (page, js, qsa, texts, attrs, errors):
 
     # ── merged rows: eric's password + hash share one row ─────────────────────
     def ad_rows():
-        return js("return [...document.querySelectorAll('.loot-group-ad .loot-cred-table tbody tr:not(.loot-box-row)')].length")
+        return js("return [...document.querySelectorAll('#loot-body tr[data-acct]')].length")
     chk('eric password+hash merge into one AD row (not two)',
-        js("""return [...document.querySelectorAll('.loot-group-ad .loot-cred-table tbody tr:not(.loot-box-row)')]
+        js("""return [...document.querySelectorAll('#loot-body tr[data-acct]')]
                .filter(r=>r.querySelector('.loot-user').textContent.includes('eric')).length""") == 1)
     chk("eric's row stacks two secret lines (the password and the hash)",
-        js("""const r=[...document.querySelectorAll('.loot-group-ad .loot-cred-table tbody tr:not(.loot-box-row)')]
+        js("""const r=[...document.querySelectorAll('#loot-body tr[data-acct]')]
                .find(r=>r.querySelector('.loot-user').textContent.includes('eric'));
                return r.querySelectorAll('.loot-sline').length""") == 2)
 
     # ── scope dropdown ─────────────────────────────────────────────────────────
     chk('every data row has a Scope dropdown', js("return document.querySelectorAll('.loot-cred-table .loot-scope-sel').length>0"))
-    js("""const r=[...document.querySelectorAll('.loot-group-ad tr')].find(r=>r.querySelector&&r.querySelector('.loot-user')&&r.querySelector('.loot-user').textContent.includes('eric'));
+    js("""const r=[...document.querySelectorAll('#loot-body tr[data-acct]')].find(r=>r.querySelector&&r.querySelector('.loot-user')&&r.querySelector('.loot-user').textContent.includes('eric'));
           const s=r.querySelector('.loot-scope-sel');s.value='local';s.dispatchEvent(new Event('change'))""")
     page.wait_for_timeout(300)
     chk('changing the Scope dropdown writes scope to every secret in the row',
         js("return state.loot.creds.filter(c=>c.user==='eric').every(c=>c.scope==='local')"))
-    js("""const r=[...document.querySelectorAll('.loot-group-ad tr')].find(r=>r.querySelector&&r.querySelector('.loot-user')&&r.querySelector('.loot-user').textContent.includes('eric'));
+    js("""const r=[...document.querySelectorAll('#loot-body tr[data-acct]')].find(r=>r.querySelector&&r.querySelector('.loot-user')&&r.querySelector('.loot-user').textContent.includes('eric'));
           const s=r.querySelector('.loot-scope-sel');s.value='domain';s.dispatchEvent(new Event('change'))""")
     page.wait_for_timeout(300)
 
