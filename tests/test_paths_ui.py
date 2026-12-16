@@ -181,13 +181,21 @@ with atlas(960, 1400) as (page, js, qsa, texts, attrs, errors):
 
     # ── Loot <-> Paths ───────────────────────────────────────────────────────
     js("""state.loot.creds.push({user:'web_svc',secret:'$DCC2$10240#web_svc#abc',kind:'dcc2',scope:'domain',domain:'CORP'},
-          {user:'mary.williams',secret:'Pw1',kind:'password',scope:'local',machine:'MS01'});save();setPage('loot')""")
+          {user:'mary.williams',secret:'Pw1',kind:'password',scope:'local',machine:'MS01'},
+          {user:'tom.admin',secret:'TomPw1',kind:'password',scope:'domain',domain:'CORP'},
+          {user:'svc_adsync',secret:'SyncPw1',kind:'password',scope:'domain',domain:'CORP'});save();setPage('loot')""")
     page.wait_for_function("document.querySelector('.loot-paths-leaf')", timeout=10000)
     rows = js("""return [...document.querySelectorAll('#loot-body tr[data-acct]')].filter(r=>r.querySelector('.loot-user-name')).map(r=>({
         user:r.querySelector('.loot-user-name').textContent, leaf:(r.querySelector('.loot-paths-leaf')||{}).title||'',
         btn:!!r.querySelector('.loot-paths-btn')}))""")
     by = {r['user']: r for r in rows}
     chk('Loot: a leaf on celia - her account has a path to DA', by.get('celia.almeda', {}).get('leaf', '').startswith('Paths: a path to Domain Admin in 4 hops'), str(by.get('celia.almeda')))
+    marks = js("""return Object.fromEntries([...document.querySelectorAll('#loot-body tr[data-acct]')].filter(r=>r.querySelector('.loot-paths-leaf'))
+        .map(r=>[r.querySelector('.loot-user-name').textContent,r.querySelector('.loot-paths-leaf').textContent]))""")
+    chk('Loot: a route to DA is a 🎯 (celia, 4 hops)', marks.get('celia.almeda') == '🎯', str(marks))
+    chk('Loot: a Domain Admins member wears the 👑', marks.get('tom.admin') == '👑' and 'member of Domain Admins' in by.get('tom.admin', {}).get('leaf', ''), str(by.get('tom.admin')))
+    chk('Loot: a DCSync holder wears the 👑', marks.get('svc_adsync') == '👑' and 'DCSync' in by.get('svc_adsync', {}).get('leaf', ''), str(by.get('svc_adsync')))
+    js("state.loot.creds=state.loot.creds.filter(c=>!['tom.admin','svc_adsync'].includes(c.user));save();renderAll()"); page.wait_for_timeout(300)
     chk('Loot: a DCC2 row gets the leaf with "crack this hash first"', 'crack this hash first' in by.get('web_svc', {}).get('leaf', ''), str(by.get('web_svc')))
     chk('Loot: local accounts get no leaf and no Paths button',
         not by['Administrator']['leaf'] and not by['Administrator']['btn'] and not by['mary.williams']['btn'], str([by['Administrator'], by['mary.williams']]))

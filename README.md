@@ -53,7 +53,7 @@ A path that Certipy or BloodHound CE shows and Paths does not is out of scope, n
 
    "Domain Admin" includes Domain Admins and Enterprise Admins membership, DCSync, and admin on a DC.
 
-6. **From Loot.** Every domain cred row has a **⛓** (Paths) button that opens that account's path to Domain Admin. A 🌿 marks accounts that have a path. On a crack-only hash the 🌿 means "crack this one first".
+6. **From Loot.** Every domain cred row has a **⛓** (Paths) button that opens that account's path to Domain Admin. A 👑 marks an account that already holds the domain: a Domain or Enterprise Admins member, a DCSync holder, or local admin on a DC. A 🎯 marks one with a path to Domain Admin (the hover says how many hops). On a crack-only hash either one means "crack this one first".
 
 ### ⚡ Next Moves
 

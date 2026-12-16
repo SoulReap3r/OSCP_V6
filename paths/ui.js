@@ -481,8 +481,9 @@
   }
 
   /* ---- Loot <-> Paths ----
-     leafFor(cred): {node, cost, crackFirst} when that cred's account has a
-     path to Domain Admin, else null. Loot draws the leaf icon from it.
+     leafFor(cred): {node, cost, crown, via, crackFirst} when that cred's account
+     has a path to Domain Admin, else null. crown names why the account already
+     holds the domain ('' when it still has hops to walk). Loot draws 👑 / 🎯.
      openFor(cred): select its account and run "from here to Domain Admins";
      false when the account is not in the imported graph. */
   function leafFor(c) {
@@ -492,7 +493,24 @@
     if (!toDA) toDA = G.reach(G.takeover());
     const d = toDA.dist[i];
     if (d === Infinity) return null;
-    return {node: i, cost: d, crackFirst: A.graph.CRACK_ONLY.has(String(c.kind || c.type || '').toLowerCase())};
+    /* crown: the account already holds the domain - its route is group
+       membership only (into Domain / Enterprise Admins), or membership then one
+       direct takeover edge (DCSync, or GenericAll / AllExtendedRights on the
+       domain, or AdminTo a DC), or it is a DC's own machine account */
+    const kinds = [];
+    let x = i, guard = 0;
+    while (toDA.dist[x] > 0 && toDA.next[x] >= 0 && guard++ < 64) { kinds.push(G.kinds[toDA.nextK[x]]); x = toDA.next[x]; }
+    const last = kinds[kinds.length - 1], head = kinds.slice(0, -1);
+    const tn = G.nodes[x] || {};
+    let crown = '';
+    if (!kinds.length) crown = tn.isdc ? 'a domain controller account (DCSync)' : 'a takeover principal';
+    else if (kinds.every(k => k === 'MemberOf')) crown = 'member of ' + (G.role(x) || G.label(x));
+    else if (head.every(k => k === 'MemberOf')) {
+      if (last === 'DCSync') crown = 'can DCSync the domain';
+      else if ((last === 'GenericAll' || last === 'AllExtendedRights') && tn.type === 'Domain') crown = `${last} on the domain (DCSync)`;
+      else if (last === 'AdminTo' && tn.isdc) crown = 'local admin on DC ' + G.label(x);
+    }
+    return {node: i, cost: d, crown, via: kinds, crackFirst: A.graph.CRACK_ONLY.has(String(c.kind || c.type || '').toLowerCase())};
   }
   function openFor(c) {
     if (!G) return false;

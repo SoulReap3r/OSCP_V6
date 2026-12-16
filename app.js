@@ -6402,6 +6402,15 @@ function lootAccountTable(accts,ctx,opt){
   return wrap;
 }
 
+/* Loot's Paths marker: 👑 the account already holds the domain (DA / EA
+   member, DCSync, admin on a DC), 🎯 it has a route to Domain Admin. */
+function lootPathsMark(leaf){
+  const crack=leaf.crackFirst?' - crack this hash first, it cannot authenticate yet':'';
+  const m=el('span',leaf.crown?'👑':'🎯','loot-paths-leaf'+(leaf.crown?' is-crown':''));
+  m.title=leaf.crown?`Paths: already Domain Admin - ${leaf.crown}${crack}`
+    :`Paths: a path to Domain Admin in ${leaf.cost} hop${leaf.cost===1?'':'s'}${crack}`;
+  return m;
+}
 /* 🔥 the crack queue: one row per crack-only secret. Greyed once the account
    has a cleartext (cracked, or found elsewhere). ⚡ opens the ladder. */
 function lootCrackTable(list,ctx){
@@ -6431,11 +6440,7 @@ function lootCrackTable(list,ctx){
     if(lootIsNew(c))utd.append(el('span','NEW','loot-new'));
     const pui=pathsForLoot();
     const leaf=pui&&pui.leafFor({user:c.user,scope:lootScope(c),domain:c.domain||'',kind:credKind(c)});
-    if(leaf){
-      const lf=el('span','🌿','loot-paths-leaf');
-      lf.title=`Paths: a path to Domain Admin in ${leaf.cost} hop${leaf.cost===1?'':'s'} - crack this hash first, it cannot authenticate yet`;
-      utd.prepend(lf);
-    }
+    if(leaf)utd.prepend(lootPathsMark({...leaf,crackFirst:true}));
     const htd=el('td');
     const sp=el('span',lootShownSecret(c)||'—','loot-secret');sp.title=(c.secret||'')+'\nClick to copy';sp.onclick=()=>copyText(c.secret||'',sp);
     htd.append(sp);
@@ -6685,16 +6690,12 @@ function lootCredRow(items,acct,ctx){
     }
     utd.append(tw);
   }
-  /* Paths: a leaf on any cred whose account has a path to Domain Admin in
+  /* Paths: 👑 / 🎯 on any cred whose account holds or reaches Domain Admin in
      the imported BloodHound graph - the one to work, or to crack first */
   const pui=pathsForLoot();
   const pcred=c=>({user:c.user,scope:lootScope(c),domain:c.domain||'',kind:c.kind||c.type||''});
   const leaf=pui&&(items.map(({c})=>pui.leafFor(pcred(c))).find(x=>x&&!x.crackFirst)||items.map(({c})=>pui.leafFor(pcred(c))).find(Boolean));
-  if(leaf){
-    const lf=el('span','🌿','loot-paths-leaf');
-    lf.title=`Paths: a path to Domain Admin in ${leaf.cost} hop${leaf.cost===1?'':'s'}`+(leaf.crackFirst?' - crack this hash first, it cannot authenticate yet':'');
-    utd.prepend(lf);   // in front: a long name is cut off at the end of the cell
-  }
+  if(leaf)utd.prepend(lootPathsMark(leaf));   // in front: a long name is cut off at the end of the cell
   tr.append(utd);
 
   // Secret: one line per secret, type badge inline; past the first, folded
