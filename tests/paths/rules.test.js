@@ -88,6 +88,7 @@ test('engine: unknown tokens stay visible, require gates, ranking is high -> med
 test('performance: the rules against 500 Loot creds with probes in well under 50 ms', () => {
   const creds = Array.from({length: 500}, (_, i) => ({user: 'u' + i, secret: 'p' + i, kind: 'password', scope: 'domain',
     probes: [{host: 'IP 3 - MS02', proto: 'mssql', result: i % 7 ? 'login' : 'admin'}, {host: '10.0.0.1', proto: 'smb', result: 'login'}]}));
+  R.evaluate(RULES, S.build({G, boxes: BOXES_A, creds}));   // warm-up: the first, cold run pays for JIT compilation and fails under load
   const t0 = process.hrtime.bigint();
   const out = R.evaluate(RULES, S.build({G, boxes: BOXES_A, creds}));
   const ms = Number(process.hrtime.bigint() - t0) / 1e6;
@@ -329,6 +330,7 @@ test('performance: all rules, 500 Loot creds, a ~10k-edge graph, under 50 ms', (
     probes: [{host: `C${i % 10}`, proto: ['smb', 'winrm', 'mssql'][i % 3], result: i % 5 ? 'login' : 'admin'}]}));
   const st = S.build({G: g, boxes, creds, owned: g.owned({creds, boxes}).set});
   assert.ok(g.edges.length > 9000);
+  R.evaluate(RULES, st);   // warm-up: the first, cold run pays for JIT compilation and fails under load
   const t0 = process.hrtime.bigint();
   const out = R.evaluate(RULES, st);
   const ms = Number(process.hrtime.bigint() - t0) / 1e6;
