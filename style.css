@@ -2701,3 +2701,20 @@ body.tabs-side .tab-btn.drop-after,body.tabs-side .tab-branch.drop-after{box-sha
 .loot-crack-end{margin:var(--s2) 0}
 .loot-crack-state{display:inline-flex;align-items:center;gap:var(--s2);font-size:var(--fs-sm);margin-top:var(--s1)}
 .loot-crack-sel{font:inherit;font-size:var(--fs-sm)}
+/* 2026-12-16: Active cred picker groups. Crack-only entries are muted and
+   italic; picking one greys every spray / PtH line with a note; an untyped
+   cred gets a type picker in Loot and one warning line at the top. */
+#cfg-cred optgroup.cred-grp-crack option,#cfg-cred option.cred-opt-crack{color:var(--tx-3);font-style:italic}
+#cfg-cred option.cred-grp-sub{color:var(--tx-3);font-style:italic;font-size:var(--fs-xs)}
+#cfg-cred optgroup.cred-grp-unknown{color:var(--warn)}
+#cfg-cred.cred-crack-active{color:var(--tx-3);font-style:italic}
+.cred-tip{position:fixed;z-index:200;max-width:340px;padding:var(--s2) var(--s3);font-size:var(--fs-xs);line-height:1.4;
+  color:var(--tx-1);background:var(--s-2);border:1px solid var(--warn-line);border-left:3px solid var(--warn);
+  border-radius:var(--r-sm);box-shadow:0 4px 14px rgba(0,0,0,.35);cursor:pointer}
+.cmd-block.cmd-cred-blocked .cmd-code{opacity:.45;font-style:italic}
+.cmd-cred-block{display:flex;align-items:center;flex-wrap:wrap;gap:var(--s2);margin:var(--s1) 0;padding:var(--s1) var(--s3);
+  font-size:var(--fs-xs);font-weight:600;color:var(--warn);background:var(--warn-bg);border-left:2px solid var(--warn-line);border-radius:var(--r-sm)}
+.loot-untyped-warn{margin:0 0 var(--s3);padding:var(--s1) var(--s3);font-size:var(--fs-sm);font-weight:600;
+  color:var(--warn);background:var(--warn-bg);border-left:3px solid var(--warn);border-radius:var(--r-sm)}
+.loot-kind-set{font-size:var(--fs-xs);padding:0 var(--s1);margin:0;height:1.5em;width:auto;max-width:7.5em;
+  border:1px dashed var(--warn-line);color:var(--warn);background:var(--warn-bg);border-radius:var(--r-sm)}

@@ -226,7 +226,7 @@ with atlas(960, 1500) as (page, js, qsa, texts, attrs, errors):
             {user:'MS01$',secret:'ffffffffffffffffffffffffffffffff',kind:'ntlm',scope:'machine',machine:'MS01'}],
             flags:[],enumUsers:[]},domainChecks:{},credVal:{}};save();fields();renderAll()""", NT)
     page.wait_for_timeout(300)
-    opts = js("return [...document.querySelectorAll('#cfg-cred optgroup[label^=\"Lists\"] option')].map(o=>o.value)")
+    opts = js("return [...document.querySelectorAll('#cfg-cred optgroup[data-group=\"lists\"] option')].map(o=>o.value)")
     chk('Active cred has a Lists group with the four pairs', opts == ['L:du-pw', 'L:du-h', 'L:lu-h', 'L:lu-pw'], str(opts))
     js("const s=$('cfg-cred');s.value='L:du-pw';s.onchange()"); page.wait_for_timeout(200)
     chk('choosing a Lists pair stores it and clears the single active cred',

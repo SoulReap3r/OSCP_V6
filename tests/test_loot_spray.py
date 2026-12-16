@@ -123,13 +123,13 @@ with atlas(960, 1500) as (page, js, qsa, texts, attrs, errors):
     chk('cloudbase-init cleartext carries the volatile warning, and only that row', vol == ['cloudbase-init'], str(vol))
     chk('the warning reads "may rotate on reboot"',
         js("return (document.querySelector('.loot-volatile')||{}).textContent||''") == '⚠ may rotate on reboot')
-    opts = js("return [...document.querySelectorAll('#cfg-cred optgroup[label^=\"Lists\"] option')].map(o=>o.textContent)")
+    opts = js("return [...document.querySelectorAll('#cfg-cred optgroup[data-group=\"lists\"] option')].map(o=>o.textContent)")
     chk('Active cred list pairs use one naming convention (hashes_/passwords_ + scope)',
         opts == ['users_domain.txt + passwords_domain.txt', 'users_domain.txt + hashes_domain.txt',
                  'users_local.txt + hashes_local.txt', 'users_local.txt + passwords_local.txt'], str(opts))
 
     # ── labels: a user who appears twice reads (scope, TYPE) ───────────────────
-    labs = js("return [...document.querySelectorAll('#cfg-cred > option')].map(o=>o.textContent)")
+    labs = js("return [...document.querySelectorAll('#cfg-cred option')].map(o=>o.textContent)")
     chk('picker: the two Administrators read (local, NTLM) and (domain, DCC2)',
         '2 · Administrator (local, NTLM)' in labs and '3 · Administrator (domain, DCC2)' in labs, str(labs))
     chk('picker: a user seen once keeps the bare name', '4 · web_svc' in labs and '1 · celia.almeda' in labs, str(labs))

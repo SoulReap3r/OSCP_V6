@@ -125,3 +125,23 @@ If step 3 exhausts clean, re-examine the attack path: the hash is likely not the
   ```sh
   sudo mkdir -p /usr/share/hashcat/rules && cd /tmp && wget -q https://github.com/hashcat/hashcat/archive/refs/heads/master.tar.gz -O hc.tar.gz && tar xzf hc.tar.gz && sudo cp hashcat-master/rules/*.rule /usr/share/hashcat/rules/
   ```
+
+## Active cred groups
+
+The Active cred picker in the header groups Loot by what each credential can do. The groups appear in this order, and a group with no creds is left out:
+
+1. Domain — password (sprayable)
+2. Domain — NT hash (PtH)
+3. Local — password (--local-auth)
+4. Local — NT hash (--local-auth PtH)
+5. Machine accounts (any user ending in `$`)
+6. Crack-only (cannot spray/PtH): DCC2, Kerberoast, AS-REP, NetNTLMv2, shadow
+7. Key / ticket
+8. UNKNOWN TYPE — set type in Loot to use
+9. Bulk spray lists (the `users_*.txt` + `passwords_*.txt` / `hashes_*.txt` pairs)
+
+Each entry keeps its Loot number.
+
+- **Crack-only.** These entries are greyed and italic. Picking one shows a "crack it first" tooltip. Every card line that needs the secret is greyed and says the cred can't fire it, and the secret is never filled in.
+- **Unknown type.** A cred with no type triggers a warning line at the top of Loot, and its Type cell becomes a picker.
+- **check.py** fails the build if a Loot type has no group, if app.js's crack-only list differs from the Paths engine's, or if any code path adds a cred without a kind and a scope.

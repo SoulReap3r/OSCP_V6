@@ -950,6 +950,63 @@ function cmdIsSpray(cmd){return /\$SUBNET\b/.test(cmd);}
 // Stable number for a cred so you can track it across the dropdown, Loot and spray
 function credNum(c){const a=(state.loot&&state.loot.creds)||[];const i=a.indexOf(c);return i>=0?(i+1):'?';}
 
+/* 2026-12-16: the Active cred picker groups the vault by what each cred can
+   fire. A crack-only secret (DCC2, Kerberos TGS / AS-REP, NetNTLMv2, shadow)
+   sits in its own group and never fills an auth command: picking one greys
+   the spray / PtH lines with a note instead. A cred with no type at all lands
+   in UNKNOWN TYPE until its Type is set in Loot. CRED_CRACK_ONLY is the same
+   set as CRACK_ONLY in paths/state-adapter.js, and every kind in LOOT_KINDS
+   maps to a group - check.py check_cred_groups holds both. */
+const CRED_CRACK_ONLY=new Set(['dcc2','net-ntlmv2','kerberoast','as-rep','shadow']);
+const CRED_PW_KINDS=new Set(['password']);
+const CRED_NT_KINDS=new Set(['ntlm','hash']);
+const CRED_OTHER_KINDS=new Set(['key','ticket']);
+const CRED_GROUPS=[
+  {id:'dom-pw', label:'Domain — password (sprayable)'},
+  {id:'dom-nt', label:'Domain — NT hash (PtH)'},
+  {id:'loc-pw', label:'Local — password (--local-auth)'},
+  {id:'loc-nt', label:'Local — NT hash (--local-auth PtH)'},
+  {id:'machine',label:'Machine accounts',sub:"not useful unless you need the box's own hash context (rare on OSCP)"},
+  {id:'crack',  label:'Crack-only (cannot spray/PtH)'},
+  {id:'other',  label:'Key / ticket (use with its own tool)'},
+  {id:'unknown',label:'UNKNOWN TYPE — set type in Loot to use'}];
+const credKind=c=>String((c&&(c.kind||c.type))||'').trim().toLowerCase();
+function credIsCrackOnly(c){return !!c&&(CRED_CRACK_ONLY.has(credKind(c))||!!lootCrackInfo(c))}
+function credGroup(c){
+  const k=credKind(c);
+  if(!k)return 'unknown';
+  if(credIsCrackOnly(c))return 'crack';
+  if((c.user||'').trim().endsWith('$')||lootScope(c)==='machine')return 'machine';
+  const loc=lootScope(c)==='local';
+  if(CRED_NT_KINDS.has(k))return loc?'loc-nt':'dom-nt';
+  if(CRED_PW_KINDS.has(k))return loc?'loc-pw':'dom-pw';
+  return 'other';
+}
+/* What a crack-only cred says when it is picked, and on its picker entry */
+function credCrackTip(c){
+  const name=(lootCrackInfo(c)||{}).name||LOOT_KIND_LABEL[credKind(c)]||credKind(c)||'This';
+  return `${name} hashes are crack-only. Crack to plaintext first, then switch Active Cred to the plaintext entry.`;
+}
+/* A command that authenticates with the cred's secret - the lines a crack-only
+   cred must not fire. Hash-identify lines (hashid, grep) take a <HASH> too and
+   are not auth. */
+const CRED_SECRET_TOK=/<(?:PASS|PASSWORD|HASH|NTHASH|NT_HASH|NTLM_HASH|NTLM|NT)>|'password'|\buser:password\b|\buser%password\b|-p password\b/;
+function cmdNeedsSecret(cmd){
+  if(!CRED_SECRET_TOK.test(cmd||''))return false;
+  const tool=((cmd||'').trim().replace(/^cd\s+\S+\s*&&\s*/,'').replace(/^(sudo|proxychains4(\s+-q)?)\s+/,'').split(/\s+/)[0]||'').split('/').pop();
+  return !/^(hashid2?|hashcat|john|echo|printf|grep|cat)$/.test(tool);
+}
+function showCredTip(anchor,text){
+  document.querySelectorAll('.cred-tip').forEach(e=>e.remove());
+  const t=el('div',text,'cred-tip');t.setAttribute('role','tooltip');
+  const r=anchor.getBoundingClientRect();
+  t.style.left=Math.max(8,Math.min(r.left,innerWidth-360))+'px';t.style.top=(r.bottom+6)+'px';
+  t.onclick=()=>t.remove();
+  document.body.append(t);
+  setTimeout(()=>t.remove(),8000);
+  return t;
+}
+
 /* navigator.clipboard only exists in a secure context, so over plain http on a
    LAN address it is undefined and calling it throws before any promise exists.
    Check first, and keep the execCommand path as a real fallback. */
@@ -1530,7 +1587,8 @@ function fields(){
   populateCredSelect();
   renderAll();
 }
-// Fill the config-bar "Active cred" dropdown from the vault and reflect the active one
+// Fill the config-bar "Active cred" dropdown from the vault and reflect the active one.
+// One optgroup per CRED_GROUPS entry that has creds, in that order, then the list pairs.
 function populateCredSelect(){
   const sel=$('cfg-cred');if(!sel)return;
   const creds=(state.loot&&state.loot.creds)||[];
@@ -1538,21 +1596,33 @@ function populateCredSelect(){
   sel.replaceChildren();
   const blank=el('option',creds.length?'— pick cred —':'no creds yet');blank.value='';sel.append(blank);
   const dups=lootDupUsers();
-  creds.forEach((c,idx)=>{
-    const isH=(c.kind==='hash'||c.type==='hash')&&!dups.has(lootBareUser(c.user).toLowerCase());
-    const o=el('option',(idx+1)+' · '+lootCredLabel(c,dups)+(isH?' · hash':'')+(c.works&&c.works!=='unknown'?' → '+c.works:''));
-    o.value=String(idx);
-    if(!act?false:c===act)o.selected=true;
-    sel.append(o);
-  });
+  const by=new Map(CRED_GROUPS.map(g=>[g.id,[]]));
+  creds.forEach((c,idx)=>by.get(credGroup(c)).push([c,idx]));
+  for(const g of CRED_GROUPS){
+    const list=by.get(g.id);if(!list.length)continue;
+    const og=document.createElement('optgroup');og.label=g.label;og.dataset.group=g.id;og.className='cred-grp cred-grp-'+g.id;
+    if(g.sub){const s=el('option',g.sub,'cred-grp-sub');s.value='__sub';s.disabled=true;og.append(s)}
+    for(const [c,idx] of list){
+      const isH=(c.kind==='hash'||c.type==='hash')&&!dups.has(lootBareUser(c.user).toLowerCase());
+      const o=el('option',(idx+1)+' · '+lootCredLabel(c,dups)+(isH?' · hash':'')+(c.works&&c.works!=='unknown'?' → '+c.works:''));
+      o.value=String(idx);
+      if(g.id==='crack'){o.className='cred-opt-crack';o.title=credCrackTip(c)}
+      if(act&&c===act)o.selected=true;
+      og.append(o);
+    }
+    sel.append(og);
+  }
   // Spray list pairs - picking one sprays the list files on every nxc line
   const sp=sprayPair();
-  const og=document.createElement('optgroup');og.label='Lists (spray)';
+  const og=document.createElement('optgroup');og.label='Bulk spray lists';og.dataset.group='lists';og.className='cred-grp cred-grp-lists';
   for(const p of SPRAY_PAIRS){
     const o=el('option',p.users+' + '+p.secrets);o.value='L:'+p.id;
     if(sp&&sp.id===p.id)o.selected=true;og.append(o);
   }
   sel.append(og);
+  const crack=credIsCrackOnly(act);
+  sel.classList.toggle('cred-crack-active',crack);
+  sel.title=crack?credCrackTip(act):'The credential all commands fill with - or a spray list pair';
 }
 
 function renderAll(){
@@ -3224,6 +3294,16 @@ function renderChecklist(){
       if(cmd.env==='kali'&&kaliMinority){cmdBlock.classList.add('cmd-kali');cmdBlock.append(el('div','RUN ON KALI','kali-badge'))}
       cmdBlock.append(cmdRow);
       if(cmd.callout)cmdBlock.append(el('div',cmd.callout,'cmd-callout'));
+      /* 2026-12-16: a crack-only Active cred (DCC2, Kerberos, NetNTLMv2) cannot
+         fire a spray / PtH line - sub() leaves its secret unfilled, and this says why. */
+      const fireCred=cred===undefined?activeCred():cred;
+      if(credIsCrackOnly(fireCred)&&cmdNeedsSecret(cmd.cmd)){
+        cmdBlock.classList.add('cmd-cred-blocked');
+        const n=el('div',null,'cmd-cred-block');
+        n.append(el('span',`This cred can't fire this command: ${(fireCred.user||'this cred').trim()} is a crack-only ${(lootCrackInfo(fireCred)||{}).name||LOOT_KIND_LABEL[credKind(fireCred)]||credKind(fireCred)} hash. Crack it, then pick the plaintext in Active cred. `));
+        const b=el('button','Crack it →','pb-btn');b.type='button';b.onclick=e=>{e.stopPropagation();setPage('loot')};n.append(b);
+        cmdBlock.append(n);
+      }
       /* 2026-12-11 (v9): dumb reverse shell on the Linux PE tab - sudo/su cannot prompt. */
       if(i.phase===LIN_PE_PHASE&&linShellState()==='dumb'&&needsPty(cmd.cmd)){
         const n=el('div',null,'pty-note');n.append(el('span','Needs a PTY — upgrade the shell first. '));
@@ -5866,6 +5946,14 @@ function renderLoot(){
   // workbook tiles now carry the flag inputs with per-slot point values, so
   // the number is visible where the flags live. The Dashboard still shows
   // the running total. examScore() stays live for other callers.
+  /* 2026-12-16: a cred with no type cannot be grouped in the Active cred
+     picker (it sits under UNKNOWN TYPE) and the commands cannot tell -p from
+     -H for it. One line names them; the Type cell on each row is a picker. */
+  const untyped=L.creds.filter(c=>credGroup(c)==='unknown');
+  if(untyped.length){
+    const names=[...new Set(untyped.map(c=>(c.user||'?').trim()||'?'))];
+    body.append(el('div',`⚠ ${untyped.length} credential${untyped.length>1?'s have':' has'} no type (${names.slice(0,6).join(', ')}${names.length>6?', …':''}) - set Type on ${untyped.length>1?'their rows':'its row'} below so Active cred can group ${untyped.length>1?'them':'it'} and the commands know -p from -H.`,'loot-untyped-warn'));
+  }
   // ----- Import a dump (paste / file / drag-and-drop) -----
   body.append(lootImportSection(lootSec));
 
@@ -5895,7 +5983,8 @@ function renderLoot(){
   cForm.append(cAdd);
   cAdd.onclick=()=>{
     if(!cUser.value.trim()&&!cSecret.value.trim())return;
-    L.creds.push({user:cUser.value.trim(),secret:cSecret.value.trim(),kind:cKind.value,machine:cMachine.value.trim(),source:cMachine.value.trim(),works:cWorks.value.trim(),via:cVia.value.trim(),time:new Date().toISOString()});
+    const c={user:cUser.value.trim(),secret:cSecret.value.trim(),kind:cKind.value,machine:cMachine.value.trim(),source:cMachine.value.trim(),works:cWorks.value.trim(),via:cVia.value.trim(),time:new Date().toISOString()};
+    c.scope=autoScope(c);L.creds.push(c);
     save();renderAll();
   };
   const addSec=lootSec('add','+ Add a credential by hand',false,'loot-add');
@@ -6166,7 +6255,13 @@ function lootCredRow(items){
     }
     std.append(line);
     const tl=el('div',null,'loot-tline');
-    tl.append(el('span',c.kind||c.type||'—','loot-kind '+(c.kind||c.type||'')));
+    if(credGroup(c)==='unknown'){
+      const ks=el('select',null,'loot-kind-set');ks.title='No type yet - pick one so Active cred can group this cred';
+      const o0=el('option','set type…');o0.value='';ks.append(o0);
+      for(const k of LOOT_KINDS){const o=el('option',k);o.value=k;ks.append(o)}
+      ks.onchange=()=>{if(!ks.value)return;c.kind=ks.value;delete c.type;save();renderAll()};
+      tl.append(ks);
+    }else tl.append(el('span',c.kind||c.type||'—','loot-kind '+(c.kind||c.type||'')));
     ttd.append(tl);
   }
   tr.append(std,ttd);
@@ -6648,6 +6743,10 @@ $('cfg-cred').onchange=()=>{
   if(v.startsWith('L:')){setSprayPair(v.slice(2));}       // a spray list pair
   else{setSprayPair('');if(v!==''&&creds[+v])creds[+v].active=true;}
   save();renderAll();
+  // a crack-only pick stays picked, but says why no auth line will take it
+  const a=activeCred();
+  if(credIsCrackOnly(a))showCredTip($('cfg-cred'),credCrackTip(a));
+  else document.querySelectorAll('.cred-tip').forEach(e=>e.remove());
 };
 $('search').oninput=renderChecklist;$('filter').onchange=renderChecklist;
 (function(){

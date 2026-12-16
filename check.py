@@ -840,6 +840,65 @@ def check_card_overlap(data):
      if pairs else ok('no near-duplicate card pairs (standalone vs ad twins)'))
 
 
+# 2026-12-16: the Active cred picker groups every Loot cred by scope + type
+# (domain / local / machine x password / NT hash / crack-only / key-ticket).
+# Loot rows live in state.json, outside the repo, so the guard sits on the code
+# that makes them: every kind Loot can hold maps to exactly one picker group,
+# app.js's crack-only set is the Paths engine's, every place that adds a cred
+# sets both kind and scope, and the dump parser only emits known kinds. An
+# untyped row from an old state lands in UNKNOWN TYPE with a Loot warning.
+def js_set(src, name):
+    m = re.search(r'const ' + re.escape(name) + r"\s*=\s*(?:new Set\()?\[([^\]]*)\]", src)
+    return set(re.findall(r"'([^']+)'", m.group(1))) if m else None
+
+
+def cred_group_gaps():
+    src = io.open(os.path.join(HERE, 'app.js'), encoding='utf-8').read()
+    gaps = []
+    kinds = js_set(src, 'LOOT_KINDS')
+    sets = {n: js_set(src, n) for n in ('CRED_PW_KINDS', 'CRED_NT_KINDS', 'CRED_CRACK_ONLY', 'CRED_OTHER_KINDS')}
+    if kinds is None or any(v is None for v in sets.values()):
+        return ['app.js: LOOT_KINDS or a CRED_*_KINDS / CRED_CRACK_ONLY set is missing']
+    for k in sorted(kinds | {'hash'}):
+        homes = [n for n, v in sets.items() if k in v]
+        if len(homes) != 1:
+            gaps.append(f"kind '{k}' maps to {len(homes)} picker groups ({', '.join(homes) or 'none'})")
+    sa = io.open(os.path.join(HERE, 'paths', 'state-adapter.js'), encoding='utf-8').read()
+    eng = js_set(sa, 'CRACK_ONLY')
+    if eng != sets['CRED_CRACK_ONLY']:
+        gaps.append(f"CRED_CRACK_ONLY {sorted(sets['CRED_CRACK_ONLY'])} != state-adapter CRACK_ONLY {sorted(eng or [])}")
+    # every creds.push(...) gives the new row a kind and a scope
+    for m in re.finditer(r'creds\.push\(\s*(\{|\w+)', src):
+        line = src.count('\n', 0, m.start()) + 1
+        if m.group(1) == '{':
+            lit, after = src[m.start(1):src.index('});', m.start(1)) + 1], ''
+        else:
+            v = m.group(1)
+            d = src.rfind(f'const {v}=' + '{', 0, m.start())
+            if d < 0 or m.start() - d > 800:
+                gaps.append(f'app.js:{line}: creds.push({v}) - no object literal for {v} in reach')
+                continue
+            end = src.index('};', d)
+            lit, after = src[d:end], src[end:m.start()]
+        if not re.search(r"\bkind:\s*(?!''|\"\")\S", lit):
+            gaps.append(f'app.js:{line}: a cred added without kind')
+        if not (re.search(r'\bscope:', lit) or re.search(r'\.scope=', after)):
+            gaps.append(f'app.js:{line}: a cred added without scope')
+    # the dump parser's add(user, secret, KIND, ...) only emits kinds Loot knows
+    i = src.find('function lootParseDump(')
+    body = src[i:src.find('\nfunction ', i + 10)]
+    for k in re.findall(r"\badd\([^;]*?,\s*'([a-z0-9-]+)'\s*,", body):
+        if k not in kinds:
+            gaps.append(f"lootParseDump adds kind '{k}', not in LOOT_KINDS")
+    return gaps
+
+
+def check_cred_groups(data):
+    gaps = cred_group_gaps()
+    (bad(f'{len(gaps)} Loot cred typing gaps (the Active cred picker cannot group them)', gaps)
+     if gaps else ok('every Loot cred gets a scope and a type, and every type has one Active cred group'))
+
+
 def main():
     quick = '--quick' in sys.argv
     data = json.load(io.open(CURR_JSON, encoding='utf-8'))
@@ -852,6 +911,7 @@ def main():
     check_links(data)
     check_rule_files(data)
     check_crack_ladder(data)
+    check_cred_groups(data)
     check_dup_titles(data)
     check_empty_cmd(data)
     check_served(data)
