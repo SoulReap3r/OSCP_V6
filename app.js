@@ -635,6 +635,11 @@ function migrateDomainChecks(){
   return moved;
 }
 function el(tag,text,cls){const n=document.createElement(tag);if(text!==undefined&&text!==null)n.textContent=text;if(cls)n.className=cls;return n}
+/* Fill a select's long option list the first time someone reaches for it.
+   The move selects list every card in the curriculum; built eagerly on every
+   command of every card, the All view made ~670k <option>s and took 10 s+. */
+function lazyOptions(sel,fill){let done=false;const go=()=>{if(done)return;done=true;fill()};
+  for(const ev of ['pointerdown','mousedown','focus','keydown'])sel.addEventListener(ev,go);sel.fillOptions=go;return sel}
 function download(value,name){const url=URL.createObjectURL(new Blob([JSON.stringify(value,null,2)],{type:'application/json'}));const a=el('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}
 
 /* The port a card is about: the first port the card needs that you have ticked
@@ -2964,8 +2969,9 @@ function renderChecklist(){
     const pp0=el('option','Position in tab\u2026');pp0.value='';toPos.append(pp0);
     const visIds=shown.map(x=>baseId(x.id)).filter((x,n,a)=>a.indexOf(x)===n);
     const myPos=visIds.indexOf(baseId(i.id));
-    visIds.forEach((vid,n)=>{const it=data.find(x=>x.id===vid);
-      const o=el('option',(n+1)+'. '+(it?it.title.slice(0,48):vid)+(n===myPos?' (here)':''));o.value=String(n);if(n===myPos)o.disabled=true;toPos.append(o)});
+    lazyOptions(toPos,()=>{const byId=new Map(data.map(x=>[x.id,x]));
+      visIds.forEach((vid,n)=>{const it=byId.get(vid);
+        const o=el('option',(n+1)+'. '+(it?it.title.slice(0,48):vid)+(n===myPos?' (here)':''));o.value=String(n);if(n===myPos)o.disabled=true;toPos.append(o)})});
     toPos.onchange=()=>{const n=parseInt(toPos.value,10);if(isNaN(n))return;
       const ids=visIds.filter(x=>x!==baseId(i.id));ids.splice(n,0,baseId(i.id));setCardOrder(phase,ids)};
     mv.append(toTab,toPos);
@@ -3552,12 +3558,14 @@ function renderChecklist(){
         allKeys.forEach((k,m)=>{const o=el('option',(m+1)+(m===n?' (here)':''));o.value='p:'+m;if(m===n)o.disabled=true;gp.append(o)});
         if(!en.custom){
           if(en.moved){const o=el('option','\u21a9 Return to "'+en.cmd.fromTitle.slice(0,40)+'"');o.value='card:'+en.cmd.fromId;sel.append(o)}
-          let cur='';let og=null;
-          for(const it of data){
-            if(it.id===i.id||(en.moved&&it.id===en.cmd.fromId))continue;
-            if(it.phase!==cur){cur=it.phase;og=el('optgroup');og.label='To card in: '+shortLabel(it.phase);sel.append(og)}
-            const o=el('option',it.title.slice(0,60));o.value='card:'+it.id;og.append(o);
-          }
+          lazyOptions(sel,()=>{
+            let cur='';let og=null;
+            for(const it of data){
+              if(it.id===i.id||(en.moved&&it.id===en.cmd.fromId))continue;
+              if(it.phase!==cur){cur=it.phase;og=el('optgroup');og.label='To card in: '+shortLabel(it.phase);sel.append(og)}
+              const o=el('option',it.title.slice(0,60));o.value='card:'+it.id;og.append(o);
+            }
+          });
         }
         sel.onchange=()=>{
           const v=sel.value;if(!v)return;

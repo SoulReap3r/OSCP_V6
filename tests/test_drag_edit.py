@@ -159,7 +159,7 @@ with atlas(960, 1200) as (page, js, qsa, texts, attrs, errors):
     js("phase=arguments[0];renderAll()", PH); page.wait_for_timeout(600)
     base2 = order(); first = base2[0]
     js("const c=document.querySelector('.task-card[data-id^=\"'+arguments[0][0]+'\"]');c.querySelector('.edit-btn').click();"
-       "const s=c.querySelectorAll('.card-edit-move select')[1];s.value=String(arguments[0][1]);s.dispatchEvent(new Event('change'))", [first, len(base2)-1])
+       "const s=c.querySelectorAll('.card-edit-move select')[1];s.dispatchEvent(new Event('focus'));s.value=String(arguments[0][1]);s.dispatchEvent(new Event('change'))", [first, len(base2)-1])
     page.wait_for_timeout(600)
     chk('the position select moves a card to the end of the tab', order()[-1] == first, str(order()))
     js("const c=document.querySelector('.task-card[data-id^=\"'+arguments[0][0]+'\"]');c.querySelector('.edit-btn').click();"
@@ -187,6 +187,9 @@ with atlas(960, 1200) as (page, js, qsa, texts, attrs, errors):
     chk('with a "from" tag naming the source card', any(t.startswith('from: ') for t in texts(OC + ' .cmd-from')))
     chk('its command text came with it', js("return sub(arguments[0])", w0txt) == js("return document.querySelector('" + OC + " .cmd-block[data-key^=\"m:\"] code.cmd-code').textContent"))
     chk('its select offers a return to the source', js("return [...document.querySelector('" + OC + " .cmd-block[data-key^=\"m:\"] .cmd-move').options].some(o=>o.textContent.includes('Return to'))"))
+    js("document.querySelector('" + OC + " .cmd-block .cmd-move').dispatchEvent(new Event('focus'))")
+    chk('the card list fills only when the select is reached for (it was 670k options eagerly)',
+        js("const s=[...document.querySelectorAll('.cmd-move')].find(s=>!s.closest('" + OC + "'));return !s||!s.querySelector('optgroup[label^=\"To card in\"]')"))
     chk('every select lists other cards grouped by tab', js("return [...document.querySelector('" + OC + " .cmd-block .cmd-move').querySelectorAll('optgroup')].some(g=>g.label.startsWith('To card in:'))"))
     js("setCmdEdit(arguments[0],'w0','Edited while away')", WF); page.wait_for_timeout(600)
     chk('an explanation edit follows the moved command', js("return document.querySelector('" + OC + " .cmd-block[data-key^=\"m:\"] .cmd-explain').textContent") == 'Edited while away')
