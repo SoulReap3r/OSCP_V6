@@ -175,6 +175,9 @@ def check_dangling_refs(data):
     bad_refs = []
     for i in data:
         for s in i.get('seeAlso') or []:
+            if not isinstance(s, dict):   # a bare 'card-id' string crashed this check
+                bad_refs.append(f"{i['id']}: seeAlso entry {s!r} is not {{id, title}}")
+                continue
             if s.get('id') and s['id'] not in ids:
                 bad_refs.append(f"{i['id']}: seeAlso -> {s['id']} (missing)")
         for k in ('commands', 'alternatives'):

@@ -20,14 +20,16 @@ DIRS    := paths vendor
 V4_URL  := https://10.10.10.187:8444/
 LIVE_URL:= https://10.10.10.187:8443/
 
-.PHONY: help build check check-quick audit test test-fast test-browser test-paths deploy screenshots setup-git \
+.PHONY: help build check check-quick audit test test-fast test-browser test-paths verify verify-affected deploy screenshots setup-git \
         pipeline coverage clean promote
 
 help:
 	@echo "make build       regenerate curriculum.js from curriculum.json"
 	@echo "make check       lint, schema, resources, tokens, links, shell parsing"
 	@echo "make test        check + both browser suites against the V4 instance"
-	@echo "make test-browser  playwright suites against a local server on :8897"
+	@echo "make verify      EVERYTHING in parallel (static gate, paths unit, all browser suites, phase2) -> VERIFY PASS/FAIL"
+	@echo "make verify-affected  only the suites this branch's changes can break"
+	@echo "make test-browser  playwright suites against a local server on :8897 (serial, slow)"
 	@echo "make deploy      check, then deploy to the V4 dev instance (:8444)"
 	@echo "make pipeline    full curriculum regeneration in the CORRECT order"
 	@echo "make screenshots regenerate docs screenshots from a throwaway instance"
@@ -68,6 +70,14 @@ PW_TESTS:= tests/test_service_split.py tests/test_service_in_adset.py \
            tests/test_nmap_duplicate_target.py tests/test_substitution_tokens.py \
            tests/test_service_port_order.py tests/test_instances_and_gating.py \
            tests/test_decision_paths.py tests/test_exam_rules.py tests/test_loose_ends.py tests/test_postex_workflow.py tests/test_drag_edit.py tests/test_tab_drag.py tests/test_tab_sections.py tests/test_loot.py tests/test_loot_spray.py tests/test_loot_catalog.py tests/test_crack_ladder.py tests/test_cred_groups.py tests/test_smb_tiers.py tests/test_nxcplus_loot.py tests/test_paths_ui.py tests/test_paths_snapshot.py tests/test_next_moves.py
+
+# The fast way to test: every suite on its own throwaway server, in parallel,
+# ending on one VERIFY PASS / VERIFY FAIL line. See tests/run_all.py.
+verify:
+	@$(PY) tests/run_all.py
+
+verify-affected:
+	@$(PY) tests/run_all.py --affected
 
 # Atlas Paths unit tests (parser / graph / queries) - plain node, no browser
 test-paths:

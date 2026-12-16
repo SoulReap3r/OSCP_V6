@@ -23,14 +23,14 @@ with atlas(960, 1500) as (page, js, qsa, texts, attrs, errors):
                        probes:[{{host:'IP 3 - MS02',proto:'mssql',result:'login',src:'nxc_plus import'}}]}}],flags:[]}},
         credVal:{{['celia.almeda\\u0000{NT}']:{{'IP 1 - DC01':{{s:'valid'}},'IP 2 - MS01':{{s:'invalid'}}}}}},
         domainChecks:{{}},paths:{{enabled:true}}}};save();fields();setPage('paths')""")
-    page.wait_for_function("document.querySelector('#paths-body .paths-import')", timeout=10000)
+    page.wait_for_function("document.querySelector('#paths-body .paths-import')", timeout=30000)
     js("fetch('api/paths',{method:'DELETE',headers:apiHeaders()})"); page.wait_for_timeout(300)
     js("AtlasPaths.ui.reset();renderPaths()"); page.wait_for_timeout(800)
     chk('without a graph the section still shows, from Loot alone',
         bool(js("return document.querySelector('.next-moves')")) and 'no BloodHound import' in js("return document.querySelector('.next-based').textContent"))
 
     page.set_input_files('#paths-body input[type=file]', FIX)
-    page.wait_for_function("document.querySelector('.paths-results') && document.querySelector('.next-moves .next-row')", timeout=10000)
+    page.wait_for_function("document.querySelector('.paths-results') && document.querySelector('.next-moves .next-row')", timeout=30000)
     order = js("return [...document.querySelectorAll('#paths-body > *')].map(e=>e.className)")
     chk('the section sits at the foot of the Paths page, under the results',
         order.index('paths-results') < order.index('next-moves'), str(order))
@@ -69,14 +69,14 @@ with atlas(960, 1500) as (page, js, qsa, texts, attrs, errors):
     gone = not js("return !!document.querySelector('.next-row[data-rule=\"mssql-login-to-xp-cmdshell\"]')")
     chk('Hide removes the suggestion and says how many are hidden', gone and js("return document.querySelector('.next-hidden').textContent") == '1 hidden - show')
     page.reload(); page.wait_for_timeout(2500); js("setPage('paths')")
-    page.wait_for_function("document.querySelector('.next-moves .next-row')", timeout=10000)
+    page.wait_for_function("document.querySelector('.next-moves .next-row')", timeout=30000)
     chk('... and stays hidden after a reload', not js("return !!document.querySelector('.next-row[data-rule=\"mssql-login-to-xp-cmdshell\"]')"))
     js("state.loot.creds.push({user:'sql_svc',secret:'Summer2026!',kind:'password',scope:'domain',domain:'CORP',machine:'IP 1 - DC01'});save();renderPaths()"); page.wait_for_timeout(500)
     chk('a new Loot cred brings hidden suggestions back', bool(js("return document.querySelector('.next-row[data-rule=\"mssql-login-to-xp-cmdshell\"]')")))
     js("document.querySelector('.next-row[data-rule=\"mssql-login-to-xp-cmdshell\"] .next-hide').click()"); page.wait_for_timeout(250)
     js("document.querySelector('.paths-fresh').click()")
     page.set_input_files('#paths-body input[type=file]', FIX)
-    page.wait_for_function("document.querySelector('.next-row[data-rule=\"mssql-login-to-xp-cmdshell\"]')", timeout=10000)
+    page.wait_for_function("document.querySelector('.next-row[data-rule=\"mssql-login-to-xp-cmdshell\"]')", timeout=30000)
     chk('a new import brings them back too', True)
 
     # Open card, Show in graph
@@ -165,7 +165,7 @@ with atlas(960, 1500) as (page, js, qsa, texts, attrs, errors):
 
     # ── the top HIGH suggestion as one ⚡ line in the card tabs' loose-ends strip ──
     page.reload(); page.wait_for_timeout(2500); js("setPage('checklist')")
-    page.wait_for_function("document.querySelector('#loose-ends .loose-end-next')", timeout=10000)
+    page.wait_for_function("document.querySelector('#loose-ends .loose-end-next')", timeout=30000)
     top = js("return AtlasPaths.ui.topNext()")
     line = js("return document.querySelector('#loose-ends li:first-child .loose-end-btn')")
     first = js("return document.querySelector('#loose-ends li:first-child .loose-end-btn').textContent")
