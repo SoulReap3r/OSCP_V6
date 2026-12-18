@@ -351,11 +351,11 @@
     "explanation": "One line: either your tun0 address prints, or the VPN is down"
    },
    {
-    "cmd": "for ip in $ALL_IPS; do ip route get \"$ip\" >/dev/null 2>&1 && echo \"$ip routable\" || echo \"$ip NO ROUTE\"; done",
-    "explanation": "Checks a route exists to every address you were assigned, not just the one selected above — $ALL_IPS expands to all of them"
+    "cmd": "for ip in $(echo $ALL_IPS); do ip route get \"$ip\" >/dev/null 2>&1 && echo \"$ip routable\" || echo \"$ip NO ROUTE\"; done",
+    "explanation": "Checks a route exists to every address you were assigned, not just the one selected above — $ALL_IPS expands to all of them. The $(echo $ALL_IPS) wrapper forces word-splitting so the loop works in zsh (this Kali default) as well as bash - a bare $ALL_IPS iterates once in zsh."
    },
    {
-    "cmd": "for ip in $ALL_IPS; do ping -c1 -W2 \"$ip\" >/dev/null 2>&1 && echo \"$ip answers ping\" || echo \"$ip silent (ICMP is often filtered — not proof it is down)\"; done",
+    "cmd": "for ip in $(echo $ALL_IPS); do ping -c1 -W2 \"$ip\" >/dev/null 2>&1 && echo \"$ip answers ping\" || echo \"$ip silent (ICMP is often filtered — not proof it is down)\"; done",
     "explanation": "Reachability pass over every assigned address. Silence is normal on Windows; the TCP scan in step 2 is the real test"
    }
   ],
@@ -380,7 +380,12 @@
     "next": "v3-sa-0"
    }
   ],
-  "alternatives": [],
+  "alternatives": [
+   {
+    "cmd": "for ip in $(cat scans/targets.txt); do ping -c1 -W2 \"$ip\" >/dev/null 2>&1 && echo \"$ip up\" || echo \"$ip silent\"; done",
+    "explanation": "Same check driven from a one-IP-per-line targets file - command substitution of cat word-splits in both shells, so this is the form to use when $ALL_IPS is not set."
+   }
+  ],
   "links": [
    {
     "label": "Nmap Service/Version Detection",
