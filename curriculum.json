@@ -15741,6 +15741,11 @@
     "cmd": "arp -a",
     "explanation": "ARP cache - hosts this box has talked to",
     "section": "NETWORK"
+   },
+   {
+    "cmd": "Get-ChildItem C:\\ -Directory -Force -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Name",
+    "section": "FILES",
+    "explanation": "Top-level C:\\ folders. Anything that is not stock Windows (Users, Windows, Program Files, Program Files (x86), ProgramData, PerfLogs) is almost always there on purpose - a custom first-level folder is a loot or privesc lead. cd in and read it before anything else."
    }
   ],
   "seeAlso": [
@@ -16175,6 +16180,14 @@
     "cmd": "dir /s /b C:\\Users\\*\\AppData\\Roaming\\Microsoft\\Credentials\\* 2>nul",
     "explanation": "Locate DPAPI credential blob files - decrypt them via the DPAPI card",
     "shell": "cmd"
+   },
+   {
+    "cmd": "cmd /c \"for /R C:\\Users %i in (*) do @if not exist %i\\ echo %i\" | findstr /v /i AppData",
+    "explanation": "Every FILE under ANY profile you can read - your own first: planted privesc tools often sit in the foothold user's home (on OSCP C, admintool.exe was in C:\\Users\\<foothold user>), not just Desktop/Documents. The if-not-exist %i\\ test prints files only; findstr /v AppData drops shortcut/cache noise. ANY odd file in a profile is almost always there on purpose - read it. Interactive cmd uses %i; in a .bat double it to %%i."
+   },
+   {
+    "cmd": "Get-ChildItem C:\\Users -Recurse -File -Force -ErrorAction SilentlyContinue | Where-Object FullName -notmatch 'AppData' | Select-Object -ExpandProperty FullName",
+    "explanation": "PowerShell twin for evil-winrm (the for /R form is cmd-only). Walks every profile under C:\\Users; -Force shows hidden; Where-Object ... -notmatch AppData cuts the shortcut noise so a planted exe (e.g. admintool.exe) stands out. Check your OWN profile and Administrator's."
    }
   ],
   "seeAlso": null,
