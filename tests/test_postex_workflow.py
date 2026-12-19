@@ -329,7 +329,7 @@ with atlas(960, 1200) as (page, js, qsa, texts, attrs, errors):
               shell:(c.querySelector('.shell-bar .access-chip.on')||{}).textContent,
               callout:(c.querySelector('.cmd-callout')||{}).textContent||''}""", A)
     a = aware()
-    chk('awareness is sectioned: flag, who, system, users, processes, software, network', a['secs'] == ['FLAG', 'WHO', 'SYSTEM', 'USERS', 'PROCESSES', 'SOFTWARE', 'NETWORK'], str(a['secs']))
+    chk('awareness is sectioned: flag, who, system, users, processes, software, network, files', a['secs'] == ['FLAG', 'WHO', 'SYSTEM', 'USERS', 'PROCESSES', 'SOFTWARE', 'NETWORK', 'FILES'], str(a['secs']))
     chk('awareness: no wmic qfe (it lives on the kernel card, with Get-HotFix)', not any(c.startswith('wmic qfe') for c in a['all'])
         and js("const k=data.find(i=>i.id==='v3-sa-42c');return (k.commands||[]).concat(k.alternatives||[]).some(c=>c.cmd.startsWith('Get-HotFix'))"))
     chk('no && chaining on the awareness card', not any('&&' in c for c in a['all']), str([c for c in a['all'] if '&&' in c]))
