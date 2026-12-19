@@ -16188,6 +16188,12 @@
    {
     "cmd": "Get-ChildItem C:\\Users -Recurse -File -Force -ErrorAction SilentlyContinue | Where-Object FullName -notmatch 'AppData' | Select-Object -ExpandProperty FullName",
     "explanation": "PowerShell twin for evil-winrm (the for /R form is cmd-only). Walks every profile under C:\\Users; -Force shows hidden; Where-Object ... -notmatch AppData cuts the shortcut noise so a planted exe (e.g. admintool.exe) stands out. Check your OWN profile and Administrator's."
+   },
+   {
+    "cmd": "strings -n 6 suspect.exe | grep -iE 'pass|pwd|user|admin|login|secret|key|token'",
+    "section": "IN A BINARY",
+    "env": "kali",
+    "explanation": "Found a custom/odd binary in a profile (e.g. an admintool.exe)? Pull it to Kali (impacket-smbserver, or certutil/iwr over HTTP) and run strings - a hardcoded credential sits in plaintext, usually right beside the \"Enter password\" prompt or the username. On the OSCP, strings is nearly always enough binary analysis; only reach for rabin2 -z / radare2 if the secret looks computed, not literal. Tip: rabin2 -i suspect.exe | grep -i logon - CreateProcessWithLogonW means the tool runs your command as that account, so the recovered password is the real account cred (works with --local-auth)."
    }
   ],
   "seeAlso": null,
