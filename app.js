@@ -6411,14 +6411,10 @@ function lootSecretControls(c){
   group.append(value,show,copy);return group;
 }
 function lootWinsList(wins){
-  const L=loot();
   const box=el('div',null,'loot-wins');
   for(const a of wins){
     const p=a.primary.c;
     const r=el('div',null,'loot-win');
-    const star=el('button',p.active?'★':'☆','loot-star'+(p.active?' on':''));
-    star.title=p.active?'Active cred - commands use this one':'Set as the cred commands use';
-    star.onclick=()=>{const was=p.active;L.creds.forEach(x=>x.active=false);p.active=!was;save();renderAll()};
     const nm=el('button',(p.domain&&a.scope!=='local'?p.domain+'\\':'')+lootBareUser(a.user),'loot-win-user');
     nm.title='Show the full row';
     nm.onclick=()=>{
@@ -6427,11 +6423,11 @@ function lootWinsList(wins){
       let d=tr.closest('details');while(d){d.open=true;d=d.parentElement&&d.parentElement.closest('details')}
       tr.scrollIntoView({block:'center'});tr.classList.add('loot-flash');setTimeout(()=>tr.classList.remove('loot-flash'),1600);
     };
-    const sec=lootSecretControls(p);
-    r.append(star,nm,el('span',a.scope,'loot-scope-tag'),el('span',lootKindLabel(p),'loot-kind '+credKind(p)),sec);
-    r.append(el('span','Pwn3d! '+[...a.admin].map(([b,ps])=>b+(ps.size?' ('+[...ps].join(', ')+')':'')).join(' · '),'loot-win-pwn'));
-    if(a.valid.size)r.append(el('span','valid on '+[...a.valid.keys()].join(', '),'loot-win-valid'));
-    if(a.isNew)r.append(el('span','NEW','loot-new'));
+    r.append(nm);
+    for(const [host,protocols] of a.admin){
+      const label=[host,...protocols].join(' · ');
+      r.append(el('span',label,'loot-win-pwn'));
+    }
     box.append(r);
   }
   return box;

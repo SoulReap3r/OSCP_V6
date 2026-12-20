@@ -2799,11 +2799,11 @@ html.dark #page-loot{--pwn-text:#d3aaff;--pwn-bg:#30223f}
 .loot-creds{max-width:100%;min-width:0;overflow-x:auto}
 .loot-cred-table{min-width:760px}
 .loot-col-select{width:36px}
-.loot-col-user{width:20%}
-.loot-col-secret{width:32%}
+.loot-col-user{width:17%}
+.loot-col-secret{width:29%}
 .loot-col-scope{width:clamp(96px,9vw,144px)}
 .loot-col-actions{width:94px}
-.loot-cred-table :is(td,th){padding:8px clamp(6px,0.8vw,14px)}
+.loot-cred-table :is(td,th){padding:12px clamp(6px,0.8vw,14px)}
 .loot-cred-table td{vertical-align:middle}
 .loot-cred-table .loot-sel-cell{padding-inline:4px;text-align:center}
 .loot-cred-table .loot-acts{text-align:end}
@@ -2816,3 +2816,15 @@ html.dark #page-loot{--pwn-text:#d3aaff;--pwn-bg:#30223f}
 
 .loot-secret-controls{display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap;min-width:0;max-width:100%}
 .loot-secret-controls .loot-secret{flex:none;max-width:100%;overflow-wrap:anywhere}
+
+.loot-cat-wins{margin-block:12px 18px}
+.loot-wins{margin:0}
+.loot-win{padding:12px 16px;gap:8px 16px}
+.loot-win-user{text-align:left}
+.loot-win-pwn{padding:3px 8px}
+.loot-cred-table .loot-secret-controls .copy-btn{padding:4px 9px;min-height:28px;font:inherit;letter-spacing:normal;text-transform:none}
+.loot-cred-table .loot-secret-controls{gap:8px}
+.loot-cred-table .loot-secret-controls .loot-secret{min-width:0}
+.loot-cred-table td:has(>.loot-works)>.loot-works,
+.loot-cred-table td:has(>.loot-works)>.loot-probes{display:inline-flex;vertical-align:middle;margin-block:3px}
+.loot-cred-table .loot-works:not(:empty){margin-inline-end:10px}
