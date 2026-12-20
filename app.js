@@ -36,6 +36,9 @@ function ensureMachineFields(w){
 }
 
 /* The /24 an address sits in, or '' if it is not a plain IPv4 host address */
+function validWorkbookIPv4(ip){
+  return typeof ip==='string'&&ip.split('.').length===4&&ip.split('.').every(part=>/^(0|[1-9]\d{0,2})$/.test(part)&&Number(part)<=255);
+}
 function netOf(ip){
   const hit=(ip||'').trim().match(/^(\d{1,3}\.\d{1,3}\.\d{1,3})\.\d{1,3}$/);
   return hit?hit[1]:'';
@@ -3075,35 +3078,58 @@ function renderChecklist(){
     }
 
     if(i.id==='v4-ad-02-dc'){
-      const dc=state.workspaces.find(m=>m.role==='dc');
-      const form=el('form',null,'loot-form');
-      const values={};
+      const check=chk(w,i.id), prior=check.dcBriefing;
+      const dc=state.workspaces.find(m=>m.id===prior?.workspaceId)||state.workspaces.find(m=>m.role==='dc');
+      const form=el('form',null,'loot-form'), values={};
+      const feedback=el('p',prior?'Recorded in Task 2 evidence and Workbook: '+prior.hostname+' · '+prior.address+' · '+prior.source:'','dc-record-status');
+      feedback.setAttribute('role','status');
       for(const [key,label,initial] of [
-        ['domain','Domain',w.domain],['hostname','DC hostname',dc&&lootBoxLabel(dc)],
-        ['address','Assigned DC address',dc&&dc.target],['source','DC source','Lab briefing']]){
+        ['domain','Domain',prior?.domain||w.domain||dc?.domain],['hostname','DC hostname',prior?.hostname||(dc&&lootBoxLabel(dc))],
+        ['address','Assigned DC address',prior?.address||dc?.target],['source','DC source',prior?.source||'Lab briefing']]){
         const field=el('label',label),input=el('input');
         input.required=true;input.value=initial||'';values[key]=input;
         field.append(input);form.append(field);
       }
-      const store=el('button','Save DC evidence');store.type='submit';form.append(store);
+      const store=el('button','Save DC to Workbook and evidence');store.type='submit';form.append(store);
       form.onsubmit=e=>{
         e.preventDefault();
         const v=Object.fromEntries(Object.entries(values).map(([k,input])=>[k,input.value.trim()]));
-        if(Object.values(v).some(value=>!value))return;
+        if(Object.values(v).some(value=>!value)){feedback.textContent='Complete all four fields.';return}
+        if(!validWorkbookIPv4(v.address)){feedback.textContent='Enter the assigned IPv4 address.';values.address.focus();return}
+        const named=state.workspaces.filter(m=>lootBoxLabel(m).toLowerCase()===v.hostname.toLowerCase());
+        const addressed=state.workspaces.filter(m=>m.target===v.address||m.ifaces?.some(f=>f.ip===v.address));
+        const matches=[...new Set([...named,...addressed])];
+        if(matches.length>1||(named[0]?.target&&!addressed.includes(named[0]))){
+          feedback.textContent='The name and address conflict with existing workbook details. Check them in Workbook before saving.';return;
+        }
+        const target=matches[0]||fresh(v.hostname);
+        if(!matches.length)state.workspaces.push(target);
+        if(!target.target){ensureMachineFields(target);target.ifaces.find(f=>f.primary).ip=v.address;target.target=v.address}
+        target.role='dc';target.domain=v.domain.toLowerCase();
         const line='Domain: '+v.domain+'. DC: '+v.hostname+' ('+v.address+'). DC source: '+v.source+'.';
-        const check=chk(w,i.id),lines=(check.note||'').split('\n');
-        if(!lines.includes(line))putChk(w,i.id,{...check,note:[check.note,line].filter(Boolean).join('\n')});
-        save();renderChecklist();notify('DC details saved in Task 2 evidence.');
+        const latest=chk(w,i.id),lines=(latest.note||'').split('\n');
+        putChk(w,i.id,{...latest,dcBriefing:{...v,workspaceId:target.id},note:lines.includes(line)?latest.note:[latest.note,line].filter(Boolean).join('\n')});
+        save();fields();renderChecklist();notify('DC recorded in Workbook and Task 2 evidence.');
       };
-      body.append(form);
+      body.append(form,feedback);
     }
     if(i.id==='v3-ade-0'){
       const panel=el('div',null,'task-sec');
-      const command='timedatectl status';
-      panel.append(el('strong','Local clock status'),el('pre',command));
-      const copy=el('button','Copy clock check','copy-btn');
-      copy.onclick=()=>copyText(command,copy);panel.append(copy);
-      panel.append(el('p','Read “System clock synchronized” and “NTP service” on Kali. Record both in Evidence. A local status does not identify the DC as the time source.'));
+      const showClockCommand=(label,command)=>{
+        panel.append(el('strong',label),el('pre',command));
+        const copy=el('button','Copy '+label.toLowerCase(),'copy-btn');
+        copy.onclick=()=>copyText(command,copy);panel.append(copy);
+      };
+      showClockCommand('Local clock check','timedatectl status');
+      panel.append(el('p','Read “System clock synchronized” and “NTP service” on Kali. A local status does not identify the time source.'));
+      const address=chk(w,'v4-ad-02-dc').dcBriefing?.address||state.workspaces.find(m=>m.role==='dc')?.target;
+      if(validWorkbookIPv4(address)){
+        const optional=document.createElement('details');optional.append(el('summary','Optional: set the lab machine clock from the recorded DC'));
+        optional.append(el('p','Use only if you need to change the local clock and trust this DC as its time source. A timeout leaves DC synchronization unconfirmed.'));
+        const command='sudo net time set -S '+address;
+        const copy=el('button','Copy time command','copy-btn');copy.onclick=()=>copyText(command,copy);
+        optional.append(el('pre',command),copy);panel.append(optional);
+      }else panel.append(el('p','Save the assigned DC address in Task 2 to show the optional time command.'));
       body.append(panel);
     }
     if(i.id==='v3-ad-0'){

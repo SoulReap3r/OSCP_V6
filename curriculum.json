@@ -19925,9 +19925,9 @@
   "priority": 3,
   "seeAlso": null,
   "evidenceOnly": true,
-  "note": "If the DC time check timed out, mark this card Blocked and record the timeout. Leave your system clock settings unchanged for this card.",
+  "note": "Check the local clock first. If DC time is needed, expand the optional command below. Record the source, time and outcome in Evidence.",
   "conditional": {
-   "when": "you have a direct DC observation to record, including a timeout."
+   "when": "you need to check local clock status or document synchronization with the assigned DC."
   }
  },
  {
