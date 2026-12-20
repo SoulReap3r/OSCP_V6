@@ -287,6 +287,7 @@ class Handler(SimpleHTTPRequestHandler):
             # Write loaded state as the new live state, with its Paths graph -
             # or none, so another lab's graph never shows up on this one
             with _lock:
+                st['revision'] = ((STORE.read() or {}).get('revision') or 0) + 1
                 STORE.write(st)
                 sp, pf = os.path.join(self._saves_dir(), slug + '.paths'), paths_file()
                 if os.path.exists(sp):
@@ -322,10 +323,15 @@ class Handler(SimpleHTTPRequestHandler):
             cur_at = (current or {}).get('savedAt') or 0
             new_at = incoming.get('savedAt') or 0
             # Someone else saved more recently — hand it back rather than clobber
-            if current is not None and cur_at > new_at:
+            revision = (current or {}).get('revision', 0)
+            expected = self.headers.get('X-Atlas-Revision')
+            if ((expected is not None and expected != str(revision)) or
+                    (expected is None and current is not None and cur_at > new_at) or
+                    (revision == 0 and cur_at > new_at)):
                 return self._json(409, {'error': 'stale', 'state': current})
+            incoming['revision'] = revision + 1
             STORE.write(incoming)
-        return self._json(200, {'ok': True, 'savedAt': new_at})
+        return self._json(200, {'ok': True, 'savedAt': new_at, 'revision': revision + 1})
 
 
     def do_DELETE(self):

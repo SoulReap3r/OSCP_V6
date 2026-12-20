@@ -1,10 +1,20 @@
 'use strict';
 const $=id=>document.getElementById(id), KEY='oscp-atlas-v2';
 let data=[],phase='All',page='checklist',state={version:2,active:0,workspaces:[fresh('Practice lab')],loot:{creds:[],flags:[]}};
-function fresh(name){return {name,target:'',attacker:'',domain:'',scope:'',checks:{},entries:[],legacy:{},
+function fresh(name){return {id:Array.from(crypto.getRandomValues(new Uint32Array(4))).join('-'),name,target:'',attacker:'',domain:'',scope:'',checks:{},entries:[],legacy:{},
   role:'standalone',os:'unknown',owned:{user:false,root:false},ports:[],subnets:[]}}
 
 /* Fields added after v2 shipped — backfilled defensively so old saves keep working */
+function workspaceId(w){return w.id||('legacy:'+w.name)}
+function migrateWorkspaceIds(workspaces){
+  const used=new Set(workspaces.map(w=>w.id).filter(Boolean));
+  for(const w of workspaces){
+    if(w.id)continue;
+    const base=workspaceId(w);let id=base,n=1;
+    while(used.has(id))id=base+':'+(++n);
+    w.id=id;used.add(id);
+  }
+}
 function ensureMachineFields(w){
   if(typeof w.role!=='string')w.role='standalone';
   if(typeof w.os!=='string')w.os='unknown';
@@ -296,7 +306,7 @@ function idbGet(k){
    follows the user to any device instead of being trapped in one browser's
    localStorage. localStorage stays as an offline cache and as the migration
    source the first time a browser meets an empty server. */
-let serverSync=false,serverTimer=null,serverBusy=false;
+let serverSync=false,serverTimer=null;
 const TOKEN_KEY='oscp-atlas-token';
 function apiHeaders(){
   const h={'Content-Type':'application/json'};
@@ -321,11 +331,12 @@ function mergeChecks(mine,theirs){
     out[id]={
       ...rc,...lc,
       status:keepLocal?lc.status:rc.status,
-      // longest note wins: it is the one someone actually typed into
-      note:((lc.note||'').length>=(rc.note||'').length?lc.note:rc.note)||'',
+      note:lc.note??rc.note??'',
+      noteAlternatives:[...new Set([...(rc.noteAlternatives||[]),...(lc.noteAlternatives||[]),rc.note])].filter(v=>typeof v==='string'&&v!==lc.note),
       flagged:!!(lc.flagged||rc.flagged),
       // per-command maps union; on a key clash the local text wins
       out:{...(rc.out||{}),...(lc.out||{})},
+      recordedCommands:{...(rc.recordedCommands||{}),...(lc.recordedCommands||{})},
       edit:{...(rc.edit||{}),...(lc.edit||{})},
       res:{...(rc.res||{}),...(lc.res||{})},
       struck:{...(rc.struck||{}),...(lc.struck||{})},
@@ -348,15 +359,15 @@ function mergePorts(mine,theirs){
 }
 function mergeWorkspaces(mine,theirs){
   const by=new Map();
-  for(const w of theirs||[])by.set(w.name,{...w});
+  for(const w of theirs||[])by.set(workspaceId(w),{...w});
   for(const w of mine||[]){
-    const t=by.get(w.name);
-    if(!t){by.set(w.name,{...w});continue}
+    const t=by.get(workspaceId(w));
+    if(!t){by.set(workspaceId(w),{...w});continue}
     const seen=new Set();
     const entries=[...(t.entries||[]),...(w.entries||[])].filter(e=>{
       const k=(e&&e.time||'')+'|'+(e&&e.text||'');
       if(seen.has(k))return false;seen.add(k);return true;});
-    by.set(w.name,{...t,...w,
+    by.set(workspaceId(w),{...t,...w,
       checks:mergeChecks(w.checks,t.checks),
       ports:mergePorts(w.ports,t.ports),
       entries:entries,
@@ -389,8 +400,9 @@ function mergeStates(mine,theirs){
   const cv={...(theirs.credVal||{})};
   for(const [k,hosts] of Object.entries(mine.credVal||{}))
     cv[k]={...(cv[k]||{}),...hosts};
+  migrateWorkspaceIds(mine.workspaces);migrateWorkspaceIds(theirs.workspaces);
   const ws=mergeWorkspaces(mine.workspaces,theirs.workspaces);
-  const active=Math.min(Math.max(0,mine.active|0),Math.max(0,ws.length-1));
+  const active=ws.findIndex(w=>workspaceId(w)===workspaceId(mine.workspaces[mine.active]));
   return {
     ...theirs,...mine,
     workspaces:ws,
@@ -408,53 +420,47 @@ function mergeStates(mine,theirs){
   };
 }
 
-let mergeRetries=0;
-async function pushServer(){
-  if(!serverSync||serverBusy)return;
-  serverBusy=true;
+let pendingWrite=null,editGeneration=0;
+function cacheSyncedState(){
+  try{localStorage.setItem(KEY,JSON.stringify(state))}catch(e){notify('Browser backup failed: '+e.message)}
+}
+function pushServer(){
+  if(!serverSync)return Promise.resolve(false);
+  if(!pendingWrite)pendingWrite=flushServer().finally(()=>{pendingWrite=null});
+  return pendingWrite;
+}
+async function flushServer(){
+  let conflicts=0;
   try{
-    const r=await fetch('api/state',{method:'PUT',headers:apiHeaders(),body:JSON.stringify(state)});
-    if(r.status===409){
-      const body=await r.json().catch(()=>({}));
-      if(body.state&&valid(body.state)){
-        const merged=mergeStates(state,body.state);
-        if(valid(merged)){
-          state=merged;
-          state.workspaces.forEach(ensureMachineFields);
-          indexTaskScope();fields();renderAll();
-          // push the union straight back, once, so both sides converge
-          if(mergeRetries<2){
-            mergeRetries++;serverBusy=false;
-            await pushServer();
-            mergeRetries=0;
-            notify('A newer copy existed on the server — merged both and saved.');
-            return;
-          }
-          notify('Merged a newer server copy into yours.');
-        }else{
-          // merge produced something unloadable: keep YOURS and say so, rather
-          // than overwriting either side with a broken object
-          notify('Server had a newer copy that could not be merged. Your copy '
-            +'is unchanged here — export a backup before reloading.');
-          setSync('error');return;
-        }
+    for(;;){
+      const generation=editGeneration, sent=state;
+      const headers={...apiHeaders(),'X-Atlas-Revision':String(state.revision||0)};
+      const r=await fetch('api/state',{method:'PUT',headers,body:JSON.stringify(state)});
+      if(sent!==state)continue;
+      if(r.status===409){
+        const body=await r.json();
+        if(!valid(body.state)||++conflicts>3)throw Error('Save conflict. Retry after the other tab finishes.');
+        state=mergeStates(state,body.state);
+        state.revision=body.state.revision||0;
+        state.savedAt=Math.max(Date.now(),(body.state.savedAt||0)+1,state.savedAt||0);
+        state.workspaces.forEach(ensureMachineFields);
+        cacheSyncedState();queueFileWrite();indexTaskScope();fields();renderAll();
+        continue;
       }
-      setSync('saved');
-    }else if(r.status===401){
-      setSync('error');
-      notify('Server needs an access token. Set it once in the console: localStorage.setItem("'+TOKEN_KEY+'","YOUR_TOKEN")');
-    }else if(!r.ok){
-      setSync('error');
-    }else{
-      setSync('saved');
+      if(!r.ok)throw Error(r.status===401?'Access token required':'Server returned '+r.status);
+      const ack=await r.json();
+      if(!ack.ok)throw Error('Server did not acknowledge the save');
+      state.revision=ack.revision||0;
+      cacheSyncedState();
+      if(generation!==editGeneration)continue;
+      setSync('saved');return true;
     }
   }catch(e){
-    setSync('error');   // offline — localStorage still holds everything
-  }finally{
-    serverBusy=false;
+    setSync('error');notify('Server save failed: '+e.message);return false;
   }
 }
 function queueServerWrite(){
+  editGeneration++;
   if(!serverSync)return;
   setSync('pending');
   clearTimeout(serverTimer);
@@ -482,14 +488,14 @@ async function initServerSync(){
   if(!remote||!valid(remote)||(remoteWeight<=0&&localWeight>0)){
     // Server is empty or holds nothing but a default workspace — this browser's
     // existing progress becomes the server copy.
-    await pushServer();
+    await pushServer();return true;
   }else if(remoteAt>localAt||(remoteAt===localAt&&remoteWeight>localWeight)){
     state=remote;
     state.workspaces.forEach(w=>{w.attacker=w.attacker||'';w.domain=w.domain||''});
     state.workspaces.forEach(ensureMachineFields);
-    fields();
+    fields();cacheSyncedState();
   }else if(localAt>remoteAt||localWeight>remoteWeight){
-    await pushServer();
+    await pushServer();return true;
   }
   setSync('saved');
   return true;
@@ -744,7 +750,7 @@ function firstNtlmForScope(scope){
 }
 
 function sub(text,cred,item,opts){
-  const w=current();
+  const w=opts?.workspace||current();
   /* opts.noSpray: a Next Moves suggestion is about ONE cred - never rewrite it to the spray lists */
   const sp=opts&&opts.noSpray?null:sprayPair();
   if(sp)text=sprayListSub(text,sp);
@@ -1659,9 +1665,11 @@ function applyPathsFlag(){
 
 /* ---------- Config fields ---------- */
 function fields(){
+  migrateWorkspaceIds(state.workspaces);
   state.workspaces.forEach(ensureMachineFields);
   const w=current();
   applyPathsFlag();
+  const activeLabel=$('active-workspace');if(activeLabel)activeLabel.textContent=[w.name,w.target].filter(Boolean).join(' · ');
   const ws=$('workspace');
   if(ws){ws.replaceChildren(...state.workspaces.map((x,i)=>{const o=el('option',x.name);o.value=i;return o}));ws.value=state.active}
   const t=$('target');if(t)t.value=w.target||'';
@@ -3146,6 +3154,16 @@ function renderChecklist(){
     const evSummary=document.createElement('summary');
     evSummary.textContent=c.note?'Evidence (has notes)':'Evidence';
     evDetails.append(evSummary,evWrap);
+    if(c.noteAlternatives?.length){
+      evDetails.open=true;
+      for(const alternate of c.noteAlternatives){
+        const label=el('p','Other saved note: '+(alternate||'(empty)'));
+        evDetails.append(label);
+      }
+      const resolve=el('button','Keep current note and dismiss alternatives');
+      resolve.onclick=()=>{putChk(w,i.id,{...chk(w,i.id),noteAlternatives:[]});save();renderChecklist()};
+      evDetails.append(resolve);
+    }
     const cur0=chk(w,i.id);
     const customCmds=Array.isArray(cur0.custom)?cur0.custom:[];
     const hiddenMap=cur0.hidden||{};
@@ -3431,8 +3449,14 @@ function renderChecklist(){
       const saveOut=v=>{
         const cur=chk(w,i.id);
         const store={...(cur.out||{})};
-        if(v.trim())store[ci]=v; else delete store[ci];
-        putChk(w,i.id,{...cur,out:store});
+        const recordedCommands={...(cur.recordedCommands||{})};
+        if(v.trim()){
+          store[ci]=v;
+          if(!recordedCommands[ci])recordedCommands[ci]=code.textContent;
+        }else{
+          delete store[ci];delete recordedCommands[ci];
+        }
+        putChk(w,i.id,{...cur,out:store,recordedCommands});
         save();
         const has=!!v.trim();
         outBtn.classList.toggle('has',has);
@@ -3912,8 +3936,7 @@ function renderChecklist(){
     for(const ci of Object.keys(outs).sort((a,b)=>a-b)){
       const t=(outs[ci]||'').trim();
       if(!t)continue;
-      const cmd=(i.commands&&i.commands[ci])?sub(i.commands[ci].cmd,undefined,i):('command '+ci);
-      outBlocks.push('$ '+cmd+'\n'+t);
+      outBlocks.push(evidenceCommand(c,i,ci,i.scope==='domain'?null:w)+'\n'+t);
     }
     if(!note&&!outBlocks.length)continue;
     let block='### '+i.title+'  ['+shortLabel(i.phase)+']\n';
@@ -4209,6 +4232,16 @@ function fence(s){
   // keep a payload containing ``` from breaking out of its own code fence
   return /```/.test(s)?'~~~':'```';
 }
+function evidenceCommand(check,item,key,workspace){
+  const recorded=check.recordedCommands?.[key];
+  if(recorded)return '$ '+recorded;
+  const edited=check.edit?.[key];
+  const template=item.commands?.[key]?.cmd;
+  if(!edited&&!template)return '[command unavailable]';
+  // Older domain evidence has no originating machine.
+  const text=edited||(workspace?sub(template,null,item,{workspace,noSpray:true}):template);
+  return '[reconstructed command] $ '+text;
+}
 function reportForWorkspace(w,lines){
   const title=(w.name||'(unnamed)')+((w.target||'').trim()?' — '+w.target.trim():'');
   lines.push('','## '+title,'');
@@ -4243,18 +4276,15 @@ function reportForWorkspace(w,lines){
     if(!note&&!ranKeys.length&&!isDone(c.status))continue;
     steps.push({i,c,note,outs,ranKeys});
   }
-  if(!steps.length){
-    lines.push('','_No recorded work on this host yet._');
-    return;
-  }
-  lines.push('','### Steps performed','');
+  if(steps.length)lines.push('','### Steps performed','');
+  else if(!w.entries?.length)lines.push('','_No recorded work on this host yet._');
   for(const s of steps){
     lines.push('#### '+s.i.title+'  _['+(STATUS_LABELS[s.c.status]||s.c.status)+']_','');
     if(s.i.objective)lines.push('Objective: '+s.i.objective,'');
     for(const k of s.ranKeys.sort((a,b)=>a-b)){
-      const cmd=(s.c.edit&&s.c.edit[k])||((s.i.commands||[])[k]||{}).cmd||'';
-      const f=fence(cmd+(s.outs[k]||''));
-      lines.push(f,'$ '+sub(cmd),'',(s.outs[k]||'').trim(),f,'');
+      const command=evidenceCommand(s.c,s.i,k,w);
+      const f=fence(command+s.outs[k]);
+      lines.push(f,command,'',s.outs[k].trim(),f,'');
     }
     if(s.note)lines.push('Evidence: '+s.note,'');
   }
@@ -4275,7 +4305,7 @@ function buildReportDraft(){
     'and add the screenshots the exam guide requires._','');
 
   const machines=(state.workspaces||[]).filter(m=>(m.target||'').trim()||
-    Object.keys(m.checks||{}).length);
+    Object.keys(m.checks||{}).length||m.entries?.some(e=>e.text?.trim()));
   L.push('## Machines','');
   L.push('| Machine | Address | Role | OS | Local | Proof |','|---|---|---|---|---|---|');
   for(const m of machines)
@@ -4297,9 +4327,9 @@ function buildReportDraft(){
       const c=chk(current(),i.id);
       L.push('#### '+i.title+'  _['+(STATUS_LABELS[c.status]||c.status)+']_','');
       for(const k of Object.keys(c.out||{}).filter(k=>(c.out[k]||'').trim())){
-        const cmd=(c.edit&&c.edit[k])||((i.commands||[])[k]||{}).cmd||'';
-        const f=fence(cmd+c.out[k]);
-        L.push(f,'$ '+sub(cmd),'',(c.out[k]||'').trim(),f,'');
+        const command=evidenceCommand(c,i,k,null);
+        const f=fence(command+c.out[k]);
+        L.push(f,command,'',c.out[k].trim(),f,'');
       }
       if((c.note||'').trim())L.push('Evidence: '+c.note,'');
     }
@@ -4882,9 +4912,8 @@ function renderFindings(){
           blk.append(hd);
           if(r.note)blk.append(el('p',r.note,'ev-note'));
           for(const k of r.keys.sort((a,b)=>a-b)){
-            const cmd=(r.c.edit&&r.c.edit[k])||((r.i.commands||[])[k]||{}).cmd||'';
             const pre=el('pre',null,'ev-out');
-            pre.textContent='$ '+sub(cmd)+'\n'+(r.outs[k]||'').trim();
+            pre.textContent=evidenceCommand(r.c,r.i,k,m)+'\n'+(r.outs[k]||'').trim();
             blk.append(pre);
           }
           det.append(blk);
@@ -4919,9 +4948,8 @@ function renderFindings(){
         blk.append(hd);
         if(r.note)blk.append(el('p',r.note,'ev-note'));
         for(const k of r.keys.sort((a,b)=>a-b)){
-          const cmd=(r.c.edit&&r.c.edit[k])||((r.i.commands||[])[k]||{}).cmd||'';
           const pre=el('pre',null,'ev-out');
-          pre.textContent='$ '+sub(cmd)+'\n'+((c=>c)(r.c.out||{})[k]||'').trim();
+          pre.textContent=evidenceCommand(r.c,r.i,k,null)+'\n'+r.c.out[k].trim();
           blk.append(pre);
         }
         det.append(blk);
@@ -5706,6 +5734,7 @@ function renderWorkbook(){
       if(!name){nameInp.focus();return}
       saveBtn.disabled=true;saveBtn.textContent='Saving…';
       try{
+        if(!await pushServer())return;
         const r=await fetch('api/saves',{method:'PUT',headers:apiHeaders(),body:JSON.stringify({name})});
         const j=await r.json();
         if(!r.ok){notify(j.error||'Save failed');return}
@@ -7347,7 +7376,7 @@ $('legacy').onclick=()=>{try{const old=JSON.parse(localStorage.getItem('oscp_che
     ? view.phase
     : (data.length?data[0].phase:'All');
   fields();
-  if(view&&['checklist','summary','workbook','loot'].includes(view.page)&&view.page!==page){
+  if(view&&(['checklist','summary','findings','workbook','loot'].includes(view.page)||(view.page==='paths'&&pathsEnabled()))&&view.page!==page){
     setPage(view.page);
   }
   // Restore the saved config-bar open/closed choice; fall back to opening it
