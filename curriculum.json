@@ -19850,12 +19850,22 @@
   "commands": [
    {
     "cmd": "echo \"$DC_IP  $DC_HOST.domain.local domain.local $DC_HOST\" | sudo tee -a /etc/hosts",
-    "explanation": "Adds the DC under its FQDN, the bare domain and its short name"
+    "explanation": "Adds the DC under its FQDN, the bare domain and its short name",
+    "archived": true
    },
    {
     "cmd": "sudo timedatectl set-ntp off && sudo net time set -S $DC_IP && date",
     "explanation": "Aligns your clock to the DC via samba, which is what is actually installed",
-    "note": "rdate and ntpdate are not installed on current Kali and have no apt candidate. samba's net is present and does the same job. Turning systemd time sync off first stops it immediately pulling your clock back to real time and re-breaking Kerberos."
+    "note": "rdate and ntpdate are not installed on current Kali and have no apt candidate. samba's net is present and does the same job. Turning systemd time sync off first stops it immediately pulling your clock back to real time and re-breaking Kerberos.",
+    "archived": true
+   },
+   {
+    "cmd": "timedatectl status",
+    "explanation": "Local clock check. Read “System clock synchronized” and “NTP service” on Kali."
+   },
+   {
+    "cmd": "sudo net time set -S $DC_IP",
+    "explanation": "Optional DC clock sync. This changes the local clock. Use only when needed and when the recorded DC is a trusted time source."
    }
   ],
   "expected": "A name may resolve even when the DC does not respond.",

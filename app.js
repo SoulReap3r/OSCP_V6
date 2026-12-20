@@ -769,7 +769,9 @@ function sub(text,cred,item,opts){
   // DC-specific commands (Kerberoast, AS-REP, BloodHound) must target the DC, not
   // the current member box. Find the machine marked as DC and use its IP.
   const dcMachine=state.workspaces.find(m=>m.role==='dc'&&(m.target||'').trim());
-  const dcIp=dcMachine?dcMachine.target.trim():(w.role==='dc'?target:'$DC_IP');
+  const briefingAddress=item?.id==='v3-ade-0'?chk(w,'v4-ad-02-dc').dcBriefing?.address:null;
+  const clockAddress=briefingAddress||dcMachine?.target;
+  const dcIp=item?.id==='v3-ade-0'?(validWorkbookIPv4(clockAddress)?clockAddress:'$DC_IP'):dcMachine?dcMachine.target.trim():(w.role==='dc'?target:'$DC_IP');
   // $DC_HOST = the DC machine's short name (for /etc/hosts, SPNs, FQDNs)
   const dcHost=dcMachine?(dcMachine.name||'').trim()||'$DC_HOST':(w.role==='dc'?(hostname||'$DC_HOST'):'$DC_HOST');
   // $SUBNET derives the /24 from the target IP, so spray commands sweep the
@@ -3114,23 +3116,6 @@ function renderChecklist(){
       };
       body.append(form,feedback);
     }
-    if(i.id==='v3-ade-0'){
-      const panel=el('div',null,'task-sec');
-      const showClockCommand=(label,command)=>{
-        panel.append(el('strong',label),el('pre',command));
-        const copy=el('button','Copy '+label.toLowerCase(),'copy-btn');
-        copy.onclick=()=>copyText(command,copy);panel.append(copy);
-      };
-      showClockCommand('Local clock check','timedatectl status');
-      panel.append(el('p','Read “System clock synchronized” and “NTP service” on Kali. A local status does not identify the time source.'));
-      const address=chk(w,'v4-ad-02-dc').dcBriefing?.address||state.workspaces.find(m=>m.role==='dc')?.target;
-      showClockCommand('Optional DC clock sync',validWorkbookIPv4(address)
-        ?'sudo net time set -S '+address:'sudo net time set -S <DC_IP>');
-      panel.append(el('p',validWorkbookIPv4(address)
-        ?'This changes the local clock. Use only when needed and when the recorded DC is a trusted time source.'
-        :'Save the assigned DC address in Task 2 to fill in the placeholder.'));
-      body.append(panel);
-    }
     if(i.id==='v3-ad-0'){
       const record=el('button','Open Loot to record the host and service','copy-btn');
       record.onclick=()=>setPage('loot');body.append(record);
@@ -3228,7 +3213,8 @@ function renderChecklist(){
     }
     const cur0=chk(w,i.id);
     const customCmds=Array.isArray(cur0.custom)?cur0.custom:[];
-    const hiddenMap=cur0.hidden||{};
+    const hiddenMap={...cur0.hidden};
+    (i.commands||[]).forEach((cmd,index)=>{if(cmd.archived)hiddenMap[index]=true});
     /* Hoisted out of the commands section so the attack stage below can render
        its commands the same way - same edit, copy, output and verdict controls,
        same per-command state. The stage passes a string index prefix so its
@@ -3539,7 +3525,7 @@ function renderChecklist(){
       return cmdBlock;
     };
 
-    if(!i.evidenceOnly&&((i.commands&&i.commands.length>0)||customCmds.length)){
+    if((!i.evidenceOnly||i.id==='v3-ade-0')&&((i.commands&&i.commands.length>0)||customCmds.length)){
       const details=document.createElement('details');
       details.className='commands-section';
       // Remember open/closed per task so switching pages/machines keeps it as left
@@ -3548,7 +3534,7 @@ function renderChecklist(){
       try{cmdState=JSON.parse(localStorage.getItem(CMD_KEY)||'{}')}catch(e){}
       // The one section open by default: the command is the point of the
       // card. Everything else on the card starts folded; this does not.
-      if(cmdState[i.id]!==undefined?cmdState[i.id]:true)details.open=true;
+      if(i.id==='v3-ade-0'||(cmdState[i.id]??true))details.open=true;
       details.ontoggle=()=>{
         let s={};try{s=JSON.parse(localStorage.getItem(CMD_KEY)||'{}')}catch(e){}
         s[i.id]=details.open;
