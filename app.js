@@ -3883,11 +3883,17 @@ function renderChecklist(){
     const head=document.createElement('summary');
     head.className='wf-map-head';
     head.append(el('span',shortLabel(phase),'wf-map-title'));
-    const doneN=stepped.filter(i=>isClosed(chk(w,i.id).status)).length;
+    const required=stepped.filter(i=>!i.conditional);
+    const conditional=stepped.filter(i=>i.conditional);
+    const closedCount=items=>items.filter(i=>isClosed(chk(w,i.id).status)).length;
     // when collapsed this line is all you see, so say where you actually are
     const cur=nextStep?stepped.find(i=>i.step===nextStep):null;
-    if(cur)head.append(el('span','next: '+cur.title,'wf-map-next'));
-    head.append(el('span',doneN+' / '+stepped.length+' tasks closed','wf-map-count'));
+    if(cur)head.append(el('span',(cur.conditional?'conditional: ':'next: ')+cur.title,'wf-map-next'));
+    const counts=conditional.length
+      ? required.length && closedCount(required)+' / '+required.length+' main closed'
+      : closedCount(stepped)+' / '+stepped.length+' tasks closed';
+    const conditionalCount=conditional.length?closedCount(conditional)+' / '+conditional.length+' conditional closed':'';
+    head.append(el('span',[counts,conditionalCount].filter(Boolean).join(' · '),'wf-map-count'));
     map.append(head);
     const strip=el('ol',null,'wf-strip');
     for(const n of nums){

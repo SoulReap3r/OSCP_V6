@@ -19680,7 +19680,7 @@
   "description": "Assume-breach hands you target IPs and a credential, but not the domain name, the DC, or which host is which. You discover that by fingerprinting. Scan only the IPs you were assigned.",
   "prereqs": [
    {
-    "text": "Assigned target IPs entered in the workspace",
+    "text": "Target IP entered for this machine",
     "need": "target"
    }
   ],
@@ -19707,12 +19707,12 @@
     ]
    }
   ],
-  "expected": "Step 1 prints the open ports and leaves scans/alltcp-$IP.{nmap,xml,gnmap}. The import reports how many hosts and ports it recorded, and the Services panel lights up the ports it found. Step 3 then prints versions and script output for those ports only. On a DC expect 88 (Kerberos), 389/636 (LDAP), 3268 (Global Catalog) and 445 open together; member servers usually show 135/139/445 and often 3389 or 5985.",
+  "expected": "Step 1 prints the open ports and leaves scans/alltcp-$IP.xml. The import reports how many hosts and ports it recorded, and the Services panel lights up the ports it found. Step 3 then prints versions and script output for those ports only. On a DC expect 88 (Kerberos), 389/636 (LDAP), 3268 (Global Catalog) and 445 open together; member servers usually show 135/139/445 and often 3389 or 5985.",
   "interpretation": "Run it in that order — ports first, then import, then versions — because step 3 is built from what step 2 recorded. The <PORTS> token expands to the ports currently ticked open for the host in Target IP, so a -sCV scan costs you nothing to aim: no copying a port list out of the scan output, and no second full-range scan. If the command still shows a literal <PORTS> when you copy it, the import has not run for this workspace. Each scan covers the single host in Target IP, not the whole set — switch workspace and repeat for each assigned IP. Ports tell you the role: Kerberos and LDAP together mean you are almost certainly looking at a domain controller, while the absence of 5985 means nothing either way. A host that is up with no open ports is a result, not a failure — it is firewalled, and the import will correctly record zero ports for it.",
   "decision": [
    {
     "set": "done_find",
-    "when": "Every reachable assigned host fingerprinted and its open ports recorded. Record it in Evidence, then: Identify the domain and the domain controller.",
+    "when": "This machine’s open ports are recorded in Services. Mark this card complete for this machine.",
     "next": "v4-ad-02-dc"
    },
    {
@@ -19781,8 +19781,8 @@
   "description": "Everything downstream — Kerberos, LDAP base DNs, BloodHound — needs the real domain name and the DC address. An unauthenticated SMB probe usually gives you all of it for free.",
   "prereqs": [
    {
-    "text": "Hosts fingerprinted (step 1)",
-    "need": "target"
+    "text": "At least one open port recorded for this machine",
+    "need": "scan"
    }
   ],
   "commands": [
@@ -19967,7 +19967,7 @@
   "decision": [
    {
     "set": "done_find",
-    "when": "[+] returned — credential valid; record it as validated in Loot. Record it in Evidence."
+    "when": "Successful result recorded in Loot. Use Evidence for any additional context."
    },
    {
     "set": "blocked",
@@ -20039,11 +20039,11 @@
   "step": 5,
   "env": "kali",
   "title": "Authenticated host and service enumeration",
-  "objective": "Establish, for every assigned host, whether your credential authenticates and whether it grants local administrator.",
+  "objective": "Record the authentication and local administrator results for the selected machine. Each machine has its own completion status.",
   "description": "One validated domain credential rarely has the same rights everywhere. This is the step that finds the host where you are unexpectedly an admin.",
   "prereqs": [
    {
-    "text": "Credential validated (step 4)",
+    "text": "Credential selected in Loot",
     "need": "cred"
    },
    {
@@ -20076,7 +20076,7 @@
    },
    {
     "set": "done_find",
-    "when": "Authentication recorded for every host, admin rights noted. Record it in Evidence, then pick the door on the host that answered.",
+    "when": "This machine’s authentication result and administrator status are recorded.",
     "next": "v4-ad-foothold"
    },
    {
@@ -20257,8 +20257,8 @@
   "description": "Kept as its own workflow deliberately. It is not step zero of the assume-breach path — reach for it only when the authenticated path is unavailable.",
   "prereqs": [
    {
-    "text": "A reachable domain controller",
-    "need": "target"
+    "text": "A machine with an IP is marked Domain Controller in the workbook",
+    "need": "dc"
    }
   ],
   "commands": [
