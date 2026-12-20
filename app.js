@@ -1802,6 +1802,7 @@ function takeoverTell(w){
       :'No credentials filed yet. Whatever this box gives up goes straight at '+dcName+' first.'};
 }
 function tellApplies(i,w){
+  if(i.phase==='AD Set: 1 Breach')return false;
   if(/^AD Set: \d /.test(i.phase))return true;
   return /Post-Exploitation$|Loot & (State|Proof)/.test(i.phase)&&((state.workspaces||[]).some(m=>m.role&&m.role!=='standalone')||!!(w.domain||'').trim());
 }

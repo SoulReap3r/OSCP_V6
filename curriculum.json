@@ -19717,15 +19717,11 @@
    },
    {
     "set": "review",
-    "when": "A host in a second subnet does not respond - it is behind a pivot. Fingerprint the hosts you can reach, mark the silent ones, and come back after a tunnel from the first foothold."
+    "when": "No response was observed from this machine. Record the address and leave the cause unknown."
    },
    {
     "set": "blocked",
     "when": "No assigned host responds at all - check the IPs and that your VPN route is up, then come back."
-   },
-   {
-    "set": "done_none",
-    "when": "Everything on this card was tried and the host gives nothing back. COMPLETE."
    }
   ],
   "alternatives": [
@@ -20028,7 +20024,7 @@
   "priority": 4,
   "seeAlso": null,
   "evidenceOnly": true,
-  "note": "If the member server already accepted the account, record that host and service and mark this card complete. Direct DC authentication remains unverified."
+  "note": "If the member server already accepted the account, record that host and service and mark this card complete. Direct DC authentication remains unverified. A member login supplies no evidence about DC services or BloodHound collection."
  },
  {
   "id": "v4-ad-05-hosts",
@@ -20068,22 +20064,22 @@
   "decision": [
    {
     "set": "done_find",
-    "when": "(Pwn3d!) on a host - that is the foothold host. Record it in Evidence, then open its door on the next card.",
+    "when": "A service reported a Pwn3d! marker. Record the host, protocol and marker exactly as observed.",
     "next": "v4-ad-foothold"
    },
    {
     "set": "done_find",
-    "when": "This machine’s authentication result and administrator status are recorded.",
+    "when": "The authentication outcome for this machine is recorded with its service. Record administrator membership only with independent evidence.",
     "next": "v4-ad-foothold"
    },
    {
     "set": "done_none",
-    "when": "Credential authenticates but is admin nowhere — a complete, useful result. COMPLETE.",
+    "when": "The observed service accepted the login without a privilege marker. Other hosts and privileges remain unassessed.",
     "next": "v3-ade-5"
    },
    {
     "set": "review",
-    "when": "A host refuses the credential while others accept it — may be a local-only or restricted account. Come back after a foothold, a credential or a tunnel."
+    "when": "Record an explicit rejection separately from a timeout. An outcome on one host applies only to that attempt."
    }
   ],
   "alternatives": [
@@ -20194,12 +20190,12 @@
    },
    {
     "set": "done_none",
-    "when": "The credential is valid but no door on this host for this account - COMPLETE here, spray it across the set.",
+    "when": "No session was established in the recorded attempt. Preserve its host and result.",
     "next": "v3-ad-newcred-loop"
    },
    {
     "set": "review",
-    "when": "The web app or a service on the host is the way in instead of a credential - come back here once it hands you an account; try default credentials first.",
+    "when": "A login or privilege marker was recorded, but there is no session evidence.",
     "next": "v3-sa-24"
    },
    {
@@ -20281,7 +20277,7 @@
    },
    {
     "set": "review",
-    "when": "The check could not complete - refused, timed out, or the service is bound to localhost. Come back after a foothold, a credential or a tunnel."
+    "when": "The check timed out or returned no result. Record it as inconclusive; a timeout supplies no access verdict."
    }
   ],
   "alternatives": [
