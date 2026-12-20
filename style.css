@@ -2786,4 +2786,10 @@ tr.loot-flash td{animation:loot-flash 1.6s ease-out}
 .loot-cred-table .loot-acts,.loot-crack-table .loot-acts{white-space:normal;padding-left:var(--s2);padding-right:var(--s2)}
 .loot-sline{flex-wrap:wrap}
 .loot-sline .loot-secret{flex:1 1 6em;min-width:5em}
-.loot-bulk-bar select{width:auto;max-width:16em}
+.loot-bulk-bar{gap:8px 12px;padding:8px 12px}
+.loot-bulk-bar>button,.loot-bulk-bar>select{min-height:32px;padding:4px 12px;flex:0 0 auto}
+.loot-bulk-bar select{width:auto;max-width:100%;min-width:0}
+.loot-probes{display:flex;align-items:center;flex-wrap:wrap;gap:6px;margin-top:4px}
+.loot-probe-mark,.loot-probe-add{min-height:28px;padding:3px 8px;font-size:var(--fs-xs);border:1px solid var(--line-strong);border-radius:var(--r-sm)}
+.loot-probe-mark{color:var(--brand);border-color:var(--brand)}
+.loot-probe-form{gap:6px}
