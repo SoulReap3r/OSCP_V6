@@ -19925,7 +19925,7 @@
   "priority": 3,
   "seeAlso": null,
   "evidenceOnly": true,
-  "note": "Check the local clock first. If DC time is needed, expand the optional command below. Record the source, time and outcome in Evidence.",
+  "note": "Record the time source, time and observed outcome in Evidence.",
   "conditional": {
    "when": "you need to check local clock status or document synchronization with the assigned DC."
   }

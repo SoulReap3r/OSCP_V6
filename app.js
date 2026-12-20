@@ -3124,13 +3124,11 @@ function renderChecklist(){
       showClockCommand('Local clock check','timedatectl status');
       panel.append(el('p','Read “System clock synchronized” and “NTP service” on Kali. A local status does not identify the time source.'));
       const address=chk(w,'v4-ad-02-dc').dcBriefing?.address||state.workspaces.find(m=>m.role==='dc')?.target;
-      if(validWorkbookIPv4(address)){
-        const optional=document.createElement('details');optional.append(el('summary','Optional: set the lab machine clock from the recorded DC'));
-        optional.append(el('p','Use only if you need to change the local clock and trust this DC as its time source. A timeout leaves DC synchronization unconfirmed.'));
-        const command='sudo net time set -S '+address;
-        const copy=el('button','Copy time command','copy-btn');copy.onclick=()=>copyText(command,copy);
-        optional.append(el('pre',command),copy);panel.append(optional);
-      }else panel.append(el('p','Save the assigned DC address in Task 2 to show the optional time command.'));
+      showClockCommand('Optional DC clock sync',validWorkbookIPv4(address)
+        ?'sudo net time set -S '+address:'sudo net time set -S <DC_IP>');
+      panel.append(el('p',validWorkbookIPv4(address)
+        ?'This changes the local clock. Use only when needed and when the recorded DC is a trusted time source.'
+        :'Save the assigned DC address in Task 2 to fill in the placeholder.'));
       body.append(panel);
     }
     if(i.id==='v3-ad-0'){
