@@ -3074,6 +3074,42 @@ function renderChecklist(){
       }
     }
 
+    if(i.id==='v4-ad-02-dc'){
+      const dc=state.workspaces.find(m=>m.role==='dc');
+      const form=el('form',null,'loot-form');
+      const values={};
+      for(const [key,label,initial] of [
+        ['domain','Domain',w.domain],['hostname','DC hostname',dc&&lootBoxLabel(dc)],
+        ['address','Assigned DC address',dc&&dc.target],['source','DC source','Lab briefing']]){
+        const field=el('label',label),input=el('input');
+        input.required=true;input.value=initial||'';values[key]=input;
+        field.append(input);form.append(field);
+      }
+      const store=el('button','Save DC evidence');store.type='submit';form.append(store);
+      form.onsubmit=e=>{
+        e.preventDefault();
+        const v=Object.fromEntries(Object.entries(values).map(([k,input])=>[k,input.value.trim()]));
+        if(Object.values(v).some(value=>!value))return;
+        const line='Domain: '+v.domain+'. DC: '+v.hostname+' ('+v.address+'). DC source: '+v.source+'.';
+        const check=chk(w,i.id),lines=(check.note||'').split('\n');
+        if(!lines.includes(line))putChk(w,i.id,{...check,note:[check.note,line].filter(Boolean).join('\n')});
+        save();renderChecklist();notify('DC details saved in Task 2 evidence.');
+      };
+      body.append(form);
+    }
+    if(i.id==='v3-ade-0'){
+      const panel=el('div',null,'task-sec');
+      const command='timedatectl status';
+      panel.append(el('strong','Local clock status'),el('pre',command));
+      const copy=el('button','Copy clock check','copy-btn');
+      copy.onclick=()=>copyText(command,copy);panel.append(copy);
+      panel.append(el('p','Read “System clock synchronized” and “NTP service” on Kali. Record both in Evidence. A local status does not identify the DC as the time source.'));
+      body.append(panel);
+    }
+    if(i.id==='v3-ad-0'){
+      const record=el('button','Open Loot to record the host and service','copy-btn');
+      record.onclick=()=>setPage('loot');body.append(record);
+    }
     /* A custom card's note is shown open, above the folded sections: the
        OSCP Flow path line is meant to be read at a glance, not unfolded. */
     if(i.note){const np=el('p',null,'flow-path');np.append(hlText(i.note,q));body.append(np)}
@@ -3648,7 +3684,7 @@ function renderChecklist(){
       /* Exam mode: the two lines you actually act on, stated inline so they
          are readable without opening anything. The full Expected output and
          Interpretation stay below, collapsed. */
-      const firstSentence=t=>{const m=String(t||'').match(/^[^.!?]*[.!?]/);
+      const firstSentence=t=>{const m=String(t||'').match(/^.*?[.!?](?=\s|$)/s);
         return (m?m[0]:String(t||'')).trim()};
       if(i.expected){
         const p1=el('p',null,'exam-line');
