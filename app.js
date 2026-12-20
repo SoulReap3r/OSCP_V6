@@ -6444,7 +6444,9 @@ function lootAccountTable(accts,ctx,opt){
   if(!accts.length){wrap.append(el('p',opt.empty||'None yet.','loot-empty'));return wrap}
   const tbl=el('table','','loot-table loot-cred-table');
   const cg=document.createElement('colgroup');
-  for(const w of ['1.9em','18%','','7.6em','24%','6.9em']){const c=document.createElement('col');if(w)c.style.width=w;cg.append(c)}
+  for(const name of ['select','user','secret','scope','results','actions']){
+    const col=document.createElement('col');col.className='loot-col-'+name;cg.append(col);
+  }
   tbl.append(cg);
   const thead=el('thead');const htr=el('tr');
   const allCs=accts.flatMap(a=>a.items.map(x=>x.c));

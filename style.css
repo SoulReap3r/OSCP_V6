@@ -2796,7 +2796,20 @@ html.dark #page-loot{--pwn-text:#d3aaff;--pwn-bg:#30223f}
 #page-loot :is(.loot-probe.is-admin,.loot-win-pwn){color:var(--pwn-text);background:var(--pwn-bg)}
 .loot-works{align-items:center;gap:6px}
 .loot-works .loot-host{white-space:normal;overflow-wrap:anywhere;padding:3px 7px}
-.loot-cred-table td{vertical-align:top}
+.loot-creds{max-width:100%;min-width:0;overflow-x:auto}
+.loot-cred-table{min-width:760px}
+.loot-col-select{width:36px}
+.loot-col-user{width:20%}
+.loot-col-secret{width:32%}
+.loot-col-scope{width:clamp(96px,9vw,144px)}
+.loot-col-actions{width:94px}
+.loot-cred-table :is(td,th){padding:8px clamp(6px,0.8vw,14px)}
+.loot-cred-table td{vertical-align:middle}
+.loot-cred-table .loot-sel-cell{padding-inline:4px;text-align:center}
+.loot-cred-table .loot-acts{text-align:end}
+.loot-cred-table .loot-user-name{white-space:normal;overflow-wrap:anywhere}
+.loot-cred-table .loot-sline{column-gap:8px;row-gap:4px}
+.loot-cred-table .loot-probes{gap:8px;margin-top:6px}
 .loot-probes .loot-via-add{min-height:28px}
 .loot-sline{gap:6px}
 .loot-probe-form{gap:6px}
