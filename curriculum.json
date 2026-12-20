@@ -19686,9 +19686,9 @@
   ],
   "commands": [
    {
-    "cmd": "mkdir -p scans && sudo nmap -p- --min-rate 4000 -Pn $IP -oA scans/alltcp-$IP",
-    "explanation": "Every TCP port on this one host. -oA writes scans/alltcp-$IP.nmap, .xml and .gnmap in one run — import the .xml with the button at the foot of the Services panel to tick the ports",
-    "note": "Use -oA, not -oN. -oN writes human-readable text and renaming it .xml does not make it XML — the importer will reject it."
+    "cmd": "mkdir -p scans && sudo nmap -p- --min-rate 4000 -Pn $IP -oX scans/alltcp-$IP.xml",
+    "explanation": "Save the results as Nmap XML. In the Services panel, import scans/alltcp-$IP.xml to fill in the open ports.",
+    "note": "The filename includes the target IP so each host has its own XML report."
    },
    {
     "cmd": "nmap -sCV -Pn -p <PORTS> $IP -oA scans/targeted-$IP",
