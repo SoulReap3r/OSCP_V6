@@ -6411,10 +6411,16 @@ function lootSecretControls(c){
   group.append(value,show,copy);return group;
 }
 function lootWinsList(wins){
-  const box=el('div',null,'loot-wins');
+  const table=el('table',null,'loot-table loot-wins');
+  table.setAttribute('aria-label','Pwn3d! results');
+  const headings=table.createTHead().insertRow();
+  for(const title of ['Account','Works on']){
+    const cell=el('th',title);cell.scope='col';headings.append(cell);
+  }
+  const body=table.createTBody();
   for(const a of wins){
     const p=a.primary.c;
-    const r=el('div',null,'loot-win');
+    const r=body.insertRow();r.className='loot-win';
     const nm=el('button',(p.domain&&a.scope!=='local'?p.domain+'\\':'')+lootBareUser(a.user),'loot-win-user');
     nm.title='Show the full row';
     nm.onclick=()=>{
@@ -6423,14 +6429,18 @@ function lootWinsList(wins){
       let d=tr.closest('details');while(d){d.open=true;d=d.parentElement&&d.parentElement.closest('details')}
       tr.scrollIntoView({block:'center'});tr.classList.add('loot-flash');setTimeout(()=>tr.classList.remove('loot-flash'),1600);
     };
-    r.append(nm);
+    r.insertCell().append(nm);
+    const results=el('div',null,'loot-win-results');
+    r.insertCell().append(results);
     for(const [host,protocols] of a.admin){
       const label=[host,...protocols].join(' · ');
-      r.append(el('span',label,'loot-win-pwn'));
+      results.append(el('span',label+' · Pwn3d!','loot-win-pwn'));
     }
-    box.append(r);
+    for(const [host,protocols] of a.valid){
+      results.append(el('span',[host,...protocols].join(' · '),'loot-host'));
+    }
   }
-  return box;
+  return table;
 }
 
 /* account rows; the header box ticks every secret in the table */
