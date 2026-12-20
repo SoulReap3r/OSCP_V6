@@ -2341,6 +2341,7 @@ html,body{overflow-x:clip} /* not hidden: that makes body a scroll container and
 .flow-memo-text{font-family:'JetBrains Mono',monospace;font-size:.84em;margin-top:4px;line-height:1.6}
 
 /* ── Loot: split by group, flag grid ─────────────────────────────────── */
+#page-loot{--gutter:var(--s6)}
 .loot-hero{padding-bottom:var(--s3)}
 .loot-score{display:flex;flex-wrap:wrap;align-items:baseline;gap:var(--s2) var(--s4);margin:0 0 var(--s4);padding:var(--s3) var(--s4);border:1px solid var(--line);border-radius:var(--r-md);background:var(--s-1)}
 .loot-score-part{font-size:var(--fs-sm);color:var(--tx-2)}

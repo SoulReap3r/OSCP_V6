@@ -6335,7 +6335,7 @@ function lootRenderList(list,bulk,order){
   /* ⚡ wins: a summary on top in both views; the full rows stay in their sections */
   const wins=lootSort(all.filter(a=>a.status==='pwn3d'&&!a.unresolved&&lootMatch(a,a.items)));
   const ws=lootSection('wins',`⚡ Admin / Pwn3d! wins (${wins.length})`,true,'loot-cat loot-cat-wins');
-  ws.append(wins.length?lootWinsList(wins):el('p','No Pwn3d! yet. An account lands here when nxc prints (Pwn3d!) for it: import an nxc_plus run in Next Moves, or "+ login" with admin on its row.','loot-empty'));
+  ws.append(wins.length?lootWinsList(wins):el('p','No results marked Pwn3d! yet. Choose “Record login result” on an account row to record the box, protocol and observed result.','loot-empty'));
   list.append(ws);
 
   if(lootView()==='box'){
@@ -6810,8 +6810,8 @@ function lootCredRow(items,acct,ctx){
       chip.append(x);chips.push(chip);
     });
   });
-  /* Next Moves (Paths on): the logins this cred is known to have, and "+ login" to record one by hand */
-  if(pathsEnabled()){
+  /* Recorded login evidence belongs to Loot in either view. */
+  {
     const good=[],bad=[];
     for(const {c} of items){
       const ps=c.probes||[];
@@ -6860,16 +6860,20 @@ function lootCredRow(items,acct,ctx){
     };
     wbox.append(add);
   }
-  if(pathsEnabled()){
+  {
     const pr=el('div',null,'loot-probes');
-    const add=el('button','+ login','loot-probe-add');add.title='Record a login that works: box, protocol, admin';
+    const add=el('button','Record login result','loot-probe-add');add.title='Record a login that works: box, protocol, admin';
     add.onclick=ev=>{ev.stopPropagation();
       const f=el('div',null,'loot-probe-form');
       const bx=document.createElement('select');state.workspaces.forEach(w=>{const o=el('option',w.name);o.value=w.name;bx.append(o)});
-      const pp=document.createElement('select');['smb','winrm','mssql','rdp','ssh','wmi','ldap'].forEach(v=>{const o=el('option',v);o.value=v;pp.append(o)});
+      bx.value=current().name;bx.setAttribute('aria-label','Box');
+      const secret=document.createElement('select');secret.setAttribute('aria-label','Credential used');
+      items.forEach(({c},index)=>{const o=el('option',String(index+1)+' · '+lootKindLabel(c));o.value=String(index);secret.append(o)});
+      if(items.length>1)f.append(secret);
+      const pp=document.createElement('select');pp.setAttribute('aria-label','Protocol');['smb','winrm','mssql','rdp','ssh','wmi','ldap'].forEach(v=>{const o=el('option',v);o.value=v;pp.append(o)});
       const ad=document.createElement('input');ad.type='checkbox';const al=el('label',' admin (Pwn3d!)','loot-probe-admin');al.prepend(ad);
       const ok=el('button','Add','copy-btn');
-      ok.onclick=()=>{for(const {c} of items)addProbe(c,{host:bx.value,proto:pp.value,result:ad.checked?'admin':'login',src:'manual'});save();renderAll()};
+      ok.onclick=()=>{addProbe(items[Number(secret.value)].c,{host:bx.value,proto:pp.value,result:ad.checked?'admin':'login',src:'manual'});save();renderAll()};
       f.append(bx,pp,al,ok);add.replaceWith(f);
     };
     pr.append(add);wtd.append(pr);
