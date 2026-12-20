@@ -3081,7 +3081,7 @@ function renderChecklist(){
       const check=chk(w,i.id), prior=check.dcBriefing;
       const dc=state.workspaces.find(m=>m.id===prior?.workspaceId)||state.workspaces.find(m=>m.role==='dc');
       const form=el('form',null,'loot-form'), values={};
-      const feedback=el('p',prior?'Recorded in Task 2 evidence and Workbook: '+prior.hostname+' · '+prior.address+' · '+prior.source:'','dc-record-status');
+      const feedback=el('p',prior?'Recorded in Task 2 evidence and Workbook: '+prior.hostname+' · '+prior.address+' · '+prior.domain+' · '+prior.source:'','dc-record-status');
       feedback.setAttribute('role','status');
       for(const [key,label,initial] of [
         ['domain','Domain',prior?.domain||w.domain||dc?.domain],['hostname','DC hostname',prior?.hostname||(dc&&lootBoxLabel(dc))],
@@ -3103,13 +3103,14 @@ function renderChecklist(){
           feedback.textContent='The name and address conflict with existing workbook details. Check them in Workbook before saving.';return;
         }
         const target=matches[0]||fresh(v.hostname);
-        if(!matches.length)state.workspaces.push(target);
+        if(!matches.length){target.attacker=w.attacker||'';state.workspaces.push(target)}
         if(!target.target){ensureMachineFields(target);target.ifaces.find(f=>f.primary).ip=v.address;target.target=v.address}
         target.role='dc';target.domain=v.domain.toLowerCase();
         const line='Domain: '+v.domain+'. DC: '+v.hostname+' ('+v.address+'). DC source: '+v.source+'.';
         const latest=chk(w,i.id),lines=(latest.note||'').split('\n');
         putChk(w,i.id,{...latest,dcBriefing:{...v,workspaceId:target.id},note:lines.includes(line)?latest.note:[latest.note,line].filter(Boolean).join('\n')});
-        save();fields();renderChecklist();notify('DC recorded in Workbook and Task 2 evidence.');
+        state.active=state.workspaces.indexOf(target);
+        save();fields();notify('Saved DC evidence. Current workspace: '+target.name+' · '+target.target+' · '+target.domain);
       };
       body.append(form,feedback);
     }
