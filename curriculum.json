@@ -19776,40 +19776,40 @@
   "phase": "AD Set: 1 Breach",
   "step": 2,
   "env": "kali",
-  "title": "Identify the domain and the domain controller",
-  "objective": "Learn the domain name (FQDN and NetBIOS), the DC hostname, and which assigned IP is the DC.",
-  "description": "Everything downstream — Kerberos, LDAP base DNs, BloodHound — needs the real domain name and the DC address. An unauthenticated SMB probe usually gives you all of it for free.",
+  "title": "Record the domain name and DC",
+  "objective": "Record the domain name, the domain controller’s hostname and its assigned IP. Include the source of each fact.",
+  "description": "If the briefing identifies the DC, copy its hostname and address into the workbook and mark its role as AD · DC. A domain name reported by a member server can complete the record.",
   "prereqs": [
    {
-    "text": "At least one open port recorded for this machine",
-    "need": "scan"
+    "text": "At least one assigned target IP entered in the workbook",
+    "need": "target"
    }
   ],
   "commands": [
    {
     "cmd": "nxc smb $ALL_IPS",
-    "explanation": "No credential needed: the SMB banner returns hostname, domain and signing state for every assigned IP at once - the one that says (name:DC01) is your DC. $ALL_IPS expands to the AD set's IPs, so nothing outside scope is touched"
+    "explanation": "If the domain name is missing, the domain field in a member server’s banner can supply it. The name field identifies the responding host."
    }
   ],
-  "expected": "A banner line such as: SMB  $IP  445  DC01  [*] Windows Server 2022 Build 20348 (name:DC01) (domain:corp.local) (signing:True) (SMBv1:False)",
-  "interpretation": "name: is the hostname, domain: is the AD domain. A host advertising Kerberos (88) and LDAP (389) and requiring SMB signing is the domain controller. WinRM (5985) is NOT a requirement for a domain controller — it is merely common in labs, so do not use its presence or absence to decide. Put the domain into the workspace Domain field and mark the DC host Role = AD · DC: every command below then fills in the real values instead of placeholders.",
+  "expected": "Example evidence from OSCP B: Domain: oscp.exam (MS01 banner). DC: DC01, 10.10.178.146 (lab briefing).",
+  "interpretation": "Use the values from your own assignment. A briefing identifies the assigned DC. Record reachability separately only if you observed it.",
   "decision": [
    {
     "set": "done_find",
-    "when": "Domain name found in any banner (domain:...). Put it in the DOMAIN field now, mark the DC host Role = AD · DC if it answered. Record it in Evidence, then: Resolve names and sync time.",
+    "when": "Domain, DC hostname and assigned IP recorded with their sources. A DC identified in the briefing counts even if it has not answered.",
     "next": "v3-ade-0"
    },
    {
     "set": "review",
-    "when": "A member server gave the domain but the DC is in a subnet that does not answer yet. Record the domain anyway, work the reachable hosts, and return to the DC after a pivot."
+    "when": "Only part of the record is known. Save what you have and note the missing field."
    },
    {
     "set": "blocked",
-    "when": "SMB returns hostnames but no domain, or nothing answers the null probe - a standalone host, or signing blocking it. Come back after a foothold, a credential or a tunnel."
+    "when": "No source is available for the missing information. Record which source you still need."
    },
    {
     "set": "done_none",
-    "when": "Everything on this card was tried and the host gives nothing back. COMPLETE."
+    "when": "The available sources yielded no domain or DC information. Record the sources checked."
    }
   ],
   "alternatives": [
