@@ -19838,9 +19838,9 @@
   "phase": "AD Set: 1 Breach",
   "step": 3,
   "env": "kali",
-  "title": "Resolve names and sync time",
-  "objective": "Make Kerberos usable: the DC resolvable by name, and your clock inside the DC's tolerance.",
-  "description": "Kerberos authenticates to service names, not IPs, and refuses tickets when clocks drift more than five minutes. Both failures look like mysterious auth errors later, so fix them now.",
+  "title": "Record DC name resolution and time status",
+  "objective": "Record name resolution and clock synchronization separately when you have evidence for them.",
+  "description": "The workbook label can include an IP number or description. Use the hostname from the briefing in your notes.",
   "prereqs": [
    {
     "text": "Domain name known (step 2)",
@@ -19862,21 +19862,20 @@
     "note": "rdate and ntpdate are not installed on current Kali and have no apt candidate. samba's net is present and does the same job. Turning systemd time sync off first stops it immediately pulling your clock back to real time and re-breaking Kerberos."
    }
   ],
-  "expected": "The /etc/hosts line echoed back, and a time value returned by the sync command. `nslookup $DC_HOST.domain.local` or a plain `ping $DC_HOST` should then resolve.",
-  "interpretation": "If Kerberos tools later return KRB_AP_ERR_SKEW your clock has drifted again — re-run the sync. KDC_ERR_S_PRINCIPAL_UNKNOWN or a name that will not resolve usually means the /etc/hosts entry is missing or misspelled. NTLM-based commands (most nxc usage) work without either fix, which is why this step is easy to skip and then painful.",
+  "expected": "A name may resolve even when the DC does not respond.",
+  "interpretation": "An address from the briefing establishes identity. A timeout leaves the time check unverified.",
   "decision": [
    {
     "set": "done",
-    "when": "DC resolves by name and the clock is synced. Record it in Evidence, then: Validate the starting credential."
+    "when": "Name resolution and synchronization were independently confirmed."
    },
    {
     "set": "blocked",
-    "when": "Time sync refused and Kerberos tooling returns skew errors. Note what is missing, and come back when you have it."
+    "when": "A direct check timed out. Record what was observed and leave synchronization unverified."
    },
    {
-    "set": "done_none",
-    "when": "Everything on this card was tried and the host gives nothing back. COMPLETE.",
-    "next": "v3-ad-0"
+    "set": "na",
+    "when": "Direct DC checks have not been performed and are outside the current walkthrough."
    }
   ],
   "alternatives": [
@@ -19928,7 +19927,12 @@
   "scope": "domain",
   "kind": "check",
   "priority": 3,
-  "seeAlso": null
+  "seeAlso": null,
+  "evidenceOnly": true,
+  "note": "If the DC time check timed out, mark this card Blocked and record the timeout. Leave your system clock settings unchanged for this card.",
+  "conditional": {
+   "when": "you have a direct DC observation to record, including a timeout."
+  }
  },
  {
   "id": "v3-ad-0",
@@ -20022,7 +20026,9 @@
   "scope": "domain",
   "kind": "check",
   "priority": 4,
-  "seeAlso": null
+  "seeAlso": null,
+  "evidenceOnly": true,
+  "note": "If the member server already accepted the account, record that host and service and mark this card complete. Direct DC authentication remains unverified."
  },
  {
   "id": "v4-ad-05-hosts",

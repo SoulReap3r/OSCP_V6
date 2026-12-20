@@ -3064,7 +3064,7 @@ function renderChecklist(){
       if(badges.childNodes.length)body.append(badges);
       /* Domain takeover tell - the line that says whether this box or this
          credential is the way to the DC. Both modes: it is the decision. */
-      const tell=tellApplies(i,w)?takeoverTell(w):null;
+      const tell=!i.evidenceOnly&&tellApplies(i,w)?takeoverTell(w):null;
       if(tell){
         const t=el('div',null,'dc-tell dc-tell-'+tell.kind);
         t.append(el('strong',tell.lead+' '),document.createTextNode(tell.text));
@@ -3477,7 +3477,7 @@ function renderChecklist(){
       return cmdBlock;
     };
 
-    if((i.commands&&i.commands.length>0)||customCmds.length){
+    if(!i.evidenceOnly&&((i.commands&&i.commands.length>0)||customCmds.length)){
       const details=document.createElement('details');
       details.className='commands-section';
       // Remember open/closed per task so switching pages/machines keeps it as left
@@ -3738,7 +3738,7 @@ function renderChecklist(){
        alternatives. The post-exploitation cards use it - there the list is
        not five ways to do one thing but the five things to do, in order. */
     const wf=!!i.workflow;
-    if(Array.isArray(i.alternatives)&&i.alternatives.length&&!wf&&(!examMode||lootPhase)){
+    if(!i.evidenceOnly&&Array.isArray(i.alternatives)&&i.alternatives.length&&!wf&&(!examMode||lootPhase)){
       const alt=document.createElement('details');
       // Collapsed, never hidden: exam mode previously removed alternatives
       // outright, which is the opposite of useful when the primary fails.
