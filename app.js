@@ -3117,8 +3117,36 @@ function renderChecklist(){
       body.append(form,feedback);
     }
     if(i.id==='v3-ad-0'){
-      const record=el('button','Open Loot to record the host and service','copy-btn');
-      record.onclick=()=>setPage('loot');body.append(record);
+      const form=el('form',null,'loot-form');
+      const host=el('select'),service=el('input'),result=el('select');
+      state.workspaces.forEach((machine,index)=>{
+        const option=el('option',[machine.name,machine.target].filter(Boolean).join(' · '));
+        option.value=String(index);host.append(option);
+      });
+      host.value=String(state.active);
+      service.required=true;service.placeholder='Service observed';
+      for(const label of ['Accepted','Rejected','No response']){
+        const option=el('option',label);result.append(option);
+      }
+      result.prepend(el('option','Choose result'));result.options[0].value='';result.value='';result.required=true;
+      for(const [label,control] of [['Observed host',host],['Service',service],['Result',result]]){
+        const field=el('label',label);control.setAttribute('aria-label',label);field.append(control);form.append(field);
+      }
+      const record=el('button','Save result');record.type='submit';form.append(record);
+      const feedback=el('p');feedback.setAttribute('role','status');
+      const last=chk(w,i.id).lastLoginObservation;
+      if(last)feedback.textContent='Recorded in Task 4 evidence. '+last;
+      form.onsubmit=e=>{
+        e.preventDefault();
+        const machine=state.workspaces[Number(host.value)], observedService=service.value.trim();
+        if(!machine||!observedService)return;
+        const observation=[machine.name,machine.target,observedService,result.value].filter(Boolean).join(' · ');
+        const check=chk(w,i.id), lines=(check.note||'').split('\n');
+        putChk(w,i.id,{...check,lastLoginObservation:observation,
+          note:lines.includes(observation)?check.note:[check.note,observation].filter(Boolean).join('\n')});
+        save();renderChecklist();
+      };
+      body.append(form,feedback);
     }
     /* A custom card's note is shown open, above the folded sections: the
        OSCP Flow path line is meant to be read at a glance, not unfolded. */

@@ -19973,7 +19973,7 @@
   "decision": [
    {
     "set": "done_find",
-    "when": "An assigned host accepted the domain account. Record the host and service in Loot."
+    "when": "An assigned host accepted the domain account. Use Save result on this card to record the host and service."
    },
    {
     "set": "blocked",
