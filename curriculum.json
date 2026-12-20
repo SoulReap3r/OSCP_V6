@@ -19936,8 +19936,8 @@
   "step": 4,
   "env": "kali",
   "title": "Validate the starting credential",
-  "objective": "Prove the handed credential actually authenticates to the domain, before building anything on top of it.",
-  "description": "Set the credential as the active cred in Loot first — every command on every card then fills it in automatically. Validate against the DC, because a domain credential that works anywhere works there.",
+  "objective": "Record where the supplied domain account was accepted and which service reported the result.",
+  "description": "The briefing identifies the DC. Its address alone does not establish reachability. A successful sign-in already observed on an assigned member server is sufficient evidence for this card.",
   "prereqs": [
    {
     "text": "Starting credential saved in Loot and set active",
@@ -19946,41 +19946,32 @@
    {
     "text": "Domain name known (step 2)",
     "need": "domain"
-   },
-   {
-    "text": "DC identified (step 2)",
-    "need": "dc"
    }
   ],
   "commands": [
    {
     "cmd": "nxc smb $DC_IP -u user -p 'password' -d domain.local",
-    "explanation": "The single authoritative check that this credential is valid in the domain"
+    "explanation": "Optional direct DC check. If you already have a successful result on a member server, record that host and service."
    },
    {
     "cmd": "bloodhound-python -u '<USER>' -p '<PASS>' -d '<DOMAIN>' -ns $DC_IP -c All --zip",
     "explanation": "As soon as the given credential validates: collect BloodHound now and let it run while you work the foothold. Import the zip, mark the user Owned, look at Shortest Paths from Owned Principals - the paths in 6 Spray & Paths start from this data"
    }
   ],
-  "expected": "SMB  $DC_IP  445  DC01  [+] domain.local\\user:password — the [+] is the whole result. \"(Pwn3d!)\" additionally means that account is a local admin on that host.",
-  "interpretation": "A [+] means valid. STATUS_LOGON_FAILURE means the credential is wrong — re-read it for transcription errors before assuming it is dead. STATUS_ACCOUNT_LOCKED_OUT means stop: do not spray or retry, you will keep it locked. STATUS_PASSWORD_MUST_CHANGE means the credential is genuine but needs resetting (smbpasswd -r $DC_IP -U user). STATUS_NOT_SUPPORTED usually means NTLM is disabled and you must authenticate with Kerberos instead. Note the distinction that matters all the way down this workflow: a tool erroring is not the same as a tool working and finding nothing.",
+  "expected": "Example: MS01 accepted the domain account over SMB. Direct DC authentication remains unverified.",
+  "interpretation": "Record the host, service, and observed outcome. A timeout or silence gives no authentication verdict. An explicit rejection applies to that attempt.",
   "decision": [
    {
     "set": "done_find",
-    "when": "Successful result recorded in Loot. Use Evidence for any additional context."
+    "when": "An assigned host accepted the domain account. Record the host and service in Loot."
    },
    {
     "set": "blocked",
-    "when": "Account locked out, or must-change-password blocks use."
+    "when": "Only a timeout, silence, or an account restriction was observed. Record the exact result; leave successful authentication unconfirmed."
    },
    {
     "set": "review",
-    "when": "Credential rejected — verify the exact string, the domain, and whether it is a local rather than domain account. Come back after a foothold, a credential or a tunnel."
-   },
-   {
-    "set": "done_none",
-    "when": "Everything on this card was tried and the host gives nothing back. COMPLETE.",
-    "next": "v4-ad-05-hosts"
+    "when": "The service explicitly rejected the sign-in. Record the host, service and reported error."
    }
   ],
   "alternatives": [
