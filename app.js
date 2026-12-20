@@ -6132,9 +6132,10 @@ function renderLoot(){
     if(!cUser.value.trim()&&!cSecret.value.trim())return;
     const c={user:cUser.value.trim(),secret:cSecret.value.trim(),kind:cKind.value,machine:cMachine.value.trim(),source:cMachine.value.trim(),works:cWorks.value.trim(),via:cVia.value.trim(),time:new Date().toISOString()};
     c.scope=autoScope(c);L.creds.push(c);
+    lsState.add=false;try{localStorage.setItem(LS_KEY,JSON.stringify(lsState))}catch(e){}
     save();renderAll();
   };
-  const addSec=lootSec('add','+ Add a credential by hand',false,'loot-add');
+  const addSec=lootSec('add','Add credential',!L.creds.length,'loot-add');
   addSec.append(cForm);
   body.append(addSec);
 
@@ -6334,9 +6335,10 @@ function lootRenderList(list,bulk,order){
   }
   /* ⚡ wins: a summary on top in both views; the full rows stay in their sections */
   const wins=lootSort(all.filter(a=>a.status==='pwn3d'&&!a.unresolved&&lootMatch(a,a.items)));
-  const ws=lootSection('wins',`⚡ Admin / Pwn3d! wins (${wins.length})`,true,'loot-cat loot-cat-wins');
-  ws.append(wins.length?lootWinsList(wins):el('p','No results marked Pwn3d! yet. Choose “Mark Pwn3d!” under Works on, then confirm the box and protocol.','loot-empty'));
-  list.append(ws);
+  if(wins.length){
+    const ws=lootSection('wins',`Pwn3d! results (${wins.length})`,true,'loot-cat loot-cat-wins');
+    ws.append(lootWinsList(wins));list.append(ws);
+  }
 
   if(lootView()==='box'){
     const byBox=new Map();
@@ -6357,17 +6359,18 @@ function lootRenderList(list,bulk,order){
     const crack=[];
     for(const a of lootSort(all.filter(a=>!a.unresolved)))for(const it of a.crack)if(lootMatch(a,[it]))crack.push({a,it});
     const unres=all.filter(a=>a.unresolved&&lootMatch(a,a.items));
-    const s1=lootSection('cat-local',`🔑 Local accounts · spray with --local-auth (${loc.length})`,true,'loot-cat loot-cat-local');
+    const s1=lootSection('cat-local',`🔑 Local accounts (${loc.length})`,true,'loot-cat loot-cat-local');
     s1.append(lootAccountTable(loc,ctx,{empty:lootFiltered()?'No local account matches the filter.':'No local accounts yet. A SAM dump (nxc --sam, secretsdump, lsadump::sam) lands here.'}));
-    const s2=lootSection('cat-domain',`🌐 Domain accounts · spray at the DC, no --local-auth (${dom.length})`,true,'loot-cat loot-cat-domain');
+    const s2=lootSection('cat-domain',`🌐 Domain accounts (${dom.length})`,true,'loot-cat loot-cat-domain');
     s2.append(lootAccountTable(dom,ctx,{empty:lootFiltered()?'No domain account matches the filter.':'No domain accounts with a usable secret yet.'}));
-    list.append(s1,s2);
-    if(all.some(a=>a.crack.length)){
+    if(loc.length)list.append(s1);
+    if(dom.length)list.append(s2);
+    if(crack.length){
       const s3=lootSection('cat-crack',`🔥 Crack-only · DCC2 / Kerberos / NetNTLMv2 - crack first, cannot spray or pass (${crack.length})`,true,'loot-cat loot-cat-crack');
       s3.append(lootCrackTable(crack,ctx));
       list.append(s3);
     }
-    if(all.some(a=>a.unresolved)){
+    if(unres.length){
       const s4=lootSection('cat-unres',`❓ Unresolved · whose secret is this? (${unres.length})`,true,'loot-cat loot-cat-unres');
       s4.append(lootAccountTable(unres,ctx,{empty:'Nothing unresolved matches the filter.'}));
       list.append(s4);
@@ -6392,6 +6395,21 @@ function lootRenderList(list,bulk,order){
 
 /* the ⚡ summary: one line per Pwn3d! account - where it is admin, where it is
    only a login. The name jumps to the account's full row. */
+function lootSecretControls(c){
+  const group=el('span',null,'loot-secret-controls');
+  const value=el('span','••••••','loot-secret');
+  const show=el('button','Reveal','copy-btn');
+  show.setAttribute('aria-pressed','false');
+  show.onclick=()=>{
+    const visible=show.getAttribute('aria-pressed')==='false';
+    value.textContent=visible?(lootShownSecret(c)||'—'):'••••••';
+    show.textContent=visible?'Hide':'Reveal';
+    show.setAttribute('aria-pressed',String(visible));
+  };
+  const copy=el('button','Copy','copy-btn');
+  copy.onclick=()=>copyText(c.secret||'',copy);
+  group.append(value,show,copy);return group;
+}
 function lootWinsList(wins){
   const L=loot();
   const box=el('div',null,'loot-wins');
@@ -6409,9 +6427,7 @@ function lootWinsList(wins){
       let d=tr.closest('details');while(d){d.open=true;d=d.parentElement&&d.parentElement.closest('details')}
       tr.scrollIntoView({block:'center'});tr.classList.add('loot-flash');setTimeout(()=>tr.classList.remove('loot-flash'),1600);
     };
-    const sh=lootShownSecret(p);
-    const sec=el('span',sh.length>18?sh.slice(0,8)+'…'+sh.slice(-6):sh,'loot-secret loot-win-secret');
-    sec.title=(p.secret||'')+'\nClick to copy';sec.onclick=()=>copyText(p.secret||'',sec);
+    const sec=lootSecretControls(p);
     r.append(star,nm,el('span',a.scope,'loot-scope-tag'),el('span',lootKindLabel(p),'loot-kind '+credKind(p)),sec);
     r.append(el('span','Pwn3d! '+[...a.admin].map(([b,ps])=>b+(ps.size?' ('+[...ps].join(', ')+')':'')).join(' · '),'loot-win-pwn'));
     if(a.valid.size)r.append(el('span','valid on '+[...a.valid.keys()].join(', '),'loot-win-valid'));
@@ -6485,7 +6501,7 @@ function lootCrackTable(list,ctx){
     const leaf=pui&&pui.leafFor({user:c.user,scope:lootScope(c),domain:c.domain||'',kind:credKind(c)});
     if(leaf)utd.prepend(lootPathsMark({...leaf,crackFirst:true}));
     const htd=el('td');
-    const sp=el('span',lootShownSecret(c)||'—','loot-secret');sp.title=(c.secret||'')+'\nClick to copy';sp.onclick=()=>copyText(c.secret||'',sp);
+    const sp=lootSecretControls(c);
     htd.append(sp);
     const ci=lootCrackInfo(c);
     const ktd=el('td');ktd.append(el('span',lootKindLabel(c),'loot-kind '+credKind(c)));
@@ -6750,9 +6766,7 @@ function lootCredRow(items,acct,ctx){
     const star=el('button',c.active?'★':'☆','loot-star'+(c.active?' on':''));
     star.title=c.active?'Active cred — commands use this one':'Set as the cred commands use';
     star.onclick=()=>{const was=c.active;L.creds.forEach(x=>x.active=false);c.active=!was;save();renderAll()};
-    const sp=el('span',lootShownSecret(c)||'—','loot-secret');
-    sp.title=(c.secret||'')+'\nClick to copy'+(lootShownSecret(c)!==(c.secret||'').trim()?' (full LM:NT pair)':'');
-    sp.onclick=()=>copyText(c.secret||'',sp);
+    const sp=lootSecretControls(c);
     let kind;
     if(credGroup(c)==='unknown'){
       kind=el('select',null,'loot-kind-set');kind.title='No type yet - pick one so Active cred can group this cred';
@@ -6800,10 +6814,15 @@ function lootCredRow(items,acct,ctx){
   const chips=[];
   const valid=state.workspaces.filter(m=>getCredVal(cw,m.name||m.target)==='valid'||getCredVal(cw,m.target)==='valid').map(m=>m.name);
   const hosts=[...new Set([(cw.works&&cw.works!=='unknown')?cw.works:'',...valid].filter(Boolean))];
+  const viaFor=(host,proto)=>host===cw.works?lootVias(cw).find(v=>
+    v.toLowerCase().split(/\s+/)[0]===String(proto).toLowerCase()):null;
+  const hostFor=p=>state.workspaces.find(w=>w.target===p.host||w.name===p.host)?.name||p.hostname||p.host;
+  const observed=items.flatMap(({c})=>(c.probes||[]).filter(p=>p.result!=='fail'));
   hosts.forEach(h=>{
     const vias=h===cw.works?lootVias(cw):[];
-    if(!vias.length){chips.push(el('span',h,'loot-host'));return}
+    if(!vias.length){if(!observed.some(p=>hostFor(p)===h))chips.push(el('span',h,'loot-host'));return}
     vias.forEach(v=>{
+      if(observed.some(p=>hostFor(p)===h&&viaFor(h,p.proto)===v))return;
       const chip=el('span',h+' · '+v,'loot-host loot-host-via');
       const x=el('button','×','loot-via-x');x.title='Remove '+v;
       x.onclick=e=>{e.stopPropagation();lootRemoveVia(cw,v)};
@@ -6816,7 +6835,7 @@ function lootCredRow(items,acct,ctx){
     for(const {c} of items){
       const ps=c.probes||[];
       for(const p of ps.filter(q=>q.result!=='fail')){
-        const chip=el('span',`${p.hostname||p.host} · ${p.proto}${p.result==='admin'?' ★':''}`,'loot-host loot-probe'+(p.result==='admin'?' is-admin':''));
+        const chip=el('span',`${hostFor(p)} · ${viaFor(hostFor(p),p.proto)||p.proto}${p.result==='admin'?' · Pwn3d!':''}`,'loot-host loot-probe'+(p.result==='admin'?' is-admin':''));
         chip.title=`${p.result} on ${p.proto} at ${p.host}${p.hostname&&p.hostname!==p.host?' ('+p.hostname+')':''} - ${p.src||'manual'}`;
         const x=el('button','×','loot-via-x');x.title='Forget this login';
         x.onclick=e=>{e.stopPropagation();c.probes=c.probes.filter(q=>q!==p);save();renderAll()};
@@ -6849,6 +6868,7 @@ function lootCredRow(items,acct,ctx){
     };
     wbox.append(more);
   }
+  const controls=el('div',null,'loot-probes');wtd.append(controls);
   if(cw.works&&cw.works!=='unknown'){
     const add=document.createElement('select');add.className='loot-via-add';add.title='Also works over…';
     const o0=el('option','+ protocol');o0.value='';add.append(o0);
@@ -6858,13 +6878,12 @@ function lootCredRow(items,acct,ctx){
       if(add.value==='__other'){const v=prompt('Service / port this credential also works on:');lootAddVia(cw,v);add.value='';return}
       lootAddVia(cw,add.value);
     };
-    wbox.append(add);
+    controls.append(add);
   }
   {
-    const pr=el('div',null,'loot-probes');
-    const add=el('button','Record login result','loot-probe-add');add.title='Record a login that works: box, protocol, admin';
-    const mark=el('button','Mark Pwn3d!','loot-probe-mark');
-    const openResult=(ev,pwned)=>{ev.stopPropagation();
+    const pr=el('div');
+    const add=el('button','Mark result','loot-probe-add');
+    add.onclick=ev=>{ev.stopPropagation();
       const f=el('div',null,'loot-probe-form');
       const bx=document.createElement('select');state.workspaces.forEach(w=>{const o=el('option',w.name);o.value=w.name;bx.append(o)});
       bx.value=current().name;bx.setAttribute('aria-label','Box');
@@ -6872,14 +6891,13 @@ function lootCredRow(items,acct,ctx){
       items.forEach(({c},index)=>{const o=el('option',String(index+1)+' · '+lootKindLabel(c));o.value=String(index);secret.append(o)});
       if(items.length>1)f.append(secret);
       const pp=document.createElement('select');pp.setAttribute('aria-label','Protocol');['smb','winrm','mssql','rdp','ssh','wmi','ldap'].forEach(v=>{const o=el('option',v);o.value=v;pp.append(o)});
-      const ad=document.createElement('input');ad.type='checkbox';ad.checked=pwned;const al=el('label',' Pwn3d! observed','loot-probe-admin');al.prepend(ad);
+      const ad=document.createElement('input');ad.type='checkbox';const al=el('label',' Pwn3d! observed','loot-probe-admin');al.prepend(ad);
       const ok=el('button','Save result','copy-btn');
       ok.onclick=()=>{addProbe(items[Number(secret.value)].c,{host:bx.value,proto:pp.value,result:ad.checked?'admin':'login',src:'manual'});save();renderAll()};
-      const cancel=el('button','Cancel','copy-btn');cancel.onclick=()=>pr.replaceChildren(mark,add);
+      const cancel=el('button','Cancel','copy-btn');cancel.onclick=()=>pr.replaceChildren(add);
       f.append(bx,pp,al,ok,cancel);pr.replaceChildren(f);bx.focus();
     };
-    mark.onclick=e=>openResult(e,true);add.onclick=e=>openResult(e,false);
-    pr.append(mark,add);wtd.append(pr);
+    pr.append(add);controls.prepend(pr);
   }
   tr.append(wtd);
 

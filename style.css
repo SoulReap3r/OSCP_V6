@@ -2790,6 +2790,16 @@ tr.loot-flash td{animation:loot-flash 1.6s ease-out}
 .loot-bulk-bar>button,.loot-bulk-bar>select{min-height:32px;padding:4px 12px;flex:0 0 auto}
 .loot-bulk-bar select{width:auto;max-width:100%;min-width:0}
 .loot-probes{display:flex;align-items:center;flex-wrap:wrap;gap:6px;margin-top:4px}
-.loot-probe-mark,.loot-probe-add{min-height:28px;padding:3px 8px;font-size:var(--fs-xs);border:1px solid var(--line-strong);border-radius:var(--r-sm)}
-.loot-probe-mark{color:var(--brand);border-color:var(--brand)}
+.loot-probe-add{min-height:28px;padding:3px 8px;font-size:var(--fs-xs);border:1px solid var(--line-strong);border-radius:var(--r-sm)}
+#page-loot{--pwn-text:#6936a0;--pwn-bg:#f2eafa}
+html.dark #page-loot{--pwn-text:#d3aaff;--pwn-bg:#30223f}
+#page-loot :is(.loot-probe.is-admin,.loot-win-pwn){color:var(--pwn-text);background:var(--pwn-bg)}
+.loot-works{align-items:center;gap:6px}
+.loot-works .loot-host{white-space:normal;overflow-wrap:anywhere;padding:3px 7px}
+.loot-cred-table td{vertical-align:top}
+.loot-probes .loot-via-add{min-height:28px}
+.loot-sline{gap:6px}
 .loot-probe-form{gap:6px}
+
+.loot-secret-controls{display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap;min-width:0;max-width:100%}
+.loot-secret-controls .loot-secret{flex:none;max-width:100%;overflow-wrap:anywhere}
