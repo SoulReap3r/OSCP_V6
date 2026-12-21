@@ -192,7 +192,7 @@ with atlas(960, 1200) as (page, js, qsa, texts, attrs, errors):
     rows = js("""const c=document.querySelector('.task-card[data-id="v3-wpe-0"]');
         return c?[...c.querySelectorAll('.leads-row')].map(r=>r.querySelector('.leads-see').textContent):null""")
     chk('the Windows awareness card renders one row per lead',
-        rows is not None and len(rows) == 10 and 'SeImpersonatePrivilege' in rows[0], str(rows))
+        rows is not None and len(rows) == 11 and 'SeImpersonatePrivilege' in rows[0], str(rows))
     js("""document.querySelector('.task-card[data-id="v3-wpe-0"] .leads-btn').click()""")
     page.wait_for_timeout(500)
     chk('the row button jumps to the named card',
@@ -200,7 +200,7 @@ with atlas(960, 1200) as (page, js, qsa, texts, attrs, errors):
     page.wait_for_timeout(600)
     chk('exam mode still draws the table (it is the action, not background reading)',
         js("""const d=document.querySelector('.task-card[data-id="v3-wpe-0"] details.sec-if-you-see-this-do-this-next');
-            return !!d&&getComputedStyle(d).display!=='none'&&d.querySelectorAll('.leads-row').length===10"""))
+            return !!d&&getComputedStyle(d).display!=='none'&&d.querySelectorAll('.leads-row').length===11"""))
 
     # ── sectioned card: route picker, headings, numbering, folded fallbacks ──
     js("""localStorage.removeItem('oscp-atlas-access');localStorage.removeItem('oscp-atlas-lastroute');state.workspaces[0].os='windows';save();fields();
