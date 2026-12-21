@@ -43,8 +43,8 @@ with atlas(960, 1500) as (page, js, qsa, texts, attrs, errors):
 
     # ── sections ───────────────────────────────────────────────────────────────
     s = secs()
-    chk('category view: wins, local, domain, crack-only, unresolved, bulk lists - in that order',
-        [x.split(' ')[0] for x in s] == ['⚡', '🔑', '🌐', '🔥', '❓', '📋'], str(s))
+    chk('category view: Pwn3d! results, local, domain, crack-only, unresolved, bulk lists - in that order',
+        [x.split(' ')[0] for x in s] == ['Pwn3d!', '🔑', '🌐', '🔥', '❓', '📋'], str(s))
     chk('section titles carry counts', s[0].endswith('(1)') and s[1].endswith('(2)') and s[2].endswith('(3)') and s[3].endswith('(2)'), str(s))
     chk('local section: Administrator and cloudbase-init, not the autologon row',
         sorted(users('.loot-cat-local')) == ['Administrator', 'cloudbase-init'], str(users('.loot-cat-local')))
@@ -57,7 +57,8 @@ with atlas(960, 1500) as (page, js, qsa, texts, attrs, errors):
     # ── wins ───────────────────────────────────────────────────────────────────
     win = js("return [...document.querySelectorAll('.loot-win')].map(w=>w.textContent)")
     chk('wins: Administrator with where it is Pwn3d! and where it is only valid',
-        len(win) == 1 and 'Administrator' in win[0] and 'Pwn3d! MS01 (smb, wmi, winrm)' in win[0] and 'valid on MS02' in win[0], str(win))
+        len(win) == 1 and 'Administrator' in win[0] and 'MS01 · smb · wmi · winrm · Pwn3d!' in win[0] and 'MS02 · smb' in win[0]
+        and 'MS02 · smb · Pwn3d!' not in win[0], str(win))
     js("document.querySelector('.loot-cat-local').open=false;document.querySelector('.loot-win-user').click()")
     page.wait_for_timeout(200)
     chk('clicking a win opens its section and flashes the full row',
@@ -66,7 +67,11 @@ with atlas(960, 1500) as (page, js, qsa, texts, attrs, errors):
     # ── one row per account, secrets folded ────────────────────────────────────
     chk('web_svc password + DCC2 = one account row in Domain', len([u for u in users('.loot-cat-domain') if u == 'web_svc']) == 1)
     lines = js(f"return [...{row('web_svc','domain')}.querySelectorAll('.loot-sline')].map(l=>[l.hidden,l.querySelector('.loot-secret').textContent])")
-    chk('the primary (proved) secret shows, the DCC2 is folded', lines[0] == [False, 'Diamond1'] and lines[1][0] is True, str(lines))
+    # secrets are masked until Reveal is pressed (the page is on screen during a proctored exam)
+    chk('the primary (proved) secret line shows masked, the DCC2 is folded', lines[0] == [False, '••••••'] and lines[1][0] is True, str(lines))
+    shown = js(f"const l={row('web_svc','domain')}.querySelector('.loot-sline');const b=[...l.querySelectorAll('button')].find(x=>x.textContent==='Reveal');"
+               "b.click();const t=l.querySelector('.loot-secret').textContent;b.click();return [t,l.querySelector('.loot-secret').textContent]")
+    chk('Reveal shows the proved secret, Hide masks it again', shown == ['Diamond1', '••••••'], str(shown))
     more = f"{row('web_svc','domain')}.querySelector('.loot-more')"
     chk('a "2 secrets ▸" toggle sits under it', js(f"return {more}.textContent") == '2 secrets ▸')
     js(f"{more}.click()")

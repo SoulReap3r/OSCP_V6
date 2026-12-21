@@ -36,7 +36,8 @@ with atlas() as (page, js, qsa, texts, attrs, errors):
     chk('every decision row ends in something to do', not dead, f'{len(dead)} rows: {dead[:5]}')
 
     eva = [c['id'] for c in cards
-           if not any('Evidence' in x['when'] for x in c['decision'] if x['set'] in ('done_find', 'done'))]
+           # "Record it in Evidence" or the workbook wording "Record the host and service ..."
+           if not any(re.search(r'Evidence|\brecord', x['when'], re.I) for x in c['decision'] if x['set'] in ('done_find', 'done'))]
     chk('every success branch reminds you to record the evidence', not eva,
         f'{len(eva)} cards: {eva[:5]}')
 

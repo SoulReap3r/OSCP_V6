@@ -17728,7 +17728,7 @@
   "decision": [
    {
     "set": "done_find",
-    "when": "PowerUp returned an AbuseFunction, or Seatbelt turned up a saved cred / autologon / SeImpersonate: go to the card for the finding and capture the relevant output line (AbuseFunction, cmdkey entry or SeImpersonate privilege)"
+    "when": "PowerUp returned an AbuseFunction, or Seatbelt turned up a saved cred / autologon / SeImpersonate: go to the card for the finding and record the relevant output line (AbuseFunction, cmdkey entry or SeImpersonate privilege)"
    },
    {
     "set": "done_none",
@@ -19745,6 +19745,10 @@
    {
     "set": "blocked",
     "when": "No assigned host responds at all - check the IPs and that your VPN route is up, then come back."
+   },
+   {
+    "set": "done_none",
+    "when": "The scan completed and reported no open ports on this machine. Record the scan options used, then move to the next assigned host."
    }
   ],
   "alternatives": [
@@ -19815,7 +19819,7 @@
   "decision": [
    {
     "set": "done_find",
-    "when": "Domain, DC hostname and assigned IP recorded with their sources. A DC identified in the briefing counts even if it has not answered.",
+    "when": "Domain, DC hostname and assigned IP recorded with their sources. A DC identified in the briefing counts even if it has not answered. Record them, then continue.",
     "next": "v3-ade-0"
    },
    {
@@ -19896,7 +19900,7 @@
   "decision": [
    {
     "set": "done",
-    "when": "Name resolution and synchronization were independently confirmed."
+    "when": "Name resolution and synchronization were independently confirmed. Record the values observed."
    },
    {
     "set": "blocked",
@@ -19904,7 +19908,11 @@
    },
    {
     "set": "na",
-    "when": "Direct DC checks have not been performed and are outside the current walkthrough."
+    "when": "Direct DC checks have not been performed and are outside the current walkthrough. Skip this card until they are in scope."
+   },
+   {
+    "set": "done_none",
+    "when": "The checks completed and the DC name does not resolve or the clock differs. Record the observed values, then correct name resolution or the clock before any Kerberos tool."
    }
   ],
   "alternatives": [
@@ -20010,6 +20018,10 @@
    {
     "set": "review",
     "when": "The service explicitly rejected the sign-in. Record the host, service and reported error."
+   },
+   {
+    "set": "done_none",
+    "when": "Every login service found open was tested and none accepted the account. Record each result by host and service, then check the exact credential in the briefing."
    }
   ],
   "alternatives": [
@@ -20107,7 +20119,7 @@
    },
    {
     "set": "done_none",
-    "when": "The observed service accepted the login without a privilege marker. Other hosts and privileges remain unassessed.",
+    "when": "The observed service accepted the login without a privilege marker. Other hosts and privileges remain unassessed. Record the host and service, then check what that login can read.",
     "next": "v3-ade-5"
    },
    {
@@ -20227,12 +20239,12 @@
    },
    {
     "set": "done_none",
-    "when": "No session was established in the recorded attempt. Preserve its host and result.",
+    "when": "No session was established in the recorded attempt. Preserve its host and result. Then try the next credential or route.",
     "next": "v3-ad-newcred-loop"
    },
    {
     "set": "review",
-    "when": "A login or privilege marker was recorded, but there is no session evidence.",
+    "when": "A login or privilege marker was recorded, but there is no session evidence. Check that a session really opens before relying on it.",
     "next": "v3-sa-24"
    },
    {
@@ -21119,6 +21131,10 @@
    {
     "set": "blocked",
     "when": "Collection stopped before producing a usable artifact. Record the failing stage and exact error."
+   },
+   {
+    "set": "done_none",
+    "when": "Collection completed and the graph shows no path from the accounts you hold. Record that result, then collect again after the next credential."
    }
   ],
   "install": "BloodHound CE and legacy BloodHound are different products with different ingestors and are not interchangeable. CE (current) runs as a web app and ingests the zip through its own UI; legacy BloodHound 4.x is a desktop app backed by neo4j. On this Kali: bloodhound-python writes LEGACY data, bloodhound-ce-python (sudo apt install bloodhound-ce-python) and SharpHound 2.x write CE data. Atlas Paths reads both; CE's File Ingest takes only the CE ones.",
@@ -21950,11 +21966,11 @@
    },
    {
     "set": "done_none",
-    "when": "The search completed over the recorded readable scope and returned no matches."
+    "when": "The search completed over the recorded readable scope and returned no matches. Record the scope searched."
    },
    {
     "set": "blocked",
-    "when": "Access was denied. Contents of the unreadable location remain unknown."
+    "when": "Access was denied. Contents of the unreadable location remain unknown. Record the denied path."
    },
    {
     "set": "review",
@@ -22136,7 +22152,7 @@
    },
    {
     "set": "done_none",
-    "when": "The recorded checks completed without matching objects in their tested scope."
+    "when": "The recorded checks completed without matching objects in their tested scope. Record what was run."
    },
    {
     "set": "review",

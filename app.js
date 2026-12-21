@@ -1670,13 +1670,16 @@ function pathsTopNext(){
 function openNextMove(key){
   setPage('paths');
   let n=0;
-  (function find(){
+  const find=()=>{
     const row=[...document.querySelectorAll('#paths-body .next-row')].find(r=>r.dataset.key===key);
     if(!row){if(++n<30)setTimeout(find,100);return}
     for(let d=row.closest('details');d;d=d.parentElement&&d.parentElement.closest('details'))d.open=true;
     row.scrollIntoView({block:'center'});
     row.classList.add('next-flash');setTimeout(()=>row.classList.remove('next-flash'),2000);
-  })();
+  };
+  /* setPage redraws Paths asynchronously. Look only after that redraw: a row
+     left from an earlier visit would be flashed and then replaced. */
+  loadPaths().then(()=>setTimeout(find,0),()=>{});
 }
 function openPathsFor(c){
   loadPaths().then(()=>window.AtlasPaths.ui.ensure()).then(()=>{

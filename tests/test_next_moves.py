@@ -106,7 +106,8 @@ with atlas(960, 1500) as (page, js, qsa, texts, attrs, errors):
     chk('the imported logins fire HIGH rules (WinRM shell, MSSQL)', 'winrm-login-to-shell' in ids or js("return document.querySelectorAll('.next-row[data-rule=\"winrm-login-to-shell\"]').length") > 0, str(ids))
     js("setPage('loot')"); page.wait_for_timeout(600)
     chips = js("return [...document.querySelectorAll('.loot-probe')].map(c=>c.firstChild.textContent)")
-    chk('Loot shows the logins on the cred row', 'MS02 · mssql' in chips and 'MS02 · winrm ★' in chips, str(chips))
+    chk('Loot shows the logins on the cred row', any(c.endswith('MS02 · mssql') for c in chips)
+        and any(c.endswith('MS02 · winrm · Pwn3d!') for c in chips), str(chips))
     # ── paste nxc_plus's terminal output: LOGINS block + a refusal ──
     js("setPage('paths')"); page.wait_for_timeout(600)
     js("document.querySelector('.next-paste-btn').click()"); page.wait_for_timeout(200)
