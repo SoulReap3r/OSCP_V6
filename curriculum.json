@@ -20009,7 +20009,8 @@
   "decision": [
    {
     "set": "done_find",
-    "when": "An assigned host accepted the domain account. Use Save result on this card to record the host and service."
+    "when": "An assigned host accepted the domain account. Use Save result on this card to record the host and service.",
+    "next": "v4-ad-05-hosts"
    },
    {
     "set": "blocked",
@@ -20037,6 +20038,10 @@
    {
     "cmd": "nxc ldap $DC_IP -u user -p 'password' -d domain.local",
     "explanation": "Confirms the credential over LDAP as well, which some hardened DCs allow when SMB is restricted"
+   },
+   {
+    "cmd": "impacket-changepasswd '<DOMAIN>'/'<USER>':'<PASS>'@$DC_IP -newpass 'Atlas-Chang3d!26'",
+    "explanation": "The login answers STATUS_PASSWORD_MUST_CHANGE or STATUS_PASSWORD_EXPIRED: the password is correct but must be changed before it works. Set a new one, update the credential in Loot, and record the old and new values for the report."
    }
   ],
   "links": [
@@ -20314,7 +20319,8 @@
   "decision": [
    {
     "set": "done_find",
-    "when": "Usernames recovered without credentials. Record it in Evidence."
+    "when": "Usernames recovered without credentials. Record it in Evidence, then AS-REP roast the list.",
+    "next": "v3-ad-4"
    },
    {
     "set": "done_none",
@@ -20939,7 +20945,8 @@
   "decision": [
    {
     "set": "done_find",
-    "when": "Internal hosts reachable through the tunnel - record the proxy port and work the new subnet. Record it in Evidence."
+    "when": "Internal hosts reachable through the tunnel - record the proxy port and work the new subnet. Record it in Evidence.",
+    "next": "v4-ad-12-services"
    },
    {
     "set": "done_none",
@@ -21134,7 +21141,8 @@
   "decision": [
    {
     "set": "done_find",
-    "when": "Collection produced a readable ZIP. Record the filename, capture time and any reported gaps."
+    "when": "Collection produced a readable ZIP. Record the filename, capture time and any reported gaps.",
+    "next": "v10-ad-paths"
    },
    {
     "set": "review",
@@ -22677,7 +22685,8 @@
   "decision": [
    {
     "set": "done_find",
-    "when": "A valid user and password pair - stop spraying and take it through the new-credential loop. Record it in Evidence."
+    "when": "A valid user and password pair - stop spraying and take it through the new-credential loop. Record it in Evidence.",
+    "next": "v3-ad-newcred-loop"
    },
    {
     "set": "done_none",
@@ -22964,7 +22973,7 @@
   "decision": [
    {
     "set": "done_find",
-    "when": "TGT obtained and Kerberos authentication works — carry the ccache into the delegation, S4U or lateral-movement step that needed it. Record it in Evidence, then: GPO abuse for domain escalation."
+    "when": "TGT obtained and Kerberos authentication works — carry the ccache into the delegation, S4U or lateral-movement step that needed it. Record it in Evidence."
    },
    {
     "set": "done_none",
@@ -23078,7 +23087,8 @@
   "decision": [
    {
     "set": "done_find",
-    "when": "Hashes obtained and at least one cracked - do the ONCE CRACKED steps (Loot, spray, BloodHound) and use the SPN type. Record it in Evidence, then: AS-REP Roasting."
+    "when": "Hashes obtained and at least one cracked - do the ONCE CRACKED steps (Loot, spray, BloodHound) and use the SPN type. Record it in Evidence.",
+    "next": "v3-ad-newcred-loop"
    },
    {
     "set": "done_none",
@@ -23509,7 +23519,8 @@
   "decision": [
    {
     "set": "done_find",
-    "when": "Hash file exfiltrated and hashcat cracked at least one service account - add it to Loot, spray it across the set, mark the account owned in BloodHound. Record it in Evidence."
+    "when": "Hash file exfiltrated and hashcat cracked at least one service account - add it to Loot, spray it across the set, mark the account owned in BloodHound. Record it in Evidence.",
+    "next": "v3-ad-newcred-loop"
    },
    {
     "set": "done_none",
@@ -23650,7 +23661,8 @@
   "decision": [
    {
     "set": "done_find",
-    "when": "AS-REP hash obtained and cracked - run the new credential through the new-credential loop. Record it in Evidence."
+    "when": "AS-REP hash obtained and cracked - run the new credential through the new-credential loop. Record it in Evidence.",
+    "next": "v3-ad-newcred-loop"
    },
    {
     "set": "done_none",
@@ -23730,7 +23742,8 @@
   "decision": [
    {
     "set": "done_find",
-    "when": "A cleartext password recovered — validate it as both a domain and a local credential, then spray it across the set. Record it in Evidence."
+    "when": "A cleartext password recovered — validate it as both a domain and a local credential, then spray it across the set. Record it in Evidence.",
+    "next": "v3-ad-newcred-loop"
    },
    {
     "set": "done_none",
@@ -23822,7 +23835,8 @@
   "decision": [
    {
     "set": "done_find",
-    "when": "A LAPS password read and it gives local administrator on that host — use it, then dump credentials there. Record it in Evidence."
+    "when": "A LAPS password read and it gives local administrator on that host — use it, then dump credentials there. Record it in Evidence.",
+    "next": "v3-sa-postwin"
    },
    {
     "set": "done_none",
@@ -23848,6 +23862,10 @@
     "explanation": "[WIN · AD module] Read LAPS from a domain-joined Windows host with the ActiveDirectory module",
     "note": "Needs RSAT / the AD PowerShell module on that host, and it likewise only reads the legacy attribute.",
     "env": "windows"
+   },
+   {
+    "cmd": "nxc ldap $DC_IP -u '<USER>' -p '<PASS>' -d '<DOMAIN>' --gmsa",
+    "explanation": "BloodHound shows ReadGMSAPassword from your account: this reads the managed service account's NT hash. Add it to Loot as a hash for the account name ending in $, then pass the hash."
    }
   ],
   "conditional": {
@@ -23932,7 +23950,8 @@
   "decision": [
    {
     "set": "done_find",
-    "when": "Relay landed - hashes dumped or a payload executed on a target. Feed everything into the new-credential loop. Record it in Evidence."
+    "when": "Relay landed - hashes dumped or a payload executed on a target. Feed everything into the new-credential loop. Record it in Evidence.",
+    "next": "v3-ad-newcred-loop"
    },
    {
     "set": "done_none",
@@ -24054,7 +24073,8 @@
   "decision": [
    {
     "set": "done_find",
-    "when": "The ACL abuse succeeded — password reset, group joined, or SPN hash obtained. Verify with an authentication attempt, then move on to what the new access buys. Record it in Evidence."
+    "when": "The ACL abuse succeeded — password reset, group joined, or SPN hash obtained. Verify with an authentication attempt, then move on to what the new access buys. Record it in Evidence.",
+    "next": "v3-ad-newcred-loop"
    },
    {
     "set": "done_none",
@@ -24164,7 +24184,8 @@
   "decision": [
    {
     "set": "done_find",
-    "when": "Password reset and verified, and the account gives access you did not have — use it, and record the original username and what you changed. Record it in Evidence."
+    "when": "Password reset and verified, and the account gives access you did not have — use it, and record the original username and what you changed. Record it in Evidence.",
+    "next": "v3-ad-newcred-loop"
    },
    {
     "set": "done_none",
@@ -24256,7 +24277,8 @@
   "decision": [
    {
     "set": "done_find",
-    "when": "The change applied on an affected host and you have local administrator or execution there — move on and dump credentials. Record it in Evidence."
+    "when": "The change applied on an affected host and you have local administrator or execution there — move on and dump credentials. Record it in Evidence.",
+    "next": "v3-sa-postwin"
    },
    {
     "set": "done_none",
@@ -24369,7 +24391,8 @@
   "decision": [
    {
     "set": "done_find",
-    "when": "NT hash or a usable certificate obtained for the target account, and the attribute restored — move on to pass-the-hash, RBCD or Kerberos auth as that account. Record it in Evidence."
+    "when": "NT hash or a usable certificate obtained for the target account, and the attribute restored — move on to pass-the-hash, RBCD or Kerberos auth as that account. Record it in Evidence.",
+    "next": "v3-ad-6"
    },
    {
     "set": "done_none",
@@ -24485,7 +24508,7 @@
   "decision": [
    {
     "set": "done_find",
-    "when": "Ticket obtained and it authenticates to the target service — carry the shell or the dumped hashes forward. Record it in Evidence, then: AD CS (Certificate Services) abuse."
+    "when": "Ticket obtained and it authenticates to the target service — carry the shell or the dumped hashes forward. Record it in Evidence."
    },
    {
     "set": "done_none",
@@ -24594,7 +24617,8 @@
   "decision": [
    {
     "set": "done_find",
-    "when": "SYSTEM shell on the target computer — dump its credentials next and look for a path onward. Record it in Evidence."
+    "when": "SYSTEM shell on the target computer — dump its credentials next and look for a path onward. Record it in Evidence.",
+    "next": "v3-sa-postwin"
    },
    {
     "set": "done_none",
@@ -24699,7 +24723,8 @@
   "decision": [
    {
     "set": "done_find",
-    "when": "Shell on a host - record whether it is SYSTEM or the user's context, then dump credentials from it. Record it in Evidence."
+    "when": "Shell on a host - record whether it is SYSTEM or the user's context, then dump credentials from it. Record it in Evidence.",
+    "next": "v3-sa-postwin"
    },
    {
     "set": "done_none",
@@ -25112,7 +25137,8 @@
   "decision": [
    {
     "set": "done_find",
-    "when": "NTDS dumped and saved — the domain is compromised. Record Administrator and krbtgt, then go capture proof on every machine in the set. Record it in Evidence."
+    "when": "NTDS dumped and saved — the domain is compromised. Record Administrator and krbtgt, then go capture proof on every machine in the set. Record it in Evidence.",
+    "next": "v3-ad-16"
    },
    {
     "set": "done_none",
@@ -25318,7 +25344,7 @@
   "decision": [
    {
     "set": "done_find",
-    "when": "Proof captured and screenshotted on every host in the set, each showing flag, identity, hostname and IP. Record it in Evidence, then: Overpass-the-hash / pass-the-key."
+    "when": "Proof captured and screenshotted on every host in the set, each showing flag, identity, hostname and IP. Record it in Evidence."
    },
    {
     "set": "review",
@@ -26631,7 +26657,8 @@
   "decision": [
    {
     "set": "done_find",
-    "when": "Internal hosts answer through the tunnel — record them and continue enumeration through the route. Record it in Evidence."
+    "when": "Internal hosts answer through the tunnel — record them and continue enumeration through the route. Record it in Evidence.",
+    "next": "v4-ad-12-services"
    },
    {
     "set": "done_none",
