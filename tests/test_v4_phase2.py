@@ -187,15 +187,13 @@ try:
           nodone < cov['check'] * 0.35, f'{nodone} of {cov["check"]} lack done_none')
 
     # ── exam / reference mode ──────────────────────────────────────────────
-    js("document.getElementById('mode-toggle').click()"); wait(1300)
-    # Exam mode now strips fallbacks rather than folding them - a folded
-    # heading is still a line to scroll past. The one exception is the
-    # post-exploitation cards, where the fallbacks are the method.
-    _alt_phases = js("""return [...new Set([...document.querySelectorAll('.task-card')]
-        .filter(c=>c.querySelector('.alt-section'))
-        .map(c=>(data.find(i=>i.id===c.dataset.id.split('#')[0])||{}).phase))]""")
-    check('exam mode strips fallbacks except on post-exploitation',
-          all(p and (p.endswith('Post-Exploitation') or 'Post-Exploitation' in p) for p in _alt_phases), str(_alt_phases))
+    # The exam layout is permanent, so there is no reference mode to bring
+    # fallbacks back: they are drawn folded on every card, one click away, and
+    # open by default only on the post-exploitation cards where they are the method.
+    _alts = js("""return [...document.querySelectorAll('.task-card details.alt-section')].map(a=>
+        [(data.find(i=>i.id===a.closest('.task-card').dataset.id.split('#')[0])||{}).phase||'', a.open])""")
+    check('fallbacks are folded, not stripped, outside post-exploitation',
+          len(_alts) > 0 and not any(o for p, o in _alts if 'Post-Exploitation' not in p), str([p for p, o in _alts if o][:5]))
     check('decisions remain visible in exam mode', cnt('.decision-btn') > 0)
     d.save_screenshot(f'{SHOTS}/p2-03-exam-mode.png')
     # ── exam mode renders the compact card ─────────────────────────────────
@@ -227,18 +225,6 @@ try:
         .every(c=>{const secs=[...c.querySelectorAll(':scope > .task-body > .task-sec, :scope .task-sec')];
                    const last=secs[secs.length-1]; return last && last.classList.contains('sec-decision')})""")
     check('the decision is the last section on the card', _last)
-
-    js("document.getElementById('mode-toggle').click()"); wait(1100)
-    # Exam mode does not draw fallbacks; reference mode does. Cards start
-    # collapsed now, so presence in the DOM is the test - and opening a card
-    # is what makes one visible.
-    check('reference mode restores alternatives',
-          js("return document.querySelectorAll('.alt-section').length") > 0)
-    js("""const c=[...document.querySelectorAll('.task-card')].find(c=>c.querySelector('.alt-section'));
-          if(c)c.classList.remove('collapsed')"""); wait(300)
-    check('opening a card shows its fallbacks',
-          js("""return [...document.querySelectorAll('.alt-section')]
-                 .filter(n=>n.offsetParent!==null).length""") > 0)
 
     # ── persistence across reload ──────────────────────────────────────────
     js("""const w=state.workspaces.find(x=>x.name==='__v4test__B');

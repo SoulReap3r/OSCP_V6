@@ -141,13 +141,7 @@ try:
 
     # ── exam mode ───────────────────────────────────────────────────────────
     js("setPhase('AD Set: 1 Breach');setPage('checklist')"); wait(900)
-    js("document.getElementById('mode-toggle').click()"); wait(1100)
-    check('exam mode engages', js("return document.body.classList.contains('mode-exam')"))
-    # exam mode COLLAPSES alternatives rather than hiding them - the moment a
-    # preferred command fails is exactly when you need the fallback
-    check('exam mode collapses alternatives rather than removing them',
-          cnt('.alt-section') > 0 and cnt('.alt-section[open]') == 0,
-          f"{cnt('.alt-section')} present / {cnt('.alt-section[open]')} open")
+    check('Exam layout is permanent', cnt('#mode-toggle') == 0 and js("return document.body.classList.contains('mode-exam')"))
     ctxvis = js("""return [...document.querySelectorAll('p.sec-context')]
                    .filter(n=>n.offsetParent!==null).length""")
     check('exam mode hides background context', ctxvis == 0, f'{ctxvis} visible')
@@ -157,12 +151,6 @@ try:
           cnt('.exam-radio') > 0 or cnt('.decision-btn') > 0,
           f"{cnt('.exam-radio')} radios / {cnt('.decision-btn')} decision buttons")
     d.save_screenshot(f'{SHOTS}/03-exam-mode.png')
-    js("document.getElementById('mode-toggle').click()"); wait(1000)
-    check('reference mode restores everything',
-          not js("return document.body.classList.contains('mode-exam')")
-          and js("""return [...document.querySelectorAll('.alt-section')]
-                     .filter(n=>n.offsetParent!==null).length""") >= 12)
-
     # ── no regressions ──────────────────────────────────────────────────────
     for nm in ['checklist', 'findings', 'summary', 'workbook', 'loot']:
         js(f"""document.querySelector('.page-btn[data-page="{nm}"]').click()"""); wait(700)

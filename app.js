@@ -22,7 +22,7 @@ function ensureMachineFields(w){
   // One spelling of the domain across every box. Kerberos does not care about
   // case but substitution does: SECURA.YZX on one machine and secura.yzx on
   // the next produced two different command lines for the same domain.
-  if(typeof w.domain==='string'&&w.domain!==w.domain.toLowerCase())w.domain=w.domain.toLowerCase();
+  if(typeof w.domain==='string')w.domain=w.domain.trim().replace(/^['"]+|['"]+$/g,'').toLowerCase();
   if(!w.owned||typeof w.owned!=='object'||Array.isArray(w.owned))w.owned={user:false,root:false};
   if(!Array.isArray(w.ports))w.ports=[];
   if(!Array.isArray(w.subnets))w.subnets=[];
@@ -759,7 +759,7 @@ function sub(text,cred,item,opts){
   if(sp)text=sprayListSub(text,sp);
   const target=(w.target||'').trim()||'$IP';
   const attacker=(w.attacker||'').trim()||'ATTACKER_IP';
-  const domain=(w.domain||'').trim()||'domain.local';
+  const domain=(w.domain||'').trim().replace(/^['"]+|['"]+$/g,'')||'domain.local';
   const hostname=(w.name||'').trim()||'$HOSTNAME';
   // Ports you ticked as open feed straight into <PORTS> placeholders
   const open=(w.ports||[]).filter(p=>p.open)
@@ -1198,7 +1198,8 @@ const AD_BRANCH={label:'7 If spray fails',phases:['Standalone: Service Enumerati
 const PHASE_BANNERS={
   /* 2026-12-12 (v9): Reference: Pivoting & Tunneling merged into this tab -
      the pivot refs are not in a separate Reference tab any more. */
-  'AD Set: 4 Pivot':{text:'Dual-homed host? Tunnel before you look for the next one. Ligolo first; chisel is the SOCKS fallback; the rest of the chains sit below.'},
+  'AD Set: 4 Pivot':{text:'Dual-homed host? Tunnel before you look for the next one. Ligolo first; chisel is the SOCKS fallback; the rest of the chains sit below.',portTip:true},
+  'AD Set: 5 Find next host':{text:'Choose a host below. Run host checks against its selected IP; DC-only commands still use the recorded DC address. Card order is the order of checks on this host.',hostOrder:true},
   'AD Set: 6 Spray & Paths':{text:'Spray every dumped credential and hash across every internal host first - then BloodHound paths.'},
   'AD Set: 8 Move to next host':{text:'Loop: once you are on the new host, switch the workbook to it and go back to 2 Escalate.',
     go:['Standalone: Windows Privilege Escalation','↻ Back to 2 Escalate'],cls:'loop'},
@@ -1235,6 +1236,31 @@ function renderPhaseBanner(checks,w){
   }
   if(!showText){pb.replaceChildren(...kids);return}
   kids.push(el('span',renumberText(b.text),'pb-text'));
+  if(b.hostOrder){
+    const hosts=(state.workspaces||[]).filter(m=>m.role==='dc'||m.role==='member');
+    hosts.sort((a,c)=>(a.role==='dc'?0:1)-(c.role==='dc'?0:1));
+    const row=el('div',null,'pb-host-order');
+    row.append(el('strong','Host order','pb-host-label'));
+    hosts.forEach((m,n)=>{
+      const selected=m===w;
+      const label=(n+1)+' '+(m.name||m.target||'Unnamed host')+(m.target?' · '+m.target:' · IP needed');
+      const btn=el('button',label,'pb-btn pb-host'+(selected?' is-current':''));
+      btn.type='button';btn.setAttribute('aria-pressed',String(selected));
+      btn.onclick=()=>{state.active=state.workspaces.indexOf(m);save();fields()};
+      row.append(btn);
+    });
+    if(hosts.length)kids.push(row);
+  }
+  if(b.portTip){
+    const tip=el('details',null,'pb-port-tip');
+    tip.append(el('summary','Tip · find the PID listening on a port'));
+    const kali=el('div',null,'pb-port-row');
+    kali.append(el('strong','Kali'),el('code',"sudo ss -ltnp | grep ':80 '"));
+    const windows=el('div',null,'pb-port-row');
+    windows.append(el('strong','Windows PowerShell'),el('code','Get-NetTCPConnection -LocalPort 443 -State Listen | Select-Object LocalAddress,LocalPort,OwningProcess'));
+    tip.append(kali,windows,el('small','Replace 80 or 443 with your port. The space after 80 keeps grep on the local port column. OwningProcess is the Windows PID.'));
+    kids.push(tip);
+  }
   if(b.go){const g=el('button',renumberText(b.go[1]),'pb-btn');g.type='button';g.onclick=()=>{setPhase(b.go[0]);renderAll();window.scrollTo(0,0)};kids.push(g)}
   for(const [id,lab] of (b.links||[])){const l=el('button',lab,'pb-btn pb-link');l.type='button';l.onclick=()=>jumpToCard(id);kids.push(l)}
   pb.replaceChildren(...kids);
@@ -1670,6 +1696,7 @@ function applyPathsFlag(){
 
 /* ---------- Config fields ---------- */
 function fields(){
+  renderLastHostSelection();
   migrateWorkspaceIds(state.workspaces);
   state.workspaces.forEach(ensureMachineFields);
   const w=current();
@@ -1787,20 +1814,25 @@ function takeoverTell(w){
     btn:'Open workbook',act:()=>setPage('workbook')};
   const dcName=dc.name||dc.target||'the DC';
   const dcIdx=ws.indexOf(dc);
-  if(w===dc)return {kind:'dc',lead:'This is the Domain Controller.',
-    text:'Admin here ends the set: proof.txt, then secretsdump the whole domain (DCSync) and write it up.',
-    btn:'DCSync',act:()=>gotoTaskById('v3-ad-14')};
-  const reach=creds.filter(c=>(c.works||'')===dc.name||getCredVal(c,dc.name||dc.target)==='valid');
+  if(w===dc){
+    if(w.owned?.root||credAccessOn(activeCred(),dc)==='admin')return {kind:'dc',lead:'Domain Controller admin recorded.',
+      text:'Record the DC proof and verify replication rights before any DCSync step.',
+      btn:'Domain takeover',act:()=>gotoTaskById('v4-ad-takeover')};
+    return {kind:'dc',lead:'This is the Domain Controller.',
+      text:'Test the selected credential on its open services. A valid login alone does not establish admin access.'};
+  }
+  const reach=creds.filter(c=>!!credAccessOn(c,dc));
   if(reach.length){
     const c=reach[0];
-    return {kind:'go',lead:'Domain takeover credential:',
-      text:(c.user||'?')+' works on '+dcName+'. Stop looting here - go and take proof.txt on '+dcName+'.',
-      btn:'Go to '+dcName,act:()=>{state.active=dcIdx;save();fields();rememberCollapse('v4-ad-takeover',false);setPage('checklist');gotoTaskById('v4-ad-takeover')}};
+    const admin=credAccessOn(c,dc)==='admin';
+    return {kind:'go',lead:admin?'DC admin access recorded:':'Credential accepted on DC:',
+      text:(c.user||'?')+' works on '+dcName+'. '+(admin?'Verify takeover requirements and collect proof.':'Check which service accepts it and what access it grants.'),
+      btn:'Go to '+dcName,act:()=>{state.active=dcIdx;save();fields();setPage('checklist');gotoTaskById(admin?'v4-ad-takeover':'v4-ad-12-services')}};
   }
-  const untried=creds.filter(c=>getCredVal(c,dc.name||dc.target)==='untested'&&(c.works||'')!==dc.name);
-  if(untried.length)return {kind:'try',lead:'Not the takeover yet.',
+  const untried=creds.filter(c=>getCredVal(c,dc.name||dc.target)==='untested'&&!credAccessOn(c,dc));
+  if(untried.length)return {kind:'try',lead:'DC credential check pending.',
     text:untried.length+' credential'+(untried.length>1?'s':'')+' ('+untried.map(c=>c.user||'?').slice(0,3).join(', ')+(untried.length>3?' …':'')
-      +') never tried on '+dcName+'. The DC fell to a dumped hash in every challenge lab - spray them at it before you move on.',
+      +') never tried on '+dcName+'. Check authentication there before moving to another host.',
     btn:'Spray loop',act:()=>gotoTaskById('v3-ad-newcred-loop')};
   return {kind:'none',lead:'Nothing reaches '+dcName+' yet.',
     text:creds.length?'Every credential you hold was rejected there. Whatever this box gives up goes straight at '+dcName+' first.'
@@ -2482,6 +2514,17 @@ function boxTag(){try{const w=current();return (w&&w.name)||''}catch(e){return '
 const LASTROUTE_KEY='oscp-atlas-lastroute';
 function boxLastRoute(){try{return (JSON.parse(localStorage.getItem(LASTROUTE_KEY)||'{}'))[boxTag()]||''}catch(e){return ''}}
 function setLastRoute(route){try{const o=JSON.parse(localStorage.getItem(LASTROUTE_KEY)||'{}');if(route)o[boxTag()]=route;else delete o[boxTag()];localStorage.setItem(LASTROUTE_KEY,JSON.stringify(o))}catch(e){}}
+function setupNote(...nodes){
+  const details=el('details',null,'task-sec');
+  details.append(el('summary','Setup','sec-label'),...nodes);
+  return details;
+}
+function routeContext(shell,route){
+  const context=el('div',null,'route-context');
+  if(route)context.append(el('span','Route: '+route));
+  if(shell)context.append(el('span','Shell: '+shell));
+  return context;
+}
 // Default a card's route from the last one picked on this box: the same route
 // name if the card offers it, else a route in the same category.
 function boxRoute(methods){
@@ -2531,7 +2574,8 @@ function renderLinShellBar(checks){
     kids.push(el('span','sudo and su need a PTY - upgrade the shell first','lin-shell-warn'));
     const b=el('button','Upgrading & stabilising shells →','pb-btn');b.type='button';b.onclick=()=>jumpToCard('v3-ref-3a');kids.push(b);
   }
-  bar.replaceChildren(...kids);
+  const shell=LIN_SHELLS.find(([key])=>key===cur);
+  bar.replaceChildren(routeContext(shell?shell[1]:'Not selected'),...kids);
 }
 const SHELL_KEY='oscp-atlas-shell';
 /* The shell default follows the last route's category: evil-winrm -> ps, a
@@ -2575,6 +2619,7 @@ function armWorkflowLayout(list,i,w){
       preferOn:Array.isArray(o.preferOn)?o.preferOn:[],preferCred:o.preferCred||'',accessNote:o.accessNote||null,warn:''};
   });
   const bars=[];
+  let displayedRoute='';
   const sectioned=meta.some(m=>m.section);
   const os=(w&&w.os)||'unknown';
   // ---- access-method picker ----
@@ -2603,10 +2648,12 @@ function armWorkflowLayout(list,i,w){
     if(chosen&&chosen!=='*'&&!shown.includes(chosen))chosen='';
     if(!chosen){chosen=boxRoute(shown);fromBox=!!chosen}
     if(chosen==='*')chosen='';
+    displayedRoute=chosen||'Show all';
     const bar=el('div',null,'access-bar');
     bar.append(el('span',i.pickerLabel||'I reach the box by','access-lab'));
     const mk=(label,val)=>{const on=val==='*'?chosen==='':val===chosen;
       const chip=el('button',label,'access-chip'+(on?' on':'')+(on&&fromBox?' from-box':''));chip.type='button';
+      chip.setAttribute('aria-pressed',String(on));
       if(on&&fromBox)chip.title='Defaults to the last route you picked on this box';
       chip.onclick=e=>{e.stopPropagation();const nv=on?'*':val;setAccessChoice(i.id,nv);if(nv&&nv!=='*')setLastRoute(nv);renderChecklist()};return chip};
     bar.append(mk(i.pickerAll||'all routes','*'));
@@ -2625,19 +2672,27 @@ function armWorkflowLayout(list,i,w){
      i.shells and tags each variant with shell:'<id>'. The choice is global -
      pick PowerShell once in evil-winrm and every card follows. */
   const shellOpts=Array.isArray(i.shells)&&i.shells.length?i.shells:null;
+  let displayedShell='';
   if(shellOpts&&meta.some(m=>m.shell)){
     let cur=shellChoice();if(!shellOpts.some(o=>o.id===cur))cur=shellOpts[0].id;
+    displayedShell=shellOpts.find(o=>o.id===cur).label.split(' · ')[0];
     const sb=el('div',null,'access-bar shell-bar');
     sb.append(el('span','My shell is','access-lab'));
     for(const o of shellOpts){
-      const chip=el('button',o.label,'access-chip'+(o.id===cur?' on':''));chip.type='button';
+      const chip=el('button',o.label.split(' · ')[0],'access-chip'+(o.id===cur?' on':''));chip.type='button';
+      chip.setAttribute('aria-pressed',String(o.id===cur));
       chip.onclick=e=>{e.stopPropagation();setShellChoice(o.id);renderChecklist()};
       sb.append(chip);
     }
     for(const m of meta)if(m.shell&&m.shell!==cur)m.b.classList.add('access-hide');
     bars.push(sb);
   }
-  if(bars.length)list.prepend(...bars);
+  if(bars.length||meta.some(m=>m.preferOn.length)){
+    if(!displayedShell&&os==='windows'){
+      displayedShell=({ps:'PowerShell',cmd:'cmd'})[shellChoice()]||'Not selected';
+    }
+    list.prepend(routeContext(displayedShell,displayedRoute),...bars);
+  }
   if(!sectioned)return;
   /* Access-preferred lines: on a box whose Access is listed in a fallback's
      preferOn, that fallback becomes the primary and the usual primary drops
@@ -2708,8 +2763,6 @@ function armWorkflowLayout(list,i,w){
     }
     x=y-1;
   }
-  const sumEl=list.closest('details')&&list.closest('details').querySelector('summary');
-  if(sumEl)sumEl.textContent='Commands ('+num+')';
 }
 function armTabDrop(btn,ph,key,member){
   btn.ondragover=ev=>{
@@ -2746,7 +2799,16 @@ function renderTabSections(checks,shown){
     prev=sec;
   }
 }
+function renderLastHostSelection(){
+  const lastSelection=$('last-host-selection');
+  if(!lastSelection)return;
+  const saved=boxLastRoute();
+  lastSelection.hidden=!saved;
+  lastSelection.textContent=saved?'Last host selection: '+saved:'';
+}
 function renderChecklist(){
+  renderLastHostSelection();
+
   indexTaskNumbers();
   const checks=$('checks');if(!checks)return;
   renderServiceNav();
@@ -3009,25 +3071,13 @@ function renderChecklist(){
     const SEC_KEY='oscp-atlas-sec-open';
     let secState={};
     try{secState=JSON.parse(localStorage.getItem(SEC_KEY)||'{}')}catch(e){}
-    /* With the whole curriculum converted, every card carries six or more
-       sections. Opening all of them by default makes a card a page long, so
-       the supporting detail starts folded and the decision-critical parts do
-       not. Whatever the user opens is remembered per task. */
-    const SEC_DEFAULT_CLOSED=new Set(['Prerequisites','Expected output','References']);
-    /* Exam mode shows only what you act on: the objective, the command, what to
-       look for, what to do next, and where you record it. Everything else is
-       COLLAPSED rather than hidden - under pressure you want less to read, but
-       when you are stuck you still need the detail one click away. */
-    const EXAM_OPEN=new Set(['Objective','Expected output','Decision','Evidence',
-                             'When this applies','If you see this, do this next']);
-    const examMode=atlasMode()==='exam';
     const section=(label,...nodes)=>{
       const d=document.createElement('details');
       // Per-label class so exam mode can fold specific sections away in CSS.
       d.className='task-sec sec-'+label.toLowerCase().replace(/[^a-z0-9]+/g,'-');
       // open/closed is remembered per MODE, so folding something away for the
       // exam does not also fold it away when you are revising
-      const sk=(examMode?'x|':'')+i.id+'-'+label;
+      const sk='x|'+i.id+'-'+label;
       /* Every section starts folded. An opened card is then a list of its
          parts - objective, commands, expected, evidence, decision - and you
          open the one you need. What you open is remembered per card and per
@@ -3054,14 +3104,14 @@ function renderChecklist(){
       /* The tab is listed in port order so you can find a service by the
          number you saw in the scan. This is the order to WORK them in, which
          is a different question and is kept as its own field. */
-      if(i.priority)badges.append(el('span','Work order '+i.priority,'badge badge-prio'));
+      if(i.priority)badges.append(el('span','Card order '+i.priority,'badge badge-prio'));
       if(i.env)badges.append(el('span',ENV_LABELS[i.env]||i.env,'badge badge-env env-'+i.env));
       /* The Required/Conditional badge was on every card in exam mode and so
          said nothing. Port gating already folds away what does not apply, and
          a card still on screen is by definition one to consider. Only a real
          conditional - one that says something the port list does not - is
          worth the line. */
-      if(examMode&&i.conditional)badges.append(el('span','Conditional','badge badge-req cond'));
+      if(i.conditional)badges.append(el('span','Conditional','badge badge-req cond'));
       if(i.scope==='domain')badges.append(el('span','Domain-wide','badge badge-scope'));
       if(i.kind==='reference')badges.append(el('span','Reference','badge badge-ref'));
       if(i.conditional)badges.append(el('span','Conditional — only if','badge badge-cond'));
@@ -3116,8 +3166,10 @@ function renderChecklist(){
       };
       body.append(form,feedback);
     }
+    let loginEvidenceForm=null;
     if(i.id==='v3-ad-0'){
       const form=el('form',null,'loot-form');
+      loginEvidenceForm=form;
       const host=el('select'),service=el('input'),result=el('select');
       state.workspaces.forEach((machine,index)=>{
         const option=el('option',[machine.name,machine.target].filter(Boolean).join(' · '));
@@ -3201,20 +3253,6 @@ function renderChecklist(){
       section('Prerequisites',ul);
     }
 
-    // Built here, appended last: you decide the status after working the task,
-    // so the control belongs at the foot of the card.
-    const execRow=el('div',null,'exec-row');
-    const select=el('select');
-    select.setAttribute('aria-label','Status: '+i.title);
-    for(const [v,t] of Object.entries(STATUS_LABELS)){
-      const o=el('option',t);o.value=v;select.append(o);
-    }
-    select.value=c.status;
-    select.onchange=()=>setStatus(i.id,select.value);
-    const doneBtn=el('button',isDone(c.status)?'Undo':'Mark done','quick-done'+(isDone(c.status)?' undo':''));
-    doneBtn.onclick=()=>setStatus(i.id,isDone(c.status)?'todo':'done');
-    execRow.append(select,doneBtn);
-
     const note=el('textarea');
     note.placeholder='Evidence, prerequisites and next action';
     note.setAttribute('aria-label','Evidence: '+i.title);
@@ -3241,8 +3279,10 @@ function renderChecklist(){
     }
     const cur0=chk(w,i.id);
     const customCmds=Array.isArray(cur0.custom)?cur0.custom:[];
+    const primaryCommands=(i.commands||[]).map((cmd,ci)=>({key:String(ci),cmd,custom:false}))
+      .filter(({cmd})=>!i.evidenceOnly||i.id==='v3-ade-0'||cmd.singlePassword);
     const hiddenMap={...cur0.hidden};
-    (i.commands||[]).forEach((cmd,index)=>{if(cmd.archived)hiddenMap[index]=true});
+    if(!cur0.showArchived)(i.commands||[]).forEach((cmd,index)=>{if(cmd.archived)hiddenMap[index]=true});
     /* Hoisted out of the commands section so the attack stage below can render
        its commands the same way - same edit, copy, output and verdict controls,
        same per-command state. The stage passes a string index prefix so its
@@ -3251,14 +3291,19 @@ function renderChecklist(){
     const nKali0=allCmds0.filter(c=>c&&c.env==='kali').length;
     const kaliMinority=i.env!=='kali'&&nKali0>0; // tags are only set on target-side cards
     const renderCmd=(cmd,ci,isCustom,cred,suppressExplain)=>{
+      const fireCred=cred===undefined?activeCred():cred;
+      const commandCred=cmd.singlePassword&&
+        (credKind(fireCred)!=='password'||activeCredKind()!=='password')?null:cred;
+      const resolve=()=>sub(cmd.cmd,commandCred,i,cmd.singlePassword?{noSpray:true}:undefined);
+      const resolved=resolve();
       const cmdBlock=el('div',null,'cmd-block'
         +(((chk(w,i.id).res||{})[ci]==='good')?' res-good':(((chk(w,i.id).res||{})[ci]==='bad')?' res-bad':''))
         +(((chk(w,i.id).struck||{})[ci])?' cmd-struck':''));
       const cmdRow=el('div',null,'cmd-row');
       const code=el('code',null,'cmd-code');
-      code.append(highlightCmd(sub(cmd.cmd,cred,i)));
+      code.append(highlightCmd(resolved));
       // a heredoc or multi-line command must stay left-aligned to stay readable
-      if(/\n/.test(sub(cmd.cmd,cred,i)))cmdBlock.classList.add('cmd-multiline');
+      if(/\n/.test(resolved))cmdBlock.classList.add('cmd-multiline');
       hlNodes(code,q);
 
       const btns=el('div',null,'cmd-btns');
@@ -3318,7 +3363,7 @@ function renderChecklist(){
         e.stopPropagation();
         const ev=(chk(w,i.id).edit||{})[ci];
         // An edited command is verbatim (no substitution); only originals substitute.
-        if(ev)copyText(ev,copyBtn); else copyCmd(cmd.cmd,copyBtn,cred,i);
+        copyText(ev||resolve(),copyBtn);
       };
 
       const editBtn=el('button','✎','edit-btn');
@@ -3344,9 +3389,9 @@ function renderChecklist(){
         if(inEdit)inEdit.remove();
         code.style.display='';
         code.textContent='';
-        code.append(highlightCmd(sub(cmd.cmd,cred,i)));
-      // a heredoc or multi-line command must stay left-aligned to stay readable
-      if(/\n/.test(sub(cmd.cmd,cred,i)))cmdBlock.classList.add('cmd-multiline');
+        const original=resolve();
+        code.append(highlightCmd(original));
+        cmdBlock.classList.toggle('cmd-multiline',/\n/.test(original));
         editBtn.classList.remove('edited','on');
         resetBtn.style.display='none';
       };
@@ -3358,12 +3403,13 @@ function renderChecklist(){
           const cur=chk(w,i.id);
           const store={...(cur.edit||{})};
           // Only store if it differs from both the raw template and the substituted form.
-          if(val&&val!==cmd.cmd&&val!==sub(cmd.cmd,cred,i))store[ci]=val; else delete store[ci];
+          const original=resolve();
+          if(val&&val!==cmd.cmd&&val!==original)store[ci]=val; else delete store[ci];
           putChk(w,i.id,{...cur,edit:store});
           save();
           code.textContent='';
           // Edited = verbatim; original = substituted.
-          code.append(highlightCmd(store[ci]?store[ci]:sub(cmd.cmd,cred,i)));
+          code.append(highlightCmd(store[ci]||original));
           code.style.display='';
           isEditing.remove();
           editBtn.classList.remove('on');
@@ -3375,7 +3421,7 @@ function renderChecklist(){
           inp.className='cmd-edit-input';
           // Fresh edit starts from the substituted command (real IPs/creds), since
           // an edited command is frozen verbatim. Re-editing shows your saved text.
-          inp.value=(chk(w,i.id).edit||{})[ci]||sub(cmd.cmd,cred,i);
+          inp.value=(chk(w,i.id).edit||{})[ci]||resolve();
           code.style.display='none';
           cmdRow.insertBefore(inp,code);
           inp.focus();inp.select();
@@ -3500,7 +3546,6 @@ function renderChecklist(){
       }
       /* 2026-12-16: a crack-only Active cred (DCC2, Kerberos, NetNTLMv2) cannot
          fire a spray / PtH line - sub() leaves its secret unfilled, and this says why. */
-      const fireCred=cred===undefined?activeCred():cred;
       if(credIsCrackOnly(fireCred)&&cmdNeedsSecret(cmd.cmd)){
         cmdBlock.classList.add('cmd-cred-blocked');
         const n=el('div',null,'cmd-cred-block');
@@ -3553,7 +3598,7 @@ function renderChecklist(){
       return cmdBlock;
     };
 
-    if((!i.evidenceOnly||i.id==='v3-ade-0')&&((i.commands&&i.commands.length>0)||customCmds.length)){
+    if(primaryCommands.length||((!i.evidenceOnly||i.id==='v3-ade-0')&&customCmds.length)){
       const details=document.createElement('details');
       details.className='commands-section';
       // Remember open/closed per task so switching pages/machines keeps it as left
@@ -3569,12 +3614,6 @@ function renderChecklist(){
         try{localStorage.setItem(CMD_KEY,JSON.stringify(s))}catch(e){}
       };
       const summary=document.createElement('summary');
-      const mCredsForCount=machineCreds(w);
-      const visCount=(i.commands||[]).reduce((n,cmd,ci)=>{
-        if(hiddenMap[ci])return n;
-        return n+(cmdHasCreds(cmd.cmd)&&mCredsForCount.length>1?mCredsForCount.length:1);
-      },0)+customCmds.length+(i.workflow&&Array.isArray(i.alternatives)?i.alternatives.length:0);
-      summary.textContent=`Commands (${visCount})`;
       details.append(summary);
       const list=el('div',null,'cmd-list');
 
@@ -3587,14 +3626,13 @@ function renderChecklist(){
          then (workflow:true) the remaining steps drawn exactly like them,
          then your own. Each has a stable key, so you can drag them into
          whatever order suits you; the order is kept in state.edits. */
-      let entries=[];
-      (i.commands||[]).forEach((cmd,ci)=>{if(!hiddenMap[ci]&&!cmdMovedTo(i.id,ci))entries.push({key:String(ci),cmd,custom:false})});
+      let entries=primaryCommands.filter(({key})=>!hiddenMap[key]&&!cmdMovedTo(i.id,key));
       const wf=i.workflow&&Array.isArray(i.alternatives)&&i.alternatives.length;
       if(wf)i.alternatives.forEach((a,n)=>{if(!cmdMovedTo(i.id,'w'+n))entries.push({key:'w'+n,cmd:a,custom:false,wf:true})});
       customCmds.forEach((cmd,k)=>entries.push({key:'c'+k,cmd,custom:true}));
       entries.push(...cmdsMovedInto(i.id));
       entries=applyCmdOrder(entries,i.id);
-      const base=(i.commands||[]).filter((c,ci)=>!hiddenMap[ci]).length;
+      const base=primaryCommands.filter(({key})=>!hiddenMap[key]).length;
       // A "sectioned" card (steps carry section/route/fallback fields) is laid
       // out by armWorkflowLayout: it draws the headings, numbers the primaries
       // and folds the fallbacks, so the plain "Then, in this order" divider and
@@ -3604,7 +3642,7 @@ function renderChecklist(){
       /* 2026-12-10 (v9): a sectioned card has no "Then, in this order" divider,
          which is where the install warning used to sit - show it at the top. */
       if(sectioned&&i.install){const ins=el('p',null,'sec-text install-note');
-        ins.append(el('strong','Not in stock Kali: '),document.createTextNode(i.install));list.append(ins)}
+        ins.append(el('strong','Not in stock Kali: '),document.createTextNode(i.install));list.append(setupNote(ins))}
       for(const en of entries){
         if(en.wf&&!dividerDone&&!sectioned){
           dividerDone=true;
@@ -3630,7 +3668,7 @@ function renderChecklist(){
               lab.append(ta,row2);ta.focus();
             };
             ins.onclick=openIns;insEdit.onclick=openIns;
-            lab.append(ins,insEdit);
+            lab.append(setupNote(ins,insEdit));
           }
           list.append(lab);
         }
@@ -3688,7 +3726,7 @@ function renderChecklist(){
       const hiddenKeys=Object.keys(hiddenMap).filter(k=>hiddenMap[k]);
       if(hiddenKeys.length){
         const showBtn=el('button','👁 '+hiddenKeys.length+' hidden — show','cmd-ghost-btn');
-        showBtn.onclick=()=>{const cur=chk(w,i.id);putChk(w,i.id,{...cur,hidden:{}});save();renderChecklist()};
+        showBtn.onclick=()=>{const cur=chk(w,i.id);putChk(w,i.id,{...cur,hidden:{},showArchived:true});save();renderChecklist()};
         list.append(showBtn);
       }
       // Add your own command for this task
@@ -3711,30 +3749,28 @@ function renderChecklist(){
       armWorkflowLayout(list,i,w);
       fixKaliBadges(list);
 
+      const rows=[...list.querySelectorAll('.cmd-block')];
+      const updateCount=()=>{
+        const visible=rows.filter(row=>!row.closest('.access-hide, details.fallback-wrap:not([open])')).length;
+        summary.textContent=visible===rows.length
+          ? 'Commands ('+rows.length+')'
+          : visible+' of '+rows.length+' rows shown';
+      };
+      updateCount();
+      list.addEventListener('toggle',updateCount,true);
       details.append(list);
       // The <details> carries its own "Commands (N)" summary, so an outer
       // "Commands" label here just printed the word twice.
       const s=el('div',null,'task-sec task-sec-commands');
       s.append(details);
-      body.append(s);
+      body.insertBefore(s,loginEvidenceForm);
     }
 
-    if(examMode){
-      /* Exam mode: the two lines you actually act on, stated inline so they
-         are readable without opening anything. The full Expected output and
-         Interpretation stay below, collapsed. */
-      const firstSentence=t=>{const m=String(t||'').match(/^.*?[.!?](?=\s|$)/s);
-        return (m?m[0]:String(t||'')).trim()};
-      if(i.expected){
-        const p1=el('p',null,'exam-line');
-        p1.append(el('strong','What to look for: '),
-                  document.createTextNode(firstSentence(i.expected)));
-        body.append(p1);
-      }
-      // no "Next" line: the workflow map and the step numbering already say
-      // where you go, and you move on yourself
-    }
     if(i.expected){
+      const firstSentence=String(i.expected).match(/^.*?[.!?](?=\s|$)/s);
+      const summary=el('p',null,'exam-line');
+      summary.append(el('strong','What to look for: '),document.createTextNode(firstSentence?firstSentence[0]:i.expected));
+      body.append(summary);
       const ep=el('p',null,'sec-text sec-expected');ep.append(hlText(i.expected,q));
       section('Expected output',ep);
     }
@@ -3758,25 +3794,6 @@ function renderChecklist(){
       }
       section('If you see this, do this next',tbl);
     }
-    /* Tool cards carry the tool's own --help, captured on this Kali, as a
-       manual. Monospace and folded: it is there to check a flag, not to read. */
-    if(i.manual&&!examMode){
-      const mp=el('pre',i.manual,'manual-pre');
-      section('Manual (--help on this Kali)',mp);
-    }
-    /* Exam mode is the stripped card: objective, commands, what to look for,
-       evidence, and the decision at the end. Interpretation, fallbacks, see-also
-       and references are reference-mode material - they are not collapsed in
-       exam mode, they are not drawn, because a folded heading is still a line
-       to scroll past. The one exception is the fallback list on the
-       post-exploitation cards, where the alternatives are the method. */
-    if(i.interpretation&&!examMode){
-      const ip=el('p',null,'sec-text sec-interp');ip.append(hlText(i.interpretation,q));
-      section('Interpretation',ip);
-    }
-
-    /* Alternatives stay folded away — the spec's point is that five equivalent
-       commands must not read as five mandatory steps. */
     /* Decision rows double as status buttons: read the condition that matches
        what you actually saw, click it, and the task is recorded correctly.
        Rendered LAST, after the evidence box: it is the "achieved this? then go
@@ -3814,7 +3831,7 @@ function renderChecklist(){
        alternatives. The post-exploitation cards use it - there the list is
        not five ways to do one thing but the five things to do, in order. */
     const wf=!!i.workflow;
-    if(!i.evidenceOnly&&Array.isArray(i.alternatives)&&i.alternatives.length&&!wf&&(!examMode||lootPhase)){
+    if(!i.evidenceOnly&&Array.isArray(i.alternatives)&&i.alternatives.length&&!wf){
       const alt=document.createElement('details');
       // Collapsed, never hidden: exam mode previously removed alternatives
       // outright, which is the opposite of useful when the primary fails.
@@ -3826,7 +3843,7 @@ function renderChecklist(){
          so hiding four of them behind a click is hiding the method. Still
          folded in exam mode, where less on screen is the whole point, and
          still overridden by whatever you last set it to yourself. */
-      const ask2=(examMode?'x|':'')+i.id+'-alts';
+      const ask2='x|'+i.id+'-alts';
       const altDflt=lootPhase||wf;
       if(secState[ask2]!==undefined?secState[ask2]:altDflt)alt.open=true;
       alt.ontoggle=()=>{secState[ask2]=alt.open;
@@ -3839,7 +3856,7 @@ function renderChecklist(){
       if(i.install){
         const ins=el('p',null,'sec-text install-note');
         ins.append(el('strong','Not in stock Kali: '),document.createTextNode(i.install));
-        alt.append(ins);
+        alt.append(setupNote(ins));
       }
       for(const [n,a] of i.alternatives.entries()){
         const row=el('div',null,'alt-row');
@@ -3864,51 +3881,18 @@ function renderChecklist(){
         ex.append(document.createTextNode(a.explanation||''));
         hd.append(ex,cp);
         row.append(hd,pre);
+        if(a.useWhen)row.append(el('p','Use when: '+a.useWhen,'alt-note alt-usewhen'));
         if(a.note)row.append(el('p',a.note,'alt-note'));
+        if(a.callout)row.append(el('p',a.callout,'alt-note alt-callout'));
         alt.append(row);
       }
       body.append(alt);
     }
 
-    /* Related-but-distinct tasks. Overlapping cards were cross-referenced
-       rather than merged, so the sibling has to be reachable. */
-    if(Array.isArray(i.seeAlso)&&i.seeAlso.length&&!examMode){
-      const sl=el('div',null,'seealso-list');
-      for(const r of i.seeAlso){
-        const row=el('div',null,'seealso-row');
-        const btn=el('button',r.title,'find-task-link');
-        btn.onclick=()=>gotoTaskById(r.id);
-        row.append(btn,el('span',' — '+(r.why||''),'seealso-why'));
-        sl.append(row);
-      }
-      section('See also',sl);
-    }
+    /* Tool cards carry the tool's own --help, captured on this Kali. Folded:
+       it is there to check a flag, not to read. */
+    if(i.manual)section('Manual (--help on this Kali)',el('pre',i.manual,'manual-pre'));
 
-    // 2026-12-12 (v9): Evidence section hidden per user - unused in the exam-day
-    // flow. The <details> is still built above so the keyboard shortcuts and any
-    // exports that reference it keep working, it just isn't inserted into the
-    // card. To restore: uncomment the next line.
-    // section('Evidence',evDetails);
-
-    const linkBar=(list,label,extraClass)=>{
-      if(!list||!list.length)return null;
-      const lnks=el('div',null,'ref-links'+(extraClass?' '+extraClass:''));
-      lnks.append(el('span',label,'ref-links-icon'));
-      for(const lk of list){
-        const a=document.createElement('a');
-        a.href=lk.url;a.target='_blank';a.rel='noopener noreferrer';
-        a.textContent=lk.label;a.className='ref-link';
-        lnks.append(a);
-      }
-      return lnks;
-    };
-    const guides=linkBar(i.guides,'Walkthrough','guide-links');
-    const refs=linkBar(i.links,'Reading');
-    const tools=linkBar(i.tools,'Tooling','tool-links');
-    const bars=[guides,refs,tools].filter(Boolean);
-    if(bars.length&&!examMode)section('References',...bars);
-
-    if(!examMode)section('Execution',execRow).classList.add('task-sec-exec');
     renderDecision();
 
     card.append(body);
@@ -4052,36 +4036,6 @@ function renderChecklist(){
 }
 
 /* ---------- Summary page ---------- */
-/* ═══════════════ V4: exam / reference mode ═══════════════
-   Exam mode folds away everything that is duplication rather than decision:
-   alternative tooling, reference links and background context. Reference mode
-   restores the lot for study. Purely presentational — no state is hidden. */
-const MODE_KEY='oscp-atlas-mode';
-function atlasMode(){
-  try{return localStorage.getItem(MODE_KEY)==='exam'?'exam':'reference'}catch(e){return 'reference'}
-}
-function applyMode(m){
-  const exam=m==='exam';
-  document.body.classList.toggle('mode-exam',exam);
-  // the phase/progress board is orientation, not action - fold it in exam mode
-  // the first time you switch, while leaving it yours to reopen
-  const ph=$('sec-phases');
-  if(ph){
-    const k='oscp-atlas-phases-exam';
-    let touched=false;try{touched=localStorage.getItem(k)==='1'}catch(e){}
-    if(exam&&!touched){ph.open=false;try{localStorage.setItem(k,'1')}catch(e){}}
-  }
-  try{localStorage.setItem(MODE_KEY,exam?'exam':'reference')}catch(e){}
-  const btn=$('mode-toggle');
-  if(btn){
-    btn.textContent=exam?'◎ Exam mode':'◍ Reference mode';
-    btn.title=exam
-      ?'Exam mode: alternatives and reference material hidden. Click for reference mode.'
-      :'Reference mode: everything shown. Click for exam mode.';
-  }
-  if(page==='checklist')renderChecklist();
-}
-
 /* ═══════════════ V4: service-aware navigation ═══════════════
    Record which services a host actually runs, then surface the enumeration
    guides that match. Nothing is hidden or executed — unmatched guides stay one
@@ -7298,9 +7252,9 @@ updateExamBadge();
 setInterval(updateExamBadge,30000);
 const rpt=$('report-draft');
 if(rpt)rpt.onclick=downloadReportDraft;
-const modeBtn=$('mode-toggle');
-if(modeBtn)modeBtn.onclick=()=>applyMode(atlasMode()==='exam'?'reference':'exam');
-applyMode(atlasMode());
+// The tab strip is the navigation: it starts open. The old first-visit fold
+// belonged to the click that switched to exam mode; the layout is permanent
+// now, and folding on load hid every tab in a fresh browser.
 const themeBtn=$('theme');if(themeBtn)themeBtn.onclick=()=>applyTheme(document.documentElement.classList.contains('dark')?'light':'dark');
 const resetBtn=$('reset');if(resetBtn)resetBtn.onclick=resetAll;
 const cfgPaths=$('cfg-paths');if(cfgPaths)cfgPaths.onchange=()=>{pathsState().enabled=cfgPaths.checked;save();applyPathsFlag()};

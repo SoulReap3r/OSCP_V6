@@ -138,9 +138,12 @@ with atlas(960, 1400) as (page, js, qsa, texts, attrs, errors):
     chk('spider_plus: default, 10 MB and 1 GB caps, all downloading',
         len(sp) == 3 and all('-o DOWNLOAD_FLAG=True' in x for x in sp) and sp[0].endswith('DOWNLOAD_FLAG=True')
         and sp[1].endswith('MAX_FILE_SIZE=10485760') and sp[2].endswith('MAX_FILE_SIZE=1073741824'), str(sp))
+    # the spiders are fallbacks on this card now: the cap note travels with the default one
     chk("the 50KB-cap note sits under the default spider",
-        any(b['callout'].startswith("The default 50KB cap skips installers and large binaries. Look at the output 'Files filtered' count")
-            for b in c['blocks'] if b['cmd'].endswith('DOWNLOAD_FLAG=True')))
+        js("""const c=document.querySelector('.task-card[data-id="v3-ade-5"]');
+              const row=[...c.querySelectorAll('.alt-row')].find(r=>r.querySelector('pre.alt-cmd').textContent.endsWith('DOWNLOAD_FLAG=True'));
+              return !!row&&(row.querySelector('.alt-callout')||{textContent:''}).textContent
+                .startsWith("The default 50KB cap skips installers and large binaries. Look at the output 'Files filtered' count")"""))
     chk('the spider names where the files land', '~/.nxc/modules/nxc_spider_plus/' in c['text'] and 'to /tmp' not in c['text'])
 
     # ── impacket-smbclient Tools card ──────────────────────────────────────────

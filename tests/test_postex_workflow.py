@@ -140,19 +140,19 @@ with atlas(960, 1200) as (page, js, qsa, texts, attrs, errors):
     chk('and the loose-ends strip repeats it', any('never tried on DC01' in x for x in texts('#loose-ends .loose-end-btn')))
     setup(DC, "[{user:'svc_sql',secret:'Pass1',kind:'password',machine:'MS01',works:'DC01'}]")
     t = tell()
-    chk('a credential that works on the DC is the takeover tell', 'Domain takeover credential' in t and 'svc_sql works on DC01' in t, t)
+    chk('a valid DC login asks for access validation', 'Credential accepted on DC' in t and 'svc_sql works on DC01' in t, t)
     chk('the tell is green', js("return !!" + card('v3-sa-postwin') + ".querySelector('.dc-tell-go')"))
     js(card('v3-sa-postwin') + ".querySelector('.dc-tell-btn').click()"); page.wait_for_timeout(900)
-    chk('its button switches to the DC and opens the Domain Takeover card',
-        js("return current().name==='DC01' && !!document.querySelector('.task-card[data-id^=\"v4-ad-takeover\"]:not(.collapsed)')"))
+    chk('its button switches to the DC and opens host triage',
+        js("return current().name==='DC01' && phase==='AD Set: 5 Find next host' && !!document.querySelector('.task-card[data-id^=\"v4-ad-12-services\"]:not(.collapsed)')"))
     setup(DC, "[{user:'svc_sql',secret:'Pass1',kind:'password',machine:'MS01',works:'MS01'}]",
           "{['svc_sql\\u0000Pass1']:{DC01:{s:'valid',t:'x'}}}")
-    chk('a tick in the validity grid on the DC counts as well', 'Domain takeover credential' in tell(), tell())
+    chk('a tick in the validity grid on the DC counts as well', 'Credential accepted on DC' in tell(), tell())
     setup(DC, "[{user:'svc_sql',secret:'Pass1',kind:'password',machine:'MS01',works:'MS01'}]",
           "{['svc_sql\\u0000Pass1']:{DC01:{s:'invalid',t:'x'}}}")
     chk('a rejected credential is not asked for again', 'Nothing reaches DC01 yet' in tell() and 'rejected' in tell(), tell())
     js("state.active=1;save();fields();phase=arguments[0];renderAll()", PH); page.wait_for_timeout(700)
-    chk('on the DC itself the tell says so', 'This is the Domain Controller' in tell(), tell())
+    chk('on the DC itself the tell asks for service validation', 'This is the Domain Controller' in tell() and 'valid login alone' in tell() and 'DCSync' not in tell(), tell())
     js("state.active=0;save();fields();phase=arguments[0];renderAll()", 'Standalone: Windows Post-Exploitation'); page.wait_for_timeout(700)
     sa_t = js("const c=document.querySelector('.task-card[data-id^=\"v3-sa-postwin-standalone\"]');const t=c&&c.querySelector('.dc-tell');return t?t.textContent:''")
     chk('the standalone post-ex card carries the tell when the set has a domain', 'DC01' in sa_t, sa_t)
@@ -197,12 +197,10 @@ with atlas(960, 1200) as (page, js, qsa, texts, attrs, errors):
     page.wait_for_timeout(500)
     chk('the row button jumps to the named card',
         bool(js("return document.querySelector('.task-card[data-id=\"v3-sa-39\"].jump-flash')")))
-    js("applyMode('exam');renderAll()")
     page.wait_for_timeout(600)
     chk('exam mode still draws the table (it is the action, not background reading)',
         js("""const d=document.querySelector('.task-card[data-id="v3-wpe-0"] details.sec-if-you-see-this-do-this-next');
             return !!d&&getComputedStyle(d).display!=='none'&&d.querySelectorAll('.leads-row').length===10"""))
-    js("applyMode('reference');renderAll()")
 
     # ── sectioned card: route picker, headings, numbering, folded fallbacks ──
     js("""localStorage.removeItem('oscp-atlas-access');localStorage.removeItem('oscp-atlas-lastroute');state.workspaces[0].os='windows';save();fields();
@@ -337,7 +335,7 @@ with atlas(960, 1200) as (page, js, qsa, texts, attrs, errors):
         [c for _, c in a['steps'][3:6]] == ['cmd /c ver', 'reg query "HKLM\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion" /v ProductName',
         'reg query "HKLM\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion" /v CurrentBuild'] and a['steps'][3][0] == '4', str(a['steps'][:7]))
     chk('and systeminfo drops into the fold marked "often denied over WinRM"',
-        any(c == 'systeminfo' and 'often denied over WinRM' in w for c, w in a['fold']) and 'systeminfo' not in [c for _, c in a['steps']], str(a['fold']))
+        any(c == 'systeminfo' and 'Access denied in a WinRM session' in w for c, w in a['fold']) and 'systeminfo' not in [c for _, c in a['steps']], str(a['fold']))
     chk('the shell picker defaults to PowerShell on evil-winrm', (a['shell'] or '').startswith('PowerShell') and 'Get-LocalGroup' in a['all'] and 'net localgroup' not in a['all'], str(a['shell']))
     chk('whoami /all carries the highlighted SeImpersonate pointer by card name',
         a['callout'] == 'SeImpersonatePrivilege Enabled → Token & privilege abuse (Potatoes): GodPotato / PrintSpoofer', a['callout'])
@@ -446,10 +444,10 @@ with atlas(960, 1200) as (page, js, qsa, texts, attrs, errors):
         and w['steps'][4] == 'cmd /c "if exist %TEMP%\\wp.exe (echo OK) else (echo MISSING)"' and w['steps'][5] == 'cmd /c "%TEMP%\\wp.exe > %TEMP%\\wp.txt 2>&1"', str(w['steps'][:6]))
     chk('no C:\\Windows\\Temp left on the WinPEAS card, and every on-box line is cmd /c, upload/download, Invoke-Binary or an IEX in-memory load',
         js("""const L=data.find(i=>i.id==='v3-sa-37').alternatives.filter(a=>!a.step&&!a.sample&&a.env!=='kali');
-            return !L.some(a=>/Windows\\\\Temp/.test(a.cmd))&&L.every(a=>/^(cmd \\/c "|upload |download |Invoke-Binary |powershell -ep bypass -c "IEX|IEX\\()/.test(a.cmd))"""))
+            return !L.some(a=>/Windows\\\\Temp/.test(a.cmd))&&L.every(a=>/^(cmd \\/c "|upload |download |Invoke-Binary |powershell -ep bypass -c "IEX|IEX\\(|powershell -NoProfile -Command "|tasklist \\/FI )/.test(a.cmd))"""))
     chk('no FIRST LOOK: the card opens on a pointer step to Situational awareness, then TRANSFER',
         js("""const c=document.querySelector('.task-card[data-id="v3-sa-37"]');const b=c.querySelector('.cmd-list > .cmd-block.cmd-step');
-            return !!b&&/Situational awareness first \\(Task 1\\)/.test(b.textContent)&&!!b.querySelector('.step-links button')
+            return !!b&&b.textContent.includes('Start with Windows situational awareness.')&&!!b.querySelector('.step-links button')
               &&!/FIRST LOOK/.test(c.textContent)&&!data.find(i=>i.id==='v3-sa-37').commands.concat(data.find(i=>i.id==='v3-sa-37').alternatives).some(a=>a.cmd==='whoami /all')"""))
     chk('xfreerdp3 folds under Remmina, certutil and iwr fold under the copy with the share-name note',
         any(c.startswith('xfreerdp3') and 'Remmina is not set up' in t for c, t in w['fold'])
@@ -502,10 +500,11 @@ with atlas(960, 1200) as (page, js, qsa, texts, attrs, errors):
         and 'cmd /c "%TEMP%\\wp.exe > %TEMP%\\wp.txt 2>&1"' in pw['steps'] and 'download C:/Users/<USER>/AppData/Local/Temp/wp.txt wp.txt' in pw['steps'], str(pw['steps']))
     js("setAccessChoice('v3-sa-37','cmd (rev shell)');renderAll()"); page.wait_for_timeout(500)
     sb = rv('v3-sa-37')
-    chk('cmd route: same foreground run, start /b and taskkill folded, no evil-winrm upload/download/Invoke-Binary anywhere',
-        'cmd /c "%TEMP%\\wp.exe > %TEMP%\\wp.txt 2>&1"' in sb['steps']
+    # a rev shell cannot hold a 10-minute foreground run: Start-Process detaches it, start /b is the fallback
+    chk('cmd route: detached Start-Process run, start /b folded, tasklist and taskkill to watch and stop it, no evil-winrm upload/download/Invoke-Binary anywhere',
+        any(c.startswith('powershell -NoProfile -Command "$p = Start-Process') and "'wp.txt'" in c for c in sb['steps'])
         and any(c == 'cmd /c "start /b %TEMP%\\wp.exe > %TEMP%\\wp.txt 2>&1"' for c, _ in sb['fold'])
-        and any(c == 'cmd /c "taskkill /F /IM wp.exe"' and 'hung >10 min' in t for c, t in sb['fold'])
+        and 'tasklist /FI "IMAGENAME eq wp.exe"' in sb['steps'] and 'cmd /c "taskkill /F /IM wp.exe"' in sb['steps']
         and not any(c.startswith(('download ', 'upload ', 'Invoke-Binary')) for c in sb['steps'] + [f for f, _ in sb['fold']]), str(sb['steps']))
     # 2026-12-12: shell route - winPEAS chain intact; Seatbelt lives on v3-sa-37b now
     # (sample output blocks may mention Seatbelt as a pointer; those are not commands)
