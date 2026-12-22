@@ -1873,7 +1873,6 @@ function fields(){
     if(domVal&&!w.domain){w.domain=domVal;save();}
   }
   const sc=$('scope');if(sc)sc.value=w.scope;
-  const cc=$('cfg-color');if(cc)cc.value=w.color||'#4cc6d8';
   const nb=$('notebook-name');if(nb)nb.value=state.notebookName||'';
   populateCredSelect();
   renderAll();
@@ -5561,7 +5560,13 @@ function renderWorkbook(){
       if(state.active>=state.workspaces.length)state.active=state.workspaces.length-1;
       save();fields();
     };
-    acts.append(sw,ren,del);
+    // Colour: a small swatch on the machine's own tile (was a top-bar field
+    // that only coloured the active machine).
+    const col=document.createElement('input');col.type='color';col.className='wb-m-color';
+    col.value=w.color||'#4cc6d8';col.title='Tile colour for '+w.name;col.setAttribute('aria-label','Tile colour for '+w.name);
+    col.onclick=e=>e.stopPropagation();
+    col.onchange=e=>{e.stopPropagation();w.color=col.value;save();fields()};
+    acts.append(sw,ren,del,col);
     tile.append(acts);
 
     // Apply custom colour if set — set inline so it works regardless of
@@ -7557,7 +7562,6 @@ $('target').oninput=()=>{
   save();renderAll();
 };
 $('notebook-name').oninput=()=>{state.notebookName=$('notebook-name').value;save()};
-$('cfg-color').oninput=()=>{current().color=$('cfg-color').value;save();renderAll()};
 $('cfg-cred').onchange=()=>{
   const v=$('cfg-cred').value;const creds=(state.loot&&state.loot.creds)||[];
   creds.forEach(c=>c.active=false);

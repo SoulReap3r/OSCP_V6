@@ -352,7 +352,6 @@ mark.hl-current{outline:2px solid var(--ok);outline-offset:1px;background:var(--
   width:100%;margin:0;padding:var(--s3) var(--s4);font-size:var(--fs-base);
 }
 .config-row textarea{min-height:38px;resize:none}
-.cfg-color-label{flex:0 0 auto!important;min-width:0!important}
 .config-btn{
   align-self:flex-end;white-space:nowrap;
   padding:var(--s3) var(--s5);font-size:var(--fs-sm);font-weight:600;
@@ -360,10 +359,6 @@ mark.hl-current{outline:2px solid var(--ok);outline-offset:1px;background:var(--
   color:var(--tx-1);
 }
 .config-btn:hover{background:var(--s-3);border-color:var(--brand);color:var(--brand)}
-.cfg-color-label input[type="color"]{
-  width:48px;height:32px;padding:0;border:1px solid var(--line);border-radius:var(--r-sm);
-  cursor:pointer;background:transparent;
-}
 
 /* ───────── 8. PAGES + HERO ───────── */
 .page[hidden]{display:none}
@@ -1449,6 +1444,12 @@ html.dark .wb-machine.wb-owned{background:color-mix(in srgb, var(--ok) 12%, var(
 .wb-m-btn:hover{color:var(--tx-1);border-color:var(--line-strong)}
 .wb-m-btn.on{color:var(--brand);border-color:var(--brand);background:var(--warn-bg)}
 .wb-m-btn.danger:hover{color:var(--stop);border-color:var(--stop);background:var(--stop-bg)}
+.wb-m-color{
+  margin-left:auto;width:24px;height:24px;padding:0;flex:0 0 auto;align-self:center;
+  border:1px solid var(--line-strong);border-radius:var(--r-sm);background:transparent;cursor:pointer;
+}
+.wb-m-color::-webkit-color-swatch-wrapper{padding:2px}
+.wb-m-color::-webkit-color-swatch{border:none;border-radius:2px}
 .wb-machine[style*="--m-color"]{
   background:color-mix(in srgb,var(--m-color) 15%,var(--s-1));
   border-color:color-mix(in srgb,var(--m-color) 60%,var(--line-strong));
