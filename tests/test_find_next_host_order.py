@@ -29,7 +29,7 @@ with atlas(1200, 900, settle=700) as (page, js, _qsa, texts, _attrs, errors):
     check('full nxc_plus pass is absent from host triage', not any('nxc_plus' in c for c in dc_commands))
     dc_tell = texts('.task-card[data-id="v4-ad-12-services"] .dc-tell')
     check('DC selection does not claim admin access',
-          len(dc_tell) == 1 and 'valid login alone' in dc_tell[0] and 'admin recorded' not in dc_tell[0].lower())
+          not dc_tell and 'No result recorded' in page.locator('#phase-banner').text_content())
 
     js("document.querySelectorAll('#phase-banner .pb-host')[1].click()")
     page.wait_for_timeout(450)
@@ -42,13 +42,31 @@ with atlas(1200, 900, settle=700) as (page, js, _qsa, texts, _attrs, errors):
 
     js("""state.active=0;state.loot.creds[0].works='DC01';save();fields();setPhase(arguments[0]);renderAll()""", phase_name)
     page.wait_for_timeout(450)
-    tell = texts('.task-card[data-id="v4-ad-12-services"] .dc-tell')
-    check('a DC login asks for service and privilege validation',
-          len(tell) == 1 and 'Credential accepted on DC' in tell[0] and 'what access it grants' in tell[0])
-    js("""state.loot.creds[0].probes=[{host:'10.0.0.10',proto:'smb',result:'admin'}];save();renderAll()""")
-    page.wait_for_timeout(350)
-    tell = texts('.task-card[data-id="v4-ad-12-services"] .dc-tell')
-    check('an admin probe identifies the DC takeover path', len(tell) == 1 and 'DC admin access recorded' in tell[0])
+    check('recorded DC login clears the pending reminder',
+          'No result recorded' not in page.locator('#phase-banner').text_content())
+    js("""current().name='IP 2 - MS01';current().ports=[{port:'8080',open:true}];renderAll()""")
+    check('host label drops redundant numbering', 'MS01 · 10.0.0.11' in texts('#phase-banner .pb-host'))
+    card=page.locator('.task-card[data-id="v4-ad-12-services"]')
+    check('existing ports show review and a folded rescan',
+          'Ports recorded for MS01' in card.locator('.scan-review').text_content() and
+          not card.locator('.scan-rescan').evaluate('(element)=>element.open'))
+    key=card.locator('.cmd-block').filter(has_text='••••••').first.get_attribute('data-key')
+    row=card.locator(f'.cmd-block[data-key="{key}"]')
+    check('password masked by default', 'Example1' not in row.locator('.cmd-code').text_content())
+    row.get_by_text('Reveal',exact=True).evaluate('(button)=>button.click()')
+    check('explicit reveal displays password', 'Example1' in row.locator('.cmd-code').text_content())
+    row.get_by_text('Hide secret',exact=True).evaluate('(button)=>button.click()')
+    check('password can be hidden again', 'Example1' not in row.locator('.cmd-code').text_content())
+
+    row.get_by_text('Reveal',exact=True).evaluate('(button)=>button.click()')
+    js("document.querySelectorAll('#phase-banner .pb-host')[2].click()")
+    check('host switch resets reveal and uses fresh host evidence',
+          'Example1' not in card.locator('.commands-section').text_content() and card.locator('.scan-review').count()==0)
+    js("""const hosts=parseNmapXml('<nmaprun><host endtime="1700000000"><address addrtype="ipv4" addr="10.0.0.12"/></host></nmaprun>');
+          applyNmapImport(nmapImportPlan(hosts),false);renderAll()""")
+    check('an imported scan with zero open ports retains its timestamp and result',
+          js("return current().lastScan.capturedAt===1700000000000") and
+          'No open ports' in card.locator('.scan-review').text_content())
 
     loop = js("return data.find(i=>i.id==='v3-ad-newcred-loop')")
     check('new credential loop links to one-credential host validation',

@@ -1356,9 +1356,31 @@ function jumpToCard(id){
   setPhase(hit.phase);if(page!=='checklist')setPage('checklist');else renderAll();
   flashCard(id,false);
 }
+function previewControls(code,controls,getText){
+  const secrets=[...new Set((state.loot?.creds||[]).map(c=>String(c.secret||'').trim()).filter(Boolean))].sort((a,b)=>b.length-a.length);
+  const toggle=el('button','Reveal','copy-btn');
+  toggle.type='button';
+  let revealed=false;
+  function paint(){
+    const raw=getText();
+    let masked=raw;
+    for(const secret of secrets)masked=masked.split(secret).join('••••••');
+    toggle.hidden=masked===raw;
+    toggle.textContent=revealed?'Hide secret':'Reveal';
+    toggle.setAttribute('aria-pressed',String(revealed));
+    code.replaceChildren(highlightCmd(revealed?raw:masked));
+  }
+  toggle.onclick=e=>{e.stopPropagation();revealed=!revealed;paint()};
+  controls.append(toggle);
+  return ()=>{revealed=false;paint()};
+}
+function hostDisplayName(w){
+  return (w.name||'').replace(/^\s*(?:IP|P)\s*\d+\s*[-–]\s*/i,'')||'Unnamed host';
+}
 function renderPhaseBanner(checks,w){
   let pb=$('phase-banner');
   if(!pb){pb=el('div',null,'phase-banner');pb.id='phase-banner';(checks.closest('.content-wrap')||checks).before(pb)}
+  pb.style.backgroundColor='';
   const b=PHASE_BANNERS[phase];
   const ad=!!w&&(w.role==='member'||w.role==='dc');
   const showText=!!b&&!(b.adOnly&&!ad);
@@ -1378,13 +1400,20 @@ function renderPhaseBanner(checks,w){
     hosts.sort((a,c)=>(a.role==='dc'?0:1)-(c.role==='dc'?0:1));
     const row=el('div',null,'pb-host-order');
     row.append(el('strong','Host order','pb-host-label'));
-    hosts.forEach((m,n)=>{
+    hosts.forEach(m=>{
       const selected=m===w;
-      const label=(n+1)+' '+(m.name||m.target||'Unnamed host')+(m.target?' · '+m.target:' · IP needed');
+      const label=hostDisplayName(m)+(m.target?' · '+m.target:' · IP needed');
       const btn=el('button',label,'pb-btn pb-host'+(selected?' is-current':''));
       btn.type='button';btn.setAttribute('aria-pressed',String(selected));
       btn.onclick=()=>{state.active=state.workspaces.indexOf(m);save();fields()};
       row.append(btn);
+      if(m.role==='dc'){
+        const c=activeCred();
+        const ids=[m.name,m.target,...(m.ifaces||[]).map(i=>i.ip)].filter(Boolean);
+        const hasResult=c&&(credAccessOn(c,m)||ids.some(id=>getCredVal(c,id)!=='untested')||
+          (c.probes||[]).some(p=>ids.includes(p.host)||ids.includes(p.hostname)));
+        if(c&&!hasResult)row.append(el('small','No result recorded for the selected account on '+hostDisplayName(m)));
+      }
     });
     if(hosts.length)kids.push(row);
   }
@@ -1973,7 +2002,7 @@ function takeoverTell(w){
   const untried=creds.filter(c=>getCredVal(c,dc.name||dc.target)==='untested'&&!credAccessOn(c,dc));
   if(untried.length)return {kind:'try',lead:'DC credential check pending.',
     text:untried.length+' credential'+(untried.length>1?'s':'')+' ('+untried.map(c=>c.user||'?').slice(0,3).join(', ')+(untried.length>3?' …':'')
-      +') never tried on '+dcName+'. Check authentication there before moving to another host.',
+      +') with no result recorded on '+dcName+'.',
     btn:'Spray loop',act:()=>gotoTaskById('v3-ad-newcred-loop')};
   return {kind:'none',lead:'Nothing reaches '+dcName+' yet.',
     text:creds.length?'Every credential you hold was rejected there. Whatever this box gives up goes straight at '+dcName+' first.'
@@ -2285,7 +2314,7 @@ function renderTabsAndProgress(){
       tabBtns.push(rs);
     }
     if(hidden.length){
-      const more=el('button',hidden.length+' hidden — not applicable to this box','tab-btn tab-ghost');
+      const more=el('button',hidden.length+' hidden — show','tab-btn tab-ghost');
       more.title='Show '+hidden.map(shortLabel).join(', ');
       more.onclick=()=>{showAllTabs=true;renderAll()};
       tabBtns.push(more);
@@ -2534,9 +2563,7 @@ function cmdsMovedInto(targetId){
     for(const [k,v] of Object.entries((e&&e.cmds)||{})){
       if(v&&v.movedTo===targetId){
         const it=data.find(i=>i.id===src);if(!it)continue;
-        let cmd=null;
-        if(/^\d+$/.test(k))cmd=(it.commands||[])[+k];
-        else if(/^w\d+$/.test(k))cmd=(it.alternatives||[])[+k.slice(1)];
+        const cmd=cmdObjForKey(it,k);
         if(!cmd)continue;
         out.push({key:'m:'+src+':'+k,cmd:{...cmd,editOwner:src,editKey:k,fromTitle:it.title,fromId:src},custom:false,moved:true});
       }
@@ -2728,8 +2755,9 @@ function shellChoice(){try{
   return def||localStorage.getItem(SHELL_KEY)||'';
 }catch(e){return ''}}
 function setShellChoice(v){try{localStorage.setItem(SHELL_KEY+'@'+boxTag(),v);localStorage.setItem(SHELL_KEY,v)}catch(e){}}
+function workflowRowKey(row,index){return row.rowKey??('w'+index)}
 function cmdObjForKey(i,key){
-  if(/^w/.test(key))return (i.alternatives||[])[+key.slice(1)];
+  if(/^w/.test(key))return (i.alternatives||[]).find((row,index)=>workflowRowKey(row,index)===key);
   if(/^\d+$/.test(key))return (i.commands||[])[+key];
   return null;
 }
@@ -3261,7 +3289,7 @@ function renderChecklist(){
       if(badges.childNodes.length)body.append(badges);
       /* Domain takeover tell - the line that says whether this box or this
          credential is the way to the DC. Both modes: it is the decision. */
-      const tell=!i.evidenceOnly&&tellApplies(i,w)?takeoverTell(w):null;
+      const tell=i.phase!=='AD Set: 5 Find next host'&&!i.evidenceOnly&&tellApplies(i,w)?takeoverTell(w):null;
       if(tell){
         const t=el('div',null,'dc-tell dc-tell-'+tell.kind);
         t.append(el('strong',tell.lead+' '),document.createTextNode(tell.text));
@@ -3308,9 +3336,34 @@ function renderChecklist(){
       body.append(form,feedback);
     }
     let loginEvidenceForm=null;
-    if(i.id==='v3-ad-0'){
+    const loginCard=i.id==='v3-ad-0';
+    const credentialRows=(i.commands||[]).some(row=>{
+      const command=typeof row==='string'?row:row?.cmd||'';
+      return cmdHasCreds(command)||/<(?:USER|PASS|HASH|NTHASH)>/i.test(command);
+    });
+    if(loginCard||i.phase.startsWith('AD Set:')||credentialRows){
       const form=el('form',null,'loot-form');
-      loginEvidenceForm=form;
+
+      const context=el('select'),hint=el('p',null,'muted');
+      const hints=new Map([
+        ['Domain account','Record the domain and the host and service that reported this outcome.'],
+        ['Local account','Record the computer that owns the account alongside its username.'],
+        ['NT hash','Record the account and source. Keep the hash value out of the observation.'],
+        ['Service account','Record the account name and source. Record observed permissions separately.'],
+        ['Machine account','Record the computer account name and its domain.'],
+        ['AutoLogon entry','Distinguish a configured username from a recovered secret.']
+      ]);
+      const placeholder=el('option','Choose context');placeholder.value='';context.append(placeholder);
+      for(const label of hints.keys())context.append(el('option',label));
+      hint.setAttribute('role','status');
+      context.value=chk(w,i.id).evidenceContext||'';
+      hint.textContent=hints.get(context.value)||'';
+      context.onchange=()=>{
+        hint.textContent=hints.get(context.value)||'';
+        putChk(w,i.id,{...chk(w,i.id),evidenceContext:context.value});
+        save();
+      };
+
       const host=el('select'),service=el('input'),result=el('select');
       state.workspaces.forEach((machine,index)=>{
         const option=el('option',[machine.name,machine.target].filter(Boolean).join(' · '));
@@ -3318,28 +3371,35 @@ function renderChecklist(){
       });
       host.value=String(state.active);
       service.required=true;service.placeholder='Service observed';
-      for(const label of ['Accepted','Rejected','No response']){
+      for(const label of ['Accepted','Rejected','Account disabled','No response']){
         const option=el('option',label);result.append(option);
       }
       result.prepend(el('option','Choose result'));result.options[0].value='';result.value='';result.required=true;
-      for(const [label,control] of [['Observed host',host],['Service',service],['Result',result]]){
+      for(const [label,control] of [['Evidence context',context],['Observed host',host],['Service',service],['Result',result]]){
         const field=el('label',label);control.setAttribute('aria-label',label);field.append(control);form.append(field);
       }
       const record=el('button','Save result');record.type='submit';form.append(record);
       const feedback=el('p');feedback.setAttribute('role','status');
       const last=chk(w,i.id).lastLoginObservation;
-      if(last)feedback.textContent='Recorded in Task 4 evidence. '+last;
+      if(last)feedback.textContent='Recorded on this card. '+last;
       form.onsubmit=e=>{
         e.preventDefault();
         const machine=state.workspaces[Number(host.value)], observedService=service.value.trim();
         if(!machine||!observedService)return;
-        const observation=[machine.name,machine.target,observedService,result.value].filter(Boolean).join(' · ');
+        const observation=[machine.name,machine.target,observedService,result.value,context.value].filter(Boolean).join(' · ');
         const check=chk(w,i.id), lines=(check.note||'').split('\n');
         putChk(w,i.id,{...check,lastLoginObservation:observation,
           note:lines.includes(observation)?check.note:[check.note,observation].filter(Boolean).join('\n')});
         save();renderChecklist();
       };
-      body.append(form,feedback);
+      if(loginCard){
+        loginEvidenceForm=form;
+        body.append(form,hint,feedback);
+      }else{
+        const panel=el('details',null,'credential-observation');
+        panel.append(el('summary','Credential evidence'),form,hint,feedback);
+        body.append(panel);
+      }
     }
     /* A custom card's note is shown open, above the folded sections: the
        OSCP Flow path line is meant to be read at a glance, not unfolded. */
@@ -3442,12 +3502,14 @@ function renderChecklist(){
         +(((chk(w,i.id).struck||{})[ci])?' cmd-struck':''));
       const cmdRow=el('div',null,'cmd-row');
       const code=el('code',null,'cmd-code');
-      code.append(highlightCmd(resolved));
+
       // a heredoc or multi-line command must stay left-aligned to stay readable
       if(/\n/.test(resolved))cmdBlock.classList.add('cmd-multiline');
-      hlNodes(code,q);
 
       const btns=el('div',null,'cmd-btns');
+      const rawPreview=()=>(chk(w,i.id).edit||{})[ci]||resolved;
+      const paintPreview=previewControls(code,btns,rawPreview);
+      paintPreview();hlNodes(code,q);
 
       // Did this command turn anything up? Marked per machine, per command.
       const verdict=(chk(w,i.id).res||{})[ci]||'';
@@ -3531,7 +3593,7 @@ function renderChecklist(){
         code.style.display='';
         code.textContent='';
         const original=resolve();
-        code.append(highlightCmd(original));
+        paintPreview();
         cmdBlock.classList.toggle('cmd-multiline',/\n/.test(original));
         editBtn.classList.remove('edited','on');
         resetBtn.style.display='none';
@@ -3550,7 +3612,7 @@ function renderChecklist(){
           save();
           code.textContent='';
           // Edited = verbatim; original = substituted.
-          code.append(highlightCmd(store[ci]||original));
+          paintPreview();
           code.style.display='';
           isEditing.remove();
           editBtn.classList.remove('on');
@@ -3572,7 +3634,7 @@ function renderChecklist(){
       };
 
       // Show edited command if one was saved — verbatim, no substitution.
-      if(savedEdit){code.textContent='';code.append(highlightCmd(savedEdit));hlNodes(code,q)}
+
 
       const savedOut=(chk(w,i.id).out||{})[ci]||'';
       const outBtn=el('button','▾ Output','out-btn'+(savedOut?' has':''));
@@ -3714,7 +3776,7 @@ function renderChecklist(){
         const recordedCommands={...(cur.recordedCommands||{})};
         if(v.trim()){
           store[ci]=v;
-          if(!recordedCommands[ci])recordedCommands[ci]=code.textContent;
+          if(!recordedCommands[ci])recordedCommands[ci]=rawPreview();
         }else{
           delete store[ci];delete recordedCommands[ci];
         }
@@ -3726,6 +3788,12 @@ function renderChecklist(){
       };
       out.oninput=()=>saveOut(out.value);
       const outWrap=el('div',null,'field-expand');
+      const captured=cur0.recordedCommands?.[ci];
+      if(savedOut&&captured&&captured!==rawPreview()){
+        const origin=el('details',null,'output-origin');
+        origin.append(el('summary','View the original command for this saved output'),el('pre',captured));
+        cmdBlock.append(origin);
+      }
       outWrap.append(out,expandBtn('Output — '+cmd.cmd.slice(0,60),out,saveOut));
       if(savedOut)cmdBlock.classList.add('out-open');
       outBtn.onclick=(e)=>{
@@ -3769,11 +3837,14 @@ function renderChecklist(){
          whatever order suits you; the order is kept in state.edits. */
       let entries=primaryCommands.filter(({key})=>!hiddenMap[key]&&!cmdMovedTo(i.id,key));
       const wf=i.workflow&&Array.isArray(i.alternatives)&&i.alternatives.length;
-      if(wf)i.alternatives.forEach((a,n)=>{if(!cmdMovedTo(i.id,'w'+n))entries.push({key:'w'+n,cmd:a,custom:false,wf:true})});
+      if(wf)i.alternatives.forEach((cmd,index)=>{
+        const key=workflowRowKey(cmd,index);
+        if(!hiddenMap[key]&&!cmdMovedTo(i.id,key))entries.push({key,cmd,custom:false,wf:true});
+      });
       customCmds.forEach((cmd,k)=>entries.push({key:'c'+k,cmd,custom:true}));
-      entries.push(...cmdsMovedInto(i.id));
+      entries.push(...cmdsMovedInto(i.id).filter(entry=>!hiddenMap[entry.key]));
       entries=applyCmdOrder(entries,i.id);
-      const base=primaryCommands.filter(({key})=>!hiddenMap[key]).length;
+      const base=entries.filter(entry=>!entry.custom&&!entry.wf&&!entry.moved).length;
       // A "sectioned" card (steps carry section/route/fallback fields) is laid
       // out by armWorkflowLayout: it draws the headings, numbers the primaries
       // and folds the fallbacks, so the plain "Then, in this order" divider and
@@ -3890,9 +3961,25 @@ function renderChecklist(){
       armWorkflowLayout(list,i,w);
       fixKaliBadges(list);
 
+      if(i.id==='v4-ad-12-services'){
+        const scan=w.lastScan?.ip===w.target?w.lastScan:null;
+        const ports=scan?scan.ports:(w.ports||[]).filter(p=>p.open).map(p=>p.port);
+        if(scan||ports.length){
+          const review=el('details',null,'scan-review');
+          const time=scan?.capturedAt?' · '+new Date(scan.capturedAt).toLocaleString():'';
+          review.append(el('summary',(scan?'Scan on file':'Ports recorded')+' for '+hostDisplayName(w)+time+' · Review results'),
+            el('p',ports.length?'Open ports: '+ports.join(', '):'No open ports in this import.'));
+          list.prepend(review);
+          const first=list.querySelector('.cmd-block[data-key="0"]');
+          if(first){
+            const rescan=el('details',null,'scan-rescan');
+            first.before(rescan);rescan.append(el('summary','Rescan'),first);
+          }
+        }
+      }
       const rows=[...list.querySelectorAll('.cmd-block')];
       const updateCount=()=>{
-        const visible=rows.filter(row=>!row.closest('.access-hide, details.fallback-wrap:not([open])')).length;
+        const visible=rows.filter(row=>!row.closest('.access-hide, details.fallback-wrap:not([open]), details.scan-rescan:not([open])')).length;
         summary.textContent=visible===rows.length
           ? 'Commands ('+rows.length+')'
           : visible+' of '+rows.length+' rows shown';
@@ -4012,7 +4099,7 @@ function renderChecklist(){
           pre.append(code);
         }else{
           pre=el('pre',null,'alt-cmd');
-          pre.append(highlightCmd(sub(a.cmd,undefined,i)));
+
         }
         const cp=el('button','Copy','copy-btn');
         cp.onclick=()=>copyCmd(a.cmd,cp,undefined,i);
@@ -4021,6 +4108,7 @@ function renderChecklist(){
         if(wf)ex.append(el('span',(n+1)+'. ','alt-step'));
         ex.append(document.createTextNode(a.explanation||''));
         hd.append(ex,cp);
+        if(!wf)previewControls(pre,hd,()=>sub(a.cmd,undefined,i))();
         row.append(hd,pre);
         if(a.useWhen)row.append(el('p','Use when: '+a.useWhen,'alt-note alt-usewhen'));
         if(a.note)row.append(el('p',a.note,'alt-note'));
@@ -4601,9 +4689,11 @@ function parseNmapXml(text){
         version:(s&&s.getAttribute('version'))||'',
       });
     }
+    const end=Number(h.getAttribute('endtime')||doc.querySelector('runstats > finished')?.getAttribute('time'));
     const osm=h.querySelector('os > osmatch');
     hosts.push({
       ip:addr.getAttribute('addr'),
+      capturedAt:end>0&&Number.isFinite(new Date(end*1000).getTime())?end*1000:null,
       names:[...h.querySelectorAll('hostnames > hostname')]
         .map(n=>n.getAttribute('name')).filter(Boolean),
       os:(osm&&osm.getAttribute('name'))||'',
@@ -4652,6 +4742,7 @@ function applyNmapImport(plan,createNew){
       state.workspaces.push(w);created++;
     }
     ensureMachineFields(w);
+    w.lastScan={ip:h.ip,capturedAt:h.capturedAt||null,ports:h.ports.map(p=>p.port+'/'+p.proto)};
     for(const p of h.ports){
       const label=(p.note||'').trim()||[p.service,p.product,p.version].filter(Boolean).join(' ').trim();
       let e=(w.ports||[]).find(x=>String(x.port)===String(p.port));
@@ -6830,7 +6921,7 @@ function lootSprayBlock(cred,ips,force){
     const f=lootBareUser(user).replace(/[^\w.-]/g,'_')+'.'+mode+'.hash';
     for(const [cmd,explain] of lootCrackLadder(mode,f,(cred.secret||'').trim())){
       const row=el('div',null,'cmd-row loot-spray-cmd');
-      const code=el('code',null,'cmd-code');code.append(highlightCmd(cmd));
+      const code=el('code',null,'cmd-code');previewControls(code,row,()=>cmd)();
       const copy=el('button','Copy','copy-btn');copy.onclick=()=>copyText(cmd,copy);
       row.append(code,copy);
       wrap.append(row,el('div',explain,'muted loot-spray-exp'));
@@ -6863,7 +6954,7 @@ function lootSprayBlock(cred,ips,force){
   ];
   for(const [cmd,explain] of lines){
     const row=el('div',null,'cmd-row loot-spray-cmd');
-    const code=el('code',null,'cmd-code');code.append(highlightCmd(cmd));
+    const code=el('code',null,'cmd-code');previewControls(code,row,()=>cmd)();
     const copy=el('button','Copy','copy-btn');copy.onclick=()=>copyText(cmd,copy);
     row.append(code,copy);
     wrap.append(row,el('div',explain,'muted loot-spray-exp'));
@@ -6911,6 +7002,18 @@ function lootCredRow(items,acct,ctx){
   // User
   const utd=el('td',null,'mono loot-user');
   utd.append(el('span',c0.user||'—','loot-user-name'));
+  const evidenceHint=el('details',null,'loot-evidence-hint');
+  evidenceHint.append(el('summary','Evidence hint'));
+  const scopeHints={
+    local:'Record the host that owns this local account. Another host can have a different account with the same name.',
+    domain:'Record the domain, host and service that accepted the account. Record administrative rights separately, including for service accounts.',
+    machine:'Record the computer account and where its identity was observed. Keep the source of any recovered secret with the evidence.'
+  };
+  evidenceHint.append(el('p',scopeHints[lootScope(c0)]));
+  if(isAutologon)evidenceHint.append(el('p','AutoLogon registry names identify a configured account. Record a recovered password only when the evidence includes one.'));
+  if(items.some(({c})=>['ntlm','hash'].includes(c.kind||c.type)))
+    evidenceHint.append(el('p','Keep the original hash type and source. A hash alone leaves password recovery and access unverified.'));
+  utd.append(evidenceHint);
   if(lootDupUsers().has(lootBareUser(c0.user).toLowerCase())){
     const kinds=[...new Set([...items].sort((x,y)=>credIsCrackOnly(x.c)-credIsCrackOnly(y.c)).map(({c})=>lootKindLabel(c)))].join(' + ');
     utd.append(el('span',' ('+lootScope(c0)+', '+kinds+')','loot-user-tag'));
@@ -7128,7 +7231,7 @@ function lootCredRow(items,acct,ctx){
   for(const cmd of ['reg query "HKLM\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Winlogon" /v DefaultUserName',
                     'reg query "HKLM\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Winlogon" /v DefaultDomainName']){
     const row=el('div',null,'cmd-row loot-hint-cmd');
-    const code=el('code',null,'cmd-code');code.append(highlightCmd(cmd));
+    const code=el('code',null,'cmd-code');previewControls(code,row,()=>cmd)();
     const copy=el('button','Copy','copy-btn');copy.onclick=()=>copyText(cmd,copy);
     row.append(code,copy);box.append(row);
   }
@@ -7243,9 +7346,9 @@ function lootSprayPanel(g){
     const resolved=sub(raw);
     const r=el('div',null,'spray-cmd');
     r.append(el('div',lab,'spray-cmd-lab'));
-    const code=el('code',null,'cmd-code spray-cmd-code');code.append(highlightCmd(resolved));
+    const code=el('code',null,'cmd-code spray-cmd-code');
     const copy=el('button','Copy','copy-btn');copy.onclick=()=>copyText(resolved,copy);
-    const rowc=el('div',null,'cmd-row');rowc.append(code,copy);
+    const rowc=el('div',null,'cmd-row');rowc.append(code,copy);previewControls(code,rowc,()=>resolved)();
     r.append(rowc);d.append(r);
   }
   const dl=el('button','Download lists','copy-btn spray-dl');

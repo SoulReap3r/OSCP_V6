@@ -86,6 +86,11 @@ def check_schema(data):
             issues.append(f"{i['id']}: kind={i.get('kind')!r}")
         if i.get('env') not in ENVS:
             issues.append(f"{i['id']}: env={i.get('env')!r}")
+        alternatives = i.get('alternatives') or []
+        if any('rowKey' in row for row in alternatives):
+            keys = [row.get('rowKey') for row in alternatives]
+            if not all(isinstance(k, str) and re.fullmatch(r'w[0-9]+', k) for k in keys) or len(set(keys)) != len(keys):
+                issues.append(f"{i['id']}: every alternative needs a unique saved row key")
         if len(i.get('commands', [])) > 4:
             issues.append(f"{i['id']}: {len(i['commands'])} primary commands (max 4)")
         # An attack stage is a second half of the same card, held to the same

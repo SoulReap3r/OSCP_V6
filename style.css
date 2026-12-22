@@ -42,9 +42,8 @@
 
   /* Layout */
   --header-h:52px;
-  --content-max:1280px;
-  /* One shared column: full-bleed bars, content aligned to a single left edge */
-  --gutter:max(var(--s6),calc((100% - var(--content-max))/2));
+  /* Align page content with the app header at every viewport width. */
+  --gutter:var(--s6);
 }
 
 /* ───────── 2. LIGHT THEME — "professional technical notebook" ───────── */
@@ -496,16 +495,41 @@ progress::-moz-progress-bar{background:var(--ok);border-radius:var(--r-pill)}
 #tab-group-custom{--cat:var(--c-mine);--cat-soft:var(--c-mine-soft)}
 
 .tab-btn{
-  display:inline-flex;align-items:center;gap:var(--s3);
-  padding:var(--s3) var(--s5);
+  display:inline-flex;align-items:center;justify-content:space-between;gap:var(--s3);
+  min-height:50px;min-width:0;padding:var(--s3) var(--s4);
   font-family:var(--font-ui);font-size:var(--fs-base);font-weight:600;
   background:var(--s-1);
   border:1px solid var(--line);
   border-left:3px solid var(--cat,var(--line-strong));
   border-radius:var(--r-sm);
-  color:var(--tx-2);cursor:pointer;white-space:nowrap;
+  color:var(--tx-2);cursor:pointer;text-align:left;line-height:1.25;
   transition:background var(--t-fast) var(--ease),color var(--t-fast) var(--ease),
              border-color var(--t-fast) var(--ease),box-shadow var(--t-fast) var(--ease);
+}
+.tab-label{min-width:0;overflow-wrap:break-word}
+.tab-badge{flex-shrink:0;margin-left:auto}
+body:not(.tabs-side) .tab-btn{height:56px;padding:var(--s2) var(--s4)}
+/* The three checklist groups share columns so labels and progress line up. */
+body:not(.tabs-side) #tab-group-standalone,
+body:not(.tabs-side) #tab-group-ad,
+body:not(.tabs-side) #tab-group-reference{width:100%}
+body:not(.tabs-side) #tab-group-standalone .tab-group-body,
+body:not(.tabs-side) #tab-group-ad .tab-group-body,
+body:not(.tabs-side) #tab-group-reference .tab-group-body{
+  display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,240px),1fr));align-items:start;
+}
+body:not(.tabs-side) #tab-group-ad .tab-group-body{align-items:end}
+/* Keep the six numbered AD phases together; an auto-fit fifth column
+   strands phase 6 beside the branch and phase 9 on a third row. */
+@media(min-width:1100px){
+  body:not(.tabs-side) #tab-group-ad .tab-group-body{grid-template-columns:repeat(6,minmax(0,1fr))}
+}
+body:not(.tabs-side) #tab-group-ad .tab-branch{
+  grid-column:span 4;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));align-items:stretch;
+}
+body:not(.tabs-side) #tab-group-ad .tab-branch-lab{grid-column:1/-1}
+@media(max-width:1099px){
+  body:not(.tabs-side) #tab-group-ad .tab-branch{grid-column:1/-1}
 }
 .tab-btn:hover{background:var(--cat-soft);color:var(--cat);box-shadow:var(--shadow-1)}
 .tab-btn.active{
@@ -666,7 +690,7 @@ h3{font-size:var(--fs-md);font-weight:700;margin:0 0 var(--s3)}
 
 /* ───────── 14. CONTENT + EVIDENCE DRAWER ───────── */
 .content-wrap{display:flex;gap:var(--s6);padding:0 var(--gutter)}
-body.tabs-side .content-wrap{padding:0 var(--s6)}
+body.tabs-side .content-wrap{padding:0 var(--gutter)}
 .checks-grid{
   flex:1;min-width:0;
   padding:var(--s2) 0 var(--s9);
@@ -1643,6 +1667,10 @@ footer{
 
 /* ───────── 19. RESPONSIVE ───────── */
 @media(max-width:900px){
+  :root{--gutter:var(--s4)}
+  body:not(.tabs-side) #tab-group-ad .tab-branch{
+    grid-column:1/-1;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));
+  }
   /* Brand + page nav + utilities stop fitting on one row here */
   body>header{height:auto;flex-wrap:wrap;padding:var(--s3) var(--s4);gap:var(--s3)}
   .page-nav{order:3;width:100%;margin-left:0}
