@@ -2526,6 +2526,22 @@ html.dark .kali-badge{background:var(--cat);color:var(--on-accent)}
 .pb-host-order{display:flex;flex-basis:100%;flex-wrap:wrap;align-items:center;gap:var(--s2)}
 .pb-host-label{font-family:var(--font-mono);font-size:var(--fs-xs);letter-spacing:var(--track-label);text-transform:uppercase;color:var(--tx-3)}
 .pb-host.is-current{border-color:var(--c-ad,var(--warn));background:var(--warn-bg);color:var(--tx-1)}
+/* 2026-12-22: "Cred from" pills and the best-use box on 6 Spray & Paths. */
+.pb-origin{flex-basis:100%;display:flex;flex-direction:column;gap:var(--s2)}
+.pb-origin-row{display:flex;flex-wrap:wrap;align-items:center;gap:var(--s2)}
+.pb-origin-pill.is-current{border-color:var(--warn);background:var(--warn-bg);color:var(--tx-1)}
+.pb-origin-hint{font-weight:400;color:var(--tx-3);font-size:var(--fs-xs)}
+.pb-best{border:1px solid var(--warn-line);border-left:3px solid var(--warn);background:var(--warn-bg);
+  border-radius:var(--r-sm);padding:var(--s2) var(--s3);font-weight:400}
+.pb-best-head{font-family:var(--font-mono);font-size:var(--fs-xs);font-weight:800;letter-spacing:var(--track-label);color:var(--warn)}
+.pb-best-lesson{margin:var(--s1) 0 var(--s2);font-size:var(--fs-sm);color:var(--tx-1)}
+.pb-best-steps{margin:0;padding-left:1.4em;display:flex;flex-direction:column;gap:var(--s2)}
+.pb-best-step{font-size:var(--fs-sm)}
+.pb-best-why{display:block;color:var(--tx-2)}
+.pb-best-cmd{display:flex;align-items:flex-start;gap:var(--s2);margin:var(--s1) 0}
+.pb-best-cmd code{flex:1 1 auto;font-family:var(--font-mono);font-size:var(--fs-xs);overflow-wrap:anywhere;user-select:all;
+  background:var(--s-1);color:var(--tx-1);padding:var(--s1) var(--s2);border-radius:var(--r-sm)}
+.pb-best-step .pb-link{margin-top:var(--s1)}
 /* 2026-12-10 (v9): router-card routes that link to the card doing the work. */
 .route-links{display:flex;flex-wrap:wrap;align-items:center;gap:var(--s2);margin:var(--s2) 0;padding:var(--s2) var(--s3);
   border-left:3px solid var(--c-ad,var(--line-strong));background:var(--s-1);border-radius:var(--r-sm)}
