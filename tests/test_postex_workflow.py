@@ -202,6 +202,25 @@ with atlas(960, 1200) as (page, js, qsa, texts, attrs, errors):
         js("""const d=document.querySelector('.task-card[data-id="v3-wpe-0"] details.sec-if-you-see-this-do-this-next');
             return !!d&&getComputedStyle(d).display!=='none'&&d.querySelectorAll('.leads-row').length===11"""))
 
+    # ── grouped leads: the credential-trail reference card has an "I have" selector ──
+    js("""localStorage.removeItem('oscp-atlas-leadgroup-v10-ref-credtrail');
+          const i=data.find(x=>x.id==='v10-ref-credtrail');setPhase(i.phase);rememberCollapse(i.id,false);renderAll()""")
+    page.wait_for_timeout(600)
+    trail = """const c=document.querySelector('.task-card[data-id="v10-ref-credtrail"]');
+        const shown=()=>[...c.querySelectorAll('.leads-row')].filter(r=>!r.hidden).length;"""
+    counts = js(trail + """const all=shown();
+        [...c.querySelectorAll('.leads-group-pill')].find(b=>b.dataset.group==='User shell').click();
+        const some=shown();
+        const only=[...c.querySelectorAll('.leads-row')].filter(r=>!r.hidden).every(r=>r.dataset.group==='User shell');
+        return [all,some,only,c.querySelectorAll('.leads-group-pill').length]""")
+    chk('credential trail: All shows every row, a pill narrows to its own group',
+        counts[0] >= 30 and 0 < counts[1] < counts[0] and counts[2] and counts[3] == 5, str(counts))
+    js("renderAll()")
+    page.wait_for_timeout(400)
+    chk('credential trail: the picked group survives a re-render',
+        js(trail + "return shown()") == counts[1])
+    js("localStorage.removeItem('oscp-atlas-leadgroup-v10-ref-credtrail')")
+
     # ── sectioned card: route picker, headings, numbering, folded fallbacks ──
     js("""localStorage.removeItem('oscp-atlas-access');localStorage.removeItem('oscp-atlas-lastroute');state.workspaces[0].os='windows';save();fields();
           phase='AD Set: 4 Pivot';renderAll();

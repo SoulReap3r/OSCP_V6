@@ -3996,6 +3996,7 @@ function renderChecklist(){
       const hr=el('tr');hr.append(el('th','If you see'),el('th','Then'),el('th',''));tbl.append(hr);
       for(const L of i.leads){
         const tr=el('tr',null,'leads-row');
+        if(L.group)tr.dataset.group=L.group;
         tr.append(el('td',L.see,'leads-see'),el('td',L.then,'leads-then'));
         const td=el('td',null,'leads-go');
         const tgt=L.next?data.find(x=>x.id===L.next):null;
@@ -4005,7 +4006,30 @@ function renderChecklist(){
         }
         tr.append(td);tbl.append(tr);
       }
-      section('If you see this, do this next',tbl);
+      /* A long table carries a group per row ("Admin on a host", "User
+         shell" ...): pills above it show one group at a time. The pick is
+         kept per card. */
+      const groups=[...new Set(i.leads.map(L=>L.group).filter(Boolean))];
+      let leadsNode=tbl;
+      if(groups.length>1){
+        const key='oscp-atlas-leadgroup-'+i.id;
+        let picked='';try{picked=localStorage.getItem(key)||''}catch(e){}
+        if(!groups.includes(picked))picked='';
+        const bar=el('div',null,'leads-groups');
+        bar.append(el('strong','I have','pb-host-label'));
+        const paint=()=>{
+          for(const b of bar.querySelectorAll('button')){const on=b.dataset.group===picked;b.classList.toggle('is-current',on);b.setAttribute('aria-pressed',String(on))}
+          for(const tr of tbl.querySelectorAll('.leads-row'))tr.hidden=!!picked&&tr.dataset.group!==picked;
+        };
+        for(const g of ['',...groups]){
+          const b=el('button',g||'All','pb-btn leads-group-pill');b.type='button';b.dataset.group=g;
+          b.onclick=()=>{picked=g;try{localStorage.setItem(key,g)}catch(e){};paint()};
+          bar.append(b);
+        }
+        paint();
+        leadsNode=el('div');leadsNode.append(bar,tbl);
+      }
+      section('If you see this, do this next',leadsNode);
     }
     /* Decision rows double as status buttons: read the condition that matches
        what you actually saw, click it, and the task is recorded correctly.

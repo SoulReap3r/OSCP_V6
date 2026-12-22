@@ -111,6 +111,8 @@ def check_schema(data):
                 issues.append(f"{i['id']}: lead needs both 'see' and 'then'")
             if L.get('next') and L['next'] not in ids:
                 issues.append(f"{i['id']}: lead points at unknown card {L['next']!r}")
+            if 'group' in L and not (isinstance(L['group'], str) and L['group'].strip()):
+                issues.append(f"{i['id']}: lead group must be a non-empty string")
         if i.get('kind') == 'check':
             for f in ('expected', 'interpretation'):
                 if not i.get(f):
