@@ -21659,9 +21659,9 @@
   "phase": "AD Set: 5 Find next host",
   "env": "kali",
   "kind": "check",
-  "title": "Triage the selected host — what can my creds reach?",
-  "objective": "Identify open services on the selected DC or member host, then record which ones accept the Active credential and whether it has admin rights.",
-  "description": "Select the assigned host in Host order. Scan its address, then test the Active credential only on login services the scan found. Repeat this host check on the DC and each member server. Domain-wide cards need one pass per domain.",
+  "title": "What can my creds do?",
+  "objective": "Find where every credential you hold works across the AD set and what each one gives — admin, a shell, or a valid login — so the next move is read off a table, not guessed.",
+  "description": "Run your whole credential ledger across the DC and the members at once — the matrix — to see where each cred works and what it gives: local admin, a shell, or just a valid login. Take the printed next step. To drill a single host instead, scan it and test the active cred on its open services below.",
   "prereqs": [
    {
     "text": "Selected assigned host address and a working route to it",
@@ -21673,6 +21673,10 @@
    }
   ],
   "commands": [
+   {
+    "cmd": "nxc_plus -t $ALL_IPS_CSV -U users.txt -P passes.txt -d '<DOMAIN>' --matrix --no-ad",
+    "explanation": "One shot instead of the per-service checks below: runs your whole credential ledger (add -H hashes.txt too; every secret, tried domain AND --local-auth) across all the internal hosts over SMB/WinRM/RDP/MSSQL and prints one host x cred x protocol table plus the mechanical next step. ADMIN = local admin (SMB/MSSQL Pwn3d); shell = WinRM/RDP code-exec only, NOT local admin; ok = valid login; a reason (disabled/locked/no-logon) tells you why a cred fails. Decision line: DC admin -> DCSync; MSSQL sysadmin -> xp_cmdshell -> SYSTEM; host admin -> dump SAM/LSA + loot; domain user -> kerberoast + BloodHound. --no-ad: the pivot link has no lockout. LDAP is skipped by default (SMB already proves a domain cred); add it with --protocols smb,ldap,..."
+   },
    {
     "cmd": "mkdir -p scans && nmap -sT -Pn --top-ports 1000 $IP -oA scans/top-$IP",
     "explanation": "Scan the selected host. The command creates scans/ before writing the XML. Use TCP connect and -Pn when a tunnel cannot carry SYN or ICMP. Import the XML in Services, then run only the login checks whose ports are open."
@@ -30246,6 +30250,10 @@
    {
     "cmd": "nxc_plus -t $IP -k",
     "explanation": "Kerberos ticket from $KRB5CCNAME instead of a password"
+   },
+   {
+    "cmd": "nxc_plus -t $ALL_IPS_CSV -U users.txt -P passes.txt -d '<DOMAIN>' --matrix --no-ad",
+    "explanation": "Post-pivot next-hop decision: the whole ledger (passwords + -H hashes, domain AND --local-auth) across the internal hosts over SMB/WinRM/RDP/MSSQL as one host x cred x protocol table (ADMIN / shell = code-exec not admin / ok / reason) with the mechanical next step. LDAP skipped by default (SMB proves the cred); runs in parallel, lockout-paced unless --no-ad."
    }
   ],
   "decision": [

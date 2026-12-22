@@ -26,7 +26,7 @@ with atlas(1200, 900, settle=700) as (page, js, _qsa, texts, _attrs, errors):
     check('DC scan creates the output directory and uses DC IP',
           any('mkdir -p scans && nmap -sT -Pn --top-ports 1000 10.0.0.10' in c for c in dc_commands))
     check('DC SMB validation uses DC IP', any('nxc smb 10.0.0.10' in c for c in dc_commands))
-    check('full nxc_plus pass is absent from host triage', not any('nxc_plus' in c for c in dc_commands))
+    check('matrix pass leads the host triage', any('--matrix' in c for c in dc_commands))
     dc_tell = texts('.task-card[data-id="v4-ad-12-services"] .dc-tell')
     check('DC selection does not claim admin access',
           not dc_tell and 'No result recorded' in page.locator('#phase-banner').text_content())
