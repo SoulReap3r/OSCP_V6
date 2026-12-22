@@ -1123,7 +1123,7 @@
   "env": "kali",
   "kind": "check",
   "objective": "Turn a list of usernames (from SMB/RPC/LDAP enum, a web page, mail, or Loot) into a working credential by trying them against every login service that is open on this box.",
-  "description": "Names with no password are a lead, not a dead end. Put them in users.txt and run them against every open login in turn: username-as-password and a short list first, rockyou on SSH last. One service at a time, low threads, stop on first hit. On Windows check lockout policy before anything bigger than a handful of guesses.",
+  "description": "Names with no password are a lead, not a dead end. Put them in users.txt and run them against every open login in turn: username-as-password and a short list first, rockyou on SSH last. One service at a time, low threads, stop on first hit. On Windows check lockout policy before anything bigger than a handful of guesses. The box name, the page title or the site's author is a username more often than it looks (Gaara, InfosecPrep's oscp): put it in users.txt too.",
   "workflow": true,
   "commands": [
    {
@@ -1527,6 +1527,14 @@
     "cmd": "nxc_plus -t $IP --protocols ftp",
     "explanation": "nxc_plus: test FTP anonymous access and any credentials you hold",
     "note": "Needs nxc_plus installed; see its own card."
+   },
+   {
+    "cmd": "ls -la; cd .hidden 2>/dev/null; ls -la",
+    "explanation": "Inside the ftp session: ALWAYS list with -a. The key sat in a dot-directory (.hannah/id_rsa on OnSystemShellDredd) that a plain ls never shows"
+   },
+   {
+    "cmd": "zip2john '<FILE>.zip' > zip.hash && john --wordlist=/usr/share/wordlists/rockyou.txt zip.hash",
+    "explanation": "A password-protected zip on anonymous FTP or a listing is the door, not decoration: <user>.zip held SSH keys (FunboxRookie), save.zip held passwd+shadow (SunsetDecoy), spammer.zip held CMS creds (DriftingBlues6). Crack every one"
    }
   ],
   "ports": [
@@ -4849,6 +4857,41 @@
   "priority": 34,
   "leads": [
    {
+    "see": "Anonymous FTP, or a robots.txt entry, or a directory listing",
+    "then": "Read everything before any exploit. PG tally (63 boxes): 12 opened with loot and nothing else - hidden dirs (ls -la), <user>.zip, a .bak source, a log, a key; 5 of the 6 anonymous-FTP boxes and 5 of the 6 robots.txt boxes went this way",
+    "next": "v3-sa-6"
+   },
+   {
+    "see": "WordPress",
+    "then": "Passwords first, plugins second: 6 of 12 PG WordPress boxes fell to wpscan user enumeration plus a brute force or a cewl list; 3 to a plugin exploit. Then wp-config.php and the password reused on a local user",
+    "next": "v3-sa-20"
+   },
+   {
+    "see": "MySQL or PostgreSQL reachable from you",
+    "then": "Guess root / postgres before anything else: 7 of 10 such PG boxes - root:root, a blank password, postgres:postgres or hydra on root - then dump wp_users and user tables and crack them",
+    "next": "v6-svc-mysql"
+   },
+   {
+    "see": "A login page on an off-the-shelf app (bookstore, shop cart, CMS admin, Nagios, H2 console)",
+    "then": "admin:admin and the product's documented default before any exploit: 8 of 63 PG boxes opened that way, and 9 of the 23 public exploits were authenticated ones only reachable after that login",
+    "next": "v3-sa-24"
+   },
+   {
+    "see": "Werkzeug / Flask or a custom API on a high port",
+    "then": "Not a CVE: all 3 PG Flask boxes were a hand-made bug. Find the endpoints (/help, API docs, the page's JavaScript), then POST where GET says Cannot GET, {55} for eval, {{7*7}} for SSTI, an upload with a filename parameter",
+    "next": "v3-sa-21"
+   },
+   {
+    "see": "Only 22 and 80 open and a bland landing page",
+    "then": "Fuzz deeper, with -x php,txt,bak,zip, on every web port: 7 of the 23 PG boxes with only 22/80 were a path only a wordlist finds (/election/admin/logs, mini.php, /secret, /bulma, /superadmin.php)",
+    "next": "v3-sa-web0"
+   },
+   {
+    "see": "A name on the page, in a comment, an email, a served passwd file, an FTP banner or SMB enumeration",
+    "then": "That is a username: hydra it with -e nsr (user as password) and rockyou against SSH and FTP. Gaara, Geisha, Seppuku and Stapler fell to exactly this; the box name itself was the user on Gaara",
+    "next": "v6-exp-userspray"
+   },
+   {
     "see": "A service banner with an exact product and version",
     "then": "Research it first - a version-matched public exploit is the fastest foothold",
     "next": "v3-recon-searchmap"
@@ -8075,6 +8118,10 @@
     "cmd": "joomscan -u http://$IP",
     "explanation": "Joomla: enumerate version and vulns",
     "note": "joomscan is unmaintained and its vulnerability list is dated; treat its version output as the useful part and verify anything it flags."
+   },
+   {
+    "cmd": "cewl http://$IP -d 2 -m 5 -w cewl.txt && wpscan --url http://$IP -U users.txt -P cewl.txt",
+    "explanation": "When rockyou fails on WordPress or Joomla, the password is a word from the site: cewl the pages into a list (DC-2, GlasgowSmile). Users come from wpscan -e u or the post authors"
    }
   ],
   "conditional": {
@@ -11915,6 +11962,14 @@
    {
     "cmd": "curl http://$IP/WEB-INF/web.xml",
     "explanation": "The Java deployment descriptor - servlet mappings, init parameters and sometimes datasource credentials"
+   },
+   {
+    "cmd": "curl -s http://$IP/logs/ http://$IP/log/ http://$IP/config/ http://$IP/backup/ | grep -iE 'href|index of'",
+    "explanation": "Listable application folders: a log leaked the cron and the share name on Dawn, /election/admin/logs held a password on Election1, /mantisbt/config leaked the DB creds on Tre. Walk the app's own subfolders, not only the root"
+   },
+   {
+    "cmd": "curl -s -o /dev/null -w '%{http_code}\\n' http://$IP/adminer.php http://$IP/phpmyadmin/",
+    "explanation": "A DB client on the web turns leaked DB creds into every user's hash (Tre: config listing -> adminer.php -> mantis_user_table). Check for it whenever a config file names a database"
    }
   ],
   "conditional": {
