@@ -20805,7 +20805,34 @@
   "priority": 4,
   "seeAlso": null,
   "evidenceOnly": true,
-  "note": "If a member server accepted the account, record the account scope, host and service and mark this card complete. Track administrative rights and DC authentication separately. If the service reports STATUS_ACCOUNT_DISABLED, record that status and stop retrying the account."
+  "note": "If a member server accepted the account, record the account scope, host and service and mark this card complete. Track administrative rights and DC authentication separately. If the service reports STATUS_ACCOUNT_DISABLED, record that status and stop retrying the account.",
+  "leads": [
+   {
+    "see": "Pwn3d! on a host (local admin)",
+    "then": "Dump it now: SAM, LSA secrets, cached logons, LSASS. What comes out names the next host",
+    "next": "v3-sa-postwin"
+   },
+   {
+    "see": "Valid login and a shell (WinRM / RDP), no Pwn3d!",
+    "then": "Nothing to dump yet. Loot the files this user can read, then escalate on the host - admin puts you in the row above",
+    "next": "v4-ad-lowpriv"
+   },
+   {
+    "see": "Valid domain login, no shell anywhere",
+    "then": "No dump. Take what the domain gives any user: Kerberoast, AS-REP, shares, SYSVOL, BloodHound",
+    "next": "v3-ad-3"
+   },
+   {
+    "see": "Valid on MSSQL only",
+    "then": "Log in with -windows-auth; xp_cmdshell or a linked server is the shell",
+    "next": "v4-ad-12-services"
+   },
+   {
+    "see": "Rejected everywhere",
+    "then": "Try the same pair as a local account (--local-auth) and against every protocol before dropping it",
+    "next": "v3-ad-5"
+   }
+  ]
  },
  {
   "id": "v4-ad-05-hosts",
@@ -21581,6 +21608,43 @@
    {
     "id": "ps",
     "label": "PowerShell · evil-winrm"
+   }
+  ],
+  "leads": [
+   {
+    "see": "Domain Admin hash or password (LSASS - a DA was logged on here)",
+    "then": "Straight to the DC: psexec or DCSync. The set is finished",
+    "next": "v4-ad-takeover"
+   },
+   {
+    "see": "Another domain user (LSASS NT hash, or a DCC2 cached logon)",
+    "then": "Pass the NT hash; a DCC2 must be cracked first (-m 2100). Then check what that user administers - usually MS02 or the DC - and dump there",
+    "next": "v3-ad-newcred-loop"
+   },
+   {
+    "see": "Service account password in cleartext (LSA secrets, _SC_ entry)",
+    "then": "Log in as it on its own host - often MSSQL on MS02 - and check its BloodHound rights towards the DC",
+    "next": "v3-ad-newcred-loop"
+   },
+   {
+    "see": "Local Administrator NT hash (SAM)",
+    "then": "Spray it at every host with --local-auth. Pwn3d! on MS02 means dump MS02 and read this table again",
+    "next": "v3-ad-6"
+   },
+   {
+    "see": "AutoLogon / DefaultPassword (LSA secrets or the Winlogon key)",
+    "then": "A domain user password in cleartext: treat as the second row",
+    "next": "v3-ad-newcred-loop"
+   },
+   {
+    "see": "Machine account hash only (MS01$)",
+    "then": "Weak alone. Collect BloodHound with it; it is a path only if the computer has delegation or rights",
+    "next": "v10-ad-paths"
+   },
+   {
+    "see": "Nothing reusable: built-in accounts only",
+    "then": "The next credential is not in memory. Files on this box, then what the domain gives any user",
+    "next": "v3-sa-41"
    }
   ]
  },
@@ -28695,6 +28759,222 @@
    }
   ],
   "seeAlso": null
+ },
+ {
+  "id": "v10-ref-credtrail",
+  "phase": "Reference: Credential Dumping",
+  "title": "Credential trail — where it came from tells you where it goes",
+  "description": "Every credential in an AD set is a breadcrumb. Find the row for where you got it: it says what the credential is, how to use it and which card comes next.",
+  "kind": "reference",
+  "objective": "Turn the source of a credential into the next move without thinking it through again under exam pressure.",
+  "env": "kali",
+  "tools": [
+   {
+    "label": "NetExec",
+    "url": "https://www.netexec.wiki/"
+   },
+   {
+    "label": "Impacket",
+    "url": "https://github.com/fortra/impacket"
+   }
+  ],
+  "links": [
+   {
+    "label": "The Hacker Recipes – credential dumping",
+    "url": "https://www.thehacker.recipes/ad/movement/credentials/dumping/"
+   }
+  ],
+  "commands": [
+   {
+    "cmd": "nxc smb $ALL_IPS -u '<USER>' -p '<PASS>' -d '<DOMAIN>' --continue-on-success",
+    "explanation": "Kali. Every new credential, first as a domain login on every host. Pwn3d! = local admin there = dump that host"
+   },
+   {
+    "cmd": "nxc smb $ALL_IPS -u '<USER>' -p '<PASS>' --local-auth --continue-on-success",
+    "explanation": "Kali. The same pair as a local account. A SAM hash or a found password often works here when the domain login fails"
+   },
+   {
+    "cmd": "impacket-secretsdump '<DOMAIN>'/'<USER>':'<PASS>'@$IP",
+    "explanation": "Kali. Admin on the host: SAM, LSA secrets and cached logons in one run. Each section is a row in the table below"
+   }
+  ],
+  "expected": "The usual AD set is two dumps: the dump on the first host gives the credential for the second, and the dump on the second gives the one for the DC. A Domain Admin in LSASS on the first host skips the middle.",
+  "interpretation": "Three questions per credential: what can it read (not only where can it log in), where did it come from, and can it be passed or must it be cracked. NT hashes pass; DCC2, Kerberoast, AS-REP and Net-NTLMv2 must be cracked (or relayed). A credential that opens nothing new means the next one is in files or in the domain, not behind a login.",
+  "leads": [
+   {
+    "see": "ADMIN ON A HOST · SAM: local Administrator NT hash",
+    "then": "Pass it. Spray every host with --local-auth; the same local password is often set on the next host",
+    "next": "v3-ad-6"
+   },
+   {
+    "see": "ADMIN ON A HOST · SAM: another local user",
+    "then": "Pass or crack (-m 1000). Try the password for the domain user of the same name",
+    "next": "v3-ad-6"
+   },
+   {
+    "see": "ADMIN ON A HOST · LSA secrets: _SC_ service account, cleartext",
+    "then": "A domain account that runs a service here. Log in as it everywhere; check its group and BloodHound rights",
+    "next": "v3-ad-newcred-loop"
+   },
+   {
+    "see": "ADMIN ON A HOST · LSA secrets: DefaultPassword (AutoLogon)",
+    "then": "Cleartext for the DefaultUserName account, usually a domain user. Validate on every host",
+    "next": "v3-ad-newcred-loop"
+   },
+   {
+    "see": "ADMIN ON A HOST · LSA secrets: $MACHINE.ACC (computer hash)",
+    "then": "Use it to collect BloodHound when no user works; a path only with delegation or rights on the computer object",
+    "next": "v10-ad-paths"
+   },
+   {
+    "see": "ADMIN ON A HOST · Cached logons (DCC2, $DCC2$10240#...)",
+    "then": "Cannot be passed. Crack with -m 2100; it names a domain user who logs in here",
+    "next": "v3-ref-4"
+   },
+   {
+    "see": "ADMIN ON A HOST · LSASS: NT hash of a logged-on domain user",
+    "then": "Pass it. That user logs in here, so check what they administer: next host or the DC",
+    "next": "v3-ad-newcred-loop"
+   },
+   {
+    "see": "ADMIN ON A HOST · LSASS: Domain Admin",
+    "then": "Finished: psexec to the DC, or DCSync",
+    "next": "v4-ad-takeover"
+   },
+   {
+    "see": "ADMIN ON A HOST · LSASS: Kerberos tickets or AES keys",
+    "then": "Pass the ticket / overpass the hash when NTLM is refused",
+    "next": "v3-adx-0"
+   },
+   {
+    "see": "ADMIN ON A HOST · Credential Manager, vault, DPAPI, cmdkey /list",
+    "then": "runas /savecred when a saved credential is listed; mimikatz vault for the rest",
+    "next": "v3-sa-41"
+   },
+   {
+    "see": "ADMIN ON THE DC · NTDS.dit / DCSync",
+    "then": "Every domain hash. Administrator or krbtgt opens every host; collect all proofs",
+    "next": "v3-ad-14"
+   },
+   {
+    "see": "USER SHELL · PowerShell history (ConsoleHost_history.txt)",
+    "then": "A password typed on a command line. Try it for that user, for Administrator and for other users",
+    "next": "v3-sa-41"
+   },
+   {
+    "see": "USER SHELL · Config and script files (web.config, unattend.xml, .ps1, .bat, .ini)",
+    "then": "Found password: domain login AND local login on every host, then other users",
+    "next": "v3-ad-5"
+   },
+   {
+    "see": "USER SHELL · C:\\windows.old or a backup of SAM + SYSTEM",
+    "then": "secretsdump the hives offline on Kali: local hashes without being admin",
+    "next": "v3-wpe-9"
+   },
+   {
+    "see": "USER SHELL · Winlogon registry (DefaultUserName / DefaultPassword)",
+    "then": "AutoLogon password in cleartext, readable by a normal user",
+    "next": "v3-sa-41"
+   },
+   {
+    "see": "USER SHELL · KeePass .kdbx, SSH key, zip, Office file",
+    "then": "Crack the file with the matching *2john, then use what is inside",
+    "next": "v3-pwd-files"
+   },
+   {
+    "see": "USER SHELL · SeImpersonate or a service account shell (IIS, MSSQL)",
+    "then": "No credential yet: Potato to SYSTEM, then the ADMIN ON A HOST rows",
+    "next": "v3-sa-39"
+   },
+   {
+    "see": "USER SHELL · SeBackupPrivilege / Backup Operators",
+    "then": "Copy SAM and SYSTEM (or NTDS on a DC) and dump them offline",
+    "next": "v3-wpe-1"
+   },
+   {
+    "see": "DOMAIN USER · Kerberoast ($krb5tgs$)",
+    "then": "Crack with -m 13100. A service account is usually admin on the host its SPN names",
+    "next": "v3-ad-3"
+   },
+   {
+    "see": "DOMAIN USER · AS-REP roast ($krb5asrep$)",
+    "then": "Crack with -m 18200. A plain domain user: run the validation pass with it",
+    "next": "v3-ad-4"
+   },
+   {
+    "see": "DOMAIN USER · GPP cpassword in SYSVOL",
+    "then": "Decrypt with gpp-decrypt. Usually a local admin password set on many hosts: --local-auth",
+    "next": "v3-ad-15a"
+   },
+   {
+    "see": "DOMAIN USER · LAPS readable (ms-Mcs-AdmPwd)",
+    "then": "Local Administrator password of that one computer",
+    "next": "v3-ad-15b"
+   },
+   {
+    "see": "DOMAIN USER · gMSA readable (--gmsa)",
+    "then": "NT hash of the managed service account. Pass it; check its rights",
+    "next": "v3-ad-15b"
+   },
+   {
+    "see": "DOMAIN USER · LDAP description or info field",
+    "then": "A password left in a comment. Validate for that user, then spray it",
+    "next": "v3-ad-2"
+   },
+   {
+    "see": "DOMAIN USER · Share, NETLOGON or SYSVOL script",
+    "then": "Found password: domain and local, every host",
+    "next": "v3-ade-5"
+   },
+   {
+    "see": "DOMAIN USER · BloodHound edge from an owned account",
+    "then": "GenericAll / GenericWrite / WriteDACL, ForceChangePassword, ReadLAPS, ReadGMSA, DCSync: the edge names the card",
+    "next": "v3-ad-10"
+   },
+   {
+    "see": "DOMAIN USER · MSSQL login",
+    "then": "xp_cmdshell or a linked server gives a shell as the service account, which has SeImpersonate",
+    "next": "v4-ad-12-services"
+   },
+   {
+    "see": "DOMAIN USER · Net-NTLMv2 from forced authentication (xp_dirtree, a .lnk in a share)",
+    "then": "Crack with -m 5600, or relay to a host without SMB signing. Cannot be passed",
+    "next": "v3-ad-6a"
+   },
+   {
+    "see": "DATABASE · Application user table",
+    "then": "Crack the hashes (identify first); people reuse the password for their domain account",
+    "next": "v3-pwd-0"
+   },
+   {
+    "see": "LINUX HOST · /etc/shadow, SSH keys, .bash_history, config files",
+    "then": "Crack or reuse; try each password as the domain user of the same name",
+    "next": "v3-sa-postlinux"
+   },
+   {
+    "see": "LINUX HOST · Kerberos keytab or /tmp/krb5cc_* on a domain-joined box",
+    "then": "A domain identity without a password: export KRB5CCNAME and use -k",
+    "next": "v3-adx-0"
+   },
+   {
+    "see": "ANY · A credential that opens nothing new",
+    "then": "Stop spraying. The next one is in files on a box you hold, or in what the domain gives any user",
+    "next": "v3-strat-1"
+   }
+  ],
+  "seeAlso": [
+   {
+    "id": "v3-sa-postwin",
+    "title": "Admin on this host — proof, dump, loot, spray",
+    "why": "the dump itself"
+   },
+   {
+    "id": "v3-ref-hashformats",
+    "title": "Hash format cheat sheet — identify, crack, or pass",
+    "why": "which hashes pass and which must be cracked"
+   }
+  ],
+  "priority": 4
  },
  {
   "id": "v3-ad-6b",
