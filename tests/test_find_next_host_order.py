@@ -50,18 +50,8 @@ with atlas(1200, 900, settle=700) as (page, js, _qsa, texts, _attrs, errors):
     check('existing ports show review and a folded rescan',
           'Ports recorded for MS01' in card.locator('.scan-review').text_content() and
           not card.locator('.scan-rescan').evaluate('(element)=>element.open'))
-    key=card.locator('.cmd-block').filter(has_text='••••••').first.get_attribute('data-key')
-    row=card.locator(f'.cmd-block[data-key="{key}"]')
-    check('password masked by default', 'Example1' not in row.locator('.cmd-code').text_content())
-    row.get_by_text('Reveal',exact=True).evaluate('(button)=>button.click()')
-    check('explicit reveal displays password', 'Example1' in row.locator('.cmd-code').text_content())
-    row.get_by_text('Hide secret',exact=True).evaluate('(button)=>button.click()')
-    check('password can be hidden again', 'Example1' not in row.locator('.cmd-code').text_content())
-
-    row.get_by_text('Reveal',exact=True).evaluate('(button)=>button.click()')
     js("document.querySelectorAll('#phase-banner .pb-host')[2].click()")
-    check('host switch resets reveal and uses fresh host evidence',
-          'Example1' not in card.locator('.commands-section').text_content() and card.locator('.scan-review').count()==0)
+    check('host switch uses fresh host evidence', card.locator('.scan-review').count()==0)
     js("""const hosts=parseNmapXml('<nmaprun><host endtime="1700000000"><address addrtype="ipv4" addr="10.0.0.12"/></host></nmaprun>');
           applyNmapImport(nmapImportPlan(hosts),false);renderAll()""")
     check('an imported scan with zero open ports retains its timestamp and result',

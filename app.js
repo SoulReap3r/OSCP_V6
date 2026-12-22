@@ -1356,23 +1356,9 @@ function jumpToCard(id){
   setPhase(hit.phase);if(page!=='checklist')setPage('checklist');else renderAll();
   flashCard(id,false);
 }
+/* One painter per command preview, so an edit and a reset redraw the same way. */
 function previewControls(code,controls,getText){
-  const secrets=[...new Set((state.loot?.creds||[]).map(c=>String(c.secret||'').trim()).filter(Boolean))].sort((a,b)=>b.length-a.length);
-  const toggle=el('button','Reveal','copy-btn');
-  toggle.type='button';
-  let revealed=false;
-  function paint(){
-    const raw=getText();
-    let masked=raw;
-    for(const secret of secrets)masked=masked.split(secret).join('••••••');
-    toggle.hidden=masked===raw;
-    toggle.textContent=revealed?'Hide secret':'Reveal';
-    toggle.setAttribute('aria-pressed',String(revealed));
-    code.replaceChildren(highlightCmd(revealed?raw:masked));
-  }
-  toggle.onclick=e=>{e.stopPropagation();revealed=!revealed;paint()};
-  controls.append(toggle);
-  return ()=>{revealed=false;paint()};
+  return ()=>{code.replaceChildren(highlightCmd(getText()))};
 }
 function hostDisplayName(w){
   return (w.name||'').replace(/^\s*(?:IP|P)\s*\d+\s*[-–]\s*/i,'')||'Unnamed host';
@@ -7002,18 +6988,6 @@ function lootCredRow(items,acct,ctx){
   // User
   const utd=el('td',null,'mono loot-user');
   utd.append(el('span',c0.user||'—','loot-user-name'));
-  const evidenceHint=el('details',null,'loot-evidence-hint');
-  evidenceHint.append(el('summary','Evidence hint'));
-  const scopeHints={
-    local:'Record the host that owns this local account. Another host can have a different account with the same name.',
-    domain:'Record the domain, host and service that accepted the account. Record administrative rights separately, including for service accounts.',
-    machine:'Record the computer account and where its identity was observed. Keep the source of any recovered secret with the evidence.'
-  };
-  evidenceHint.append(el('p',scopeHints[lootScope(c0)]));
-  if(isAutologon)evidenceHint.append(el('p','AutoLogon registry names identify a configured account. Record a recovered password only when the evidence includes one.'));
-  if(items.some(({c})=>['ntlm','hash'].includes(c.kind||c.type)))
-    evidenceHint.append(el('p','Keep the original hash type and source. A hash alone leaves password recovery and access unverified.'));
-  utd.append(evidenceHint);
   if(lootDupUsers().has(lootBareUser(c0.user).toLowerCase())){
     const kinds=[...new Set([...items].sort((x,y)=>credIsCrackOnly(x.c)-credIsCrackOnly(y.c)).map(({c})=>lootKindLabel(c)))].join(' + ');
     utd.append(el('span',' ('+lootScope(c0)+', '+kinds+')','loot-user-tag'));
