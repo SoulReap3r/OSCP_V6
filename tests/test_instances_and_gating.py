@@ -122,7 +122,9 @@ with atlas(960, 1200) as (page, js, qsa, texts, attrs, errors):
     setup(WEB)
     # ── an open card keeps its title bar on screen while its body scrolls ───
     r = js("""const c=document.querySelector('.task-card');c.classList.remove('collapsed');
-        const h=c.querySelector('.task-head');window.scrollTo(0,c.offsetTop+300);
+        const h=c.querySelector('.task-head');
+        // open the sections so the card is tall enough to scroll inside (every section starts folded now)
+        c.querySelectorAll('details').forEach(d=>d.open=true);window.scrollTo(0,c.offsetTop+Math.min(300,c.offsetHeight-150));
         return {headY:h.getBoundingClientRect().top,cardY:c.getBoundingClientRect().top}""")
     chk('an open card title sticks under the app bar while its body scrolls',
         r['cardY'] < 0 and r['headY'] >= 0, str(r))

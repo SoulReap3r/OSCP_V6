@@ -1968,9 +1968,6 @@ body.mode-exam .task-body{gap:var(--s2)}
 /* The Reference group stays in the exam tab bar, folded: shells, transfers,
    pivoting, proof and the open-the-box card are all used mid-exam, and a
    group you cannot find is worse than one more collapsed row. */
-body.mode-exam #mode-toggle{
-  background:var(--brand);border-color:var(--brand);color:var(--on-accent);font-weight:700}
-
 /* ── Credential validation matrix (V4 phase 2) ────────────────────────────── */
 .find-table th.cv-col{text-align:center;font-size:var(--fs-2xs)}
 .find-table td.cv-cell{text-align:center;padding:var(--s1) var(--s2)}
@@ -2341,6 +2338,7 @@ html,body{overflow-x:clip} /* not hidden: that makes body a scroll container and
 .flow-memo-text{font-family:'JetBrains Mono',monospace;font-size:.84em;margin-top:4px;line-height:1.6}
 
 /* ── Loot: split by group, flag grid ─────────────────────────────────── */
+#page-loot{--gutter:var(--s6)}
 .loot-hero{padding-bottom:var(--s3)}
 .loot-score{display:flex;flex-wrap:wrap;align-items:baseline;gap:var(--s2) var(--s4);margin:0 0 var(--s4);padding:var(--s3) var(--s4);border:1px solid var(--line);border-radius:var(--r-md);background:var(--s-1)}
 .loot-score-part{font-size:var(--fs-sm);color:var(--tx-2)}
@@ -2461,6 +2459,8 @@ div.loot-spray-head::before{content:none}
   white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 
 /* Access-method picker on multi-route cards */
+.route-context{display:flex;flex-wrap:wrap;gap:var(--s1) var(--s4);margin-bottom:var(--s2);font-family:var(--font-mono);font-size:var(--fs-xs);color:var(--tx-2)}
+.lin-shell-bar>.route-context{flex-basis:100%;margin-bottom:0}
 .access-bar{display:flex;flex-wrap:wrap;align-items:center;gap:var(--s2);margin:0 0 var(--s3);padding:var(--s2) var(--s3);background:var(--s-2);border:1px dashed var(--line);border-radius:var(--r-md)}
 .access-lab{font-family:var(--font-mono);font-size:var(--fs-xs);letter-spacing:.06em;text-transform:uppercase;color:var(--tx-3);margin-right:var(--s1)}
 .access-chip{font-size:var(--fs-xs);padding:var(--s1) var(--s3);border-radius:var(--r-pill);border:1px solid var(--line-strong);background:var(--s-1);color:var(--tx-1);cursor:pointer}
@@ -2514,9 +2514,18 @@ html.dark .kali-badge{background:var(--cat);color:var(--on-accent)}
   border-radius:var(--r-sm);font-size:var(--fs-sm);font-weight:600}
 .phase-banner[hidden]{display:none}
 .phase-banner.pb-loop{border-left-color:var(--ok);background:var(--warn-bg)}
+.pb-port-tip{flex-basis:100%;font-weight:400}
+.pb-port-tip summary{cursor:pointer;font-weight:700;color:var(--c-ad,var(--warn))}
+.pb-port-row{display:flex;flex-wrap:wrap;gap:var(--s2);margin-top:var(--s2);align-items:baseline}
+.pb-port-row strong{min-width:130px}
+.pb-port-row code{font-family:var(--font-mono);font-size:var(--fs-xs);user-select:all;overflow-wrap:anywhere}
+.pb-port-tip small{display:block;margin-top:var(--s2);color:var(--tx-3)}
 .pb-btn{font:inherit;font-size:var(--fs-xs);font-weight:700;padding:var(--s1) var(--s3);border-radius:var(--r-sm);
   border:1px solid var(--line-strong);background:var(--s-2);color:var(--tx-1,inherit);cursor:pointer}
 .pb-btn:hover{border-color:var(--c-ad,var(--line-strong))}
+.pb-host-order{display:flex;flex-basis:100%;flex-wrap:wrap;align-items:center;gap:var(--s2)}
+.pb-host-label{font-family:var(--font-mono);font-size:var(--fs-xs);letter-spacing:var(--track-label);text-transform:uppercase;color:var(--tx-3)}
+.pb-host.is-current{border-color:var(--c-ad,var(--warn));background:var(--warn-bg);color:var(--tx-1)}
 /* 2026-12-10 (v9): router-card routes that link to the card doing the work. */
 .route-links{display:flex;flex-wrap:wrap;align-items:center;gap:var(--s2);margin:var(--s2) 0;padding:var(--s2) var(--s3);
   border-left:3px solid var(--c-ad,var(--line-strong));background:var(--s-1);border-radius:var(--r-sm)}
@@ -2748,8 +2757,6 @@ body.tabs-side .tab-btn.drop-after,body.tabs-side .tab-branch.drop-after{box-sha
 .loot-cat-wins{border-left:3px solid var(--c-ad)}
 .loot-cat-crack{border-left:3px solid var(--warn-line)}
 .loot-cat-unres{border-left:3px solid var(--stop-line)}
-.loot-wins{display:flex;flex-direction:column;gap:2px;margin:var(--s2) 0 var(--s3)}
-.loot-win{display:flex;flex-wrap:wrap;align-items:center;gap:var(--s1) var(--s3);font-size:var(--fs-xs);padding:var(--s1) var(--s2);border-bottom:1px solid var(--line)}
 .loot-win-user{font-family:var(--font-mono);font-weight:700;font-size:var(--fs-sm);background:none;border:none;padding:0;color:var(--tx-1);cursor:pointer;text-decoration:underline dotted}
 .loot-win-secret{max-width:12em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .loot-win-pwn{color:var(--c-ad-deep);background:var(--c-ad-soft);padding:0 var(--s2);border-radius:var(--r-sm);font-weight:700}
@@ -2785,4 +2792,49 @@ tr.loot-flash td{animation:loot-flash 1.6s ease-out}
 .loot-cred-table .loot-acts,.loot-crack-table .loot-acts{white-space:normal;padding-left:var(--s2);padding-right:var(--s2)}
 .loot-sline{flex-wrap:wrap}
 .loot-sline .loot-secret{flex:1 1 6em;min-width:5em}
-.loot-bulk-bar select{width:auto;max-width:16em}
+.loot-bulk-bar{gap:8px 12px;padding:8px 12px}
+.loot-bulk-bar>button,.loot-bulk-bar>select{min-height:32px;padding:4px 12px;flex:0 0 auto}
+.loot-bulk-bar select{width:auto;max-width:100%;min-width:0}
+.loot-probes{display:flex;align-items:center;flex-wrap:wrap;gap:6px;margin-top:4px}
+.loot-probe-add{min-height:28px;padding:3px 8px;font-size:var(--fs-xs);border:1px solid var(--line-strong);border-radius:var(--r-sm)}
+#page-loot{--pwn-text:#6936a0;--pwn-bg:#f2eafa}
+html.dark #page-loot{--pwn-text:#d3aaff;--pwn-bg:#30223f}
+#page-loot :is(.loot-probe.is-admin,.loot-win-pwn){color:var(--pwn-text);background:var(--pwn-bg)}
+.loot-works{align-items:center;gap:6px}
+.loot-works .loot-host{white-space:normal;overflow-wrap:anywhere;padding:3px 7px}
+.loot-creds{max-width:100%;min-width:0;overflow-x:auto}
+.loot-cred-table{min-width:760px}
+.loot-col-select{width:36px}
+.loot-col-user{width:17%}
+.loot-col-secret{width:29%}
+.loot-col-scope{width:clamp(96px,9vw,144px)}
+.loot-col-actions{width:94px}
+.loot-cred-table :is(td,th){padding:12px clamp(6px,0.8vw,14px)}
+.loot-cred-table td{vertical-align:middle}
+.loot-cred-table .loot-sel-cell{padding-inline:4px;text-align:center}
+.loot-cred-table .loot-acts{text-align:end}
+.loot-cred-table .loot-user-name{white-space:normal;overflow-wrap:anywhere}
+.loot-cred-table .loot-sline{column-gap:8px;row-gap:4px}
+.loot-cred-table .loot-probes{gap:8px;margin-top:6px}
+.loot-probes .loot-via-add{min-height:28px}
+.loot-sline{gap:6px}
+.loot-probe-form{gap:6px}
+
+.loot-secret-controls{display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap;min-width:0;max-width:100%}
+.loot-secret-controls .loot-secret{flex:none;max-width:100%;overflow-wrap:anywhere}
+
+.loot-cat-wins{margin-block:12px 18px}
+.loot-win-user{text-align:left}
+.loot-win-pwn{padding:3px 8px}
+.loot-cred-table .loot-secret-controls .copy-btn{padding:4px 9px;min-height:28px;font:inherit;letter-spacing:normal;text-transform:none}
+.loot-cred-table .loot-secret-controls{gap:8px}
+.loot-cred-table .loot-secret-controls .loot-secret{min-width:0}
+.loot-cred-table td:has(>.loot-works)>.loot-works,
+.loot-cred-table td:has(>.loot-works)>.loot-probes{display:inline-flex;vertical-align:middle;margin-block:3px}
+.loot-cred-table .loot-works:not(:empty){margin-inline-end:10px}
+
+.loot-wins{table-layout:fixed}
+.loot-wins th:first-child{width:clamp(9rem,21%,22rem)}
+.loot-wins :is(th,td){padding:10px 16px;vertical-align:middle}
+.loot-win-results{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px}
+.loot-win-results>span,.loot-win-user{max-width:100%;white-space:normal;overflow-wrap:anywhere}

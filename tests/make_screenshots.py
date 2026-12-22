@@ -131,7 +131,6 @@ try:
     shot('05-findings-dashboard.png')
 
     js("setPage('checklist');setPhase('AD Set: 1 Breach')"); wait(1400)
-    js("if(atlasMode()!=='exam')document.getElementById('mode-toggle').click()"); wait(1500)
     shot('06-exam-mode.png')
 
     # last line of defence: fail loudly if any real marker reached the page

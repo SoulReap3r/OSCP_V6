@@ -36,6 +36,18 @@ class Checks:
         sys.exit(1 if self.fail else 0)
 
 
+_PRE = """async()=>{
+  try{if(typeof pendingWrite!=='undefined'&&pendingWrite)await pendingWrite}catch(e){}
+  window.__atlasPrev=typeof state==='undefined'?null:state}"""
+_POST = """()=>{
+  try{
+    if(typeof state!=='object'||!state||state===window.__atlasPrev||state.revision!==undefined)return;
+    const x=new XMLHttpRequest();x.open('GET','api/state',false);x.send();
+    const s=(JSON.parse(x.responseText)||{}).state;
+    state.revision=(s&&s.revision)||0;
+  }catch(e){}}"""
+
+
 @contextlib.contextmanager
 def atlas(width=1400, height=1500, settle=2500):
     errors = []
@@ -63,8 +75,21 @@ def atlas(width=1400, height=1500, settle=2500):
             # without them, or double the backslash twice over.
             # Suites are written against `arguments[0]`, the way the selenium
             # ones were, so wrap rather than rewrite every call site.
-            return page.evaluate(f'(arguments_0)=>{{const arguments=[arguments_0];'
-                                 f'return (()=>{{{script}}})()}}', arg)
+            # A suite that assigns a whole new `state` drops the server revision
+            # the page was holding. The server then answers the save with 409 and
+            # the page merges the old workspaces back in, which is right for two
+            # tabs and wrong for a test that means "start from exactly this".
+            # So: let any write in flight finish, run the script, and if it
+            # swapped the state object, hand the new one the current revision.
+            page.evaluate(_PRE)
+            try:
+                return page.evaluate(f'(arguments_0)=>{{const arguments=[arguments_0];'
+                                     f'return (()=>{{{script}}})()}}', arg)
+            finally:
+                try:
+                    page.evaluate(_POST)
+                except Exception:
+                    pass          # the script navigated away: nothing to adopt
 
         def qsa(sel):
             return page.query_selector_all(sel)

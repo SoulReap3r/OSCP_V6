@@ -303,22 +303,16 @@ with atlas(960, 1500) as (page, js, qsa, texts, attrs, errors):
     js("""state.loot.creds=[];save();renderAll();document.querySelector('""" + HF + """').classList.remove('collapsed');renderAll()""")
     page.wait_for_timeout(300)
     chk('list pair, no matching cred: visible <USER>/<NTHASH> placeholders, never user:password', '<NTHASH>' in px() and '<USER>' in px() and 'user:password' not in px())
-    # Exam mode hides the alternatives, keeps the 3 commands
-    js("localStorage.setItem('oscp-atlas-mode','exam')"); page.reload(); page.wait_for_timeout(1200)
+    # The exam layout is permanent: the 3 commands render, the 17 fallbacks sit folded under them
     js("""state={version:2,active:0,workspaces:[fresh('MS01')],loot:{creds:[],flags:[]}};save();
           phase='Reference: Hash Formats';setPage('checklist');renderAll();
           document.querySelector('""" + HF + """').classList.remove('collapsed');renderAll()""")
     page.wait_for_timeout(400)
     exam = js("""const c=document.querySelector('""" + HF + """');
-        return {codes:c.querySelectorAll('code.cmd-code').length,
-                alts:[...c.querySelectorAll('summary')].some(s=>/Alternative tools/.test(s.textContent))}""")
-    chk('Exam mode: the 3 commands render and the alternatives are hidden (not lost)', exam['codes'] == 3 and not exam['alts'], str(exam))
-    js("localStorage.setItem('oscp-atlas-mode','reference')"); page.reload(); page.wait_for_timeout(1000)
-    ref = js("""state={version:2,active:0,workspaces:[fresh('MS01')],loot:{creds:[],flags:[]}};save();
-        phase='Reference: Hash Formats';setPage('checklist');renderAll();
-        const c=document.querySelector('""" + HF + """');c.classList.remove('collapsed');renderAll();
-        return [...c.querySelectorAll('summary')].some(s=>/Alternative tools & fallbacks \\(17\\)/.test(s.textContent))""")
-    chk('Reference mode brings the 17 alternatives back', ref)
+        const alt=[...c.querySelectorAll('details.alt-section')].find(d=>/Alternative tools & fallbacks \\(17\\)/.test(d.querySelector('summary').textContent));
+        return {codes:c.querySelectorAll('code.cmd-code').length, alts:!!alt, open:!!alt&&alt.open}""")
+    chk('the 3 commands render and the 17 alternatives are folded, not lost',
+        exam['codes'] == 3 and exam['alts'] and not exam['open'], str(exam))
     real = [e for e in errors if 'fonts.g' not in e]
     chk('no JS errors in the hash-formats section', not real, str(real[:3]))
 
