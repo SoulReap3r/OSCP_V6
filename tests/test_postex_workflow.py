@@ -221,6 +221,29 @@ with atlas(960, 1200) as (page, js, qsa, texts, attrs, errors):
         js(trail + "return shown()") == counts[1])
     js("localStorage.removeItem('oscp-atlas-leadgroup-v10-ref-credtrail')")
 
+    # ── the Credential Trail tab is the one source; the AD cards show its tables ──
+    tabs = js("return data.filter(i=>i.phase==='Reference: Credential Trail').map(i=>i.id)")
+    chk('Credential Trail tab holds the three steps in order',
+        tabs == ['v10-ref-credtrail-start', 'v10-ref-credtrail-dump', 'v10-ref-credtrail'], str(tabs))
+    src = js("""return ['v3-ad-0','v3-sa-postwin'].map(id=>{const i=data.find(x=>x.id===id);
+        return [!i.leads, i.leadsFrom, data.find(x=>x.id===i.leadsFrom).leads.length]})""")
+    chk('the AD cards hold no copy of the tables, only a pointer',
+        src[0][:2] == [True, 'v10-ref-credtrail-start'] and src[1][:2] == [True, 'v10-ref-credtrail-dump']
+        and src[1][2] > 7, str(src))
+    js("""const i=data.find(x=>x.id==='v3-sa-postwin');state.workspaces[0].role='member';save();fields();
+          setPhase(i.phase);rememberCollapse(i.id,false);renderAll()""")
+    page.wait_for_timeout(600)
+    drawn = js("""const c=document.querySelector('.task-card[data-id="v3-sa-postwin"]');
+        return c?[c.querySelectorAll('.leads-row').length, !!c.querySelector('.leads-src')]:null""")
+    chk('Admin on this host draws the dump table from the trail card, with a link to it',
+        drawn == [src[1][2], True], str(drawn))
+    cmds = js("""const c=document.querySelector('.task-card[data-id="v3-sa-postwin"]');
+        return [...c.querySelectorAll('.leads-cmd .cmd-code')].map(x=>x.textContent)""")
+    chk('each trail row carries its validation command, filled for this box',
+        len(cmds) >= 18 and any(x.startswith('nxc smb 10.0.0.9 ') for x in cmds)
+        and not any('$IP' in x for x in cmds), str(cmds[:4]))
+    js("state.workspaces[0].role='standalone';save();fields()")
+
     # ── sectioned card: route picker, headings, numbering, folded fallbacks ──
     js("""localStorage.removeItem('oscp-atlas-access');localStorage.removeItem('oscp-atlas-lastroute');state.workspaces[0].os='windows';save();fields();
           phase='AD Set: 4 Pivot';renderAll();

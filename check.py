@@ -106,11 +106,17 @@ def check_schema(data):
         for dd in i.get('decision') or []:
             if dd.get('set') not in STATUSES:
                 issues.append(f"{i['id']}: decision status {dd.get('set')!r}")
+        if 'leadsFrom' in i:
+            src = next((x for x in data if x['id'] == i['leadsFrom']), None)
+            if i.get('leads') or not src or not src.get('leads'):
+                issues.append(f"{i['id']}: leadsFrom must name a card with leads, and replaces this card's own")
         for L in i.get('leads') or []:
             if not L.get('see') or not L.get('then'):
                 issues.append(f"{i['id']}: lead needs both 'see' and 'then'")
             if L.get('next') and L['next'] not in ids:
                 issues.append(f"{i['id']}: lead points at unknown card {L['next']!r}")
+            if 'cmd' in L and not (isinstance(L['cmd'], str) and L['cmd'].strip()):
+                issues.append(f"{i['id']}: lead cmd must be a non-empty string")
             if 'group' in L and not (isinstance(L['group'], str) and L['group'].strip()):
                 issues.append(f"{i['id']}: lead group must be a non-empty string")
         if i.get('kind') == 'check':
@@ -205,9 +211,11 @@ def check_dangling_refs(data):
 def check_shell(data):
     n = 0
     broken = []
-    for i, c in all_cmds(data):
+    lead_cmds = [(i, {'cmd': L['cmd'], 'lead': True}) for i in data for L in i.get('leads') or [] if L.get('cmd')]
+    for i, c in list(all_cmds(data)) + lead_cmds:
         s = c['cmd']
-        if WIN.match(s) or not re.match(r'^\s*[a-z0-9_./$~-]+(\s|$)', s):
+        # a lead's cmd is always a Kali line, so it is parsed even with a VAR=value prefix
+        if not c.get('lead') and (WIN.match(s) or not re.match(r'^\s*[a-z0-9_./$~-]+(\s|$)', s)):
             continue
         t = s
         for k, v in SUB.items():

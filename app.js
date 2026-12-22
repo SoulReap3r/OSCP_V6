@@ -3991,10 +3991,14 @@ function renderChecklist(){
        Shown in both modes - it is the action, not background reading. Each
        row's card link walks to that card; a card gated off this box still
        opens, so the user sees why it does not apply. */
-    if(Array.isArray(i.leads)&&i.leads.length){
+    /* leadsFrom: the card shows another card's table instead of a copy, so
+       one card stays the single source (the Credential Trail tab). */
+    const leadsSrc=(!i.leads&&i.leadsFrom)?data.find(x=>x.id===i.leadsFrom):null;
+    const leads=Array.isArray(i.leads)&&i.leads.length?i.leads:((leadsSrc&&leadsSrc.leads)||[]);
+    if(leads.length){
       const tbl=el('table',null,'leads-table');
       const hr=el('tr');hr.append(el('th','If you see'),el('th','Then'),el('th',''));tbl.append(hr);
-      for(const L of i.leads){
+      for(const L of leads){
         const tr=el('tr',null,'leads-row');
         if(L.group)tr.dataset.group=L.group;
         tr.append(el('td',L.see,'leads-see'),el('td',L.then,'leads-then'));
@@ -4005,12 +4009,28 @@ function renderChecklist(){
           b.title='Go to: '+tgt.title;b.onclick=()=>gotoTaskById(tgt.id);td.append(b);
         }
         tr.append(td);tbl.append(tr);
+        // cmd: the one command that proves the row is real, on its own
+        // full-width line under the row and filled like any other command
+        if(L.cmd){
+          tr.classList.add('has-cmd');
+          const cr=el('tr',null,'leads-cmd-row');if(L.group)cr.dataset.group=L.group;
+          const ctd=el('td');ctd.colSpan=3;
+          const row=el('div',null,'leads-cmd');
+          const code=el('code',null,'cmd-code');code.append(highlightCmd(sub(L.cmd,undefined,i)));
+          const cp=el('button','Copy','copy-btn');cp.type='button';cp.onclick=()=>copyCmd(L.cmd,cp,undefined,i);
+          row.append(code,cp);ctd.append(row);cr.append(ctd);tbl.append(cr);
+        }
       }
       /* A long table carries a group per row ("Admin on a host", "User
          shell" ...): pills above it show one group at a time. The pick is
          kept per card. */
-      const groups=[...new Set(i.leads.map(L=>L.group).filter(Boolean))];
+      const groups=[...new Set(leads.map(L=>L.group).filter(Boolean))];
       let leadsNode=tbl;
+      if(leadsSrc){
+        const src=el('button','Source: '+leadsSrc.title+' →','leads-btn leads-src');
+        src.type='button';src.onclick=()=>gotoTaskById(leadsSrc.id);
+        leadsNode=el('div');leadsNode.append(tbl,src);
+      }
       if(groups.length>1){
         const key='oscp-atlas-leadgroup-'+i.id;
         let picked='';try{picked=localStorage.getItem(key)||''}catch(e){}
@@ -4019,7 +4039,7 @@ function renderChecklist(){
         bar.append(el('strong','I have','pb-host-label'));
         const paint=()=>{
           for(const b of bar.querySelectorAll('button')){const on=b.dataset.group===picked;b.classList.toggle('is-current',on);b.setAttribute('aria-pressed',String(on))}
-          for(const tr of tbl.querySelectorAll('.leads-row'))tr.hidden=!!picked&&tr.dataset.group!==picked;
+          for(const tr of tbl.querySelectorAll('.leads-row,.leads-cmd-row'))tr.hidden=!!picked&&tr.dataset.group!==picked;
         };
         for(const g of ['',...groups]){
           const b=el('button',g||'All','pb-btn leads-group-pill');b.type='button';b.dataset.group=g;
@@ -4027,7 +4047,7 @@ function renderChecklist(){
           bar.append(b);
         }
         paint();
-        leadsNode=el('div');leadsNode.append(bar,tbl);
+        const inner=leadsNode;leadsNode=el('div');leadsNode.append(bar,inner);
       }
       section('If you see this, do this next',leadsNode);
     }
