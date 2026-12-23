@@ -199,8 +199,8 @@ with atlas(960, 1500) as (page, js, qsa, texts, attrs, errors):
         return js("""const r=document.querySelector('.next-row[data-rule="dcc2-on-path"]');if(!r)return null;
             return {tier:(r.closest('.next-tier')||{}).className||'',cmd:(r.querySelector('.next-cmd')||{}).textContent||'',text:r.textContent}""")
     r = dcc2_row(None)
-    chk('DCC2 on a path, never laddered: MEDIUM "crack it first" with the three-rung ladder command',
-        r and r['tier'].endswith('next-med') and 'best66.rule -O ||' in r['cmd'] and r['cmd'].endswith('rockyou-30000.rule -O'), str(r))
+    chk('DCC2 on a path, never laddered: MEDIUM "crack it first" with one rockyou run (the rules live on the ladder card)',
+        r and r['tier'].endswith('next-med') and r['cmd'].endswith('/usr/share/wordlists/rockyou.txt') and '||' not in r['cmd'], str(r))
     r = dcc2_row('exhausted')
     chk('ladder exhausted on that hash: demoted to LOW, no command, says it is likely not the intended route',
         r and r['tier'].endswith('next-low') and not r['cmd'] and 'not the intended route' in r['text'], str(r))

@@ -265,7 +265,7 @@ test('kerberoast-cracked-to-spray: a cleartext for an SPN account; not for a has
 });
 test('dcc2-on-path: a DCC2 for an account with a path to DA; not without the path', () => {
   const x = fires(stateFor([{user: 'web_svc', secret: '$DCC2$10240#web_svc#5f1c', kind: 'dcc2', scope: 'domain', domain: 'CORP'}]), 'dcc2-on-path');
-  assert.equal(x[0].command, "echo '$DCC2$10240#web_svc#5f1c' > web_svc.2100.hash && hashcat -m 2100 web_svc.2100.hash /usr/share/wordlists/rockyou.txt || hashcat -m 2100 web_svc.2100.hash /usr/share/wordlists/rockyou.txt -r /usr/share/hashcat/rules/best66.rule -O || hashcat -m 2100 web_svc.2100.hash /usr/share/wordlists/rockyou.txt -r /usr/share/hashcat/rules/rockyou-30000.rule -O");
+  assert.equal(x[0].command, "echo '$DCC2$10240#web_svc#5f1c' > web_svc.2100.hash && hashcat -m 2100 web_svc.2100.hash /usr/share/wordlists/rockyou.txt");
   assert.equal(x[0].confidence, 'med');
   assert.equal(fires(stateFor([{user: 'mary.williams', secret: '$DCC2$10240#m#1', kind: 'dcc2', scope: 'domain'}]), 'dcc2-on-path').length, 0);
 });
