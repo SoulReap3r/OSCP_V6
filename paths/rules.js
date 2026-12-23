@@ -317,8 +317,9 @@
         const text = done ? (r.textExhausted || r.text) : (b.probe && r.textByResult && r.textByResult[b.probe.result]) || r.text;
         const cmd = done ? '' : !b.cred && r.commandNoCred !== undefined ? r.commandNoCred : r.command;
         if (r.command && /\{step\.command\}/.test(r.command) && !b.stepCommand && !r.commandNoCred) b.stepCommand = '';
-        out.push({id: r.id, key: r.id + '|' + b.key, tier: r.tier, confidence: done ? 'low' : r.confidence, order,
-          text: fill(text, b, state), short: fill(r.short, b, state), command: fill(cmd, b, state), cardId: r.cardId,
+        const confidence = b.probe && r.confidenceByResult && r.confidenceByResult[b.probe.result] || r.confidence;
+        out.push({id: r.id, key: r.id + '|' + b.key, tier: r.tier, confidence: done ? 'low' : confidence, order,
+          text: fill(text, b, state), short: (done ? 'low' : confidence) === 'high' ? fill(r.short, b, state) : '', command: fill(cmd, b, state), cardId: r.cardId,
           why: done ? b.why + ' - the crack ladder already ran on this hash and exhausted' : b.why,
           cred: b.cred ? b.cred.raw : null, node: b.node, path: b.path || null});
       }

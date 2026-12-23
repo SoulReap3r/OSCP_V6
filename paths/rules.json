@@ -34,8 +34,9 @@
  {
   "id": "mssql-login-to-xp-cmdshell", "tier": "definite", "confidence": "high",
   "match": "credProbe", "where": {"protocol": "mssql", "result": ["login", "admin"]},
-  "text": "{cred.user} can authenticate to MSSQL on {target.name}. The sysadmin role is needed for xp_cmdshell - try anyway, the MSSQL service often runs as an admin account.",
+  "text": "{cred.user} can authenticate to MSSQL on {target.name}. Check whether this login is sysadmin before attempting xp_cmdshell.",
   "short": "{cred.user} → MSSQL on {target.name}",
+  "confidenceByResult": {"login": "med", "admin": "high"},
   "textByResult": {
    "admin": "{cred.user} is admin on MSSQL at {target.name} (Pwn3d!) - xp_cmdshell works, and the service account's SeImpersonatePrivilege is likely SYSTEM through a Potato."
   },
@@ -125,7 +126,7 @@
  {
   "id": "ntlm-hash-smb-pth", "tier": "definite", "confidence": "med",
   "match": "lootCred", "where": {"kinds": ["ntlm"], "scopes": ["domain", "local"], "port": "445"},
-  "text": "Loot has {cred.user}'s NT hash - pass it over SMB to every box; (Pwn3d!) is a shell.",
+  "text": "Loot has {cred.user}'s NT hash - test it over SMB on reachable boxes; (Pwn3d!) reports local admin access on that host.",
   "command": "nxc smb {boxes.ips} -u '<USER>' -p '<PASS>' {cred.scopeflag} --continue-on-success",
   "cardId": "v3-ad-6"
  },

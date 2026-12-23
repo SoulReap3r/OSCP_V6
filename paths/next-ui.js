@@ -1,4 +1,4 @@
-/* Atlas Paths - the "⚡ Next Moves" section at the foot of the Paths page.
+/* Atlas Paths - evidence-led next action above the Paths graph.
 
    ui.js calls AtlasPaths.nextUi.section(ctx) on every render, where
      ctx = {G, owned, rerender(), showPath(node, path, title)}
@@ -7,14 +7,14 @@
    jumpToCard(), notify().
 
    Suggestions come from paths/rules.json through state-adapter.js and
-   rules.js. HIGH is open, MEDIUM folded, LOW (name-pattern guesses) behind
-   "Show heuristic suggestions"; 3 per tier until "Show all". Hide holds
+   rules.js. One verified action is shown first; the full ranked list is
+   folded. LOW (name-pattern guesses) stays behind a separate button. Hide holds
    until a new import or a new Loot cred (the fingerprint changes). */
 (function (root) {
   'use strict';
   const A = root.AtlasPaths;
   const PER_TIER = 3;
-  const ui = {open: true, med: false, low: false, all: {}, showHidden: false};
+  const ui = {open: true, leads: false, med: false, low: false, all: {}, showHidden: false};
   const host = () => root.AtlasPathsHost;
 
   function h(tag, attrs, ...kids) {
@@ -78,16 +78,23 @@
       h('span', {text: ctx.G ? 'BloodHound imported' : 'BloodHound not imported'}),
       h('span', {text: `${proofBoxes} host${proofBoxes === 1 ? '' : 's'} with proof`}),
       h('span', {text: `${probes} known login${probes === 1 ? '' : 's'}`})));
+    const primary = visible.find(s => s.confidence === 'high') || visible.find(s => s.confidence === 'med');
+    if (primary) body.push(h('div', {class: 'next-primary'},
+      h('div', {class: 'next-primary-head'},
+        h('strong', {text: 'Do next'}),
+        h('span', {class: `next-primary-confidence next-${primary.confidence}`, text: `${primary.confidence === 'high' ? 'High' : 'Medium'} confidence`})),
+      h('ol', {class: 'next-list'}, row(primary, hidden.has(primary.key), ctx, hid)),
+      h('p', {class: 'next-loop', text: 'Run the check, then import its output or update Loot. The next action will update from that evidence.'})));
+    else body.push(h('p', {class: 'paths-muted next-empty', text: out.length ? 'No confirmed or medium confidence lead is visible. Open all leads to review or restore hidden items.' : 'Add a credential to Loot or import BloodHound data to get a next action.'}));
     body.push(importControls(ctx));
-    if (!out.length) {
-      body.push(h('p', {class: 'paths-muted next-empty', text: 'No suggestions yet - import a BloodHound zip or add a cred to Loot.'}));
-    } else {
+    if (out.length) {
+      const leads = [];
       for (const [tier, label] of [['high', 'High'], ['med', 'Medium'], ['low', 'Low']]) {
         const items = visible.filter(s => s.confidence === tier);
         const total = out.filter(s => s.confidence === tier).length;
         if (!total) continue;
         if (tier === 'low' && !ui.low) {
-          body.push(h('button', {type: 'button', class: 'config-btn next-show-low', onclick: () => { ui.low = true; ctx.rerender(); }},
+          leads.push(h('button', {type: 'button', class: 'config-btn next-show-low', onclick: () => { ui.low = true; ctx.rerender(); }},
             `Show heuristic suggestions (${total})`));
           continue;
         }
@@ -100,10 +107,14 @@
           items.length > PER_TIER ? h('button', {type: 'button', class: 'config-btn next-all', onclick: () => { ui.all[tier] = !ui.all[tier]; ctx.rerender(); }},
             ui.all[tier] ? 'Show fewer' : `Show all (${items.length})`) : null);
         if (tier === 'med') d.addEventListener('toggle', () => { ui.med = d.open; });
-        body.push(d);
+        leads.push(d);
       }
-      if (nHidden) body.push(h('button', {type: 'button', class: 'config-btn next-hidden', onclick: () => { ui.showHidden = !ui.showHidden; ctx.rerender(); }},
+      if (nHidden) leads.push(h('button', {type: 'button', class: 'config-btn next-hidden', onclick: () => { ui.showHidden = !ui.showHidden; ctx.rerender(); }},
         ui.showHidden ? 'Dim hidden again' : `${nHidden} hidden - show`));
+      const more = h('details', {class: 'next-all-leads', open: ui.leads || undefined},
+        h('summary', {text: `All leads (${visible.length})`}), ...leads);
+      more.addEventListener('toggle', () => { ui.leads = more.open; });
+      body.push(more);
     }
     const sec = h('details', {class: 'next-moves', open: ui.open || undefined},
       h('summary', {class: 'next-head'}, 'Next moves', h('span', {class: 'next-head-note', text: 'Suggestions from Loot, Paths and host evidence'})), ...body);
@@ -113,8 +124,7 @@
 
   /* nxc_plus results -> Loot probes: the text log, the --json-output file or a terminal paste.
      One path for all three: parse, apply to Loot, then say what happened twice - the
-     notice at the top, and a result panel under the buttons that stays until closed
-     (the notice is off screen when you are down here at the foot of the page). */
+     notice at the top, and a result panel under the buttons that stays until closed. */
   let last = null;       // the result panel's content, kept across re-renders
   const tierCount = ctx => {
     try {

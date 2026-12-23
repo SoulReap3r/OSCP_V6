@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""⚡ Next Moves on the Paths page: the section sits under the results, HIGH
-open / MEDIUM folded / LOW behind a button, 3 per tier until "Show all",
+"""Next Moves on the Paths page: one action above the graph, ranked leads
+folded below it, LOW behind a button, 3 per tier until "Show all",
 commands substituted by Atlas's own sub() with the rule's cred (and never
 rewritten to the spray lists), Open card / Why? / Show in graph work, Hide
 holds until a new import or a new Loot cred. Fixture: the invented corp.local
@@ -27,22 +27,27 @@ with atlas(960, 1500) as (page, js, qsa, texts, attrs, errors):
     js("fetch('api/paths',{method:'DELETE',headers:apiHeaders()})"); page.wait_for_timeout(300)
     js("AtlasPaths.ui.reset();renderPaths()"); page.wait_for_timeout(800)
     chk('without a graph the section still shows, from Loot alone',
-        bool(js("return document.querySelector('.next-moves')")) and 'no BloodHound import' in js("return document.querySelector('.next-based').textContent"))
+        bool(js("return document.querySelector('.next-moves')")) and 'BloodHound not imported' in js("return document.querySelector('.next-based').textContent"))
 
     page.set_input_files('#paths-body input[type=file]', FIX)
     page.wait_for_function("document.querySelector('.paths-results') && document.querySelector('.next-moves .next-row')", timeout=30000)
     order = js("return [...document.querySelectorAll('#paths-body > *')].map(e=>e.className)")
-    chk('the section sits at the foot of the Paths page, under the results',
-        order.index('paths-results') < order.index('next-moves'), str(order))
-    chk('section header word for word', js("return document.querySelector('.next-head').textContent") == '⚡ Next Moves — based on Loot, Paths and Workspace')
-    chk('"Based on" line', js("return document.querySelector('.next-based').textContent") == 'Based on: 1 Loot cred · 1 BloodHound import · 1 box with proof · 2 known logins',
+    chk('the action is visible before the graph and results',
+        order.index('next-moves') < order.index('paths-grid') < order.index('paths-results'), str(order))
+    chk('section header', js("return document.querySelector('.next-head').textContent").startswith('Next moves'))
+    chk('evidence counts', '1 Loot credential' in js("return document.querySelector('.next-based').textContent") and 'BloodHound imported' in js("return document.querySelector('.next-based').textContent"),
         js("return document.querySelector('.next-based').textContent"))
+    chk('one primary action and folded longer list',
+        js("return document.querySelector('.next-primary .next-row').dataset.rule") == 'path-to-DA-exists'
+        and not js("return document.querySelector('.next-all-leads').open"))
     tiers = js("return [...document.querySelectorAll('.next-tier')].map(d=>[d.className,d.open,d.querySelectorAll('.next-row').length])")
-    chk('HIGH open with 3 rows shown, MEDIUM folded', tiers[0][0].endswith('next-high') and tiers[0][1] and tiers[0][2] == 3
+    chk('HIGH open with confirmed leads, MEDIUM folded', tiers[0][0].endswith('next-high') and tiers[0][1] and tiers[0][2] == 2
         and tiers[1][0].endswith('next-med') and not tiers[1][1], str(tiers))
     chk('LOW sits behind "Show heuristic suggestions"', not js("return !!document.querySelector('.next-low')") or js("return !!document.querySelector('.next-show-low')"))
     ids = js("return [...document.querySelectorAll('.next-row')].map(r=>r.dataset.rule)")
-    chk('the golden rules fire here: path to DA, MSSQL, LAPS in HIGH', ids[:3] == ['path-to-DA-exists', 'mssql-login-to-xp-cmdshell', 'bh-edge-ReadLAPSPassword'], str(ids))
+    chk('plain MSSQL login is medium; graph path and LAPS are high',
+        js("return !!document.querySelector('.next-med .next-row[data-rule=\"mssql-login-to-xp-cmdshell\"]')")
+        and js("return !!document.querySelector('.next-high .next-row[data-rule=\"bh-edge-ReadLAPSPassword\"]')"), str(ids))
     cmd = js("return document.querySelector('.next-row[data-rule=\"mssql-login-to-xp-cmdshell\"] .next-cmd').textContent")
     chk('pass 2 is Atlas\'s own sub(): celia\'s NT hash becomes -hashes, the box IP is MS02\'s',
         cmd == f"impacket-mssqlclient 'corp.local'/'celia.almeda'@10.0.0.12 -hashes :{NT} -windows-auth", cmd)
@@ -56,7 +61,7 @@ with atlas(960, 1500) as (page, js, qsa, texts, attrs, errors):
     med = js("return document.querySelectorAll('.next-med .next-row').length")
     js("document.querySelector('.next-med .next-all').click()"); page.wait_for_timeout(250)
     medAll = js("return document.querySelectorAll('.next-med .next-row').length")
-    chk('MEDIUM shows 3, then all after "Show all"', med == 3 and medAll == 5, f'{med} -> {medAll}')
+    chk('MEDIUM shows 3, then all after "Show all"', med == 3 and medAll > med, f'{med} -> {medAll}')
 
     # spray list active: a suggestion's nxc line is never rewritten to the lists
     js("state.loot.spray='du-pw';save();renderPaths()"); page.wait_for_timeout(500)

@@ -168,9 +168,9 @@
     for (const w of parsed.warnings || []) kids.push(h('div', {class: 'paths-banner paths-note', text: w}));
 
     const res = view.result = result();
+    kids.push(nextMoves(container, o));
     kids.push(h('div', {class: 'paths-grid'}, querySide(container), h('div', {class: 'paths-canvas-wrap'}, queryDropdown(container), targetPicker(container), h('div', {class: 'paths-canvas', id: 'paths-cy'})), infoPanel(container, o)));
     kids.push(resultsPanel(container, res));
-    kids.push(nextMoves(container, o));
     container.replaceChildren(...kids);
     draw(res, o, container);
   }
