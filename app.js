@@ -3236,7 +3236,8 @@ function renderChecklist(){
          parts - objective, commands, expected, evidence, decision - and you
          open the one you need. What you open is remembered per card and per
          mode, so a section you use on a card stays open on that card. */
-      const dflt=false;
+      // leadsOpen: on a lookup card the table is the card, so it starts open
+      const dflt=label==='If you see this, do this next'&&!!i.leadsOpen;
       if(secState[sk]!==undefined?secState[sk]:dflt)d.open=true;
       const sum=document.createElement('summary');
       sum.className='sec-label';sum.textContent=label;

@@ -2477,13 +2477,14 @@ div.loot-spray-head::before{content:none}
 .leads-table th{text-align:left;font-family:var(--font-mono);font-size:var(--fs-xs);letter-spacing:.08em;text-transform:uppercase;color:var(--tx-3);padding:var(--s1) var(--s2);border-bottom:1px solid var(--line)}
 .leads-table td{padding:var(--s2);border-bottom:1px solid var(--line);vertical-align:top}
 .leads-see{font-family:var(--font-mono);color:var(--brand);white-space:pre-wrap;width:32%}
-.leads-go{width:1%;white-space:nowrap}
+.leads-go{width:24%}
 .leads-btn{font-size:var(--fs-xs);padding:var(--s1) var(--s2);background:var(--s-2);border:1px solid var(--line-strong);color:var(--tx-1);border-radius:var(--r-sm);cursor:pointer}
 .leads-btn:hover{border-color:var(--brand);color:var(--brand)}
 .leads-groups{display:flex;flex-wrap:wrap;align-items:center;gap:var(--s2);margin:var(--s2) 0}
 .leads-group-pill.is-current{border-color:var(--warn);background:var(--warn-bg);color:var(--tx-1)}
 .leads-row[hidden]{display:none}
 .leads-src{margin:var(--s2) 0}
+.leads-btn{white-space:normal;text-align:left}
 .leads-row.has-cmd td{border-bottom:none;padding-bottom:var(--s1)}
 .leads-cmd-row[hidden]{display:none}
 .leads-cmd-row td{padding-top:0}
