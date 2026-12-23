@@ -20587,9 +20587,9 @@
   "phase": "AD Set: 1 Breach",
   "step": 3,
   "env": "kali",
-  "title": "Record DC name resolution and time status",
-  "objective": "Record name resolution and clock synchronization separately when you have evidence for them.",
-  "description": "The workbook label can include an IP number or description. Use the hostname from the briefing in your notes.",
+  "title": "Record DC name resolution and clock skew - never move Kali's clock",
+  "objective": "Record the DC's name and how far its clock is from yours, then run every Kerberos tool on the DC's time with a prefix instead of changing the system clock.",
+  "description": "A lab DC keeps the clock its snapshot was built with: no NTP in the lab, and the DC is the domain's time authority, so the whole set agrees with itself and only Kali differs, typically by a whole number of hours (OSCP B: +7h, a test VM: +8h). Kerberos refuses more than 5 minutes of skew (KRB_AP_ERR_SKEW); NTLM never cares. Do NOT fix it with net time set or timedatectl: a 7-hour jump drops every TLS session on Kali, which took the VPN and the ligolo pivot down mid-run on 2026-12-23. Measure the skew once and put dctime (or faketime) in front of the Kerberos command.",
   "prereqs": [
    {
     "text": "Domain name known (step 2)",
@@ -20603,34 +20603,32 @@
   "commands": [
    {
     "cmd": "echo \"$DC_IP  $DC_HOST.domain.local domain.local $DC_HOST\" | sudo tee -a /etc/hosts",
-    "explanation": "Adds the DC under its FQDN, the bare domain and its short name",
-    "archived": true
+    "explanation": "Adds the DC under its FQDN, the bare domain and its short name"
    },
    {
-    "cmd": "sudo timedatectl set-ntp off && sudo net time set -S $DC_IP && date",
-    "explanation": "Aligns your clock to the DC via samba, which is what is actually installed",
-    "note": "rdate and ntpdate are not installed on current Kali and have no apt candidate. samba's net is present and does the same job. Turning systemd time sync off first stops it immediately pulling your clock back to real time and re-breaking Kerberos.",
-    "archived": true
+    "cmd": "dctime $DC_IP",
+    "explanation": "One SMB2 negotiate reads the DC's clock and prints the skew and the exact faketime prefix (dctime ships with nxc_plus). Past 300 s every Kerberos tool needs the prefix; within it nothing is needed",
+    "note": "Needs SMB2 on the DC, which every Windows DC speaks. 'no SMB2 time' means the DC is unreachable (pivot down) or filtered: fall back to the nmap line."
    },
    {
-    "cmd": "timedatectl status",
-    "explanation": "Local clock check. Read “System clock synchronized” and “NTP service” on Kali."
+    "cmd": "dctime $DC_IP impacket-getTGT '<DOMAIN>'/'<USER>':'<PASS>' -dc-ip $DC_IP",
+    "explanation": "Proof the skew is handled: a TGT comes back. This is the shape for every Kerberos command from now on - dctime $DC_IP in front of GetUserSPNs, GetNPUsers, getST, secretsdump -k, bloodhound-python"
    },
    {
-    "cmd": "sudo net time set -S $DC_IP",
-    "explanation": "Optional DC clock sync. This changes the local clock. Use only when needed and when the recorded DC is a trusted time source."
+    "cmd": "nmap -Pn -p445 --script smb2-time $DC_IP",
+    "explanation": "The same clock read with nmap when dctime cannot: compare its date line with `date -u` and use the difference in the faketime line below"
    }
   ],
-  "expected": "A name may resolve even when the DC does not respond.",
-  "interpretation": "An address from the briefing establishes identity. A timeout leaves the time check unverified.",
+  "expected": "dctime prints 'DC clock +25199s from this box -> faketime -f '+25199s'' (or 'within Kerberos tolerance'); the getTGT line under dctime saves a .ccache. A name may resolve even when the DC does not respond.",
+  "interpretation": "A skew past 300 s is normal for a lab set and is not a problem once every Kerberos command carries the prefix. 'no SMB2 time' means the DC is not reachable, not that the clock is fine. If a Kerberos tool still says KRB_AP_ERR_SKEW, re-measure: the number is per set and stable, so a change means you are talking to a different host.",
   "decision": [
    {
     "set": "done",
-    "when": "Name resolution and synchronization were independently confirmed. Record the values observed."
+    "when": "The DC resolves and dctime printed its skew. Record the number in the workbook; from here every Kerberos line starts with dctime $DC_IP."
    },
    {
     "set": "blocked",
-    "when": "A direct check timed out. Record what was observed and leave synchronization unverified."
+    "when": "dctime says no SMB2 time and nmap gets nothing: the DC is unreachable. Bring the pivot up (4 Pivot) and come back."
    },
    {
     "set": "na",
@@ -20638,22 +20636,21 @@
    },
    {
     "set": "done_none",
-    "when": "The checks completed and the DC name does not resolve or the clock differs. Record the observed values, then correct name resolution or the clock before any Kerberos tool."
+    "when": "The clock differs and you moved Kali's clock anyway: expect the VPN and the pivot to drop. Set the clock back (timedatectl set-ntp on), restart the tunnel, and use the prefix from now on."
    }
   ],
   "alternatives": [
    {
-    "cmd": "sudo timedatectl set-ntp off && sudo net time set -S $IP && date",
-    "explanation": "DC not reachable yet: sync to the member server you can reach instead. Domain members hold the DC's time, and a 7-hour skew in the nmap clock-skew line means every Kerberos ticket will fail until this is done"
+    "cmd": "faketime -f '+<SKEW>s' impacket-GetUserSPNs '<DOMAIN>'/'<USER>':'<PASS>' -dc-ip $DC_IP -request -outputfile kerberoast.txt",
+    "explanation": "Without dctime: faketime by hand with the measured skew (DC time minus yours, in seconds; +25199 on OSCP B). Only that one process runs on the DC's clock; the VPN and the pivot keep yours"
+   },
+   {
+    "cmd": "dctime $IP",
+    "explanation": "DC not reachable yet: measure against the member you can reach. Domain members hold the DC's time, so the skew is the same"
    },
    {
     "cmd": "echo \"$IP  $HOSTNAME.domain.local $HOSTNAME\" | sudo tee -a /etc/hosts",
     "explanation": "Same for names: add the reachable member under its FQDN now, the DC line when the tunnel is up"
-   },
-   {
-    "cmd": "sudo timedatectl set-ntp off && sudo date $(net time system -S $DC_IP)",
-    "explanation": "Same result without net time set, for when you want to see the value first",
-    "note": "rdate is not installed on current Kali. net time system prints the time in the legacy MMDDhhmmCCYY.ss form that date takes as a positional argument - note there is no -s, which that format does not accept."
    },
    {
     "cmd": "echo \"nameserver $DC_IP\" | sudo tee /etc/resolv.conf",
@@ -23838,8 +23835,8 @@
   ],
   "alternatives": [
    {
-    "cmd": "sudo timedatectl set-ntp off && sudo net time set -S $DC_IP && date",
-    "explanation": "KRB_AP_ERR_SKEW: your clock is more than five minutes off the DC. Sync to it, then re-run the request (ntpdate and rdate are not on this Kali; samba net is)",
+    "cmd": "dctime $DC_IP impacket-GetUserSPNs '<DOMAIN>'/'<USER>':'<PASS>' -dc-ip $DC_IP -request -outputfile kerberoast.txt",
+    "explanation": "KRB_AP_ERR_SKEW: the DC's clock is hours from yours. Run the roast on the DC's time with dctime (reads the skew from the DC and wraps the command in faketime). Never net time set: the clock jump drops the VPN and the pivot.",
     "section": "REQUEST",
     "env": "kali",
     "fallback": true,
@@ -29057,8 +29054,8 @@
     "section": "B · ASK THE DOMAIN (BEFORE ANY HOST WORK)"
    },
    {
-    "cmd": "sudo timedatectl set-ntp off && sudo net time set -S $DC_IP && date",
-    "explanation": "Kali. KRB_AP_ERR_SKEW, or the roast lists only krbtgt: your clock is more than five minutes off the DC. Sync to it and run the request again",
+    "cmd": "dctime $DC_IP impacket-GetUserSPNs '<DOMAIN>'/'<USER>':'<PASS>' -dc-ip $DC_IP -request -outputfile kerberoast.txt",
+    "explanation": "Kali. KRB_AP_ERR_SKEW, or the roast lists only krbtgt: the DC's clock is hours from yours. Re-run the roast under dctime, which reads the DC's clock over SMB2 and wraps the command in faketime. Never net time set: the clock jump drops the VPN and the ligolo pivot.",
     "section": "B · ASK THE DOMAIN (BEFORE ANY HOST WORK)",
     "fallback": true,
     "useWhen": "Clock skew too great, or no SPNs where you expected some"
