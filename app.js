@@ -1286,7 +1286,6 @@ function credEvidenceOn(c,w){
 function credentialEvidenceBlock(editOrigin){
   const cred=activeCred();
   const wrap=el('div',null,'pb-origin pb-best cred-ev');
-  wrap.append(el('strong','Credential evidence','pb-best-head'));
   const goLoot=el('button','Open Loot','pb-btn');goLoot.type='button';goLoot.onclick=()=>setPage('loot');
   if(!cred){
     wrap.append(el('div',sprayPair()?'A spray list is active, not one credential. Pick a single credential in Active cred to see its evidence.'
@@ -1342,6 +1341,7 @@ function credentialEvidenceBlock(editOrigin){
     };
     row.append(next);
   }
+  row.append(goLoot);
   wrap.append(row);
   if(org.id==='briefing'&&lootScope(cred)==='local')
     wrap.append(el('div','Given credential marked Local. If this is the AD account, change Scope to Domain account above.','cred-ev-scope-hint'));
@@ -1381,7 +1381,6 @@ function credentialEvidenceBlock(editOrigin){
   const more=el('details',null,'cred-ev-more');
   more.append(el('summary','All assigned hosts · '+recorded+' of '+hosts.length+' credential results recorded'),tbl);
   wrap.append(more);
-  wrap.append(goLoot);
   return wrap;
 }
 
@@ -1395,7 +1394,7 @@ const PHASE_BANNERS={
   'AD Set: 6 Spray & Paths':{text:'For each new credential, check where it works and what it unlocks. Then use its origin and BloodHound paths to choose the next move.',credentialEvidence:true,editOrigin:true},
   'AD Set: 8 Move to next host':{text:'Loop: once you are on the new host, switch the workbook to it and go back to 2 Escalate. A login a service accepted is not a session: tick the shell in that host\'s workbook once you are on it.',
     go:['Standalone: Windows Privilege Escalation','↻ Back to 2 Escalate'],cls:'loop',credentialEvidence:true},
-  'Reference: Credential Trail':{text:'Look up what a credential opens by where it came from and what it is. The panel shows what is recorded for the selected one.',credentialEvidence:true},
+  'Reference: Credential Trail':{text:'Choose a credential, then use its source and observed access to decide what to try next.',credentialEvidence:true},
   /* 2026-12-16: prereq = what a credential has to be for this tab, shown on
      the standalone and the AD view alike (the text line stays AD-only). */
   'Standalone: Service Enumeration':{text:'Fallback: if no credential opens the next host, enumerate its services directly.',adOnly:true,
@@ -1427,7 +1426,8 @@ function renderPhaseBanner(checks,w){
   const ad=!!w&&(w.role==='member'||w.role==='dc');
   const showText=!!b&&!(b.adOnly&&!ad);
   if(!b||(!showText&&!b.prereq)){pb.hidden=true;pb.replaceChildren();return}
-  pb.hidden=false;pb.className='phase-banner'+(b.cls?' pb-'+b.cls:'');
+  pb.hidden=false;pb.className='phase-banner'+(b.cls?' pb-'+b.cls:'')
+    +(b.credentialEvidence?' pb-evidence':'')+(phase.startsWith('Reference:')?' pb-reference':'');
   const kids=[];
   if(b.prereq){
     const pr=el('div',null,'pb-prereq');
