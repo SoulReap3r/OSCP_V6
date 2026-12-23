@@ -2013,7 +2013,7 @@ function renderAll(){
 /* Whether tabs with nothing applicable are on screen. Session-only on
    purpose: it is a "let me look at everything for a moment" switch, not a
    preference, and it should not survive into the next box. */
-let showAllTabs=false;
+let showAllTabs=true;
 /* The checklist's services panel shows only the ports recorded open. The full
    common-port grid is for RECORDING, which is the workbook's job; on the
    walk-through pages forty grey chips were noise around the handful that
