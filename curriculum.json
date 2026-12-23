@@ -20536,11 +20536,15 @@
   "decision": [
    {
     "set": "done_find",
-    "when": "Reported domain and source recorded. Add the DC details when the briefing supplies them."
+    "when": "Reported domain and source recorded. Record the DC details too when the briefing supplies them, then continue."
    },
    {
     "set": "review",
     "when": "The domain or its source is still unknown. Record what you have."
+   },
+   {
+    "set": "done_none",
+    "when": "No briefing or banner reports a domain. Record the sources checked and work the host as a standalone."
    }
   ],
   "alternatives": [],
