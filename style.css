@@ -351,7 +351,10 @@ mark.hl-current{outline:2px solid var(--ok);outline-offset:1px;background:var(--
 .config-row label input,.config-row label select,.config-row label textarea{
   width:100%;margin:0;padding:var(--s3) var(--s4);font-size:var(--fs-base);
 }
-.config-hint{font-size:var(--fs-2xs);font-weight:400;letter-spacing:normal;text-transform:none;line-height:1.35}
+.callback-setting{display:flex;flex-wrap:wrap;align-items:center;gap:var(--s2) var(--s4)}
+.callback-setting label{font-family:var(--font-mono);font-size:var(--fs-sm);font-weight:700}
+.callback-setting input{width:190px;max-width:100%;padding:var(--s2) var(--s3)}
+.callback-setting p{margin:0;color:var(--tx-2);font-size:var(--fs-sm)}
 .config-row textarea{min-height:38px;resize:none}
 .config-btn{
   align-self:flex-end;white-space:nowrap;

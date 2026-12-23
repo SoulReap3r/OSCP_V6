@@ -1942,7 +1942,6 @@ function fields(){
   if(ws){ws.replaceChildren(...state.workspaces.map((x,i)=>{const o=el('option',x.name);o.value=i;return o}));ws.value=state.active}
   const t=$('target');if(t)t.value=w.target||'';
   const a=$('attacker');if(a)a.value=w.attacker||'';
-  const callback=$('callback-ip');if(callback)callback.value=w.callbackIp||'';
   const d=$('domain');
   if(d){
     let domVal=w.domain||'';
@@ -3627,6 +3626,18 @@ function renderChecklist(){
       const dp=el('p',null,'sec-text');dp.append(hlText(i.description,q));section('Objective',dp);
     }
 
+    if((i.commands||[]).concat(i.alternatives||[]).some(command=>command.callback)){
+      const setting=el('div',null,'callback-setting');
+      const label=el('label','Callback IP','');
+      const input=el('input');input.type='text';input.value=w.callbackIp||'';
+      input.placeholder='Pivot IP on target network';
+      input.setAttribute('aria-label','Callback IP for '+i.title);
+      input.onchange=()=>{w.callbackIp=input.value.trim();save();renderAll()};
+      label.append(input);
+      setting.append(label,el('p','With Ligolo, enter the pivot host’s IP on the target network. Leave empty for a direct Kali callback.'));
+      section('Callback route',setting);
+    }
+
     if(i.conditional&&i.conditional.when){
       const cp=el('p',null,'sec-text cond-text');
       cp.append(el('strong','Skip unless: '),document.createTextNode(i.conditional.when));
@@ -3928,7 +3939,7 @@ function renderChecklist(){
       if(cmd.env==='kali'&&hasOtherEnvironment){cmdBlock.classList.add('cmd-kali');cmdBlock.append(el('div','RUN ON KALI','kali-badge'))}
       if(cmd.client==='ligolo'){cmdBlock.classList.add('cmd-ligolo');cmdBlock.append(el('div','LIGOLO PROXY','kali-badge ligolo-badge'))}
       if(cmd.callback&&!(w.callbackIp||'').trim()&&allCmds0.some(step=>step.client==='ligolo')){
-        cmdBlock.append(el('div','Using Ligolo? Set Callback IP to the pivot host’s IP on the target network before copying this command. It currently shows Kali’s Attacker IP.','cmd-callout'));
+        cmdBlock.append(el('div','Using Ligolo? Set Callback IP on this card to the pivot host’s IP on the target network before copying this command. It currently shows Kali’s Attacker IP.','cmd-callout'));
       }
       cmdBlock.append(cmdRow);
       if(cmd.callout)cmdBlock.append(el('div',cmd.callout,'cmd-callout'));
@@ -7815,7 +7826,6 @@ $('attacker').oninput=()=>{
   current().attacker=nv;
   save();renderAll();
 };
-$('callback-ip').oninput=()=>{current().callbackIp=$('callback-ip').value;save();renderAll()};
 // Target IP is the primary interface's address — write through so
 // ensureMachineFields (which reads target back FROM the primary iface) can't
 // clobber what you just typed.
