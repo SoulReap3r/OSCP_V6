@@ -252,6 +252,11 @@ with atlas(960, 1200) as (page, js, qsa, texts, attrs, errors):
     chk('chain: the line above the picker names the account and where to start',
         all(u in x[0] and 'Start at ' + b in x[0] for x, u, b in zip(seen, ['start.user', 'svc_sql', 'Administrator', 'svc_web', 'da.user'], 'ADECG')),
         str([x[0] for x in seen]))
+    js("state.loot.creds.forEach((c,k)=>c.active=k===0);save();fields();renderAll()")
+    page.wait_for_timeout(400)
+    timed = js(chain + "return [...c.querySelectorAll('code.cmd-code')].filter(vis).map(e=>e.textContent).filter(s=>/GetUserSPNs|GetNPUsers|bloodhound-python/.test(s))")
+    chk('chain: a domain user sees Kerberos commands under process-only DC time',
+        len(timed) == 3 and all(s.startswith('dctime 10.0.0.10 ') for s in timed), str(timed))
     js("state.loot.creds.forEach((c,k)=>c.active=k===1);save();fields();renderAll()")
     page.wait_for_timeout(400)
     js(chain + "[...c.querySelectorAll('.access-chip')].find(b=>b.textContent==='Local admin on a host').click()")

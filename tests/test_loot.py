@@ -363,8 +363,8 @@ with atlas(960, 1500) as (page, js, qsa, texts, attrs, errors):
         sp.index(dp) < sp.index(dn) and js("""return !!document.querySelector('""" + PS + """ .wf-fold code.cmd-code, """ + PS + """ details code.cmd-code')"""), str(sp[:4]))
     chk('the spray pairs the Active cred password (<PASS>), not a hardcoded guess',
         "'Cel1aPw!'" in dp and "'Cel1aPw!'" in dn, str([dp, dn]))
-    kb = next((c for c in sp if c.startswith('kerbrute passwordspray')), '')
-    chk('kerbrute sprays the Active cred password too', "'Cel1aPw!'" in kb and 'Password123' not in kb, kb)
+    kb = next((c for c in sp if c.startswith('dctime 10.0.0.1 kerbrute passwordspray')), '')
+    chk('kerbrute sprays the Active cred password under DC time', "'Cel1aPw!'" in kb and 'Password123' not in kb, kb)
     chk('spray lines name users_domain.txt where they run (no ~/loot/ path)',
         'users_domain.txt' in dp and 'users_domain.txt' in dn and not any('~/loot/' in c for c in sp), str([c for c in sp if '~/loot/' in c]))
     chk('one guess line survives, no repeats', sum("'Password123!'" in c for c in sp) == 1 and len(sp) == len(set(sp)), str(sp))

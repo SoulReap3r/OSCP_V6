@@ -860,7 +860,8 @@ function sub(text,cred,item,opts){
          that is visibly not ready. */
       /* The tool is the first real word: skip a leading "cd ~/evil &&", sudo,
          proxychains4 [-q] - the pivot and tunnel lines all start that way. */
-      const tool=(out.trim().replace(/^cd\s+\S+\s*&&\s*/,'').replace(/^(sudo|proxychains4(\s+-q)?)\s+/,'').split(/\s+/)[0]||'').split('/').pop();
+      const tool=(out.trim().replace(/^cd\s+\S+\s*&&\s*/,'').replace(/^(sudo|proxychains4(\s+-q)?)\s+/,'')
+        .replace(/^dctime\s+\S+\s+/,'').replace(/^faketime\s+-f\s+\S+\s+/,'').split(/\s+/)[0]||'').split('/').pop();
       if(/^impacket-/.test(tool)){
         // DOM/<USER>:<PASS>@HOST  ->  DOM/<USER>@HOST -hashes :NT
         out=out.replace(new RegExp(":'?"+PW+"'?@(\\S+)",'g'),(m,host)=>'@'+host+' -hashes :'+nt);
@@ -912,7 +913,8 @@ function sub(text,cred,item,opts){
       /* Tools whose hash flag is not -H must be rewritten BEFORE the generic
          "-p 'password' -> -H" rule below eats the line: bloodhound(-ce)-python
          takes --hashes LM:NT, certipy-ad takes -hashes LM:NT. */
-      const tool0=(out.trim().replace(/^cd\s+\S+\s*&&\s*/,'').replace(/^(sudo|proxychains4(\s+-q)?)\s+/,'').split(/\s+/)[0]||'').split('/').pop();
+      const tool0=(out.trim().replace(/^cd\s+\S+\s*&&\s*/,'').replace(/^(sudo|proxychains4(\s+-q)?)\s+/,'')
+        .replace(/^dctime\s+\S+\s+/,'').replace(/^faketime\s+-f\s+\S+\s+/,'').split(/\s+/)[0]||'').split('/').pop();
       if(tool0==='bloodhound-python'||tool0==='bloodhound-ce-python')
         out=out.replace(/-p\s+'?password'?(?=\s|$)/g,()=>"--hashes '"+hashes+"'");
       if(tool0==='certipy-ad')
