@@ -2543,6 +2543,13 @@ html.dark .leads-see{color:#80c9ff}
 .access-chip{font-size:var(--fs-xs);padding:var(--s1) var(--s3);border-radius:var(--r-pill);border:1px solid var(--line-strong);background:var(--s-1);color:var(--tx-1);cursor:pointer}
 .access-chip:hover{border-color:var(--brand);color:var(--brand)}
 .access-chip.on{background:var(--brand);border-color:var(--brand);color:var(--on-accent);font-weight:700}
+.pivot-bar{border-color:#8658c7;background:rgba(134,88,199,.08)}
+.pivot-bar .access-chip.on{background:#7042ac;border-color:#7042ac;color:#fff}
+.pivot-ip-label{display:flex;align-items:center;gap:var(--s2);font:700 var(--fs-xs) var(--font-mono)}
+.pivot-ip-label input{width:205px;max-width:100%;padding:var(--s1) var(--s2)}
+.pivot-port-command{display:flex;flex:1 1 100%;align-items:center;flex-wrap:wrap;gap:var(--s2)}
+.pivot-port-command .ligolo-badge{padding:var(--s1) var(--s2);border-radius:var(--r-sm);font:700 var(--fs-xs) var(--font-mono)}
+.pivot-port-command code{flex:1 1 320px;overflow-wrap:anywhere;padding:var(--s2);border:1px solid var(--line);border-radius:var(--r-sm);background:var(--s-1)}
 .access-note{font-size:var(--fs-xs);color:var(--tx-3);margin-left:auto}
 .cmd-block.access-hide{display:none}
 

@@ -754,6 +754,24 @@ function firstNtlmForScope(scope){
   return ((state.loot&&state.loot.creds)||[]).find(c=>(c.kind||c.type)==='ntlm'&&!(c.user||'').trim().endsWith('$')&&lootScope(c)===scope)||null;
 }
 
+const PIVOT_KEY='oscp-atlas-ligolo-pivot';
+function pivotEnabled(w){
+  try{
+    const v=localStorage.getItem(PIVOT_KEY+'@'+w.id);
+    if(v!==null)return v==='on';
+  }catch(e){}
+  return !!(w.callbackIp||'').trim();
+}
+function setPivotEnabled(w,on){try{localStorage.setItem(PIVOT_KEY+'@'+w.id,on?'on':'off')}catch(e){}}
+const PIVOT_HTTP_RE=/https?:\/\/ATTACKER_IP\b/i;
+function pivotHttpPorts(commands){
+  const ports=new Set();
+  for(const row of commands){
+    for(const hit of String(row.cmd||'').matchAll(/(https?):\/\/ATTACKER_IP(?::(\d+))?/gi))
+      ports.add(hit[2]||(/https/i.test(hit[1])?'443':'80'));
+  }
+  return [...ports].sort((a,b)=>Number(a)-Number(b));
+}
 function sub(text,cred,item,opts){
   const w=opts?.workspace||current();
   /* opts.noSpray: a Next Moves suggestion is about ONE cred - never rewrite it to the spray lists */
@@ -761,7 +779,7 @@ function sub(text,cred,item,opts){
   if(sp)text=sprayListSub(text,sp);
   const target=(w.target||'').trim()||'$IP';
   const attacker=(w.attacker||'').trim()||'ATTACKER_IP';
-  const callbackIp=opts?.callback?(w.callbackIp||'').trim()||attacker:attacker;
+  const callbackIp=opts?.callback&&pivotEnabled(w)?(w.callbackIp||'').trim()||attacker:attacker;
   const domain=(w.domain||'').trim().replace(/^['"]+|['"]+$/g,'')||'domain.local';
   const hostname=(w.name||'').trim()||'$HOSTNAME';
   // Ports you ticked as open feed straight into <PORTS> placeholders
@@ -2860,12 +2878,14 @@ function fixKaliBadges(list){
     for(const b of k){b.classList.remove('cmd-kali');const g=b.querySelector('.kali-badge');if(g)g.remove()}
 }
 function armWorkflowLayout(list,i,w){
+  const cardCommands=(i.commands||[]).concat(i.alternatives||[]);
   const meta=[...list.querySelectorAll('.cmd-block')].map(b=>{
     const o=cmdObjForKey(i,b.dataset.key)||{};
     /* 2026-12-11 (v9): route may be a list - one line on several routes, e.g. a
        cmd-syntax line that is right for both a reverse shell and an RDP session. */
     const routes=Array.isArray(o.route)?o.route.filter(Boolean):(o.route?[o.route]:[]);
     return {b,route:routes[0]||'',routes,section:o.section||'',fallback:!!o.fallback,useWhen:o.useWhen||'',shell:o.shell||'',
+      cmd:o.cmd||'',client:o.client||'',
       preferOn:Array.isArray(o.preferOn)?o.preferOn:[],preferCred:o.preferCred||'',accessNote:o.accessNote||null,warn:''};
   });
   const bars=[];
@@ -2952,6 +2972,39 @@ function armWorkflowLayout(list,i,w){
     }
     if(localOnly)list.prepend(...bars);
     else list.prepend(routeContext(displayedShell,displayedRoute),...bars);
+  }
+  const pivotReference=i.id==='v3-pivot-0'||i.id==='v4-tool-ligolo'||i.id==='v3-ref-3d';
+  const hasPivot=!pivotReference&&cardCommands.some(m=>m.client==='ligolo'||PIVOT_HTTP_RE.test(m.cmd||''));
+  if(hasPivot){
+    const on=pivotEnabled(w);
+    if(!on)for(const m of meta)if(m.client==='ligolo')m.b.classList.add('access-hide');
+    const bar=el('div',null,'access-bar pivot-bar');
+    bar.append(el('span','Target behind a pivot?','access-lab'));
+    const chip=el('button','Ligolo pivot','access-chip'+(on?' on':''));chip.type='button';
+    chip.setAttribute('aria-pressed',String(on));
+    chip.onclick=e=>{e.stopPropagation();setPivotEnabled(w,!on);renderChecklist()};
+    bar.append(chip);
+    if(on){
+      bar.append(el('span','Run listener_add in the Ligolo proxy on the pivot agent. Keep the Kali server listening. If the pivot port is busy, change the URL and listener port together.','access-help'));
+      const label=el('label','Pivot IP','pivot-ip-label');
+      const input=el('input');input.type='text';input.value=w.callbackIp||'';
+      input.placeholder='Internal IP on target network';
+      input.setAttribute('aria-label','Pivot IP for '+i.title);
+      input.onchange=()=>{w.callbackIp=input.value.trim();save();renderChecklist()};
+      label.append(input);bar.append(label);
+      if(!(w.callbackIp||'').trim())bar.append(el('span','Enter the pivot host’s IP before copying target commands.','lin-shell-warn'));
+      const visible=meta.filter(m=>!m.b.classList.contains('access-hide'));
+      const explicit=new Set(visible.filter(m=>m.client==='ligolo').map(m=>m.cmd.match(/--addr\s+\S+:(\d+)/)?.[1]).filter(Boolean));
+      for(const port of pivotHttpPorts(cardCommands.filter(m=>m.client!=='ligolo'))){
+        if(explicit.has(port))continue;
+        const line=`listener_add --addr 0.0.0.0:${port} --to 127.0.0.1:${port} --tcp`;
+        const row=el('div',null,'pivot-port-command');
+        row.append(el('span',`LIGOLO PROXY · HTTP ${port}`,'ligolo-badge'),el('code',line,'cmd-code'));
+        const copy=el('button','Copy','copy-btn');copy.type='button';copy.onclick=()=>copyText(line,copy);row.append(copy);
+        bar.append(row);
+      }
+    }
+    list.prepend(bar);
   }
   if(!sectioned)return;
   /* Access-preferred lines: on a box whose Access is listed in a fallback's
@@ -3626,7 +3679,7 @@ function renderChecklist(){
       const dp=el('p',null,'sec-text');dp.append(hlText(i.description,q));section('Objective',dp);
     }
 
-    if((i.commands||[]).concat(i.alternatives||[]).some(command=>command.callback)){
+    if((i.commands||[]).concat(i.alternatives||[]).some(command=>command.callback||PIVOT_HTTP_RE.test(command.cmd||''))){
       const setting=el('div',null,'callback-setting');
       const label=el('label','Callback IP','');
       const input=el('input');input.type='text';input.value=w.callbackIp||'';
@@ -3634,7 +3687,7 @@ function renderChecklist(){
       input.setAttribute('aria-label','Callback IP for '+i.title);
       input.onchange=()=>{w.callbackIp=input.value.trim();save();renderAll()};
       label.append(input);
-      setting.append(label,el('p','With Ligolo, enter the pivot host’s IP on the target network. Leave empty for a direct Kali callback.'));
+      setting.append(label,el('p','With Ligolo, enter the pivot host’s IP on the target network for downloads and callbacks. Leave empty for direct access to Kali.'));
       section('Callback route',setting);
     }
 
@@ -3702,11 +3755,12 @@ function renderChecklist(){
       const fireCred=cred===undefined?activeCred():cred;
       const commandCred=cmd.singlePassword&&
         (credKind(fireCred)!=='password'||activeCredKind()!=='password')?null:cred;
-      const resolve=()=>sub(cmd.cmd,commandCred,i,{noSpray:!!cmd.singlePassword,callback:!!cmd.callback});
+      const resolve=()=>sub(cmd.cmd,commandCred,i,{noSpray:!!cmd.singlePassword,callback:!!cmd.callback||PIVOT_HTTP_RE.test(cmd.cmd||'')});
       const resolved=resolve();
       const cmdBlock=el('div',null,'cmd-block'
         +(((chk(w,i.id).res||{})[ci]==='good')?' res-good':(((chk(w,i.id).res||{})[ci]==='bad')?' res-bad':''))
         +(((chk(w,i.id).struck||{})[ci])?' cmd-struck':''));
+      if(cmd.client==='ligolo'&&!pivotEnabled(w)&&!['v3-pivot-0','v4-tool-ligolo','v3-ref-3d'].includes(i.id))cmdBlock.classList.add('access-hide');
       const cmdRow=el('div',null,'cmd-row');
       const code=el('code',null,'cmd-code');
 
@@ -3938,7 +3992,7 @@ function renderChecklist(){
       /* Mark Kali commands on cards that also contain target-side prompts. */
       if(cmd.env==='kali'&&hasOtherEnvironment){cmdBlock.classList.add('cmd-kali');cmdBlock.append(el('div','RUN ON KALI','kali-badge'))}
       if(cmd.client==='ligolo'){cmdBlock.classList.add('cmd-ligolo');cmdBlock.append(el('div','LIGOLO PROXY','kali-badge ligolo-badge'))}
-      if(cmd.callback&&!(w.callbackIp||'').trim()&&allCmds0.some(step=>step.client==='ligolo')){
+      if(cmd.callback&&pivotEnabled(w)&&!(w.callbackIp||'').trim()&&allCmds0.some(step=>step.client==='ligolo')){
         cmdBlock.append(el('div','Using Ligolo? Set Callback IP on this card to the pivot host’s internal IP on the target network before copying. For MS02 in this lab, use MS01’s 10.10.160.147 address. The command currently shows Kali’s Attacker IP.','cmd-callout'));
       }
       cmdBlock.append(cmdRow);
