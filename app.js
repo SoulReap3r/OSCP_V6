@@ -763,12 +763,16 @@ function pivotEnabled(w){
   return !!(w.callbackIp||'').trim();
 }
 function setPivotEnabled(w,on){try{localStorage.setItem(PIVOT_KEY+'@'+w.id,on?'on':'off')}catch(e){}}
-const PIVOT_HTTP_RE=/https?:\/\/ATTACKER_IP\b/i;
-function pivotHttpPorts(commands){
+function pivotTargetPorts(commands){
   const ports=new Set();
   for(const row of commands){
-    for(const hit of String(row.cmd||'').matchAll(/(https?):\/\/ATTACKER_IP(?::(\d+))?/gi))
+    const cmd=String(row.cmd||'');
+    for(const hit of cmd.matchAll(/(https?):\/\/ATTACKER_IP(?::(\d+))?/gi))
       ports.add(hit[2]||(/https/i.test(hit[1])?'443':'80'));
+    for(const hit of cmd.matchAll(/ATTACKER_IP(?::|\s+)(\d{2,5})\b/g))ports.add(hit[1]);
+    if(cmd.includes('\\ATTACKER_IP'))ports.add('445');
+    if(/ATTACKER_IP\/s\.sh\b/.test(cmd))ports.add('80');
+    if(/(?:@ATTACKER_IP\b|\bplink(?:\.exe)?\b[^\n]*\sATTACKER_IP\b)/i.test(cmd))ports.add('22');
   }
   return [...ports].sort((a,b)=>Number(a)-Number(b));
 }
@@ -2974,7 +2978,7 @@ function armWorkflowLayout(list,i,w){
     else list.prepend(routeContext(displayedShell,displayedRoute),...bars);
   }
   const pivotReference=i.id==='v3-pivot-0'||i.id==='v4-tool-ligolo'||i.id==='v3-ref-3d';
-  const hasPivot=!pivotReference&&cardCommands.some(m=>m.client==='ligolo'||PIVOT_HTTP_RE.test(m.cmd||''));
+  const hasPivot=!pivotReference&&cardCommands.some(m=>m.client==='ligolo'||m.callback||pivotTargetPorts([m]).length);
   if(hasPivot){
     const on=pivotEnabled(w);
     if(!on)for(const m of meta)if(m.client==='ligolo')m.b.classList.add('access-hide');
@@ -2995,14 +2999,16 @@ function armWorkflowLayout(list,i,w){
       if(!(w.callbackIp||'').trim())bar.append(el('span','Enter the pivot host’s IP before copying target commands.','lin-shell-warn'));
       const visible=meta.filter(m=>!m.b.classList.contains('access-hide'));
       const explicit=new Set(visible.filter(m=>m.client==='ligolo').map(m=>m.cmd.match(/--addr\s+\S+:(\d+)/)?.[1]).filter(Boolean));
-      for(const port of pivotHttpPorts(cardCommands.filter(m=>m.client!=='ligolo'))){
+      for(const port of pivotTargetPorts(cardCommands.filter(m=>m.client!=='ligolo'))){
         if(explicit.has(port))continue;
         const line=`listener_add --addr 0.0.0.0:${port} --to 127.0.0.1:${port} --tcp`;
         const row=el('div',null,'pivot-port-command');
-        row.append(el('span',`LIGOLO PROXY · HTTP ${port}`,'ligolo-badge'),el('code',line,'cmd-code'));
+        row.append(el('span',`LIGOLO PROXY · TCP ${port}`,'ligolo-badge'),el('code',line,'cmd-code'));
         const copy=el('button','Copy','copy-btn');copy.type='button';copy.onclick=()=>copyText(line,copy);row.append(copy);
         bar.append(row);
       }
+      if(pivotTargetPorts(cardCommands).includes('445'))bar.append(el('span','SMB uses port 445. If the pivot already serves SMB there, use an HTTP transfer instead.','access-help'));
+      if(pivotTargetPorts(cardCommands).includes('22'))bar.append(el('span','SSH uses port 22 by default. If the pivot already serves SSH there, choose a free port and set the SSH -p option to match.','access-help'));
     }
     list.prepend(bar);
   }
@@ -3679,7 +3685,7 @@ function renderChecklist(){
       const dp=el('p',null,'sec-text');dp.append(hlText(i.description,q));section('Objective',dp);
     }
 
-    if((i.commands||[]).concat(i.alternatives||[]).some(command=>command.callback||PIVOT_HTTP_RE.test(command.cmd||''))){
+    if((i.commands||[]).concat(i.alternatives||[]).some(command=>command.callback||(!['v3-pivot-0','v4-tool-ligolo','v3-ref-3d'].includes(i.id)&&pivotTargetPorts([command]).length))){
       const setting=el('div',null,'callback-setting');
       const label=el('label','Callback IP','');
       const input=el('input');input.type='text';input.value=w.callbackIp||'';
@@ -3755,7 +3761,8 @@ function renderChecklist(){
       const fireCred=cred===undefined?activeCred():cred;
       const commandCred=cmd.singlePassword&&
         (credKind(fireCred)!=='password'||activeCredKind()!=='password')?null:cred;
-      const resolve=()=>sub(cmd.cmd,commandCred,i,{noSpray:!!cmd.singlePassword,callback:!!cmd.callback||PIVOT_HTTP_RE.test(cmd.cmd||'')});
+      const pivotReference=['v3-pivot-0','v4-tool-ligolo','v3-ref-3d'].includes(i.id);
+      const resolve=()=>sub(cmd.cmd,commandCred,i,{noSpray:!!cmd.singlePassword,callback:!!cmd.callback||(!pivotReference&&!!pivotTargetPorts([cmd]).length)});
       const resolved=resolve();
       const cmdBlock=el('div',null,'cmd-block'
         +(((chk(w,i.id).res||{})[ci]==='good')?' res-good':(((chk(w,i.id).res||{})[ci]==='bad')?' res-bad':''))
