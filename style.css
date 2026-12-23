@@ -2583,6 +2583,17 @@ html.dark .kali-badge{background:var(--cat);color:var(--on-accent)}
 .pb-best-cmd code{flex:1 1 auto;font-family:var(--font-mono);font-size:var(--fs-xs);overflow-wrap:anywhere;user-select:all;
   background:var(--s-1);color:var(--tx-1);padding:var(--s1) var(--s2);border-radius:var(--r-sm)}
 .pb-best-step .pb-link{margin-top:var(--s1)}
+/* Credential evidence panel: one table, four facts per host */
+.cred-ev-acct{font-family:var(--font-mono);font-size:var(--fs-sm);color:var(--tx-1)}
+.cred-ev-origin{font:inherit;font-size:var(--fs-sm);padding:var(--s1) var(--s2);max-width:100%}
+.cred-ev-table{width:100%;border-collapse:collapse;font-size:var(--fs-sm)}
+.cred-ev-table th{text-align:left;font-family:var(--font-mono);font-size:var(--fs-xs);letter-spacing:.06em;text-transform:uppercase;color:var(--tx-3);padding:var(--s1) var(--s2);border-bottom:1px solid var(--warn-line)}
+.cred-ev-table td{padding:var(--s1) var(--s2);border-bottom:1px solid var(--line);vertical-align:top}
+.cred-ev-row.is-current td{background:color-mix(in srgb,var(--warn) 10%,transparent)}
+.cred-ev-host{font-family:var(--font-mono);white-space:nowrap}
+.cred-ev-val{color:var(--tx-1);font-weight:600}
+.cred-ev-miss{color:var(--tx-3);font-weight:400;font-size:var(--fs-sm)}
+.cred-ev>.pb-btn{align-self:flex-start}
 /* 2026-12-10 (v9): router-card routes that link to the card doing the work. */
 .route-links{display:flex;flex-wrap:wrap;align-items:center;gap:var(--s2);margin:var(--s2) 0;padding:var(--s2) var(--s3);
   border-left:3px solid var(--c-ad,var(--line-strong));background:var(--s-1);border-radius:var(--r-sm)}

@@ -1201,145 +1201,169 @@ const AD_BRANCH={label:'7 If spray fails',phases:['Standalone: Service Enumerati
    cracks. Each origin lists its best use in order; the banner shows the
    steps as substituted commands with a jump to the card. The pick lives on
    the active cred (c.origin), else per box in localStorage. */
-const CRED_ORIGINS=[
-  {id:'briefing',label:'Given / assumed breach',kinds:[],
-   lesson:'A supplied domain user is valid everywhere and admin nowhere (OSCP B): it is a key to enumeration, not a door. Roast and read with it, then spray what you crack.',
-   steps:[
-    {card:'v3-ad-5',why:'policy first, then one pass at the DC and every host - valid? admin?',cmd:"nxc smb $DC_IP -u '<USER>' -p '<PASS>' -d '<DOMAIN>' --pass-pol"},
-    {card:'v3-ad-3',why:'kerberoast as this user - a cracked service account is usually local admin somewhere'},
-    {card:'v3-ad-4',why:'AS-REP roast the user list'},
-    {card:'v3-ad-1',why:'collect BloodHound as this user; mark it owned and read the path to DA',cmd:"bloodhound-python -u '<USER>' -p '<PASS>' -d '<DOMAIN>' -ns $DC_IP -c All --zip"},
-    {card:'v3-ad-15a',why:'SYSVOL and GPP as a domain user - free passwords when present'}]},
-  {id:'found-pw',label:'Found password (file / share / config)',kinds:[],
-   lesson:'OffSec reuses passwords across the set. A found password is tried as a domain login AND as a local one, on every host, before anything else.',
-   steps:[
-    {card:'v3-ad-5',why:'domain login on the DC and every host',cmd:"nxc smb $DC_IP -u '<USER>' -p '<PASS>' -d '<DOMAIN>'"},
-    {card:'v3-ad-5',why:'the same pair as a LOCAL account (Administrator:December31 failed as domain, Pwn3d! local)',cmd:"nxc smb $DC_IP -u '<USER>' -p '<PASS>' --local-auth"},
-    {card:'v3-ad-5',why:'WinRM is a shell when SMB says only a valid login',cmd:"nxc winrm $DC_IP -u '<USER>' -p '<PASS>' -d '<DOMAIN>'"},
-    {card:'v3-ad-3',why:'if it is a domain user: roast as it'},
-    {card:'v3-ad-1',why:'collect BloodHound as it and mark it owned',cmd:"bloodhound-python -u '<USER>' -p '<PASS>' -d '<DOMAIN>' -ns $DC_IP -c All --zip"}]},
-  {id:'local-pw',label:'Local account password (SAM / AutoLogon)',kinds:[],scope:'local',
-   lesson:'A local password is reused across member machines far more often than it is a domain password (OSCP C: MS01 Administrator was local-only). Spray it with --local-auth; admin means dump and move.',
-   steps:[
-    {card:'v3-ad-5',why:'--local-auth on every internal host - Pwn3d! is a new box',cmd:"nxc smb $DC_IP -u '<USER>' -p '<PASS>' --local-auth"},
-    {card:'v3-ad-5',why:'also as a domain login, in case the same password is set on the domain account',cmd:"nxc smb $DC_IP -u '<USER>' -p '<PASS>' -d '<DOMAIN>'"},
-    {card:'v3-ad-7',why:'admin somewhere: shell there and dump',cmd:"impacket-psexec '<USER>':'<PASS>'@$IP"},
-    {card:'v3-sa-postwin',why:'on the new box: SAM, LSA secrets, LSASS - every hash goes back into the spray'}]},
-  {id:'nt-hash',label:'NT hash (SAM / LSASS dump)',kinds:['ntlm','hash'],
-   lesson:'Pass the hash before you crack it. A dumped local Administrator hash opens MS02 or the DC over SMB and WinRM; cracking is a background job.',
-   steps:[
-    {card:'v3-ad-6',why:'PtH at the DC and every host, domain then local',cmd:"nxc smb $DC_IP -u '<USER>' -H '<NTHASH>' -d '<DOMAIN>'"},
-    {card:'v3-ad-6',why:'the same hash as a LOCAL account',cmd:"nxc smb $DC_IP -u '<USER>' -H '<NTHASH>' --local-auth"},
-    {card:'v3-ad-7',why:'Pwn3d!: shell with the hash',cmd:"impacket-psexec -hashes :'<NTHASH>' '<USER>'@$IP"},
-    {card:'v3-adx-0',why:'Kerberos-only targets: overpass-the-hash for a TGT'},
-    {card:'v3-ad-6',why:'crack in the background while you move',cmd:"hashcat -m 1000 hashes.txt /usr/share/wordlists/rockyou.txt"}]},
-  {id:'roast-hash',label:'Kerberoast / AS-REP hash',kinds:['kerberoast','as-rep'],
-   lesson:'A roast hash is not a login until it cracks. Crack it with rockyou, then come back and pick "Cracked service account".',
-   steps:[
-    {card:'v3-ad-3',why:'Kerberoast TGS',cmd:"hashcat -m 13100 kerberoast.txt /usr/share/wordlists/rockyou.txt"},
-    {card:'v3-ad-4',why:'AS-REP',cmd:"hashcat -m 18200 asrep.txt /usr/share/wordlists/rockyou.txt"},
-    {card:'v3-ad-6',why:'rules when rockyou alone fails',cmd:"hashcat -m 13100 kerberoast.txt /usr/share/wordlists/rockyou.txt -r /usr/share/hashcat/rules/best64.rule"}]},
-  {id:'svc-account',label:'Cracked service account',kinds:[],
-   lesson:'A service account is usually local admin somewhere or holds an ACL right (OSCP B turned on one). Spray it, mark it owned, read the graph - the path to DA often skips MS02.',
-   steps:[
-    {card:'v3-ad-5',why:'valid where? admin where? - the DC first',cmd:"nxc smb $DC_IP -u '<USER>' -p '<PASS>' -d '<DOMAIN>'"},
-    {card:'v3-ad-7',why:'WinRM / PsExec where it is admin',cmd:"nxc winrm $DC_IP -u '<USER>' -p '<PASS>' -d '<DOMAIN>'"},
-    {card:'v3-ad-newcred-loop',why:'mark it owned, re-collect, read the shortest path from owned'},
-    {card:'v3-ad-10',why:'GenericAll / WriteDACL from it'},
-    {card:'v3-ad-11',why:'delegation set on it or its host'}]},
-  {id:'gpp-laps',label:'GPP / LAPS / registry secret',kinds:[],
-   lesson:'A GPP or LAPS password is a LOCAL Administrator password on the machines the policy covers: spray it with --local-auth across the set, and as a domain login in case it was reused.',
-   steps:[
-    {card:'v3-ad-5',why:'local Administrator on every host',cmd:"nxc smb $DC_IP -u 'Administrator' -p '<PASS>' --local-auth"},
-    {card:'v3-ad-5',why:'and as a domain login',cmd:"nxc smb $DC_IP -u '<USER>' -p '<PASS>' -d '<DOMAIN>'"},
-    {card:'v3-ad-15b',why:'LAPS: read every password your user may read'},
-    {card:'v3-ad-7',why:'admin: shell and dump',cmd:"impacket-psexec '<USER>':'<PASS>'@$IP"}]},
-  {id:'machine',label:'Machine account ($)',kinds:[],machine:true,
-   lesson:'Rarely a door on OSCP. A machine account reads LDAP like a user and matters when delegation or shadow credentials involve it.',
-   steps:[
-    {card:'v3-ad-11',why:'delegation on this computer'},
-    {card:'v3-ad-13',why:'shadow credentials against a target computer'},
-    {card:'v3-ad-1',why:'collect BloodHound with it when no user cred works',cmd:"bloodhound-python -u '<USER>' -p '<PASS>' -d '<DOMAIN>' -ns $DC_IP -c All --zip"}]}];
-const CREDORIGIN_KEY='oscp-atlas-credorigin';
-/* The origin a cred implies from its type (hash / roast / machine), else the
-   one picked for it, else the box's last pick. */
+/* How a credential was obtained. One field per credential (c.origin), edited
+   on 6 Spray & Paths. Hash kinds and machine accounts imply it from the type
+   already in Loot, so those need no second entry. `to` is where the
+   Credential Trail explains what that kind of credential opens: [card, group]. */
+const CRED_ORIGINS=new Map([
+  ['briefing',   {label:'Given / assumed breach',to:['v10-ref-credtrail-start','Always first']}],
+  ['found-pw',   {label:'Found password (file / share / config)',to:['v10-ref-credtrail-hold','Password']}],
+  ['local-pw',   {label:'Local account password (SAM)',to:['v10-ref-credtrail-hold','Password']}],
+  ['autologon',  {label:'AutoLogon / DefaultPassword',to:['v10-ref-credtrail-dump','Next host']}],
+  ['nt-hash',    {label:'NT hash (SAM / LSASS dump)',to:['v10-ref-credtrail-hold','NT hash']}],
+  ['roast-hash', {label:'Kerberoast / AS-REP hash',to:['v10-ref-credtrail-hold','Crack-only hash']}],
+  ['svc-account',{label:'Cracked service account',to:['v10-ref-credtrail-hold','Password']}],
+  ['gpp-laps',   {label:'GPP / LAPS / registry secret',to:['v10-ref-credtrail','Domain user, no shell']}],
+  ['machine',    {label:'Machine account ($)',to:['v10-ref-credtrail-hold','NT hash']}],
+  ['other',      {label:'Other',to:['v10-ref-credtrail-chain','']}],
+]);
+/* An earlier build stored the source as free text in c.evidenceOrigin. Those
+   records are read as the matching id; the field is dropped the first time
+   the source is edited. */
+const CRED_ORIGIN_LEGACY={'lab briefing':'briefing','file or share':'found-pw','local account database':'local-pw',
+  'recovered service account password':'svc-account','registry / autologon':'autologon','other source':'other'};
 function credOriginAuto(c){
   if(!c)return '';
-  const k=credKind(c);
+  const k=c.kind||c.type||'';
   if((c.user||'').trim().endsWith('$')||lootScope(c)==='machine')return 'machine';
-  const byKind=CRED_ORIGINS.find(o=>o.kinds.includes(k));
-  if(byKind)return byKind.id;
+  if(k==='ntlm'||k==='hash')return 'nt-hash';
+  if(k==='kerberoast'||k==='as-rep')return 'roast-hash';
   return '';
 }
+/* {id, implied, raw}: the recorded source, else the one the type implies. */
 function credOrigin(c){
-  if(c&&c.origin&&CRED_ORIGINS.some(o=>o.id===c.origin))return c.origin;
-  const auto=credOriginAuto(c);if(auto)return auto;
-  if(c&&lootScope(c)==='local')return 'local-pw';
-  try{return (JSON.parse(localStorage.getItem(CREDORIGIN_KEY)||'{}'))[boxTag()]||''}catch(e){return ''}
-}
-function setCredOrigin(c,id){
-  if(c){c.origin=id;save()}
-  try{const o=JSON.parse(localStorage.getItem(CREDORIGIN_KEY)||'{}');if(id)o[boxTag()]=id;else delete o[boxTag()];localStorage.setItem(CREDORIGIN_KEY,JSON.stringify(o))}catch(e){}
-}
-/* The pills and the yellow "best use" box for the Spray & Paths banner. */
-function credOriginBlock(w){
-  const cred=activeCred();
-  const picked=credOrigin(cred);
-  const wrap=el('div',null,'pb-origin');
-  const row=el('div',null,'pb-origin-row');
-  row.append(el('strong','Cred from','pb-host-label'));
-  for(const o of CRED_ORIGINS){
-    const b=el('button',o.label,'pb-btn pb-origin-pill'+(o.id===picked?' is-current':''));
-    b.type='button';b.dataset.origin=o.id;b.setAttribute('aria-pressed',String(o.id===picked));
-    b.onclick=()=>{setCredOrigin(cred,o.id===picked?'':o.id);renderAll()};
-    row.append(b);
+  if(!c)return {id:'',implied:false,raw:''};
+  if(c.origin&&CRED_ORIGINS.has(c.origin))return {id:c.origin,implied:false,raw:''};
+  const old=String(c.origin||c.evidenceOrigin||'').trim();
+  if(old){
+    const id=CRED_ORIGIN_LEGACY[old.toLowerCase()]||'';
+    return {id,implied:false,raw:id?'':old};
   }
-  wrap.append(row);
-  const o=CRED_ORIGINS.find(x=>x.id===picked);
-  if(!o){
-    wrap.append(el('div',cred?'Pick how you got '+(cred.user||'this cred')+': the order below changes with it.'
-                               :'Pick how you got the credential you are holding: the best order of use follows from it.','pb-origin-hint'));
+  const auto=credOriginAuto(c);
+  return {id:auto,implied:!!auto,raw:''};
+}
+/* What is recorded for one credential on one host, kept as four separate
+   facts in the order they are proved:
+     reach   - the host answered: open ports in its workbook, or any service result
+     login   - a service accepted the credential (protocols)
+     admin   - the tool reported admin rights there (Pwn3d!) - reported, not used
+     session - a shell is ticked in that host's workbook (any account)
+   Loot records a login three ways (a "+ login" result, Works on / Via, and
+   the validity grid); all three are read here so none has to be re-entered. */
+function credEvidenceOn(c,w){
+  const ids=new Set([w.name,w.target,...((w.ifaces||[]).map(i=>i&&i.ip))].map(v=>String(v||'').trim().toLowerCase()).filter(Boolean));
+  const ps=(c&&Array.isArray(c.probes)?c.probes:[]).filter(p=>ids.has(String(p.host||'').toLowerCase())||ids.has(String(p.hostname||'').toLowerCase()));
+  const protos=r=>[...new Set(ps.filter(p=>p.result===r).map(p=>String(p.proto||'?').toLowerCase()))].sort();
+  const admin=protos('admin'),login=[...new Set([...admin,...protos('login')])].sort(),rejected=protos('fail').filter(x=>!login.includes(x));
+  const grid=c?[getCredVal(c,w.name),getCredVal(c,w.target)].find(v=>v&&v!=='untested')||'':'';
+  const worksHere=!!(c&&c.works&&ids.has(String(c.works).trim().toLowerCase()));
+  const marked=worksHere||grid==='valid';          // login recorded without a protocol result
+  const open=(w.ports||[]).filter(p=>p&&p.open).length;
+  const o=w.owned||{};
+  return {
+    reach:open?open+' open port'+(open===1?'':'s'):(ps.length||marked?'service answered':''),
+    login:login.length?login.join(', '):(marked?'yes'+(worksHere&&lootVias(c).length?' ('+lootVias(c).join(', ')+')':''):''),
+    rejected:rejected.length?rejected.join(', '):((grid==='invalid'||grid==='locked')&&!login.length&&!marked?grid:''),
+    admin:admin.join(', '),
+    // SMB and WMI are where admin shows: a login there without it is a known "no", not a gap
+    notAdmin:admin.length?'':login.filter(x=>x==='smb'||x==='wmi').join(', '),
+    session:o.root?'admin / SYSTEM':(o.user?'user shell':''),
+  };
+}
+/* The same panel on Credential Trail, 5 Find next host, 6 Spray & Paths and
+   8 Move to next host. It only reads: Loot owns the logins, the workbook owns
+   the sessions, and the source is edited in one place (editOrigin). */
+function credentialEvidenceBlock(editOrigin){
+  const cred=activeCred();
+  const wrap=el('div',null,'pb-origin pb-best cred-ev');
+  wrap.append(el('strong','Credential evidence','pb-best-head'));
+  const goLoot=el('button','Open Loot','pb-btn');goLoot.type='button';goLoot.onclick=()=>setPage('loot');
+  if(!cred){
+    wrap.append(el('div',sprayPair()?'A spray list is active, not one credential. Pick a single credential in Active cred to see its evidence.'
+      :'No credential selected. Pick one in Active cred (top bar), or add one in Loot.','cred-ev-miss'),goLoot);
     return wrap;
   }
-  const best=el('div',null,'pb-best');
-  best.append(el('div','BEST USE · '+o.label.toUpperCase()+(cred?' · '+(cred.user||''):''),'pb-best-head'));
-  best.append(el('div',o.lesson,'pb-best-lesson'));
-  const ol=el('ol',null,'pb-best-steps');
-  o.steps.forEach(st=>{
-    const item=data.find(i=>i.id===st.card);
-    const li=el('li',null,'pb-best-step');
-    const raw=st.cmd||(item&&item.commands&&item.commands[0]&&item.commands[0].cmd)||'';
-    const resolved=raw?sub(raw,cred,item,{noSpray:true}):'';
-    li.append(el('span',st.why,'pb-best-why'));
-    if(resolved){
-      const line=el('div',null,'pb-best-cmd');
-      line.append(el('code',resolved,'cmd-code'));
-      const cp=el('button','Copy','copy-btn');cp.type='button';
-      cp.onclick=(e)=>{e.stopPropagation();copyText(resolved,cp)};
-      line.append(cp);
-      li.append(line);
+  const found=(cred.machine||cred.source||'').trim();
+  wrap.append(el('div',[cred.user||'Unnamed account',lootScope(cred),lootKindLabel(cred),found?'found on '+found:'found-on not recorded'].join(' · '),'cred-ev-acct'));
+
+  // how it was obtained, and the jump to what that means
+  const org=credOrigin(cred);
+  const row=el('div',null,'pb-origin-row');
+  row.append(el('span','How obtained','pb-host-label'));
+  if(editOrigin){
+    const select=el('select');select.className='cred-ev-origin';select.setAttribute('aria-label','How this credential was obtained');
+    const none=el('option','Not recorded');none.value='';select.append(none);
+    for(const [id,o] of CRED_ORIGINS){const op=el('option',o.label+(org.implied&&org.id===id?' (from its type)':''));op.value=id;select.append(op)}
+    if(org.raw){const op=el('option',org.raw);op.value='raw';select.append(op)}
+    select.value=org.raw?'raw':org.id;
+    select.onchange=()=>{
+      if(select.value==='raw')return;
+      if(select.value)cred.origin=select.value;else delete cred.origin;
+      delete cred.evidenceOrigin;
+      save();renderAll();
+    };
+    row.append(select);
+  }else{
+    const o=CRED_ORIGINS.get(org.id);
+    row.append(el('span',o?o.label+(org.implied?' (from its type)':''):(org.raw||'not recorded'),o||org.raw?'cred-ev-val':'cred-ev-miss'));
+    if(!o&&!org.raw){
+      const set=el('button','Set it on Spray & Paths →','pb-btn pb-link');set.type='button';
+      set.onclick=()=>{setPhase('AD Set: 6 Spray & Paths');renderAll();window.scrollTo(0,0)};
+      row.append(set);
     }
-    if(item){
-      const j=el('button',item.title.replace(/\s+[-—]\s+.*$/,'')+' →','pb-btn pb-link');j.type='button';
-      j.onclick=()=>jumpToCard(st.card);
-      li.append(j);
-    }
-    ol.append(li);
-  });
-  best.append(ol);
-  wrap.append(best);
+  }
+  const to=(CRED_ORIGINS.get(org.id)||CRED_ORIGINS.get('other')).to;
+  if(data.some(i=>i.id===to[0])){
+    const next=el('button','What it opens: Credential Trail →','pb-btn pb-link cred-ev-trail');next.type='button';
+    next.onclick=()=>{
+      if(to[1])try{localStorage.setItem('oscp-atlas-leadgroup-'+to[0],to[1])}catch(e){}
+      jumpToCard(to[0]);
+    };
+    row.append(next);
+  }
+  wrap.append(row);
+
+  // one line per host in the set: the four facts, left to right in the order they are proved
+  const set=(state.workspaces||[]).filter(m=>m.role==='dc'||m.role==='member');
+  const hosts=(set.length?set:(state.workspaces||[])).slice().sort((a,b)=>(a.role==='dc'?0:1)-(b.role==='dc'?0:1));
+  const tbl=el('table',null,'cred-ev-table');
+  const hr=el('tr');
+  for(const [h,tip] of [['Host',''],['Reachable','The host answered: open ports in its workbook, or any service result'],
+    ['Login accepted','A service accepted this credential. Not a shell'],
+    ['Admin reported','The tool reported admin rights (Pwn3d!). Reported, not yet used'],
+    ['Session','A shell ticked in that host\'s workbook, with any account']]){const th=el('th',h);if(tip)th.title=tip;hr.append(th)}
+  tbl.append(hr);
+  const cur=current();let any=false,curEmpty=false;
+  for(const m of hosts){
+    const e=credEvidenceOn(cred,m);
+    const tr=el('tr',null,'cred-ev-row'+(m===cur?' is-current':''));tr.dataset.host=m.name||'';
+    const cell=(v,miss)=>el('td',v||miss,v?'cred-ev-val':'cred-ev-miss');
+    const login=cell(e.login,e.rejected?'rejected: '+e.rejected:'not recorded');
+    if(e.login&&e.rejected)login.append(el('small',' · rejected: '+e.rejected,'cred-ev-miss'));
+    tr.append(el('td',hostDisplayName(m)+(m.target?' · '+m.target:''),'cred-ev-host'),cell(e.reach,'not recorded'),login,
+      cell(e.admin,e.notAdmin?'not admin ('+e.notAdmin+')':'not recorded'),cell(e.session,'not recorded'));
+    tbl.append(tr);
+    if(e.login||e.rejected||e.admin)any=true;
+    else if(m===cur)curEmpty=true;
+  }
+  wrap.append(tbl);
+  if(curEmpty&&cur)wrap.append(el('div','No result recorded for '+(cred.user||'this credential')+' on '+hostDisplayName(cur)+'.','cred-ev-miss cred-ev-none'));
+  if(!any)wrap.append(el('div','Nothing is recorded for this credential yet. Add each result on its Loot row (+ login), or paste nxc_plus output into Loot.','cred-ev-miss'));
+  wrap.append(goLoot);
   return wrap;
 }
+
 /* A one-line banner over a tab's cards. go: a tab to switch to; links: cards
    (in any tab) to open. adOnly: only when this box is in the AD set. */
 const PHASE_BANNERS={
   /* 2026-12-12 (v9): Reference: Pivoting & Tunneling merged into this tab -
      the pivot refs are not in a separate Reference tab any more. */
   'AD Set: 4 Pivot':{text:'Dual-homed host? Tunnel before you look for the next one. Ligolo first; chisel is the SOCKS fallback; the rest of the chains sit below.',portTip:true},
-  'AD Set: 5 Find next host':{text:'Choose a host below. Run host checks against its selected IP; DC-only commands still use the recorded DC address. Card order is the order of checks on this host.',hostOrder:true},
-  'AD Set: 6 Spray & Paths':{text:'Spray every dumped credential and hash across every internal host first - then BloodHound paths.',credOrigin:true},
-  'AD Set: 8 Move to next host':{text:'Loop: once you are on the new host, switch the workbook to it and go back to 2 Escalate.',
-    go:['Standalone: Windows Privilege Escalation','↻ Back to 2 Escalate'],cls:'loop'},
+  'AD Set: 5 Find next host':{text:'Choose a host below. Run host checks against its selected IP; DC-only commands still use the recorded DC address. Card order is the order of checks on this host.',hostOrder:true,credentialEvidence:true},
+  'AD Set: 6 Spray & Paths':{text:'Spray every dumped credential and hash across every internal host first - then BloodHound paths. Set how you got the selected credential here.',credentialEvidence:true,editOrigin:true},
+  'AD Set: 8 Move to next host':{text:'Loop: once you are on the new host, switch the workbook to it and go back to 2 Escalate. A login a service accepted is not a session: tick the shell in that host\'s workbook once you are on it.',
+    go:['Standalone: Windows Privilege Escalation','↻ Back to 2 Escalate'],cls:'loop',credentialEvidence:true},
+  'Reference: Credential Trail':{text:'Look up what a credential opens by where it came from and what it is. The panel shows what is recorded for the selected one.',credentialEvidence:true},
   /* 2026-12-16: prereq = what a credential has to be for this tab, shown on
      the standalone and the AD view alike (the text line stays AD-only). */
   'Standalone: Service Enumeration':{text:'7 If spray fails: nothing you hold opens the next host, so attack its services directly.',adOnly:true,
@@ -1393,17 +1417,10 @@ function renderPhaseBanner(checks,w){
       btn.type='button';btn.setAttribute('aria-pressed',String(selected));
       btn.onclick=()=>{state.active=state.workspaces.indexOf(m);save();fields()};
       row.append(btn);
-      if(m.role==='dc'){
-        const c=activeCred();
-        const ids=[m.name,m.target,...(m.ifaces||[]).map(i=>i.ip)].filter(Boolean);
-        const hasResult=c&&(credAccessOn(c,m)||ids.some(id=>getCredVal(c,id)!=='untested')||
-          (c.probes||[]).some(p=>ids.includes(p.host)||ids.includes(p.hostname)));
-        if(c&&!hasResult)row.append(el('small','No result recorded for the selected account on '+hostDisplayName(m)));
-      }
     });
     if(hosts.length)kids.push(row);
   }
-  if(b.credOrigin)kids.push(credOriginBlock(w));
+  if(b.credentialEvidence)kids.push(credentialEvidenceBlock(b.editOrigin));
   if(b.portTip){
     const tip=el('details',null,'pb-port-tip');
     tip.append(el('summary','Tip · find the PID listening on a port'));

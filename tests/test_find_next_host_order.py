@@ -29,7 +29,7 @@ with atlas(1200, 900, settle=700) as (page, js, _qsa, texts, _attrs, errors):
     check('matrix pass leads the host triage', any('--matrix' in c for c in dc_commands))
     dc_tell = texts('.task-card[data-id="v4-ad-12-services"] .dc-tell')
     check('DC selection does not claim admin access',
-          not dc_tell and 'No result recorded' in page.locator('#phase-banner').text_content())
+          not dc_tell and 'No result recorded for testuser on DC01' in page.locator('#phase-banner').text_content())
 
     js("document.querySelectorAll('#phase-banner .pb-host')[1].click()")
     page.wait_for_timeout(450)
@@ -42,8 +42,11 @@ with atlas(1200, 900, settle=700) as (page, js, _qsa, texts, _attrs, errors):
 
     js("""state.active=0;state.loot.creds[0].works='DC01';save();fields();setPhase(arguments[0]);renderAll()""", phase_name)
     page.wait_for_timeout(450)
-    check('recorded DC login clears the pending reminder',
-          'No result recorded' not in page.locator('#phase-banner').text_content())
+    dc_row = js("""const r=document.querySelector('#phase-banner .cred-ev-row[data-host="DC01"]');
+        return r?[...r.querySelectorAll('td')].map(td=>td.textContent):null""")
+    check('a recorded DC login shows on the DC row and clears its reminder',
+          dc_row and dc_row[2] == 'yes'
+          and 'No result recorded for testuser on DC01' not in page.locator('#phase-banner').text_content(), str(dc_row))
     js("""current().name='IP 2 - MS01';current().ports=[{port:'8080',open:true}];renderAll()""")
     check('host label drops redundant numbering', 'MS01 · 10.0.0.11' in texts('#phase-banner .pb-host'))
     card=page.locator('.task-card[data-id="v4-ad-12-services"]')
