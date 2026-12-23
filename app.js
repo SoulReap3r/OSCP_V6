@@ -1280,6 +1280,30 @@ function credEvidenceOn(c,w){
     hostProof:o.root?'admin proof':(o.user?'user proof':''),
   };
 }
+/* The chain card (pickerFromCred) starts where the Active cred puts you:
+   what it is already reported to open wins over what it is, and what it is
+   wins over where it came from. Returns the route to show and the sentence
+   that says why, so the card reads "this credential -> start here". */
+function credTrailRoute(){
+  const c=activeCred();
+  if(!c)return {route:'',why:'No Active cred set. Pick what you hold, or work every step from A.'};
+  const u=c.user||'this credential', k=c.kind||c.type||'password', scope=lootScope(c), o=credOrigin(c);
+  const from=o.id&&CRED_ORIGINS.has(o.id)?CRED_ORIGINS.get(o.id).label:(o.raw||'');
+  const adminOn=state.workspaces.filter(w=>/local admin/.test(credEvidenceOn(c,w).access));
+  const dc=adminOn.find(w=>w.role==='dc');
+  if(dc)return {route:'Domain Admin',why:u+' is reported local admin on the DC ('+hostDisplayName(dc)+'): you hold a Domain Admin. Start at G.'};
+  if(adminOn.length)return {route:'Local admin on a host',why:u+' is reported local admin on '+adminOn.map(hostDisplayName).join(', ')+': set the machine to it and dump it. Start at E.'};
+  if(['kerberoast','as-rep','dcc2','net-ntlmv2','shadow'].includes(k))
+    return {route:'Hash to crack',why:u+' is a '+(LOOT_KIND_LABEL[k]||k)+' hash: it cannot be passed, only cracked. Start at C.'};
+  if(o.id==='machine')return {route:'',why:u+' is a machine account: find its row on card 4 (NT hash). Every step is shown.'};
+  if(scope==='local'||o.id==='local-pw')
+    return {route:'Local account',why:u+' is a local account '+(k==='ntlm'||k==='hash'?'NT hash':'password')+': try it as a local account on every host. Start at E.'};
+  if(o.id==='svc-account')
+    return {route:'Service account',why:u+' is a cracked service account: usually admin on the host its service runs on. Start at D.'};
+  if(o.id==='briefing')
+    return {route:'Domain user',why:u+' is the starting credential, a domain user: see what it opens, then ask the domain before any host work. Start at A.'};
+  return {route:'Domain user',why:u+' is a domain user'+(from?' that came from: '+from:' (how it was obtained is not recorded)')+'. Run it like a starting credential. Start at A.'};
+}
 /* The same panel on Credential Trail, 5 Find next host, 6 Spray & Paths and
    8 Move to next host. It only reads: Loot owns the logins, the workbook owns
    the sessions, and the source is edited in one place (editOrigin). */
@@ -2865,9 +2889,14 @@ function armWorkflowLayout(list,i,w){
   if(allRoutes.length>=2&&(routed.length+linkBlocks.length)>=2){
     const methods=allRoutes;
     const shown=methods.filter(m=>{const mos=routeOS(m);return !((os==='windows'&&mos==='LINUX')||(os==='linux'&&mos==='WIN'))});
-    let chosen=accessChoice(i.id),fromBox=false;
+    /* pickerFromCred: the default comes from the Active cred, and a manual
+       pick is kept per credential, so the next credential starts fresh. */
+    const trail=i.pickerFromCred?credTrailRoute():null;
+    const pickId=trail?i.id+'~'+((activeCred()||{}).user||''):i.id;
+    let chosen=accessChoice(pickId),fromBox=false;
     if(chosen&&chosen!=='*'&&!shown.includes(chosen))chosen='';
-    if(!chosen){chosen=boxRoute(shown);fromBox=!!chosen}
+    if(!chosen&&trail){chosen=shown.includes(trail.route)?trail.route:'';fromBox=!!chosen}
+    else if(!chosen){chosen=boxRoute(shown);fromBox=!!chosen}
     if(chosen==='*')chosen='';
     displayedRoute=chosen||'Show all';
     const bar=el('div',null,'access-bar');
@@ -2875,10 +2904,11 @@ function armWorkflowLayout(list,i,w){
     const mk=(label,val)=>{const on=val==='*'?chosen==='':val===chosen;
       const chip=el('button',label,'access-chip'+(on?' on':'')+(on&&fromBox?' from-box':''));chip.type='button';
       chip.setAttribute('aria-pressed',String(on));
-      if(on&&fromBox)chip.title='Defaults to the last route you picked on this box';
-      chip.onclick=e=>{e.stopPropagation();const nv=on?'*':val;setAccessChoice(i.id,nv);if(nv&&nv!=='*')setLastRoute(nv);renderChecklist()};return chip};
+      if(on&&fromBox)chip.title=trail?'Picked from the Active cred':'Defaults to the last route you picked on this box';
+      chip.onclick=e=>{e.stopPropagation();const nv=on?'*':val;setAccessChoice(pickId,nv);if(nv&&nv!=='*'&&!trail)setLastRoute(nv);renderChecklist()};return chip};
     bar.append(mk(i.pickerAll||'all routes','*'));
     for(const m of shown)bar.append(mk(m,m));
+    if(trail){const why=el('p',trail.why,'access-why');bar.prepend(why)}
     for(const mt of meta){
       if(!mt.routes.length)continue;const mos=routeOS(mt.route);
       const osHide=(os==='windows'&&mos==='LINUX')||(os==='linux'&&mos==='WIN');

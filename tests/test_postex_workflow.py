@@ -225,6 +225,46 @@ with atlas(960, 1200) as (page, js, qsa, texts, attrs, errors):
         js(trail + "return shown()") == counts[1])
     js("localStorage.removeItem('oscp-atlas-leadgroup-v10-ref-credtrail')")
 
+    # ── the chain card starts where the Active cred puts you, and says why ──
+    js("""state.loot.creds=arguments[0];state.workspaces[0].role='member';
+          if(!state.workspaces.some(w=>w.role==='dc'))state.workspaces.push({...fresh('DC01'),role:'dc',target:'10.0.0.10',domain:'lab.local'});
+          save();fields();
+          const i=data.find(x=>x.id==='v10-ref-credtrail-chain');setPhase(i.phase);rememberCollapse(i.id,false);renderAll()""",
+       [{'user': 'start.user', 'secret': 'Synthetic-Pass1', 'kind': 'password', 'scope': 'domain', 'origin': 'briefing'},
+        {'user': 'svc_sql', 'secret': 'Synthetic-Pass2', 'kind': 'password', 'scope': 'domain', 'origin': 'svc-account'},
+        {'user': 'Administrator', 'secret': '0123456789abcdef0123456789abcdef', 'kind': 'ntlm', 'scope': 'local'},
+        {'user': 'svc_web', 'secret': '$krb5tgs$23$*synthetic*', 'kind': 'kerberoast', 'scope': 'domain'},
+        {'user': 'da.user', 'secret': 'Synthetic-Pass9', 'kind': 'password', 'scope': 'domain',
+         'probes': [{'host': '10.0.0.10', 'hostname': 'DC01', 'proto': 'smb', 'result': 'admin', 'src': 'manual'}]}])
+    page.wait_for_timeout(500)
+    chain = """const c=document.querySelector('.task-card[data-id="v10-ref-credtrail-chain"]');
+        const vis=e=>e.offsetParent!==null;
+        const read=()=>[c.querySelector('.access-why').textContent,[...c.querySelectorAll('.access-chip.on')].map(b=>b.textContent).join('|'),
+            [...c.querySelectorAll('.wf-section')].filter(vis).map(e=>e.textContent.trim()[0]).join('')];"""
+    seen = []
+    for n in range(5):
+        js("state.loot.creds.forEach((c,k)=>c.active=k===arguments[0]);save();fields();renderAll()", n)
+        page.wait_for_timeout(400)
+        seen.append(js(chain + "return read()"))
+    chk('chain: each Active cred picks its own line and starting block',
+        [x[1:] for x in seen] == [['Domain user', 'ABCDEFG'], ['Service account', 'DEFG'], ['Local account', 'EFG'],
+                                  ['Hash to crack', 'CDEFG'], ['Domain Admin', 'G']], str([x[1:] for x in seen]))
+    chk('chain: the line above the picker names the account and where to start',
+        all(u in x[0] and 'Start at ' + b in x[0] for x, u, b in zip(seen, ['start.user', 'svc_sql', 'Administrator', 'svc_web', 'da.user'], 'ADECG')),
+        str([x[0] for x in seen]))
+    js("state.loot.creds.forEach((c,k)=>c.active=k===1);save();fields();renderAll()")
+    page.wait_for_timeout(400)
+    js(chain + "[...c.querySelectorAll('.access-chip')].find(b=>b.textContent==='Local admin on a host').click()")
+    page.wait_for_timeout(400)
+    manual = js(chain + "return read()")
+    js("state.loot.creds.forEach((c,k)=>c.active=k===0);save();fields();renderAll()")
+    page.wait_for_timeout(400)
+    other = js(chain + "return read()")
+    chk('chain: a manual pick sticks for that credential only', manual[1:] == ['Local admin on a host', 'EFG'] and other[1:] == ['Domain user', 'ABCDEFG'],
+        str([manual[1:], other[1:]]))
+    chk('chain: steps renumber from 1 on the shortened run',
+        js(chain + "return [...c.querySelectorAll('.wf-num, .step-num, .cmd-num')].filter(vis).map(e=>e.textContent.trim())[0]") in ('1', None))
+
     # ── the Credential Trail tab is the one source; the AD cards show its tables ──
     tabs = js("return data.filter(i=>i.phase==='Reference: Credential Trail').map(i=>i.id)")
     chk('Credential Trail tab holds the chain card, then the four lookup cards',
