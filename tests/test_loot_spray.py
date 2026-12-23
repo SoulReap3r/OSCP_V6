@@ -128,6 +128,20 @@ with atlas(960, 1500) as (page, js, qsa, texts, attrs, errors):
         opts == ['users_domain.txt + passwords_domain.txt', 'users_domain.txt + hashes_domain.txt',
                  'users_local.txt + hashes_local.txt', 'users_local.txt + passwords_local.txt'], str(opts))
 
+    # A list pair may fill the Credential Trail matrix, but matrix and spray
+    # are mutually exclusive CLI modes. Its preceding DC check must stay a
+    # credential-free TCP probe even when the list pair is selected.
+    js("setSprayPair('lu-pw')")
+    chain_cmds = js("""const c=data.find(x=>x.id==='v10-ref-credtrail-chain');
+      return [sub(c.commands[0].cmd),
+              sub(c.alternatives.find(x=>x.cmd.includes('--matrix')).cmd)]""")
+    chk('Credential Trail checks DC reachability without spraying the list',
+        chain_cmds[0] == 'nc -vz -w 3 10.10.50.140 445', chain_cmds[0])
+    chk('Credential Trail list pair keeps --matrix without incompatible --spray',
+        '--matrix' in chain_cmds[1] and '--spray' not in chain_cmds[1]
+        and '-U users_local.txt -P passwords_local.txt' in chain_cmds[1], chain_cmds[1])
+    js("setSprayPair('')")
+
     # ── labels: a user who appears twice reads (scope, TYPE) ───────────────────
     labs = js("return [...document.querySelectorAll('#cfg-cred option')].map(o=>o.textContent)")
     chk('picker: the two Administrators read (local, NTLM) and (domain, DCC2)',

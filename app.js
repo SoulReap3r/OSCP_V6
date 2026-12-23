@@ -698,14 +698,16 @@ function sprayListSub(cmd,p){
   let out=cmd
     .replace(new RegExp('-[uU]\\s+'+V),(plus?'-U ':'-u ')+U)
     .replace(new RegExp('-[pPH]\\s+'+V),(p.hash?'-H ':(plus?'-P ':'-p '))+S);
-  /* 2026-12-11 (v9): nxc_plus runs a domain AND a local pass for every Windows
-     protocol and never stops at a hit, so it takes no --local-auth and no
-     --continue-on-success (argparse rejects both). It sprays with --spray. */
+  /* nxc_plus runs a domain AND a local pass for every Windows protocol and
+     never stops at a hit, so it takes no --local-auth or
+     --continue-on-success. --matrix is already a distinct mode: argparse
+     rejects it together with --spray. */
   if(plus){
     out=out.replace(/\s--local-auth\b/g,'').replace(/\s--continue-on-success\b/g,'');
     if(p.dom){if(!/\s-d\s/.test(out))out+=" -d '<DOMAIN>'"}
     else out=out.replace(new RegExp('\\s-d\\s+'+V),'');
-    if(!/--spray\b/.test(out))out+=' --spray';
+    if(/--matrix\b/.test(out))out=out.replace(/\s--spray\b/g,'');
+    else if(!/--spray\b/.test(out))out+=' --spray';
     return out;
   }
   if(p.dom){out=out.replace(/\s--local-auth\b/,'');if(!/\s-d\s/.test(out))out+=" -d '<DOMAIN>'"}

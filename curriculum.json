@@ -28862,8 +28862,8 @@
   "objective": "Go from the starting credential to the DC by the shortest route, without skipping the checks that need no shell.",
   "commands": [
    {
-    "cmd": "nxc smb $DC_IP -u '<USER>' -p '<PASS>' -d '<DOMAIN>'",
-    "explanation": "Kali. First: does the DC answer? A timeout = it is on an internal subnet behind the first host. Block B talks to the DC, so tunnel before anything else",
+    "cmd": "nc -vz -w 3 $DC_IP 445",
+    "explanation": "Kali. Check whether the DC's SMB port answers without sending any credentials. A timeout may mean it is behind the first host; establish the pivot before the DC steps in block B",
     "section": "A · WHAT DOES IT OPEN",
     "route": [
      "Domain user"
