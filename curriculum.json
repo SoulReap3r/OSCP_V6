@@ -27792,7 +27792,7 @@
   "id": "v3-pivot-0",
   "phase": "AD Set: 4 Pivot",
   "title": "Ligolo-ng — the pivot to reach for first",
-  "description": "Ligolo-ng creates a tunnel through a DUAL-HOMED host (2+ NICs — one on your subnet, one on an internal subnet). IMPORTANT: Not every compromised host is dual-homed. Run ipconfig and route print FIRST. If the box only has 1 NIC on your subnet, it cannot pivot — find another host.",
+  "description": "Ligolo-ng creates a tunnel through a DUAL-HOMED host (2+ NICs — one on your subnet, one on an internal subnet). IMPORTANT: Not every compromised host is dual-homed. Run ipconfig and route print FIRST. If the box only has 1 NIC on your subnet, it cannot pivot — find another host. For an internal target, Callback IP is the pivot host’s IP on the target network. In the MS01 → MS02 example, it is MS01’s 10.10.160.147. Kali’s Attacker IP stays 192.168.45.173 for direct connections.",
   "commands": [
    {
     "cmd": "sudo ligolo-proxy -selfcert -laddr 0.0.0.0:11601",

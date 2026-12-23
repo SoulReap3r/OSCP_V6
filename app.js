@@ -3927,11 +3927,11 @@ function renderChecklist(){
       /* Mark Kali commands on cards that also contain target-side prompts. */
       if(cmd.env==='kali'&&hasOtherEnvironment){cmdBlock.classList.add('cmd-kali');cmdBlock.append(el('div','RUN ON KALI','kali-badge'))}
       if(cmd.client==='ligolo'){cmdBlock.classList.add('cmd-ligolo');cmdBlock.append(el('div','LIGOLO PROXY','kali-badge ligolo-badge'))}
+      if(cmd.callback&&!(w.callbackIp||'').trim()&&allCmds0.some(step=>step.client==='ligolo')){
+        cmdBlock.append(el('div','Using Ligolo? Set Callback IP to the pivot host’s IP on the target network before copying this command. It currently shows Kali’s Attacker IP.','cmd-callout'));
+      }
       cmdBlock.append(cmdRow);
       if(cmd.callout)cmdBlock.append(el('div',cmd.callout,'cmd-callout'));
-      if(cmd.callback&&!(w.callbackIp||'').trim()&&allCmds0.some(step=>step.client==='ligolo')){
-        cmdBlock.append(el('div','For a Ligolo callback, set Callback IP in the workspace bar before copying this command. It currently uses Attacker IP.','cmd-callout'));
-      }
       /* 2026-12-16: needs:'admin' - the line runs commands through SMB/WMI and
          only works where the cred is local admin (Pwn3d!). Greyed with a note
          while the Active cred is known to have a plain login on this box. */

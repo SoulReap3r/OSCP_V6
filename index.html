@@ -11,7 +11,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
 <meta name="atlas-paths-v" content="26">
-<link rel="stylesheet" href="style.css?v=374">
+<link rel="stylesheet" href="style.css?v=375">
 </head>
 <body class="mode-exam">
 
@@ -46,7 +46,7 @@
     <button id="new" class="config-btn">+ New</button>
     <label>Target IP<input id="target" placeholder="10.10.10.X"></label>
     <label>Attacker IP<input id="attacker" placeholder="Your tun0 IP"></label>
-    <label>Callback IP<input id="callback-ip" placeholder="Pivot IP if needed" title="Address the target can reach for a reverse callback. Leave empty for Attacker IP."></label>
+    <label>Callback IP<input id="callback-ip" placeholder="Pivot's internal IP" title="Address the target can reach for a reverse callback."><span class="config-hint">With Ligolo, enter the pivot's IP on the target network. Leave blank for a direct callback to Kali.</span></label>
     <label>Domain<input id="domain" placeholder="domain.local"></label>
     <label>Active cred<select id="cfg-cred" title="The credential all commands fill with - or a spray list pair"></select></label>
     <label class="cfg-check" title="The Paths tab: import a BloodHound zip, see paths from Owned to Domain Admin">Paths (beta)<input type="checkbox" id="cfg-paths"></label>
@@ -182,8 +182,8 @@
 
 <footer>OSCP Atlas V4 • Decision-driven AD workflow • Server-synced • Export regularly</footer>
 
-<script src="curriculum.js?v=426" defer></script>
+<script src="curriculum.js?v=427" defer></script>
 <script src="custom-methodology.js?v=307" defer></script>
-<script src="app.js?v=440" defer></script>
+<script src="app.js?v=441" defer></script>
 </body>
 </html>

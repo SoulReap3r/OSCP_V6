@@ -351,6 +351,7 @@ mark.hl-current{outline:2px solid var(--ok);outline-offset:1px;background:var(--
 .config-row label input,.config-row label select,.config-row label textarea{
   width:100%;margin:0;padding:var(--s3) var(--s4);font-size:var(--fs-base);
 }
+.config-hint{font-size:var(--fs-2xs);font-weight:400;letter-spacing:normal;text-transform:none;line-height:1.35}
 .config-row textarea{min-height:38px;resize:none}
 .config-btn{
   align-self:flex-end;white-space:nowrap;
