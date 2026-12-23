@@ -3939,7 +3939,7 @@ function renderChecklist(){
       if(cmd.env==='kali'&&hasOtherEnvironment){cmdBlock.classList.add('cmd-kali');cmdBlock.append(el('div','RUN ON KALI','kali-badge'))}
       if(cmd.client==='ligolo'){cmdBlock.classList.add('cmd-ligolo');cmdBlock.append(el('div','LIGOLO PROXY','kali-badge ligolo-badge'))}
       if(cmd.callback&&!(w.callbackIp||'').trim()&&allCmds0.some(step=>step.client==='ligolo')){
-        cmdBlock.append(el('div','Using Ligolo? Set Callback IP on this card to the pivot host’s IP on the target network before copying this command. It currently shows Kali’s Attacker IP.','cmd-callout'));
+        cmdBlock.append(el('div','Using Ligolo? Set Callback IP on this card to the pivot host’s internal IP on the target network before copying. For MS02 in this lab, use MS01’s 10.10.160.147 address. The command currently shows Kali’s Attacker IP.','cmd-callout'));
       }
       cmdBlock.append(cmdRow);
       if(cmd.callout)cmdBlock.append(el('div',cmd.callout,'cmd-callout'));
