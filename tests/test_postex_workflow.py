@@ -208,13 +208,17 @@ with atlas(960, 1200) as (page, js, qsa, texts, attrs, errors):
     page.wait_for_timeout(600)
     trail = """const c=document.querySelector('.task-card[data-id="v10-ref-credtrail"]');
         const shown=()=>[...c.querySelectorAll('.leads-row')].filter(r=>!r.hidden).length;"""
-    counts = js(trail + """const all=shown();
+    counts = js(trail + """const first=shown(), firstOnly=[...c.querySelectorAll('.leads-row')].filter(r=>!r.hidden).every(r=>r.dataset.group==='Admin on a host');
+        [...c.querySelectorAll('.leads-group-pill')].find(b=>b.dataset.group==='').click();
+        const all=shown();
         [...c.querySelectorAll('.leads-group-pill')].find(b=>b.dataset.group==='User shell').click();
         const some=shown();
         const only=[...c.querySelectorAll('.leads-row')].filter(r=>!r.hidden).every(r=>r.dataset.group==='User shell');
-        return [all,some,only,c.querySelectorAll('.leads-group-pill').length]""")
+        return [all,some,only,c.querySelectorAll('.leads-group-pill').length,first,firstOnly]""")
     chk('credential trail: All shows every row, a pill narrows to its own group',
         counts[0] >= 30 and 0 < counts[1] < counts[0] and counts[2] and counts[3] == 5, str(counts))
+    chk('credential trail: nothing picked yet = the first group only, so the table opens short',
+        0 < counts[4] < counts[0] and counts[5], str(counts))
     js("renderAll()")
     page.wait_for_timeout(400)
     chk('credential trail: the picked group survives a re-render',

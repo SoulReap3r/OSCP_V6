@@ -1389,6 +1389,8 @@ function credentialEvidenceBlock(editOrigin){
 const PHASE_BANNERS={
   /* 2026-12-12 (v9): Reference: Pivoting & Tunneling merged into this tab -
      the pivot refs are not in a separate Reference tab any more. */
+  'AD Set: 1 Breach':{text:'Starting credential in hand? The Credential Trail runs it from the first login to the DC, one step at a time.',
+    go:['Reference: Credential Trail','Credential Trail →']},
   'AD Set: 4 Pivot':{text:'Dual-homed host? Tunnel before you look for the next one. Ligolo first; chisel is the SOCKS fallback; the rest of the chains sit below.',portTip:true},
   'AD Set: 5 Find next host':{text:'Choose a host below. Run host checks against its selected IP; DC-only commands still use the recorded DC address. Card order is the order of checks on this host.',hostOrder:true,credentialEvidence:true},
   'AD Set: 6 Spray & Paths':{text:'For each new credential, check where it works and what it unlocks. Then use its origin and BloodHound paths to choose the next move.',credentialEvidence:true,editOrigin:true},
@@ -3460,7 +3462,7 @@ function renderChecklist(){
       const command=typeof row==='string'?row:row?.cmd||'';
       return cmdHasCreds(command)||/<(?:USER|PASS|HASH|NTHASH)>/i.test(command);
     });
-    if(loginCard||i.phase.startsWith('AD Set:')||credentialRows){
+    if(loginCard||i.phase.startsWith('AD Set:')||(credentialRows&&i.phase!=='Reference: Credential Trail')){
       const form=el('form',null,'loot-form');
 
       const context=el('select'),hint=el('p',null,'muted');
@@ -4200,8 +4202,10 @@ function renderChecklist(){
       }
       if(groups.length>1){
         const key='oscp-atlas-leadgroup-'+i.id;
-        let picked='';try{picked=localStorage.getItem(key)||''}catch(e){}
-        if(!groups.includes(picked))picked='';
+        /* Nothing picked yet = the first group, so a long table opens short.
+           'All' is stored as '*' to tell it from "never picked". */
+        let stored=null;try{stored=localStorage.getItem(key)}catch(e){}
+        let picked=stored==='*'?'':(groups.includes(stored)?stored:groups[0]);
         const bar=el('div',null,'leads-groups');
         bar.append(el('strong','I have','pb-host-label'));
         const paint=()=>{
@@ -4210,7 +4214,7 @@ function renderChecklist(){
         };
         for(const g of ['',...groups]){
           const b=el('button',g||'All','pb-btn leads-group-pill');b.type='button';b.dataset.group=g;
-          b.onclick=()=>{picked=g;try{localStorage.setItem(key,g)}catch(e){};paint()};
+          b.onclick=()=>{picked=g;try{localStorage.setItem(key,g||'*')}catch(e){};paint()};
           bar.append(b);
         }
         paint();
