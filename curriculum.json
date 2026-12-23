@@ -20557,118 +20557,6 @@
   "evidenceOnly": true
  },
  {
-  "id": "v3-ade-0",
-  "phase": "AD Set: 1 Breach",
-  "step": 3,
-  "env": "kali",
-  "title": "Record DC name resolution and clock skew - never move Kali's clock",
-  "objective": "Record the DC's name and how far its clock is from yours, then run every Kerberos tool on the DC's time with a prefix instead of changing the system clock.",
-  "description": "A lab DC keeps the clock its snapshot was built with: no NTP in the lab, and the DC is the domain's time authority, so the whole set agrees with itself and only Kali differs, typically by a whole number of hours (OSCP B: +7h, a test VM: +8h). Kerberos refuses more than 5 minutes of skew (KRB_AP_ERR_SKEW); NTLM never cares. Do NOT fix it with net time set or timedatectl: a 7-hour jump drops every TLS session on Kali, which took the VPN and the ligolo pivot down mid-run on 2026-12-23. Measure the skew once and put dctime (or faketime) in front of the Kerberos command.",
-  "prereqs": [
-   {
-    "text": "Domain name known (step 2)",
-    "need": "domain"
-   },
-   {
-    "text": "DC host marked Role = AD · DC",
-    "need": "dc"
-   }
-  ],
-  "commands": [
-   {
-    "cmd": "echo \"$DC_IP  $DC_HOST.domain.local domain.local $DC_HOST\" | sudo tee -a /etc/hosts",
-    "explanation": "Adds the DC under its FQDN, the bare domain and its short name"
-   },
-   {
-    "cmd": "dctime $DC_IP",
-    "explanation": "One SMB2 negotiate reads the DC's clock and prints the skew and the exact faketime prefix (dctime ships with nxc_plus). Past 300 s every Kerberos tool needs the prefix; within it nothing is needed",
-    "note": "Needs SMB2 on the DC, which every Windows DC speaks. 'no SMB2 time' means the DC is unreachable (pivot down) or filtered: fall back to the nmap line."
-   },
-   {
-    "cmd": "dctime $DC_IP impacket-getTGT '<DOMAIN>'/'<USER>':'<PASS>' -dc-ip $DC_IP",
-    "explanation": "Proof the skew is handled: a TGT comes back. This is the shape for every Kerberos command from now on - dctime $DC_IP in front of GetUserSPNs, GetNPUsers, getST, secretsdump -k, bloodhound-python"
-   },
-   {
-    "cmd": "nmap -Pn -p445 --script smb2-time $DC_IP",
-    "explanation": "The same clock read with nmap when dctime cannot: compare its date line with `date -u` and use the difference in the faketime line below"
-   }
-  ],
-  "expected": "dctime prints 'DC clock +25199s from this box -> faketime -f '+25199s'' (or 'within Kerberos tolerance'); the getTGT line under dctime saves a .ccache. A name may resolve even when the DC does not respond.",
-  "interpretation": "A skew past 300 s is normal for a lab set and is not a problem once every Kerberos command carries the prefix. 'no SMB2 time' means the DC is not reachable, not that the clock is fine. If a Kerberos tool still says KRB_AP_ERR_SKEW, re-measure: the number is per set and stable, so a change means you are talking to a different host.",
-  "decision": [
-   {
-    "set": "done",
-    "when": "The DC resolves and dctime printed its skew. Record the number in the workbook; from here every Kerberos line starts with dctime $DC_IP."
-   },
-   {
-    "set": "blocked",
-    "when": "dctime says no SMB2 time and nmap gets nothing: the DC is unreachable. Bring the pivot up (4 Pivot) and come back."
-   },
-   {
-    "set": "na",
-    "when": "Direct DC checks have not been performed and are outside the current walkthrough. Skip this card until they are in scope."
-   },
-   {
-    "set": "done_none",
-    "when": "The clock differs and you moved Kali's clock anyway: expect the VPN and the pivot to drop. Set the clock back (timedatectl set-ntp on), restart the tunnel, and use the prefix from now on."
-   }
-  ],
-  "alternatives": [
-   {
-    "cmd": "faketime -f '+<SKEW>s' impacket-GetUserSPNs '<DOMAIN>'/'<USER>':'<PASS>' -dc-ip $DC_IP -request -outputfile kerberoast.txt",
-    "explanation": "Without dctime: faketime by hand with the measured skew (DC time minus yours, in seconds; +25199 on OSCP B). Only that one process runs on the DC's clock; the VPN and the pivot keep yours"
-   },
-   {
-    "cmd": "dctime $IP",
-    "explanation": "DC not reachable yet: measure against the member you can reach. Domain members hold the DC's time, so the skew is the same"
-   },
-   {
-    "cmd": "echo \"$IP  $HOSTNAME.domain.local $HOSTNAME\" | sudo tee -a /etc/hosts",
-    "explanation": "Same for names: add the reachable member under its FQDN now, the DC line when the tunnel is up"
-   },
-   {
-    "cmd": "echo \"nameserver $DC_IP\" | sudo tee /etc/resolv.conf",
-    "explanation": "Uses the DC as DNS resolver instead of maintaining /etc/hosts by hand",
-    "note": "This replaces your DNS config for the whole box. Keep a copy of the original."
-   }
-  ],
-  "links": [
-   {
-    "label": "HackTricks – AD Methodology",
-    "url": "https://book.hacktricks.wiki/en/windows-hardening/active-directory-methodology/index.html"
-   },
-   {
-    "label": "The Hacker Recipes",
-    "url": "https://www.thehacker.recipes/ad/"
-   }
-  ],
-  "tools": [
-   {
-    "label": "NetExec",
-    "url": "https://github.com/Pennyw0rth/NetExec"
-   },
-   {
-    "label": "Impacket",
-    "url": "https://github.com/fortra/impacket"
-   }
-  ],
-  "guides": [
-   {
-    "label": "OSCP Notes: AD & Pivoting",
-    "url": "https://medium.com/@TheHuskyHacker/oscp-notes-active-directory-and-pivoting-cheat-sheet-af42c46fd67b"
-   }
-  ],
-  "scope": "domain",
-  "kind": "check",
-  "priority": 3,
-  "seeAlso": null,
-  "evidenceOnly": true,
-  "note": "Record the time source, time and observed outcome in Evidence. A DC address from the briefing does not establish reachability. An unanswered check leaves the result unverified.",
-  "conditional": {
-   "when": "you need to check local clock status or document synchronization with the assigned DC."
-  }
- },
- {
   "id": "v3-ad-0",
   "phase": "AD Set: 1 Breach",
   "step": 4,
@@ -27744,6 +27632,115 @@
   ],
   "seeAlso": null,
   "priority": 20
+ },
+ {
+  "id": "v3-ade-0",
+  "phase": "AD Set: 4 Pivot",
+  "step": 4,
+  "env": "kali",
+  "title": "After the tunnel: check DC reachability and clock skew",
+  "objective": "Prove the pivot reaches the DC, measure its clock offset, and use dctime on Kerberos commands without changing Kali’s clock.",
+  "description": "Once Ligolo or a SOCKS tunnel reaches the assigned DC, read its clock with dctime. Each Kerberos command prefixed with dctime uses the measured DC offset for that process. Kali keeps its normal clock, so the VPN and tunnel remain stable. If the DC cannot be reached, repair the route first.",
+  "prereqs": [
+   {
+    "text": "A route through Ligolo or a working SOCKS tunnel to the assigned DC",
+    "need": "pivot"
+   },
+   {
+    "text": "Assigned DC workspace has its current IP and role AD · DC",
+    "need": "dc"
+   }
+  ],
+  "commands": [
+   {
+    "cmd": "dctime $DC_IP",
+    "explanation": "After the tunnel is up, read the DC clock over SMB2. If this fails, the DC route or SMB access is not working; fix that before Kerberos checks.",
+    "note": "Needs SMB2 on the DC, which every Windows DC speaks. 'no SMB2 time' means the DC is unreachable (pivot down) or filtered: fall back to the nmap line."
+   },
+   {
+    "cmd": "dctime $DC_IP impacket-getTGT '<DOMAIN>'/'<USER>':'<PASS>' -dc-ip $DC_IP",
+    "explanation": "Optional proof: a returned TGT shows the process clock adjustment works. Atlas adds dctime to its Kerberos commands automatically."
+   },
+   {
+    "cmd": "nmap -Pn -p445 --script smb2-time $DC_IP",
+    "explanation": "Fallback clock read if dctime fails. This still needs the DC route and TCP 445."
+   },
+   {
+    "cmd": "echo \"$DC_IP  $DC_HOST.domain.local domain.local $DC_HOST\" | sudo tee -a /etc/hosts",
+    "explanation": "Only if name lookup is needed: add the assigned DC’s short name and domain after confirming the host address. Atlas fills the short name from the DC workspace label.",
+    "fallback": true
+   }
+  ],
+  "expected": "dctime reports the DC offset or says it is within Kerberos tolerance. A failed time read means the DC cannot be checked from this route.",
+  "interpretation": "The offset is measured on every dctime run. It is not a saved shell variable. Do not change Kali’s system clock to match a lab DC.",
+  "decision": [
+   {
+    "set": "done",
+    "when": "dctime returned the DC offset and a Kerberos check works through the tunnel."
+   },
+   {
+    "set": "blocked",
+    "when": "dctime cannot read the DC time: check the pivot route and TCP 445 before running Kerberos tools."
+   },
+   {
+    "set": "na",
+    "when": "No DC route or Kerberos check is in scope yet."
+   }
+  ],
+  "alternatives": [
+   {
+    "cmd": "faketime -f '+<SKEW>s' impacket-GetUserSPNs '<DOMAIN>'/'<USER>':'<PASS>' -dc-ip $DC_IP -request -outputfile kerberoast.txt",
+    "explanation": "Without dctime: faketime by hand with the measured skew (DC time minus yours, in seconds; +25199 on OSCP B). Only that one process runs on the DC's clock; the VPN and the pivot keep yours"
+   },
+   {
+    "cmd": "dctime $IP",
+    "explanation": "DC not reachable yet: measure against the member you can reach. Domain members hold the DC's time, so the skew is the same"
+   },
+   {
+    "cmd": "echo \"$IP  $HOSTNAME.domain.local $HOSTNAME\" | sudo tee -a /etc/hosts",
+    "explanation": "Same for names: add the reachable member under its FQDN now, the DC line when the tunnel is up"
+   },
+   {
+    "cmd": "echo \"nameserver $DC_IP\" | sudo tee /etc/resolv.conf",
+    "explanation": "Uses the DC as DNS resolver instead of maintaining /etc/hosts by hand",
+    "note": "This replaces your DNS config for the whole box. Keep a copy of the original."
+   }
+  ],
+  "links": [
+   {
+    "label": "HackTricks – AD Methodology",
+    "url": "https://book.hacktricks.wiki/en/windows-hardening/active-directory-methodology/index.html"
+   },
+   {
+    "label": "The Hacker Recipes",
+    "url": "https://www.thehacker.recipes/ad/"
+   }
+  ],
+  "tools": [
+   {
+    "label": "NetExec",
+    "url": "https://github.com/Pennyw0rth/NetExec"
+   },
+   {
+    "label": "Impacket",
+    "url": "https://github.com/fortra/impacket"
+   }
+  ],
+  "guides": [
+   {
+    "label": "OSCP Notes: AD & Pivoting",
+    "url": "https://medium.com/@TheHuskyHacker/oscp-notes-active-directory-and-pivoting-cheat-sheet-af42c46fd67b"
+   }
+  ],
+  "scope": "domain",
+  "kind": "check",
+  "priority": 35,
+  "seeAlso": null,
+  "evidenceOnly": true,
+  "note": "Run this after establishing the route in this Pivot phase. Record the DC address, offset and observed outcome in Evidence.",
+  "conditional": {
+   "when": "the DC is reachable through the pivot and Kerberos commands are next."
+  }
  },
  {
   "id": "v3-ref-3c",

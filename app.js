@@ -777,7 +777,11 @@ function sub(text,cred,item,opts){
   const dcIp=isClockCard?(validWorkbookIPv4(clockAddress)?clockAddress:'$DC_IP')
     :dcMachine?dcMachine.target.trim():(w.role==='dc'?target:'$DC_IP');
   const hostForDc=isClockCard?clockDc:dcMachine;
-  const dcHost=hostForDc?(hostForDc.name||'').trim()||'$DC_HOST':(w.role==='dc'?(hostname||'$DC_HOST'):'$DC_HOST');
+  // Workspace labels often include an index ("IP 1 - DC01"). /etc/hosts needs
+  // the short DNS label, never that display label with spaces.
+  const dcLabel=hostForDc?(hostForDc.name||'').trim():(w.role==='dc'?hostname:'');
+  const dcShort=(dcLabel.split(/\s+-\s+/).pop()||'').split('.')[0];
+  const dcHost=/^[A-Za-z0-9][A-Za-z0-9-]*$/.test(dcShort)?dcShort:'$DC_HOST';
   // $SUBNET derives the /24 from the target IP, so spray commands sweep the
   // network instead of re-hitting the one box you already own.
   const m4=target.match(/^(\d{1,3}\.\d{1,3}\.\d{1,3})\.\d{1,3}$/);
