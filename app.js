@@ -1194,13 +1194,14 @@ function phaseOrderList(){
 /* Labels for the standalone tabs when they sit inside the AD loop. */
 const AD_TAB_LABELS={
   'Standalone: Windows Privilege Escalation':'2 Low priv acc',
+  'AD Set: 6 Spray & Paths':'6 Use creds & paths',
   'Standalone: Service Enumeration':'Service enum',
   'Standalone: Web Attacks':'Web app',
   'Standalone: Service Exploitation':'Service exploit',
 };
 /* The three service tabs are one branch of the AD loop, taken when the spray
    finds nothing that opens the next host - drawn as one numbered group. */
-const AD_BRANCH={label:'7 If spray fails',phases:['Standalone: Service Enumeration','Standalone: Web Attacks','Standalone: Service Exploitation']};
+const AD_BRANCH={label:'7 Service fallback',phases:['Standalone: Service Enumeration','Standalone: Web Attacks','Standalone: Service Exploitation']};
 /* 2026-12-22: "Cred from" pills on 6 Spray & Paths. How a credential was
    obtained decides how it is used - the lessons from the OSCP B/C runs: a
    given domain user is a key to enumeration, not a door; a local password
@@ -1368,17 +1369,17 @@ const PHASE_BANNERS={
      the pivot refs are not in a separate Reference tab any more. */
   'AD Set: 4 Pivot':{text:'Dual-homed host? Tunnel before you look for the next one. Ligolo first; chisel is the SOCKS fallback; the rest of the chains sit below.',portTip:true},
   'AD Set: 5 Find next host':{text:'Choose a host below. Run host checks against its selected IP; DC-only commands still use the recorded DC address. Card order is the order of checks on this host.',hostOrder:true,credentialEvidence:true},
-  'AD Set: 6 Spray & Paths':{text:'Spray every dumped credential and hash across every internal host first - then BloodHound paths. Set how you got the selected credential here.',credentialEvidence:true,editOrigin:true},
+  'AD Set: 6 Spray & Paths':{text:'For each new credential, check where it works and what it unlocks. Then use its origin and BloodHound paths to choose the next move.',credentialEvidence:true,editOrigin:true},
   'AD Set: 8 Move to next host':{text:'Loop: once you are on the new host, switch the workbook to it and go back to 2 Escalate. A login a service accepted is not a session: tick the shell in that host\'s workbook once you are on it.',
     go:['Standalone: Windows Privilege Escalation','↻ Back to 2 Escalate'],cls:'loop',credentialEvidence:true},
   'Reference: Credential Trail':{text:'Look up what a credential opens by where it came from and what it is. The panel shows what is recorded for the selected one.',credentialEvidence:true},
   /* 2026-12-16: prereq = what a credential has to be for this tab, shown on
      the standalone and the AD view alike (the text line stays AD-only). */
-  'Standalone: Service Enumeration':{text:'7 If spray fails: nothing you hold opens the next host, so attack its services directly.',adOnly:true,
+  'Standalone: Service Enumeration':{text:'Fallback: if no credential opens the next host, enumerate its services directly.',adOnly:true,
     prereq:'Most of this tab needs no credential - null sessions and anonymous reads come first. Where a line takes one, ANY valid credential works - standard user is enough. For admin-level actions (run commands, dump SAM, PtH exec), see Service Exploitation.',
     prereqGo:['Standalone: Service Exploitation','Service Exploitation →']},
-  'Standalone: Web Attacks':{text:'7 If spray fails: nothing you hold opens the next host, so attack its web app directly.',adOnly:true},
-  'Standalone: Service Exploitation':{text:'7 If spray fails: exploit the service you enumerated. A shell here goes to 8 Move to next host, then back to 2 Escalate.',adOnly:true,
+  'Standalone: Web Attacks':{text:'Fallback: if no credential opens the next host, examine its web app directly.',adOnly:true},
+  'Standalone: Service Exploitation':{text:'Fallback: exploit a service you confirmed. A shell goes to Move to next host, then back to Escalate.',adOnly:true,
     prereq:"Lines tagged NEEDS LOCAL ADMIN (psexec, smbexec, wmiexec, nxc -x) require LOCAL ADMIN on the target - Pwn3d! on SMB/WMI in Loot. If the cred has only a valid login there, not Pwn3d!, you'll get 'ADMIN$ is not writable' or rpc_s_access_denied. The rest of the tab needs no admin (NFS, Redis, Tomcat, anonymous FTP, EternalBlue). For enumeration with a non-admin cred, see Service Enumeration.",
     prereqGo:['Standalone: Service Enumeration','← Service Enumeration']},
 };
@@ -2146,6 +2147,15 @@ function renderLooseEnds(){
 function defaultTabGroups(){
   const groups={exam:[],standalone:[],ad:[],reference:[],custom:[]};
   for(const p of phaseOrderList())groups[classifyPhase(p)].push(p);
+  // The Pivot cards are stored later in the curriculum file, but their tab
+  // must precede the internal-host and credential-path phases in the AD flow.
+  const adOrder=['AD Set: 1 Breach','AD Set: 3 High priv acc','AD Set: 4 Pivot',
+    'AD Set: 5 Find next host','AD Set: 6 Spray & Paths',
+    'AD Set: 8 Move to next host','AD Set: 9 Domain Takeover'];
+  groups.ad.sort((a,b)=>{
+    const ai=adOrder.indexOf(a),bi=adOrder.indexOf(b);
+    return (ai<0?adOrder.length:ai)-(bi<0?adOrder.length:bi);
+  });
   for(const {phase:p,after} of AD_SHARED_PHASES){
     if(!groups.standalone.includes(p)||groups.ad.includes(p))continue;
     const at=groups.ad.indexOf(after);
@@ -2336,14 +2346,21 @@ function renderTabsAndProgress(){
     if(key==='ad'){
       const inBr=tabBtns.filter(b=>AD_BRANCH.phases.includes(b.dataset.phase));
       if(inBr.length){
-        const br=el('div',null,'tab-branch');br.append(el('span',(model.labels.ad||{})['@branch']||AD_BRANCH.label,'tab-branch-lab'));
+        const br=el('details',null,'tab-branch');
+        const branchKey='oscp-atlas-ad-fallback-open';
+        br.open=AD_BRANCH.phases.includes(phase)||localStorage.getItem(branchKey)==='1';
+        const summary=el('summary',(model.labels.ad||{})['@branch']||AD_BRANCH.label,'tab-branch-lab');
+        summary.title='Other routes when no credential opens the next host';
+        const branchBody=el('div',null,'tab-branch-body');
+        branchBody.append(...inBr);
+        br.append(summary,branchBody);
+        br.addEventListener('toggle',()=>{try{localStorage.setItem(branchKey,br.open?'1':'0')}catch(e){}});
         const brPh=groups.ad.filter(p=>AD_BRANCH.phases.includes(p));
         armTabDrag(br,'ad',brPh,false);
         br.addEventListener('dragover',ev=>tabDropOver(ev,br,'ad',brPh,false));
         br.addEventListener('dragleave',ev=>{if(!br.contains(ev.relatedTarget))br.classList.remove('drop-before','drop-after')});
         br.addEventListener('drop',ev=>tabDrop(ev,br,'ad',brPh));
         const at=tabBtns.indexOf(inBr[0]);
-        br.append(...inBr);
         const rest=tabBtns.filter(b=>!inBr.includes(b));rest.splice(at,0,br);
         tabBtns.length=0;tabBtns.push(...rest);
       }
