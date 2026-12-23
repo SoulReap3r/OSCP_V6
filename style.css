@@ -2488,9 +2488,10 @@ div.loot-spray-head::before{content:none}
 }
 .leads-row[hidden]{display:none}
 .leads-see{
-  font:700 var(--fs-lg)/var(--lh-snug) var(--font-ui);color:var(--tx-1);
+  font:700 var(--fs-lg)/var(--lh-snug) var(--font-ui);color:#1859a8;
   white-space:pre-wrap;overflow-wrap:anywhere;margin:0;
 }
+html.dark .leads-see{color:#80c9ff}
 .leads-then{
   max-width:90ch;font-size:var(--fs-md);line-height:var(--lh-base);
   white-space:pre-wrap;overflow-wrap:anywhere;margin:var(--s2) 0 0;
