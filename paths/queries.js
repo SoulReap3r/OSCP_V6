@@ -317,7 +317,8 @@
     {id: 'high-value', title: 'High-value targets (DAs + nested + protected groups)',
       run(G, ctx) {
         const rows = [];
-        for (const g of G.hvGroups()) {
+        const groups = G.hvGroups();
+        for (const g of groups) {
           const eff = [...G.membersOf(g)].filter(m => G.nodes[m].type === 'User' || G.nodes[m].type === 'Computer');
           rows.push({node: g, label: G.label(g), detail: eff.length ? `${plural(eff.length, 'member')}: ${list(G, eff, 6)}` : 'no members', tags: ['group']});
         }
@@ -325,8 +326,22 @@
         const owned = accounts.filter(i => ctx.owned && ctx.owned.has(i));
         for (const i of accounts) rows.push({node: i, label: G.label(i), detail: G.nodes[i].isdc ? 'domain controller' : 'in a protected group', tags: ctx.owned && ctx.owned.has(i) ? ['owned'] : []});
         if (!rows.length) return {empty: true, summary: 'No protected groups in the collection - is groups.json missing?'};
-        return {rows, summary: `${plural(G.hvGroups().size, 'protected group')}, ${plural(accounts.length, 'high-value account')} (${list(G, accounts, 5)})` +
-          (owned.length ? ` - Owned: ${list(G, owned)}` : '')};
+        // The list includes every protected group, but the canvas should show
+        // why accounts are high value: their direct or nested MemberOf chains.
+        // Bound the graph work for large imports; the result list stays complete.
+        const graphAccounts = accounts.slice(0, 40), paths = [];
+        for (const i of graphAccounts) {
+          const memberships = G.groupsOf(i);
+          for (const g of groups) {
+            if (!memberships.has(g)) continue;
+            const p = G.shortest([i], [g], {kinds: [], free: ['MemberOf']});
+            if (p) paths.push(p);
+          }
+        }
+        return {rows, paths, highlight: graphAccounts,
+          summary: `${plural(groups.size, 'protected group')}, ${plural(accounts.length, 'high-value account')} (${list(G, accounts, 5)})` +
+            (owned.length ? ` - Owned: ${list(G, owned)}` : '') +
+            (accounts.length > graphAccounts.length ? `; graph shows first ${graphAccounts.length} accounts, list is complete` : '')};
       }},
   ];
 

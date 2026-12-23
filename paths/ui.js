@@ -14,7 +14,7 @@
   'use strict';
   const A = root.AtlasPaths;
   const MAX_DRAW = 500;
-  const SESSION_BANNER = 'Session collection empty - re-run bloodhound-python with admin (SessionLoop) to unlock HasSession paths. Current import will miss lateral-via-logged-in-user routes.';
+  const SESSION_BANNER = 'No session relationships in this import. Logged-on-user paths may be missing. From the reachable network, collect again with bloodhound-python -c Session using an account that can read sessions, then merge the zip.';
 
   let parsed = null, G = null, fetched = false, fetching = null;
   const view = {query: 'owned-to-da', target: -1, selected: -1, result: null, adhoc: null, edge: null, hideDefault: false};

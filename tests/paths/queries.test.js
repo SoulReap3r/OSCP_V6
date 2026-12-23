@@ -174,6 +174,10 @@ test('high-value: protected groups, nested members, Owned flagged', () => {
   const r = run('high-value', {owned: new Set([I('backup_svc')])});
   assert.match(r.summary, /^9 protected groups, 5 high-value accounts .* - Owned: backup_svc$/);
   assert.match(r.rows.find(x => x.label === 'ACCOUNT OPERATORS@CORP.LOCAL').detail, /1 member: ops\.lead/);
+  assert.ok(r.paths.length > 0, 'the graph shows membership, not isolated nodes');
+  assert.ok(r.paths.every(p => p.steps.every(s => s.kind === 'MemberOf')));
+  assert.ok(r.paths.some(p => G.describe(p) ===
+    'tom.admin -MemberOf-> TIER0 ADMINS@CORP.LOCAL -MemberOf-> DOMAIN ADMINS@CORP.LOCAL'));
 });
 
 test('collection gaps per host: failed, empty, unreachable, absent', () => {

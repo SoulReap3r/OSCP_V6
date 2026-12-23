@@ -62,7 +62,7 @@ with atlas(960, 1400) as (page, js, qsa, texts, attrs, errors):
     chk('the notice reports the import', '13 users, 3 computers, 85 relationships imported' in js("return document.getElementById('notice').textContent"))
     stored = js("return fetch('api/paths',{headers:apiHeaders()}).then(r=>r.json()).then(j=>j.paths&&j.paths.counts.edges)")
     chk('the server stores the graph (/api/paths), not state.json', stored == 85 and not js("return 'nodes' in (state.paths||{})"), str(stored))
-    chk('a full collection shows no session banner', not js("return [...document.querySelectorAll('.paths-banner')].some(b=>b.textContent.includes('Session collection empty'))"))
+    chk('a full collection shows no session banner', not js("return !!document.querySelector('.paths-session-banner')"))
 
     # ── owned: domain cred yes, local Administrator no ─────────────────────────
     chk('1 owned: celia from Loot, the local Administrator owns nothing', '1 owned' in head, head)
@@ -136,6 +136,10 @@ with atlas(960, 1400) as (page, js, qsa, texts, attrs, errors):
         if not s or on != q:
             bad.append(q)
     chk('every query renders a one-line summary when clicked', not bad, str(bad))
+    js("document.querySelector('.paths-q[data-q=\"high-value\"]').click()"); page.wait_for_timeout(150)
+    hv_edges = js("return AtlasPaths.ui.edgeClasses().map(e=>e.kind)")
+    chk('high-value graph shows member-to-group relationships',
+        len(hv_edges) > 0 and set(hv_edges) == {'MemberOf'}, str(hv_edges))
     js("document.querySelector('.paths-q[data-q=\"dcsync\"]').click()"); page.wait_for_timeout(150)
     chk('Who can DCSync lists the non-default holders',
         js("return document.querySelector('.paths-summary').textContent").startswith('3 non-default DCSync holders'))
@@ -253,10 +257,10 @@ with atlas(960, 1400) as (page, js, qsa, texts, attrs, errors):
     # ── a collection without sessions, imported fresh: the banner, the diagnosis ─
     js("document.querySelector('.paths-fresh').click()")   # sets fresh mode and opens the picker; the file is fed below
     page.set_input_files('#paths-body input[type=file]', no_sessions_zip())
-    page.wait_for_function("[...document.querySelectorAll('.paths-banner')].some(b=>b.textContent.includes('Session collection empty'))", timeout=10000)
+    page.wait_for_function("!!document.querySelector('.paths-session-banner')", timeout=10000)
     ban = js("return [...document.querySelectorAll('.paths-banner')].map(b=>b.textContent).join('|')")
-    chk('0 sessions: the yellow banner, word for word',
-        'Session collection empty - re-run bloodhound-python with admin (SessionLoop) to unlock HasSession paths. Current import will miss lateral-via-logged-in-user routes.' in ban)
+    chk('0 sessions: the banner suggests the supported Session method',
+        'bloodhound-python -c Session' in ban and 'SessionLoop' not in ban)
     chk('"Clear and import fresh" replaced the graph', 'paths-nosessions.zip' in js("return document.querySelector('.paths-head').textContent")
         and 'merged:' not in js("return document.querySelector('.paths-head').textContent"))
     chk('the import still works - results show under the banner', bool(js("return document.querySelector('.paths-summary').textContent")))
