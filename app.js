@@ -775,7 +775,6 @@ function pivotTargetPorts(commands){
     for(const hit of cmd.matchAll(/(https?):\/\/ATTACKER_IP(?::(\d+))?/gi))
       ports.add(hit[2]||(/https/i.test(hit[1])?'443':'80'));
     for(const hit of cmd.matchAll(/ATTACKER_IP(?::|\s+)(\d{2,5})\b/g))ports.add(hit[1]);
-    if(cmd.includes('\\ATTACKER_IP'))ports.add('445');
     if(/ATTACKER_IP\/s\.sh\b/.test(cmd))ports.add('80');
     if(/(?:@ATTACKER_IP\b|\bplink(?:\.exe)?\b[^\n]*\sATTACKER_IP\b)/i.test(cmd))ports.add('22');
   }
@@ -788,7 +787,11 @@ function sub(text,cred,item,opts){
   if(sp)text=sprayListSub(text,sp);
   const target=(w.target||'').trim()||'$IP';
   const attacker=(w.attacker||'').trim()||'ATTACKER_IP';
-  const callbackIp=opts?.callback&&pivotEnabled(w)?(w.callbackIp||'').trim()||attacker:attacker;
+  // A UNC path uses SMB's fixed port 445. A Windows pivot such as MS01 already
+  // owns that port, so replacing Kali with the pivot IP would hit its own SMB
+  // service rather than the Kali capture server.
+  const uncToAttacker=/\\+ATTACKER_IP\b/i.test(text);
+  const callbackIp=opts?.callback&&pivotEnabled(w)&&!uncToAttacker?(w.callbackIp||'').trim()||attacker:attacker;
   const domain=(w.domain||'').trim().replace(/^['"]+|['"]+$/g,'')||'domain.local';
   const hostname=(w.name||'').trim()||'$HOSTNAME';
   // Ports you ticked as open feed straight into <PORTS> placeholders
@@ -3012,7 +3015,7 @@ function armWorkflowLayout(list,i,w){
         const copy=el('button','Copy','copy-btn');copy.type='button';copy.onclick=()=>copyText(line,copy);row.append(copy);
         bar.append(row);
       }
-      if(pivotTargetPorts(cardCommands).includes('445'))bar.append(el('span','SMB uses port 445. If the pivot already serves SMB there, use an HTTP transfer instead.','access-help'));
+      if(cardCommands.some(m=>/\\+ATTACKER_IP\b/i.test(m.cmd||'')))bar.append(el('span','UNC/SMB needs port 445 on the pivot. MS01 already serves SMB there, so these UNC commands keep Kali’s IP and cannot use this Ligolo listener. Use an HTTP transfer when available, or a different pivot with free port 445.','access-help'));
       if(pivotTargetPorts(cardCommands).includes('22'))bar.append(el('span','SSH uses port 22 by default. If the pivot already serves SSH there, choose a free port and set the SSH -p option to match.','access-help'));
     }
     list.prepend(bar);
