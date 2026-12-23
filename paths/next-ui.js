@@ -73,13 +73,16 @@
     const probes = state.creds.reduce((n, c) => n + c.probes.filter(p => p.result !== 'fail').length, 0);
 
     const body = [];
-    body.push(h('p', {class: 'next-based', text: `Based on: ${state.creds.length} Loot cred${state.creds.length === 1 ? '' : 's'} · `
-      + `${ctx.G ? '1 BloodHound import' : 'no BloodHound import'} · ${proofBoxes} box${proofBoxes === 1 ? '' : 'es'} with proof · ${probes} known login${probes === 1 ? '' : 's'}`}));
+    body.push(h('div', {class: 'next-based', 'aria-label': 'Evidence used for suggestions'},
+      h('span', {text: `${state.creds.length} Loot credential${state.creds.length === 1 ? '' : 's'}`}),
+      h('span', {text: ctx.G ? 'BloodHound imported' : 'BloodHound not imported'}),
+      h('span', {text: `${proofBoxes} host${proofBoxes === 1 ? '' : 's'} with proof`}),
+      h('span', {text: `${probes} known login${probes === 1 ? '' : 's'}`})));
     body.push(importControls(ctx));
     if (!out.length) {
       body.push(h('p', {class: 'paths-muted next-empty', text: 'No suggestions yet - import a BloodHound zip or add a cred to Loot.'}));
     } else {
-      for (const [tier, label] of [['high', 'HIGH'], ['med', 'MEDIUM'], ['low', 'LOW']]) {
+      for (const [tier, label] of [['high', 'High'], ['med', 'Medium'], ['low', 'Low']]) {
         const items = visible.filter(s => s.confidence === tier);
         const total = out.filter(s => s.confidence === tier).length;
         if (!total) continue;
@@ -103,7 +106,7 @@
         ui.showHidden ? 'Dim hidden again' : `${nHidden} hidden - show`));
     }
     const sec = h('details', {class: 'next-moves', open: ui.open || undefined},
-      h('summary', {class: 'next-head'}, '⚡ Next Moves — based on Loot, Paths and Workspace'), ...body);
+      h('summary', {class: 'next-head'}, 'Next moves', h('span', {class: 'next-head-note', text: 'Suggestions from Loot, Paths and host evidence'})), ...body);
     sec.addEventListener('toggle', () => { ui.open = sec.open; });
     return sec;
   }
@@ -235,7 +238,7 @@
           onclick: () => file.click()}, 'Import nxc_plus results'), file,
         h('button', {type: 'button', class: 'config-btn next-paste-btn', title: 'Paste what nxc_plus or nxc printed in the terminal',
           onclick: () => { paste.open = !paste.open; ctx.rerender(); }}, paste.open ? 'Close paste' : 'Paste output'),
-        h('span', {class: 'paths-muted', text: ' log, --json-output or terminal paste; each login (and refusal) lands on its Loot cred, and the SAM / LSA / GPP dumps, sessions and pivot subnets land in Loot and on the box'})),
+        h('span', {class: 'next-import-help', text: 'Import a log, JSON file or terminal output to update the recorded logins and Loot.'})),
       box, resultPanel(ctx));
   }
 

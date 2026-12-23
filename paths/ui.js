@@ -126,11 +126,15 @@
       onclick: () => { fresh = true; file.click(); }}, 'Clear and import fresh');
     const kids = [];
     if (!G) {
-      kids.push(h('div', {class: 'paths-head'}, h('span', {class: 'paths-meta', text: 'No BloodHound data imported yet.'}), importBtn, file),
-        h('div', {class: 'paths-empty'},
-          h('p', {text: 'Collect from Kali, then drop the zip here:'}),
-          h('code', {class: 'paths-cmd', text: host().sub("bloodhound-python -u '<USER>' -p '<PASS>' -d '<DOMAIN>' -ns $DC_IP -c All --zip")}),
-          h('p', {class: 'paths-muted', text: 'SharpHound and bloodhound-python zips, legacy or CE, both work. Paths covers OSCP-common edges only - use BloodHound CE for ADCS, Azure or trusts.'})));
+      kids.push(h('div', {class: 'paths-empty'},
+        h('div', {class: 'paths-empty-head'},
+          h('div', {}, h('h2', {text: 'Import a BloodHound collection'}),
+            h('p', {class: 'paths-muted', text: 'Collect from Kali or a Windows host, then import the zip to see paths.'})),
+          importBtn, file),
+        h('div', {class: 'paths-empty-command'},
+          h('span', {class: 'paths-empty-label', text: 'From Kali · after the DC is reachable'}),
+          h('code', {class: 'paths-cmd', text: host().sub("dctime $DC_IP bloodhound-python -u '<USER>' -p '<PASS>' -d '<DOMAIN>' -ns $DC_IP -c All --zip")})),
+        h('p', {class: 'paths-empty-note', text: 'SharpHound and bloodhound-python zips are accepted. Paths shows common OSCP relationships; use BloodHound CE for ADCS, Azure and trusts.'})));
       kids.push(nextMoves(container, null));
       container.replaceChildren(...kids);
       return;
