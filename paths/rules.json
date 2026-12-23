@@ -125,8 +125,8 @@
  },
  {
   "id": "ntlm-hash-smb-pth", "tier": "definite", "confidence": "med",
-  "match": "lootCred", "where": {"kinds": ["ntlm"], "scopes": ["domain", "local"], "port": "445"},
-  "text": "Loot has {cred.user}'s NT hash - test it over SMB on reachable boxes; (Pwn3d!) reports local admin access on that host.",
+  "match": "lootCred", "where": {"kinds": ["ntlm"], "scopes": ["domain", "local"], "allAssigned": true},
+  "text": "Loot has {cred.user}'s NT hash - test SMB on {boxes.count} assigned target(s) after checking reachability. Local hashes target member hosts only; (Pwn3d!) reports local admin access.",
   "command": "nxc smb {boxes.ips} -u '<USER>' -p '<PASS>' {cred.scopeflag} --continue-on-success",
   "cardId": "v3-ad-6"
  },

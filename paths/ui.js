@@ -14,7 +14,7 @@
   'use strict';
   const A = root.AtlasPaths;
   const MAX_DRAW = 500;
-  const SESSION_BANNER = 'No session relationships in this import. Logged-on-user paths may be missing. From the reachable network, collect again with bloodhound-python -c Session using an account that can read sessions, then merge the zip.';
+  const SESSION_BANNER = 'No session relationships in this import. Logged-on-user routes have no evidence yet.';
 
   let parsed = null, G = null, fetched = false, fetching = null;
   const view = {query: 'owned-to-da', target: -1, selected: -1, result: null, adhoc: null, edge: null, hideDefault: false};
@@ -153,10 +153,16 @@
 
     const sessions = G.edges.filter(e => e[2] === G.K.HasSession).length;
     if (!sessions) {
+      const computers = G.nodes.filter(n => n.type === 'Computer');
+      const incomplete = computers.filter(n => !['ok', 'empty'].includes((n.collect || {}).sessions));
+      const missing = !computers.length || incomplete.length > 0;
+      const detail = missing
+        ? `${computers.length ? `Session collection is missing or failed on ${incomplete.length} of ${computers.length} computer(s).` : 'This import contains no computer records.'} From the reachable network, collect again with bloodhound-python -c Session using an account that can read sessions, then merge the zip.`
+        : 'Session collection completed but found no logged-on users. No repeat is needed unless you expect sessions to be present.';
       let closed = '';
       try { closed = localStorage.getItem(BANNER_KEY) || ''; } catch (e) { /* private mode */ }
       if (closed !== String(parsed.importedAt)) {
-        kids.push(h('div', {class: 'paths-banner paths-warn paths-session-banner', role: 'status'}, h('span', {text: SESSION_BANNER}),
+        kids.push(h('div', {class: 'paths-banner ' + (missing ? 'paths-warn' : 'paths-note') + ' paths-session-banner', role: 'status'}, h('span', {text: SESSION_BANNER + ' ' + detail}),
           h('button', {type: 'button', class: 'paths-x', title: 'Hide until the next import', 'aria-label': 'Hide this banner',
             onclick: () => { try { localStorage.setItem(BANNER_KEY, String(parsed.importedAt)); } catch (e) { /* ignore */ } render(container); }}, '×')));
       }

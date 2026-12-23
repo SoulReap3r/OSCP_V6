@@ -66,7 +66,7 @@ with atlas(960, 1500) as (page, js, qsa, texts, attrs, errors):
     # spray list active: a suggestion's nxc line is never rewritten to the lists
     js("state.loot.spray='du-pw';save();renderPaths()"); page.wait_for_timeout(500)
     pth = js("return (document.querySelector('.next-row[data-rule=\"ntlm-hash-smb-pth\"] .next-cmd')||{}).textContent||''")
-    chk('a spray pair in Active cred does not rewrite a suggestion', pth == f"nxc smb 10.0.0.1 192.168.50.11 -u 'celia.almeda' -H '{NT}' -d 'corp.local' --continue-on-success", pth)
+    chk('a spray pair in Active cred does not rewrite a suggestion, and the hash check covers all assigned IPs', pth == f"nxc smb 10.0.0.1 192.168.50.11 10.0.0.12 -u 'celia.almeda' -H '{NT}' -d 'corp.local' --continue-on-success", pth)
     js("state.loot.spray='';save();renderPaths()"); page.wait_for_timeout(400)
 
     # Hide: holds across renders and a reload, comes back on a new cred

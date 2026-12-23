@@ -14,7 +14,8 @@ chk = Checks()
 with atlas() as (page, js, qsa, texts, attrs, errors):
     js("""state={version:2,active:0,workspaces:[{...fresh('ERA'),target:'192.168.119.96',
           ports:[{port:'135',open:true},{port:'139',open:true},{port:'445',open:true},
-                 {port:'3306',open:true},{port:'5985',open:true}]}],
+                 {port:'2049',open:true},{port:'3306',open:true},{port:'5432',open:true},
+                 {port:'5985',open:true},{port:'6379',open:true}]}],
           loot:{creds:[],flags:[]},domainChecks:{},credVal:{}};
           indexTaskScope();save();fields();renderAll();""")
     page.wait_for_timeout(1200)
@@ -63,6 +64,20 @@ with atlas() as (page, js, qsa, texts, attrs, errors):
     chk('and still sit before Domain Escalation',
         ad.index(EXPL) < ad.index('AD Set: 9 Domain Takeover'),
         str([t.split(': ')[-1] for t in ad]))
+
+    # The larger service cards should show one observed route at a time.
+    for cid, chosen, present, absent in [
+        ('v6-exp-smb', 'Admin reported', 'impacket-psexec', 'smb-vuln-ms17-010'),
+        ('v6-exp-mysql', 'Write webroot', 'INTO OUTFILE', 'hydra -C'),
+        ('v6-exp-redis', 'Read keys', '--scan --pattern', 'config set dbfilename s.php'),
+        ('v6-exp-nfs', 'root_squash', 'grep -r -n', 'chmod 4755'),
+        ('v6-exp-postgres', 'No login', 'hydra -C', 'COPY c FROM PROGRAM'),
+    ]:
+        js("jumpToCard(arguments[0])", cid)
+        card = f'.task-card[data-id="{cid}"]'
+        js(f"[...document.querySelectorAll('{card} .access-chip')].find(b=>b.textContent===arguments[0]).click()", chosen)
+        visible = js(f"return [...document.querySelectorAll('{card} .cmd-block')].filter(b=>!b.classList.contains('access-hide')).map(b=>b.querySelector('.cmd-code')?.textContent||'').join('\\n')")
+        chk(f'{cid}: {chosen} shows its route and hides unrelated work', present in visible and absent not in visible, visible[:500])
     chk('no JS errors', not errors, str(errors))
 
 chk.finish()

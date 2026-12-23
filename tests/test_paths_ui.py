@@ -29,6 +29,20 @@ def no_sessions_zip():
     return out
 
 
+def missing_sessions_zip():
+    """A collection where computer session fields are absent entirely."""
+    out = os.path.join(SCRATCH, 'paths-missing-sessions.zip')
+    with zipfile.ZipFile(FIX) as zin, zipfile.ZipFile(out, 'w', zipfile.ZIP_DEFLATED) as zout:
+        for n in zin.namelist():
+            d = json.loads(zin.read(n).decode('utf-8-sig'))
+            if d['meta']['type'] == 'computers':
+                for c in d['data']:
+                    for key in ('Sessions', 'PrivilegedSessions', 'RegistrySessions'):
+                        c.pop(key, None)
+            zout.writestr(n, json.dumps(d))
+    return out
+
+
 chk = Checks()
 with atlas(960, 1400) as (page, js, qsa, texts, attrs, errors):
     js("""state={version:2,active:0,workspaces:[{...fresh('MS01'),target:'10.0.0.5',domain:'corp.local',role:'member'}],
@@ -116,7 +130,7 @@ with atlas(960, 1400) as (page, js, qsa, texts, attrs, errors):
     js("const s=document.querySelector('.paths-qselect');s.value='kerberoastable';s.dispatchEvent(new Event('change'))"); page.wait_for_timeout(200)
     chk('the dropdown switches the query', js("return document.querySelector('.paths-res-head .paths-label').textContent").startswith('Kerberoastable'))
     js("const s=document.querySelector('.paths-qselect');s.value='owned-to-da';s.dispatchEvent(new Event('change'))"); page.wait_for_timeout(200)
-    cards = js("return [...document.querySelectorAll('.paths-card')].map(b=>b.dataset.card)")
+    cards = js("return [...document.querySelectorAll('.paths-results .paths-card')].map(b=>b.dataset.card)")
     chk('path steps offer their cards: PsExec, then dump the logged-on user', cards[:2] == ['v3-ad-7', 'v3-sa-postwin'], str(cards))
 
     code = js("return [...document.querySelectorAll('.paths-stepcode')].map(c=>c.textContent)")
@@ -259,11 +273,17 @@ with atlas(960, 1400) as (page, js, qsa, texts, attrs, errors):
     page.set_input_files('#paths-body input[type=file]', no_sessions_zip())
     page.wait_for_function("!!document.querySelector('.paths-session-banner')", timeout=10000)
     ban = js("return [...document.querySelectorAll('.paths-banner')].map(b=>b.textContent).join('|')")
-    chk('0 sessions: the banner suggests the supported Session method',
-        'bloodhound-python -c Session' in ban and 'SessionLoop' not in ban)
+    chk('0 collected sessions: the banner says no repeat is needed without expected logons',
+        'Session collection completed but found no logged-on users' in ban and 'No repeat is needed' in ban)
     chk('"Clear and import fresh" replaced the graph', 'paths-nosessions.zip' in js("return document.querySelector('.paths-head').textContent")
         and 'merged:' not in js("return document.querySelector('.paths-head').textContent"))
     chk('the import still works - results show under the banner', bool(js("return document.querySelector('.paths-summary').textContent")))
+    js("document.querySelector('.paths-fresh').click()")
+    page.set_input_files('#paths-body input[type=file]', missing_sessions_zip())
+    page.wait_for_function("document.querySelector('.paths-head')?.textContent.includes('paths-missing-sessions.zip') && !!document.querySelector('.paths-session-banner')", timeout=10000)
+    ban = js("return document.querySelector('.paths-session-banner').textContent")
+    chk('missing session collection warns how to fill the gap',
+        'missing or failed' in ban and 'bloodhound-python -c Session' in ban, ban)
     js("document.querySelector('.paths-session-banner .paths-x').click()"); page.wait_for_timeout(200)
     js("document.querySelector('.paths-q[data-q=\"dcsync\"]').click()"); page.wait_for_timeout(200)
     chk('× closes the banner and it stays closed across queries', not js("return !!document.querySelector('.paths-session-banner')"))

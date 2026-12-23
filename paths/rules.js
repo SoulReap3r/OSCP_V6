@@ -107,10 +107,16 @@
       const pick = state.creds.filter(c => (w.usable === false || c.usable) && (!kinds || kinds.includes(c.kind === 'hash' ? 'ntlm' : c.kind))
         && (!scopes || scopes.includes(c.scope)) && (!re || re.test(c.bare)));
       return bestCreds(pick).map(c => {
-        const boxes = boxesFor(state, w.port);
+        // A reuse check is about assigned targets, including hosts whose SMB
+        // scan has not been imported yet. A local SAM hash has no DC target.
+        const boxes = w.allAssigned
+          ? state.boxes.filter(b => b.ip && (c.scope !== 'local' || b.role !== 'dc'))
+          : boxesFor(state, w.port);
         return {key: `${c.bare.toLowerCase()}|${c.scope}`, cred: c, boxes,
           why: `Loot holds ${c.hash ? 'an NT hash' : c.kind === 'password' ? 'a password' : 'a ' + c.kind} for ${c.user} (${c.scope})`
-            + (re ? ` and the name matches /${w.userMatch}/` : '') + (w.port ? ` - ${boxes.length} box(es) with port ${asList(w.port).join('/')} open` : '')};
+            + (re ? ` and the name matches /${w.userMatch}/` : '')
+            + (w.allAssigned ? ` - ${boxes.length} assigned target(s); reachability is unverified`
+              : w.port ? ` - ${boxes.length} box(es) with port ${asList(w.port).join('/')} open` : '')};
       });
     },
     /* a Loot cred whose account the graph marks: kerberoastable, or with a path to Domain Admin */
@@ -297,6 +303,7 @@
       count: b.count !== undefined ? String(b.count) : undefined,
       names: b.names, 'boxes.ips': b.boxes && b.boxes.map(x => x.ip || x.name).join(' '),
       'boxes.names': b.boxes && b.boxes.map(x => x.name).join(', '), 'step.command': b.stepCommand,
+      'boxes.count': b.boxes && String(b.boxes.length),
       'session.user': b.session && `${b.session.domain}\\${b.session.user}`, 'session.server': b.session && b.session.logonServer,
       'pivot.subnet': b.pivot && b.pivot.subnet, 'pivot.via': b.pivot && b.pivot.via,
     };
