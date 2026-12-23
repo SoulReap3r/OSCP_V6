@@ -20425,8 +20425,8 @@
   "step": 1,
   "env": "kali",
   "title": "Fingerprint the assigned hosts",
-  "objective": "Establish which of your assigned IPs are alive and what each one runs, before you touch the domain at all.",
-  "description": "Assume-breach hands you target IPs and a credential, but not the domain name, the DC, or which host is which. You discover that by fingerprinting. Scan only the IPs you were assigned.",
+  "objective": "Identify services on the first reachable assigned host and record which login protocols are open.",
+  "description": "Start with the assigned member host you can reach from Kali. Record its open ports before trying the starting credential. The internal DC and second member are checked after a pivot is established.",
   "prereqs": [
    {
     "text": "Target IP entered for this machine",
@@ -20479,19 +20479,9 @@
   ],
   "alternatives": [
    {
-    "cmd": "nxc smb $ALL_IPS",
-    "explanation": "Which assigned hosts speak SMB, and their hostname, domain and signing state - before any port scan finishes. Assigned IPs only, never the /24",
-    "note": "SCOPE WARNING: this reaches beyond your assigned IPs. Only run it if the exam or lab guide puts the subnet in scope."
-   },
-   {
     "cmd": "nmap -p88,135,139,389,445,464,636,3268,3389,5985 -sV -Pn $IP -oA scans/ad-ports-$IP",
     "explanation": "A fast AD-only port check when you want to know which host is the DC before the full scan finishes",
     "note": "A shortcut, not a replacement — it misses the non-standard ports that full -p- finds."
-   },
-   {
-    "cmd": "nmap -sn -PE -PS22,80,135,445,3389 $ALL_IPS",
-    "explanation": "Which assigned hosts answer at all. A host in a second subnet that stays silent needs a tunnel first, not more scanning",
-    "note": "Same scope warning. Prefer scanning the IPs you were actually given."
    }
   ],
   "links": [
@@ -20519,7 +20509,7 @@
   "kind": "check",
   "priority": 1,
   "seeAlso": null,
-  "note": "A completed service inventory and an observed login are separate records. If the question is whether the reported WinRM login worked, the existing output supplies that evidence. Record other services only when observed."
+  "note": "Choose the reachable member workspace for this Breach phase. An assigned internal IP does not imply a route from Kali."
  },
  {
   "id": "v4-ad-02-dc",
@@ -20559,11 +20549,11 @@
  {
   "id": "v3-ad-0",
   "phase": "AD Set: 1 Breach",
-  "step": 4,
+  "step": 3,
   "env": "kali",
   "title": "Validate the starting credential",
   "objective": "Record where the supplied domain account was accepted and which service reported the result.",
-  "description": "The briefing identifies the DC. Its address alone does not establish reachability. A successful sign-in already observed on an assigned member server is sufficient evidence for this card.",
+  "description": "Check the supplied credential against an open login service on the first reachable member host. Record the exact host, service and outcome. A DC address in the briefing does not establish a route to the DC.",
   "prereqs": [
    {
     "text": "Starting credential saved in Loot and set active",
@@ -20576,20 +20566,15 @@
   ],
   "commands": [
    {
-    "cmd": "nxc smb $DC_IP -u user -p 'password' -d domain.local",
-    "explanation": "Optional direct DC check. If you already have a successful result on a member server, record that host and service."
+    "cmd": "nxc winrm $IP -u '<USER>' -p '<PASS>' -d '<DOMAIN>'",
+    "explanation": "Use when WinRM is open on the reachable member. A [+] records a valid login; a session still needs separate proof."
    },
    {
-    "cmd": "bloodhound-python -u '<USER>' -p '<PASS>' -d '<DOMAIN>' -ns $DC_IP -c All --zip",
-    "explanation": "As soon as the given credential validates: collect BloodHound now and let it run while you work the foothold. Import the zip, mark the user Owned, look at Shortest Paths from Owned Principals - the paths in 6 Spray & Paths start from this data"
-   },
-   {
-    "cmd": "nxc winrm '<TARGET_IP>' -u '<USER>' -p '<PASSWORD>' -d '<DOMAIN>'",
-    "explanation": "Use the selected Workbook host and one password credential from Active cred. If WinRM accepts the sign-in, record WinRM and Accepted below.",
-    "singlePassword": true
+    "cmd": "nxc smb $IP -u '<USER>' -p '<PASS>' -d '<DOMAIN>'",
+    "explanation": "Use when SMB is open on the reachable member. Record [+] and any Pwn3d! marker separately."
    }
   ],
-  "expected": "Example: MS01 accepted the domain account over SMB. Direct DC authentication remains unverified.",
+  "expected": "The selected reachable member reports an accepted or rejected login on the service tested. The DC and second member remain unchecked until the pivot is up.",
   "interpretation": "Record the host, service, and observed outcome. A timeout or silence gives no authentication verdict. An explicit rejection applies to that attempt.",
   "decision": [
    {
@@ -20612,21 +20597,16 @@
   ],
   "alternatives": [
    {
-    "cmd": "nxc smb $IP -u user -p 'password' --local-auth",
-    "explanation": "Treats the credential as a LOCAL account on that host instead of a domain account"
+    "cmd": "nxc smb $IP -u '<USER>' -p '<PASS>' --local-auth",
+    "explanation": "Only if the credential is a local account on this member. Do not infer domain validity from a local login."
    },
    {
-    "cmd": "impacket-getTGT domain.local/user:password -dc-ip $DC_IP",
-    "explanation": "Validates via Kerberos and yields a .ccache — the fallback when NTLM is refused",
-    "note": "Then: export KRB5CCNAME=user.ccache and add -k -no-pass to impacket commands."
+    "cmd": "nxc rdp $IP -u '<USER>' -p '<PASS>' -d '<DOMAIN>'",
+    "explanation": "Only if RDP is open on this reachable host. Record whether it accepts the account before trying a desktop session."
    },
    {
-    "cmd": "nxc ldap $DC_IP -u user -p 'password' -d domain.local",
-    "explanation": "Confirms the credential over LDAP as well, which some hardened DCs allow when SMB is restricted"
-   },
-   {
-    "cmd": "impacket-changepasswd '<DOMAIN>'/'<USER>':'<PASS>'@$DC_IP -newpass 'Atlas-Chang3d!26'",
-    "explanation": "The login answers STATUS_PASSWORD_MUST_CHANGE or STATUS_PASSWORD_EXPIRED: the password is correct but must be changed before it works. Set a new one, update the credential in Loot, and record the old and new values for the report."
+    "cmd": "nxc ssh $IP -u '<USER>' -p '<PASS>'",
+    "explanation": "Only if SSH is open on this reachable host. Record authentication separately from obtaining a shell."
    }
   ],
   "links": [
@@ -20661,7 +20641,7 @@
   ],
   "scope": "domain",
   "kind": "check",
-  "priority": 4,
+  "priority": 3,
   "seeAlso": null,
   "evidenceOnly": true,
   "note": "Record an existing successful login against the host and service that reported it. An MS01 WinRM result leaves DC authentication unverified. Record administrative rights separately. If the service reports STATUS_ACCOUNT_DISABLED, record the status and stop retrying the account.",
@@ -20670,76 +20650,52 @@
  {
   "id": "v4-ad-05-hosts",
   "phase": "AD Set: 1 Breach",
-  "step": 5,
+  "step": 4,
   "env": "kali",
-  "title": "Authenticated host and service enumeration",
-  "objective": "Record the authentication and local administrator results for the selected machine. Each machine has its own completion status.",
-  "description": "Choose the route that matches the credential in Loot. A domain account can use the quick nxc_plus pass across assigned hosts. A local-only SAM account or hash uses the SMB --local-auth line so it is not tried against domain accounts.",
+  "title": "Read accessible shares on the first host",
+  "objective": "Identify shares the starting credential can actually read on the first reachable member.",
+  "description": "After the reachable member accepts the credential over SMB, list only its shares. Save useful read access and evidence here; test the DC and second member later in Find next host or Spray & Paths after the pivot.",
   "prereqs": [
+   {
+    "text": "Selected member host is reachable and TCP 445 is open",
+    "need": "target"
+   },
    {
     "text": "Credential selected in Loot",
     "need": "cred"
-   },
-   {
-    "text": "More than one assigned host in the workspace",
-    "need": "hosts"
    }
   ],
   "commands": [
    {
-    "cmd": "nxc_plus -t $ALL_IPS_CSV -u '<USER>' -p '<PASS>' -d '<DOMAIN>' --spray --no-nmap --no-enum --no-deleg -w 3",
-    "explanation": "DOMAIN credential only: one account across the assigned hosts. This auth pass skips nmap and follow-up enumeration modules, with three workers to reduce tunnel load. It still tests domain and local authentication. Record [+] and Pwn3d! by host and protocol; use the matching card for deeper checks."
+    "cmd": "nxc smb $IP -u '<USER>' -p '<PASS>' -d '<DOMAIN>' --shares",
+    "explanation": "Domain credential: list shares on this reachable host only. Read access is the useful result, separate from authentication."
    },
    {
-    "cmd": "nxc smb $ALL_IPS -u '<USER>' -p '<PASS>' --local-auth --continue-on-success",
-    "explanation": "LOCAL-only account or NT hash: check SMB reuse on the assigned hosts without a domain authentication attempt. The Active hash becomes -H automatically. Record each accepted host and Pwn3d! marker; then triage that host for other open login services."
+    "cmd": "nxc smb $IP -u '<USER>' -p '<PASS>' --local-auth --shares",
+    "explanation": "Local account or local hash: use local authentication on this host only. Choose this instead of the domain line."
    }
   ],
-  "expected": "Choose one command for this credential scope. Record the account, each assigned host and service tested, accepted logins, Pwn3d! markers, explicit rejections and timeouts separately.",
-  "interpretation": "(Pwn3d!) on any host is the single most valuable finding in this phase — it means code execution, and usually credentials in memory. The moment you see (Pwn3d!) on any host, stop enumerating and dump that host — local admin is code execution and almost always more credentials, and those creds open the next box faster than finishing the LDAP and Kerberos sweep will. Come back to the rest of the domain-wide steps afterward. A [+] without (Pwn3d!) still matters: it confirms the account is a valid domain principal on that box. Record which protocols answered on which host; WinRM or RDP access decides how you will return later.",
+  "expected": "Share names and permissions on the selected reachable member. A valid login may have no readable shares; that does not rule out a WinRM or RDP shell.",
+  "interpretation": "Record the host, account scope, share and READ or WRITE permission. Follow any accessible data. Cross-host validation belongs after Pivot in Find next host; a result here says nothing about the DC or second member.",
   "decision": [
    {
     "set": "done_find",
-    "when": "A service reported a Pwn3d! marker. Record the host, protocol and marker exactly as observed.",
-    "next": "v4-ad-foothold"
-   },
-   {
-    "set": "done_find",
-    "when": "The authentication outcome for this machine is recorded with its service. Record administrator membership only with independent evidence.",
-    "next": "v4-ad-foothold"
+    "when": "A share is readable. Record its name and access, then review its contents."
    },
    {
     "set": "done_none",
-    "when": "The observed service accepted the login without a privilege marker. Other hosts and privileges remain unassessed. Record the host and service, then check what that login can read.",
-    "next": "v3-ade-5"
+    "when": "SMB accepts the account but no useful share is readable. Continue to the first-shell card."
+   },
+   {
+    "set": "na",
+    "when": "TCP 445 is closed or this credential does not authenticate over SMB. Continue with other open login services."
    },
    {
     "set": "review",
-    "when": "Record an explicit rejection separately from a timeout. An outcome on one host applies only to that attempt."
+    "when": "SMB times out. Keep share access unknown and check the local route or service."
    }
   ],
-  "alternatives": [
-   {
-    "cmd": "nxc_plus -t $IP -u user -p 'password' -d domain.local --nmap-top 50000 -w 3 --target-workers 1",
-    "explanation": "Optional deeper pass on one reachable host after a useful quick result. Caps its service scan at the top 50,000 TCP ports and uses three workers. It can still take time through a pivot; use the selected-host cards when the route is fragile."
-   },
-   {
-    "cmd": "nxc smb $IP -u user -p 'password' -d domain.local",
-    "explanation": "One host, one protocol, one answer - what step one already told you for this IP. Only worth typing when you want to re-check a single box after a change"
-   },
-   {
-    "cmd": "nxc winrm $IP -u user -p 'password' -d domain.local",
-    "explanation": "Checks WinRM specifically — a [+] here means evil-winrm will give you a shell"
-   },
-   {
-    "cmd": "nxc mssql $IP -u user -p 'password' -d domain.local",
-    "explanation": "Domain credential against MSSQL — often overlooked, and a common route to SYSTEM"
-   },
-   {
-    "cmd": "nxc rdp $IP -u user -p 'password' -d domain.local",
-    "explanation": "Confirms RDP before you spend time on xfreerdp"
-   }
-  ],
+  "alternatives": [],
   "tools": [],
   "links": [],
   "kind": "check",
@@ -20750,75 +20706,47 @@
     "why": "where (Pwn3d!) leads — dump every credential the owned host stores"
    }
   ],
-  "priority": 5,
+  "priority": 4,
   "note": "The target list can include hosts with no confirmed route. A timeout or missing response leaves authentication unverified. Keep it separate from an explicit rejection or a recorded login."
  },
  {
   "id": "v4-ad-foothold",
   "phase": "AD Set: 1 Breach",
-  "priority": 6,
+  "priority": 5,
   "kind": "check",
   "env": "either",
   "workflow": true,
   "title": "First shell on this host — pick the door the credential opens",
-  "description": "On the AD set you arrive with a credential and nothing in the AD group says how to turn it into the first shell on the member server. The mentor sessions' rule fills that gap: use the credential through the least-privileged door its groups allow. Remote Management Users means WinRM, Remote Desktop Users means RDP, local Administrators means psexec, a Linux user means SSH, and if no door opens, the web app or a service on that host with default creds or a public exploit.",
+  "description": "Use the login service already validated on this reachable host to open a session. WinRM, RDP, SMB administration and SSH are different doors; choose the one your evidence supports.",
   "objective": "Turn the credential you hold into a shell on this host by the least-privileged door its groups allow, and read local.txt before anything else.",
   "commands": [
    {
-    "cmd": "nxc smb $IP -u '<USER>' -p '<PASS>' -d '<DOMAIN>'",
-    "explanation": "Step one: [+] alone means a valid domain user with no admin here; [+] with (Pwn3d!) means local admin, and the psexec step below gives SYSTEM"
+    "cmd": "evil-winrm -i $IP -u '<USER>' -p '<PASS>'",
+    "explanation": "When WinRM accepted the credential, open the first shell on this host."
    },
    {
-    "cmd": "nxc winrm $IP -u '<USER>' -p '<PASS>' -d '<DOMAIN>'",
-    "explanation": "Step two: (Pwn3d!) here means the account is in Remote Management Users, so evil-winrm gives a shell in the user's own context even with no SMB admin"
+    "cmd": "impacket-psexec '<DOMAIN>'/'<USER>':'<PASS>'@$IP",
+    "explanation": "Only when SMB confirmed local administrator rights on this host."
    },
    {
-    "cmd": "nxc rdp $IP -u '<USER>' -p '<PASS>' -d '<DOMAIN>'",
-    "explanation": "Step three: (Pwn3d!) means Remote Desktop Users, so xfreerdp3 gives a desktop session - the door for a user with no WinRM"
+    "cmd": "xfreerdp3 /v:$IP /u:'<USER>' /p:'<PASS>' /d:'<DOMAIN>' /cert:ignore /dynamic-resolution +clipboard",
+    "explanation": "When RDP accepted the credential and an interactive desktop is useful."
    },
    {
-    "cmd": "nxc ssh $IP -u '<USER>' -p '<PASS>'",
-    "explanation": "Step four, a Linux member or a Windows host with OpenSSH: [+] means the same domain password logs in over SSH"
+    "cmd": "ssh '<USER>'@$IP",
+    "explanation": "When SSH is open on the selected host and the account is accepted there."
    }
   ],
   "alternatives": [
    {
-    "cmd": "impacket-psexec '<DOMAIN>'/'<USER>':'<PASS>'@$IP",
-    "explanation": "SMB said Pwn3d!: a SYSTEM shell straight away, no privilege escalation needed on this host"
-   },
-   {
     "cmd": "impacket-wmiexec '<DOMAIN>'/'<USER>':'<PASS>'@$IP",
     "explanation": "psexec caught by AV or the ADMIN$ write refused: the same SYSTEM-level execution over WMI with no service binary dropped"
-   },
-   {
-    "cmd": "evil-winrm -i $IP -u '<USER>' -p '<PASS>'",
-    "explanation": "WinRM said Pwn3d!: a PowerShell shell as the user, with upload and download built in"
-   },
-   {
-    "cmd": "xfreerdp3 /v:$IP /u:'<USER>' /p:'<PASS>' /d:'<DOMAIN>' /cert:ignore /dynamic-resolution +clipboard",
-    "explanation": "RDP said Pwn3d!: a desktop as the user, with clipboard so the flag and commands move both ways"
-   },
-   {
-    "cmd": "ssh '<USER>'@$IP",
-    "explanation": "SSH said [+]: a shell on the Linux member, or on a Windows host with OpenSSH, as the domain user"
    },
    {
     "cmd": "cmd /c \"type C:\\Users\\<USER>\\Desktop\\local.txt & whoami & hostname & ipconfig\"",
     "explanation": "In the interactive shell on the host: the flag first, then the proof lines the report needs - the flag is read on the host, never from Kali. Wrapped in cmd /c so the & chain also runs from a PowerShell / evil-winrm prompt",
     "note": "local.txt is read in an interactive shell on the host; the three proof lines go in the screenshot with it",
     "env": "windows"
-   },
-   {
-    "cmd": "nxc smb $IP -u '<USER>' -p '<PASS>' -d '<DOMAIN>' --shares",
-    "explanation": "No door opened: see what the user can still read over SMB, then work this host like a standalone - the web app and every service on it, default credentials first, then a public exploit. The Web Attacks and Service Exploitation tabs are in this group"
-   },
-   {
-    "cmd": "nxc_plus -t $ALL_IPS_CSV -u '<USER>' -p '<PASS>' -d '<DOMAIN>' --spray",
-    "explanation": "No door on this host? The same credential often opens the next one - every [+] on another host is a foothold there"
-   },
-   {
-    "cmd": "nxc smb $ALL_IPS -u '<USER>' -p '<PASS>' -d '<DOMAIN>' --continue-on-success",
-    "explanation": "Fallback: plain nxc if nxc_plus is missing or errors."
    }
   ],
   "expected": "nxc prints [+] DOMAIN\\\\user:pass for a valid login and appends (Pwn3d!) on the protocol whose group the account is in; the matching shell step then lands a prompt on the host, and local.txt reads from the user's Desktop.",
@@ -20876,111 +20804,8 @@
    "evil-winrm",
    "impacket-psexec"
   ],
-  "step": 6,
+  "step": 5,
   "note": "Record the responding host and service separately from a confirmed interactive session. Capture the session identity only once you have observed it."
- },
- {
-  "id": "v3-ade-1",
-  "phase": "AD Set: 1 Breach",
-  "step": 7,
-  "env": "kali",
-  "title": "Unauthenticated enumeration — fallback only",
-  "objective": "Extract domain information without a working credential.",
-  "conditional": {
-   "when": "you have no valid credential: it was never issued, it is locked out, or it has expired. The OSCP AD set gives you a credential, so this is a fallback, not part of the main path."
-  },
-  "description": "Kept as its own workflow deliberately. It is not step zero of the assume-breach path — reach for it only when the authenticated path is unavailable.",
-  "prereqs": [
-   {
-    "text": "A machine with an IP is marked Domain Controller in the workbook",
-    "need": "dc"
-   }
-  ],
-  "commands": [
-   {
-    "cmd": "nxc smb $DC_IP -u '' -p '' --rid-brute 10000",
-    "explanation": "Null-session RID cycling — the most reliable way to get a username list with no credential"
-   }
-  ],
-  "expected": "A numbered list of SIDs mapped to account names, or STATUS_ACCESS_DENIED if null sessions are refused.",
-  "interpretation": "Access denied here is the normal result on a modern domain and tells you null sessions are disabled — a complete check, not a broken command. A returned username list is valuable for AS-REP roasting and, carefully, for spraying. Read the password policy before any spray; locking the one credential you were given turns a fallback into a dead end.",
-  "decision": [
-   {
-    "set": "done_find",
-    "when": "Usernames recovered without credentials. Record it in Evidence, then AS-REP roast the list.",
-    "next": "v3-ad-4"
-   },
-   {
-    "set": "done_none",
-    "when": "Null and anonymous access refused throughout — complete, nothing available. COMPLETE."
-   },
-   {
-    "set": "na",
-    "when": "You hold a valid credential — use the main workflow instead."
-   },
-   {
-    "set": "review",
-    "when": "The check timed out or returned no result. Record it as inconclusive; a timeout supplies no access verdict."
-   }
-  ],
-  "alternatives": [
-   {
-    "cmd": "nxc smb $DC_IP -u '' -p '' --shares",
-    "explanation": "Null-session share listing"
-   },
-   {
-    "cmd": "nxc smb $DC_IP -u guest -p '' --rid-brute 10000",
-    "explanation": "Guest account instead of a true null session — sometimes permitted where null is not"
-   },
-   {
-    "cmd": "ldapsearch -x -H ldap://$DC_IP -b 'DC=domain,DC=local' '(objectClass=person)' sAMAccountName",
-    "explanation": "Anonymous LDAP read — rarely allowed, instant win when it is"
-   },
-   {
-    "cmd": "kerbrute userenum -d domain.local --dc $DC_IP /usr/share/seclists/Usernames/xato-net-10-million-usernames.txt -t 50",
-    "explanation": "Validates usernames via Kerberos pre-auth without logging failed logons",
-    "note": "kerbrute is not in stock Kali — install it from the ropnop releases page."
-   },
-   {
-    "cmd": "enum4linux-ng $DC_IP -A",
-    "explanation": "Broad legacy enumeration wrapper — useful on older targets"
-   }
-  ],
-  "links": [
-   {
-    "label": "HackTricks – AD Methodology",
-    "url": "https://book.hacktricks.wiki/en/windows-hardening/active-directory-methodology/index.html"
-   },
-   {
-    "label": "The Hacker Recipes",
-    "url": "https://www.thehacker.recipes/ad/"
-   }
-  ],
-  "tools": [
-   {
-    "label": "kerbrute",
-    "url": "https://github.com/ropnop/kerbrute"
-   },
-   {
-    "label": "Impacket",
-    "url": "https://github.com/fortra/impacket"
-   },
-   {
-    "label": "NetExec",
-    "url": "https://github.com/Pennyw0rth/NetExec"
-   }
-  ],
-  "guides": [
-   {
-    "label": "AD Recon: Kerberos User Bruteforce",
-    "url": "https://www.hackingarticles.in/ad-recon-kerberos-username-bruteforce/"
-   }
-  ],
-  "scope": "domain",
-  "kind": "check",
-  "priority": 8,
-  "seeAlso": null,
-  "note": "This card is conditional. A DC listed in the workbook may still be unreachable. Record a route or service timeout separately from an explicit access denial."
  },
  {
   "id": "v3-sa-postwin",
@@ -27741,6 +27566,113 @@
   "conditional": {
    "when": "the DC is reachable through the pivot and Kerberos commands are next."
   }
+ },
+ {
+  "id": "v3-ade-1",
+  "phase": "AD Set: 4 Pivot",
+  "step": 4,
+  "env": "kali",
+  "title": "After the tunnel: anonymous DC enumeration — fallback only",
+  "objective": "Extract domain information without a working credential.",
+  "conditional": {
+   "when": "you have no valid credential: it was never issued, it is locked out, or it has expired. The OSCP AD set gives you a credential, so this is a fallback, not part of the main path."
+  },
+  "description": "Use only when no valid credential is available and the pivot reaches the DC. Anonymous checks against an internal DC cannot run before the route exists.",
+  "prereqs": [
+   {
+    "text": "A working route to the assigned DC through the pivot",
+    "need": "pivot"
+   },
+   {
+    "text": "DC workspace has its current address",
+    "need": "dc"
+   }
+  ],
+  "commands": [
+   {
+    "cmd": "nxc smb $DC_IP -u '' -p '' --rid-brute 10000",
+    "explanation": "Null-session RID cycling — the most reliable way to get a username list with no credential"
+   }
+  ],
+  "expected": "A numbered list of SIDs mapped to account names, or STATUS_ACCESS_DENIED if null sessions are refused.",
+  "interpretation": "Access denied here is the normal result on a modern domain and tells you null sessions are disabled — a complete check, not a broken command. A returned username list is valuable for AS-REP roasting and, carefully, for spraying. Read the password policy before any spray; locking the one credential you were given turns a fallback into a dead end.",
+  "decision": [
+   {
+    "set": "done_find",
+    "when": "Usernames recovered without credentials. Record it in Evidence, then AS-REP roast the list.",
+    "next": "v3-ad-4"
+   },
+   {
+    "set": "done_none",
+    "when": "Null and anonymous access refused throughout — complete, nothing available. COMPLETE."
+   },
+   {
+    "set": "na",
+    "when": "You hold a valid credential — use the main workflow instead."
+   },
+   {
+    "set": "review",
+    "when": "The check timed out or returned no result. Record it as inconclusive; a timeout supplies no access verdict."
+   }
+  ],
+  "alternatives": [
+   {
+    "cmd": "nxc smb $DC_IP -u '' -p '' --shares",
+    "explanation": "Null-session share listing"
+   },
+   {
+    "cmd": "nxc smb $DC_IP -u guest -p '' --rid-brute 10000",
+    "explanation": "Guest account instead of a true null session — sometimes permitted where null is not"
+   },
+   {
+    "cmd": "ldapsearch -x -H ldap://$DC_IP -b 'DC=domain,DC=local' '(objectClass=person)' sAMAccountName",
+    "explanation": "Anonymous LDAP read — rarely allowed, instant win when it is"
+   },
+   {
+    "cmd": "kerbrute userenum -d domain.local --dc $DC_IP /usr/share/seclists/Usernames/xato-net-10-million-usernames.txt -t 50",
+    "explanation": "Validates usernames via Kerberos pre-auth without logging failed logons",
+    "note": "kerbrute is not in stock Kali — install it from the ropnop releases page."
+   },
+   {
+    "cmd": "enum4linux-ng $DC_IP -A",
+    "explanation": "Broad legacy enumeration wrapper — useful on older targets"
+   }
+  ],
+  "links": [
+   {
+    "label": "HackTricks – AD Methodology",
+    "url": "https://book.hacktricks.wiki/en/windows-hardening/active-directory-methodology/index.html"
+   },
+   {
+    "label": "The Hacker Recipes",
+    "url": "https://www.thehacker.recipes/ad/"
+   }
+  ],
+  "tools": [
+   {
+    "label": "kerbrute",
+    "url": "https://github.com/ropnop/kerbrute"
+   },
+   {
+    "label": "Impacket",
+    "url": "https://github.com/fortra/impacket"
+   },
+   {
+    "label": "NetExec",
+    "url": "https://github.com/Pennyw0rth/NetExec"
+   }
+  ],
+  "guides": [
+   {
+    "label": "AD Recon: Kerberos User Bruteforce",
+    "url": "https://www.hackingarticles.in/ad-recon-kerberos-username-bruteforce/"
+   }
+  ],
+  "scope": "domain",
+  "kind": "check",
+  "priority": 36,
+  "seeAlso": null,
+  "note": "This card is conditional. A DC listed in the workbook may still be unreachable. Record a route or service timeout separately from an explicit access denial."
  },
  {
   "id": "v3-ref-3c",
