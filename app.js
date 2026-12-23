@@ -756,13 +756,18 @@ function firstNtlmForScope(scope){
 
 const PIVOT_KEY='oscp-atlas-ligolo-pivot';
 function pivotEnabled(w){
+  if(typeof w.pivotMode==='boolean')return w.pivotMode;
   try{
     const v=localStorage.getItem(PIVOT_KEY+'@'+w.id);
     if(v!==null)return v==='on';
   }catch(e){}
   return !!(w.callbackIp||'').trim();
 }
-function setPivotEnabled(w,on){try{localStorage.setItem(PIVOT_KEY+'@'+w.id,on?'on':'off')}catch(e){}}
+function setPivotEnabled(w,on){
+  w.pivotMode=on;
+  try{localStorage.setItem(PIVOT_KEY+'@'+w.id,on?'on':'off')}catch(e){}
+  save();
+}
 function pivotTargetPorts(commands){
   const ports=new Set();
   for(const row of commands){
@@ -3999,6 +4004,13 @@ function renderChecklist(){
       /* Mark Kali commands on cards that also contain target-side prompts. */
       if(cmd.env==='kali'&&hasOtherEnvironment){cmdBlock.classList.add('cmd-kali');cmdBlock.append(el('div','RUN ON KALI','kali-badge'))}
       if(cmd.client==='ligolo'){cmdBlock.classList.add('cmd-ligolo');cmdBlock.append(el('div','LIGOLO PROXY','kali-badge ligolo-badge'))}
+      if(!pivotEnabled(w)&&w.callbackIp&&(!['v3-pivot-0','v4-tool-ligolo','v3-ref-3d'].includes(i.id))&&(cmd.callback||pivotTargetPorts([cmd]).length)){
+        const callout=el('div',null,'cmd-callout');
+        callout.append(el('span',`Ligolo pivot is off. This command uses Kali’s ${w.attacker||'Attacker IP'}, which the target may not reach. `));
+        const enable=el('button','Use pivot IP','pb-btn');enable.type='button';
+        enable.onclick=e=>{e.stopPropagation();setPivotEnabled(w,true);renderChecklist()};
+        callout.append(enable);cmdBlock.append(callout);
+      }
       if(cmd.callback&&pivotEnabled(w)&&!(w.callbackIp||'').trim()&&allCmds0.some(step=>step.client==='ligolo')){
         cmdBlock.append(el('div','Using Ligolo? Set Callback IP on this card to the pivot host’s internal IP on the target network before copying. For MS02 in this lab, use MS01’s 10.10.160.147 address. The command currently shows Kali’s Attacker IP.','cmd-callout'));
       }
