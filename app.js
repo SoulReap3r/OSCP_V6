@@ -3681,8 +3681,10 @@ function renderChecklist(){
        same per-command state. The stage passes a string index prefix so its
        commands do not collide with the enumeration ones in that state. */
     const allCmds0=(i.commands||[]).concat(i.alternatives||[]);
-    const nKali0=allCmds0.filter(c=>c&&c.env==='kali').length;
-    const kaliMinority=(i.env!=='kali'||i.showKaliBadges)&&nKali0>0;
+    const hasOtherEnvironment=allCmds0.some(command=>{
+      if(command.env)return command.env!=='kali';
+      return i.showKaliBadges||i.env!=='kali';
+    });
     const renderCmd=(cmd,ci,isCustom,cred,suppressExplain)=>{
       const fireCred=cred===undefined?activeCred():cred;
       const commandCred=cmd.singlePassword&&
@@ -3921,7 +3923,7 @@ function renderChecklist(){
         if(cmd.sampleNote)cmdBlock.append(el('div',cmd.sampleNote,'cmd-sample-note'));
       }
       /* Mark Kali commands on cards that also contain target-side prompts. */
-      if(cmd.env==='kali'&&kaliMinority){cmdBlock.classList.add('cmd-kali');cmdBlock.append(el('div','RUN ON KALI','kali-badge'))}
+      if(cmd.env==='kali'&&hasOtherEnvironment){cmdBlock.classList.add('cmd-kali');cmdBlock.append(el('div','RUN ON KALI','kali-badge'))}
       cmdBlock.append(cmdRow);
       if(cmd.callout)cmdBlock.append(el('div',cmd.callout,'cmd-callout'));
       /* 2026-12-16: needs:'admin' - the line runs commands through SMB/WMI and
