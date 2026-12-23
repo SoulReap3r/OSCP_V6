@@ -2634,7 +2634,19 @@ body.tabs-side .tab-branch-body{grid-template-columns:1fr}
 .pb-best-step .pb-link{margin-top:var(--s1)}
 /* Credential evidence panel: one table, four facts per host */
 .cred-ev-acct{font-family:var(--font-mono);font-size:var(--fs-sm);color:var(--tx-1)}
-.cred-ev-origin{font:inherit;font-size:var(--fs-sm);padding:var(--s1) var(--s2);max-width:100%}
+.cred-ev-identity{display:flex;flex-wrap:wrap;align-items:center;gap:var(--s2) var(--s3)}
+.cred-ev-kind,.cred-ev-source{font-size:var(--fs-sm);color:var(--tx-2)}
+.cred-ev-identity .pb-host-label{display:inline-flex;align-items:center;gap:var(--s2);margin-left:auto}
+.cred-ev-origin,.cred-ev-scope{font:inherit;font-size:var(--fs-sm);padding:var(--s1) var(--s2);width:auto;min-width:170px;max-width:100%}
+.cred-ev-origin{min-width:240px}
+.cred-ev-focus{display:flex;flex-wrap:wrap;align-items:stretch;gap:var(--s2);border-top:1px solid var(--warn-line);padding-top:var(--s2)}
+.cred-ev-focus-host{flex:1 1 190px;font-family:var(--font-mono);font-size:var(--fs-sm);align-self:center}
+.cred-ev-focus-bit{display:flex;flex-direction:column;gap:2px;flex:1 1 145px;min-width:0;padding:var(--s1) var(--s2);background:var(--s-1);border-radius:var(--r-sm)}
+.cred-ev-focus-bit small{font-family:var(--font-mono);font-size:var(--fs-2xs);letter-spacing:.06em;text-transform:uppercase;color:var(--tx-3)}
+.cred-ev-focus-bit b{font-size:var(--fs-sm);font-weight:600;overflow-wrap:anywhere}
+.cred-ev-more summary{cursor:pointer;font-family:var(--font-mono);font-size:var(--fs-xs);color:var(--tx-2)}
+.cred-ev-more[open] summary{margin-bottom:var(--s2)}
+.cred-ev-scope-hint{font-size:var(--fs-sm);color:var(--warn);border-left:2px solid var(--warn);padding-left:var(--s2)}
 .cred-ev-table{width:100%;border-collapse:collapse;font-size:var(--fs-sm)}
 .cred-ev-table th{text-align:left;font-family:var(--font-mono);font-size:var(--fs-xs);letter-spacing:.06em;text-transform:uppercase;color:var(--tx-3);padding:var(--s1) var(--s2);border-bottom:1px solid var(--warn-line)}
 .cred-ev-table td{padding:var(--s1) var(--s2);border-bottom:1px solid var(--line);vertical-align:top}

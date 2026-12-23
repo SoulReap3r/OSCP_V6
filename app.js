@@ -1251,19 +1251,18 @@ function credOrigin(c){
   const auto=credOriginAuto(c);
   return {id:auto,implied:!!auto,raw:''};
 }
-/* What is recorded for one credential on one host, kept as four separate
-   facts in the order they are proved:
-     reach   - the host answered: open ports in its workbook, or any service result
-     login   - a service accepted the credential (protocols)
-     admin   - the tool reported admin rights there (Pwn3d!) - reported, not used
-     session - a shell is ticked in that host's workbook (any account)
+/* What is recorded for one credential on one host, kept as separate facts:
+     reach     - the host answered or has open ports recorded
+     login     - a service accepted this credential
+     access    - what that protocol actually reported (WinRM is not local admin)
+     hostProof - the workbook captured proof on this host, possibly with another account
    Loot records a login three ways (a "+ login" result, Works on / Via, and
    the validity grid); all three are read here so none has to be re-entered. */
 function credEvidenceOn(c,w){
   const ids=new Set([w.name,w.target,...((w.ifaces||[]).map(i=>i&&i.ip))].map(v=>String(v||'').trim().toLowerCase()).filter(Boolean));
   const ps=(c&&Array.isArray(c.probes)?c.probes:[]).filter(p=>ids.has(String(p.host||'').toLowerCase())||ids.has(String(p.hostname||'').toLowerCase()));
   const protos=r=>[...new Set(ps.filter(p=>p.result===r).map(p=>String(p.proto||'?').toLowerCase()))].sort();
-  const admin=protos('admin'),login=[...new Set([...admin,...protos('login')])].sort(),rejected=protos('fail').filter(x=>!login.includes(x));
+  const elevated=protos('admin'),login=[...new Set([...elevated,...protos('login')])].sort(),rejected=protos('fail').filter(x=>!login.includes(x));
   const grid=c?[getCredVal(c,w.name),getCredVal(c,w.target)].find(v=>v&&v!=='untested')||'':'';
   const worksHere=!!(c&&c.works&&ids.has(String(c.works).trim().toLowerCase()));
   const marked=worksHere||grid==='valid';          // login recorded without a protocol result
@@ -1273,10 +1272,12 @@ function credEvidenceOn(c,w){
     reach:open?open+' open port'+(open===1?'':'s'):(ps.length||marked?'service answered':''),
     login:login.length?login.join(', '):(marked?'yes'+(worksHere&&lootVias(c).length?' ('+lootVias(c).join(', ')+')':''):''),
     rejected:rejected.length?rejected.join(', '):((grid==='invalid'||grid==='locked')&&!login.length&&!marked?grid:''),
-    admin:admin.join(', '),
-    // SMB and WMI are where admin shows: a login there without it is a known "no", not a gap
-    notAdmin:admin.length?'':login.filter(x=>x==='smb'||x==='wmi').join(', '),
-    session:o.root?'admin / SYSTEM':(o.user?'user shell':''),
+    // A WinRM or RDP Pwn3d! marker proves access to that service, not local
+    // administrator membership. Keep the protocol-specific meaning visible.
+    access:elevated.map(x=>x==='smb'||x==='wmi'?'local admin ('+x+')'
+      :x==='winrm'?'WinRM command access':x==='rdp'?'RDP access'
+      :x==='mssql'?'MSSQL admin':x+' elevated').join(', '),
+    hostProof:o.root?'admin proof':(o.user?'user proof':''),
   };
 }
 /* The same panel on Credential Trail, 5 Find next host, 6 Spray & Paths and
@@ -1293,7 +1294,18 @@ function credentialEvidenceBlock(editOrigin){
     return wrap;
   }
   const found=(cred.machine||cred.source||'').trim();
-  wrap.append(el('div',[cred.user||'Unnamed account',lootScope(cred),lootKindLabel(cred),found?'found on '+found:'found-on not recorded'].join(' · '),'cred-ev-acct'));
+  const acct=el('div',null,'cred-ev-identity');
+  acct.append(el('strong',cred.user||'Unnamed account','cred-ev-acct'),
+    el('span',lootKindLabel(cred),'cred-ev-kind'),
+    el('span',found?'Found on '+found:'Source host not recorded','cred-ev-source'));
+  const scopeLabel=el('label','Scope','pb-host-label');
+  const scopeSelect=el('select');scopeSelect.className='cred-ev-scope';scopeSelect.setAttribute('aria-label','Credential scope');
+  for(const [value,label] of [['domain','Domain account'],['local','Local account'],['machine','Machine account']]){
+    const option=el('option',label);option.value=value;scopeSelect.append(option);
+  }
+  scopeSelect.value=lootScope(cred);
+  scopeSelect.onchange=()=>{cred.scope=scopeSelect.value;save();renderAll()};
+  scopeLabel.append(scopeSelect);acct.append(scopeLabel);wrap.append(acct);
 
   // how it was obtained, and the jump to what that means
   const org=credOrigin(cred);
@@ -1331,6 +1343,8 @@ function credentialEvidenceBlock(editOrigin){
     row.append(next);
   }
   wrap.append(row);
+  if(org.id==='briefing'&&lootScope(cred)==='local')
+    wrap.append(el('div','Given credential marked Local. If this is the AD account, change Scope to Domain account above.','cred-ev-scope-hint'));
 
   // one line per host in the set: the four facts, left to right in the order they are proved
   const set=(state.workspaces||[]).filter(m=>m.role==='dc'||m.role==='member');
@@ -1339,25 +1353,34 @@ function credentialEvidenceBlock(editOrigin){
   const hr=el('tr');
   for(const [h,tip] of [['Host',''],['Reachable','The host answered: open ports in its workbook, or any service result'],
     ['Login accepted','A service accepted this credential. Not a shell'],
-    ['Admin reported','The tool reported admin rights (Pwn3d!). Reported, not yet used'],
-    ['Session','A shell ticked in that host\'s workbook, with any account']]){const th=el('th',h);if(tip)th.title=tip;hr.append(th)}
+    ['Access reported','Protocol-specific access reported by the tool; WinRM access is not local admin'],
+    ['Host proof','Workbook proof for this host, which may have used another account']]){const th=el('th',h);if(tip)th.title=tip;hr.append(th)}
   tbl.append(hr);
-  const cur=current();let any=false,curEmpty=false;
+  const cur=current();let curEvidence=null,recorded=0;
   for(const m of hosts){
     const e=credEvidenceOn(cred,m);
+    if(m===cur)curEvidence=e;
     const tr=el('tr',null,'cred-ev-row'+(m===cur?' is-current':''));tr.dataset.host=m.name||'';
     const cell=(v,miss)=>el('td',v||miss,v?'cred-ev-val':'cred-ev-miss');
     const login=cell(e.login,e.rejected?'rejected: '+e.rejected:'not recorded');
     if(e.login&&e.rejected)login.append(el('small',' · rejected: '+e.rejected,'cred-ev-miss'));
     tr.append(el('td',hostDisplayName(m)+(m.target?' · '+m.target:''),'cred-ev-host'),cell(e.reach,'not recorded'),login,
-      cell(e.admin,e.notAdmin?'not admin ('+e.notAdmin+')':'not recorded'),cell(e.session,'not recorded'));
+      cell(e.access,'not recorded'),cell(e.hostProof,'not recorded'));
     tbl.append(tr);
-    if(e.login||e.rejected||e.admin)any=true;
-    else if(m===cur)curEmpty=true;
+    if(e.login||e.rejected||e.access)recorded++;
   }
-  wrap.append(tbl);
-  if(curEmpty&&cur)wrap.append(el('div','No result recorded for '+(cred.user||'this credential')+' on '+hostDisplayName(cur)+'.','cred-ev-miss cred-ev-none'));
-  if(!any)wrap.append(el('div','Nothing is recorded for this credential yet. Add each result on its Loot row (+ login), or paste nxc_plus output into Loot.','cred-ev-miss'));
+  if(curEvidence&&cur){
+    const focus=el('div',null,'cred-ev-focus');
+    focus.append(el('strong',hostDisplayName(cur)+(cur.target?' · '+cur.target:''),'cred-ev-focus-host'));
+    for(const [label,value] of [['Reachable',curEvidence.reach],['Login',curEvidence.login||
+      (curEvidence.rejected?'rejected: '+curEvidence.rejected:'')],['Access',curEvidence.access],['Host proof',curEvidence.hostProof]]){
+      const bit=el('span',null,'cred-ev-focus-bit');bit.append(el('small',label),el('b',value||'not recorded'));focus.append(bit);
+    }
+    wrap.append(focus);
+  }
+  const more=el('details',null,'cred-ev-more');
+  more.append(el('summary','All assigned hosts · '+recorded+' of '+hosts.length+' credential results recorded'),tbl);
+  wrap.append(more);
   wrap.append(goLoot);
   return wrap;
 }
