@@ -3682,7 +3682,7 @@ function renderChecklist(){
        commands do not collide with the enumeration ones in that state. */
     const allCmds0=(i.commands||[]).concat(i.alternatives||[]);
     const nKali0=allCmds0.filter(c=>c&&c.env==='kali').length;
-    const kaliMinority=i.env!=='kali'&&nKali0>0; // tags are only set on target-side cards
+    const kaliMinority=(i.env!=='kali'||i.showKaliBadges)&&nKali0>0;
     const renderCmd=(cmd,ci,isCustom,cred,suppressExplain)=>{
       const fireCred=cred===undefined?activeCred():cred;
       const commandCred=cmd.singlePassword&&
@@ -3920,8 +3920,7 @@ function renderChecklist(){
         cmdBlock.append(el('pre',cmd.sample,'cmd-sample'));
         if(cmd.sampleNote)cmdBlock.append(el('div',cmd.sampleNote,'cmd-sample-note'));
       }
-      /* 2026-12-10 (v9): a Kali line on a card you mostly work from the target
-         looks different, so it is not typed into the evil-winrm prompt. */
+      /* Mark Kali commands on cards that also contain target-side prompts. */
       if(cmd.env==='kali'&&kaliMinority){cmdBlock.classList.add('cmd-kali');cmdBlock.append(el('div','RUN ON KALI','kali-badge'))}
       cmdBlock.append(cmdRow);
       if(cmd.callout)cmdBlock.append(el('div',cmd.callout,'cmd-callout'));
