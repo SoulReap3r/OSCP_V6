@@ -623,6 +623,8 @@ DUP_ALLOW = {
         'verify step inside each service chain, on that chain\'s own service',
     'cmd /c "sc.exe stop <ServiceName> && sc.exe start <ServiceName>"':
         'trigger step that ends each service chain',
+    'listener_add --addr 0.0.0.0:443 --to 127.0.0.1:443 --tcp':
+        'each callback card needs the Ligolo relay command beside its payload',
 }
 def dup_lines(data):
     seen = {}
