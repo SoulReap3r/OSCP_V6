@@ -21278,49 +21278,45 @@
   "phase": "AD Set: 5 Find next host",
   "env": "kali",
   "kind": "check",
-  "title": "What can my creds do?",
-  "objective": "Find where every credential you hold works across the AD set and what each one gives — admin, a shell, or a valid login — so the next move is read off a table, not guessed.",
-  "description": "Run your whole credential ledger across the DC and the members at once — the matrix — to see where each cred works and what it gives: local admin, a shell, or just a valid login. Take the printed next step. To drill a single host instead, scan it and test the active cred on its open services below.",
+  "title": "What can this credential do on this host?",
+  "objective": "Determine what the selected credential opens on the selected host, then choose the matching foothold or service card.",
+  "description": "After the pivot, select one assigned host and one Active credential. The matrix checks that pair across its common login services and reports login, shell and administrator outcomes. Use the later new-credential and move cards for a whole-ledger pass across every host.",
   "prereqs": [
    {
-    "text": "Selected assigned host address and a working route to it",
-    "need": "hosts"
+    "text": "Selected host has a working route through the VPN or pivot",
+    "need": "target"
    },
    {
-    "text": "A validated domain credential",
+    "text": "One credential selected as Active in Loot",
     "need": "cred"
    }
   ],
   "commands": [
    {
-    "cmd": "nxc_plus -t $ALL_IPS_CSV -U users.txt -P passes.txt -d '<DOMAIN>' --matrix --no-ad",
-    "explanation": "One shot instead of the per-service checks below: runs your whole credential ledger (add -H hashes.txt too; every secret, tried domain AND --local-auth) across all the internal hosts over SMB/WinRM/RDP/MSSQL and prints one host x cred x protocol table plus the mechanical next step. ADMIN = local admin (SMB/MSSQL Pwn3d); shell = WinRM/RDP code-exec only, NOT local admin; ok = valid login; a reason (disabled/locked/no-logon) tells you why a cred fails. Decision line: DC admin -> DCSync; MSSQL sysadmin -> xp_cmdshell -> SYSTEM; host admin -> dump SAM/LSA + loot; domain user -> kerberoast + BloodHound. --no-ad: the pivot link has no lockout. LDAP is skipped by default (SMB already proves a domain cred); add it with --protocols smb,ldap,..."
-   },
-   {
-    "cmd": "mkdir -p scans && nmap -sT -Pn --top-ports 1000 $IP -oA scans/top-$IP",
-    "explanation": "Scan the selected host. The command creates scans/ before writing the XML. Use TCP connect and -Pn when a tunnel cannot carry SYN or ICMP. Import the XML in Services, then run only the login checks whose ports are open."
+    "cmd": "nxc_plus -t $IP -u '<USER>' -p '<PASS>' -d '<DOMAIN>' --matrix -w 3 --target-workers 1",
+    "explanation": "One selected host and one Active credential. Tests common login services as domain and local authentication, then separates valid login, shell access and local administrator rights. Keep the lockout preflight; do not add --no-ad merely to speed it up."
    }
   ],
-  "expected": "For each selected host, record open login ports, the account tested, each service response and any Pwn3d! or admin marker. A [+] confirms authentication only to that service.",
-  "interpretation": "Credential reuse is how the next host in an AD set usually opens: the account you just took, or one from the spray, is accepted on SMB, WinRM, MSSQL, RDP or SSH. [+] without Pwn3d! on SMB still means a valid login - read shares and try WinRM and RDP, which only need the Remote Management / Remote Desktop group. An MSSQL login is a door through xp_cmdshell. A protocol that refuses the connection is a closed port, not a wrong credential. Nothing accepted means this host waits for a better credential, not that it needs an exploit.",
+  "expected": "One host × one credential: accepted or rejected login by service, with shell or local-administrator markers where supported. A timeout is not an authentication verdict.",
+  "interpretation": "Record the selected host, account scope, service and exact result. A valid login does not prove a shell; an admin marker should be confirmed before using an execution method. If this credential opens nothing, select another known credential or investigate that host’s services. The whole-ledger and cross-host checks belong to the new-credential and move cards.",
   "decision": [
    {
     "set": "done_find",
-    "when": "MSSQL accepts the login. Record the host, service and account, then verify SQL privileges on the MSSQL card before attempting command execution.",
+    "when": "MSSQL accepts the account. Record the login and check SQL privileges on the MSSQL card before assuming command execution.",
     "next": "v6-exp-mssql"
    },
    {
     "set": "done_find",
-    "when": "SMB, WinRM, RDP or SSH accepts the login. Record the exact service result and privilege marker, then confirm an actual session on the foothold card.",
+    "when": "SMB, WinRM, RDP or SSH accepts the account. Record the service and privilege marker, then confirm a real session on the foothold card.",
     "next": "v4-ad-foothold"
    },
    {
     "set": "done_none",
-    "when": "Every open login service tested on this host explicitly rejected this credential. Record the host, protocol and response. Try another known credential or follow the spray/path branch."
+    "when": "The reachable login services explicitly reject this credential. Record the exact responses and try another known credential or the service fallback."
    },
    {
     "set": "review",
-    "when": "A port or route timed out, or the scan was incomplete. Keep that service unknown and repair the route before interpreting authentication."
+    "when": "A service times out or the route fails. Leave that service unknown and repair the route before judging the credential."
    }
   ],
   "seeAlso": [
@@ -21342,50 +21338,23 @@
   "alternatives": [
    {
     "cmd": "nxc smb $IP -u '<USER>' -p '<PASS>' -d '<DOMAIN>'",
-    "explanation": "If TCP 445 is open: SMB with the Active cred. [+] confirms a login; (Pwn3d!) indicates local admin. Record both outcomes separately."
+    "explanation": "Only if nxc_plus is unavailable or unclear, and only when this service port is open. If TCP 445 is open: SMB with the Active cred. [+] confirms a login; (Pwn3d!) indicates local admin. Record both outcomes separately."
    },
    {
     "cmd": "nxc winrm $IP -u '<USER>' -p '<PASS>' -d '<DOMAIN>'",
-    "explanation": "If TCP 5985 or 5986 is open: check WinRM with the Active cred. Confirm the actual shell and rights before choosing the foothold card."
+    "explanation": "Only if nxc_plus is unavailable or unclear, and only when this service port is open. If TCP 5985 or 5986 is open: check WinRM with the Active cred. Confirm the actual shell and rights before choosing the foothold card."
    },
    {
     "cmd": "nxc mssql $IP -u '<USER>' -p '<PASS>' -d '<DOMAIN>'",
-    "explanation": "If TCP 1433 is open: check MSSQL. A valid SQL login does not establish command execution; inspect SQL privileges on the MSSQL card."
+    "explanation": "Only if nxc_plus is unavailable or unclear, and only when this service port is open. If TCP 1433 is open: check MSSQL. A valid SQL login does not establish command execution; inspect SQL privileges on the MSSQL card."
    },
    {
     "cmd": "nxc rdp $IP -u '<USER>' -p '<PASS>' -d '<DOMAIN>'",
-    "explanation": "If TCP 3389 is open: check RDP. Confirm a desktop session before recording an interactive foothold."
+    "explanation": "Only if nxc_plus is unavailable or unclear, and only when this service port is open. If TCP 3389 is open: check RDP. Confirm a desktop session before recording an interactive foothold."
    },
    {
     "cmd": "nxc ssh $IP -u '<USER>' -p '<PASS>'",
-    "explanation": "If TCP 22 is open: check SSH. Use the bare username and confirm whether the account needs a domain-qualified form."
-   },
-   {
-    "cmd": "impacket-wmiexec '<DOMAIN>'/'<USER>':'<PASS>'@$IP",
-    "explanation": "If nxc errors or hangs through the tunnel: the same SMB login check with impacket. A prompt means local admin on this host; rpc_s_access_denied means the login is valid without admin rights; STATUS_LOGON_FAILURE means the credential is rejected."
-   },
-   {
-    "cmd": "impacket-psexec '<DOMAIN>'/'<USER>':'<PASS>'@$IP",
-    "explanation": "If wmiexec is blocked (TCP 135 filtered): the same check over 445 only. A SYSTEM prompt means local admin; \"share is not writable\" on every share means a valid login without admin rights."
-   },
-   {
-    "cmd": "impacket-mssqlclient '<DOMAIN>'/'<USER>':'<PASS>'@$IP -windows-auth",
-    "explanation": "If TCP 1433 is open and nxc mssql is unclear: log in with the domain account. A SQL> prompt confirms the login; drop -windows-auth for a SQL login such as sa. Continue on the MSSQL card."
-   },
-   {
-    "cmd": "",
-    "step": true,
-    "explanation": "This check applies to the selected DC or member server. Test credentials on its open services, record the exact result, then open the matching foothold or service card. If no credential works, use 6 Spray & Paths before considering service exploitation.",
-    "links": [
-     [
-      "v3-sa-0",
-      "Standalone Recon"
-     ],
-     [
-      "v3-recon-searchmap",
-      "searchmap card"
-     ]
-    ]
+    "explanation": "Only if nxc_plus is unavailable or unclear, and only when this service port is open. If TCP 22 is open: check SSH. Use the bare username and confirm whether the account needs a domain-qualified form."
    }
   ]
  },
