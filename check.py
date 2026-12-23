@@ -77,7 +77,7 @@ def check_generated(data):
 def check_schema(data):
     issues = []
     STATUSES = {'todo', 'working', 'done', 'done_find', 'done_none', 'na', 'blocked', 'review'}
-    ENVS = {'kali', 'windows', 'linux', 'either'}
+    ENVS = {'kali', 'windows', 'linux', 'either', 'mixed'}
     ids = {i['id'] for i in data}
     for i in data:
         if not i.get('objective'):

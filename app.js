@@ -1583,7 +1583,7 @@ const STATUS_LABELS={todo:'Not started',working:'In progress',done:'Complete',
   done_find:'Complete — findings',done_none:'Complete — no findings',
   na:'Not applicable',blocked:'Blocked',review:'Requires review'};
 const STATUS_ORDER=Object.keys(STATUS_LABELS);
-const ENV_LABELS={kali:'Run on Kali',windows:'Run on Windows host',either:'Kali or Windows'};
+const ENV_LABELS={kali:'Run on Kali',windows:'Run on Windows host',either:'Kali or Windows',mixed:'Windows or Linux'};
 /* Is a task's prerequisite already satisfied by the current lab state? Keeps the
    prerequisite ticks honest instead of decorative. */
 function prereqMet(need,w){
