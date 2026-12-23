@@ -769,11 +769,15 @@ function sub(text,cred,item,opts){
   // DC-specific commands (Kerberoast, AS-REP, BloodHound) must target the DC, not
   // the current member box. Find the machine marked as DC and use its IP.
   const dcMachine=state.workspaces.find(m=>m.role==='dc'&&(m.target||'').trim());
-  const briefingAddress=item?.id==='v3-ade-0'?chk(w,'v4-ad-02-dc').dcBriefing?.address:null;
-  const clockAddress=briefingAddress||dcMachine?.target;
-  const dcIp=item?.id==='v3-ade-0'?(validWorkbookIPv4(clockAddress)?clockAddress:'$DC_IP'):dcMachine?dcMachine.target.trim():(w.role==='dc'?target:'$DC_IP');
-  // $DC_HOST = the DC machine's short name (for /etc/hosts, SPNs, FQDNs)
-  const dcHost=dcMachine?(dcMachine.name||'').trim()||'$DC_HOST':(w.role==='dc'?(hostname||'$DC_HOST'):'$DC_HOST');
+  const isClockCard=item?.id==='v3-ade-0';
+  const recordedDcId=isClockCard?chk(w,'v4-ad-02-dc').dcBriefing?.workspaceId:null;
+  // The briefing is historical evidence. Read the live address from the workspace.
+  const clockDc=w.role==='dc'?w:state.workspaces.find(m=>m.role==='dc'&&m.id===recordedDcId)||dcMachine;
+  const clockAddress=(clockDc?.target||'').trim();
+  const dcIp=isClockCard?(validWorkbookIPv4(clockAddress)?clockAddress:'$DC_IP')
+    :dcMachine?dcMachine.target.trim():(w.role==='dc'?target:'$DC_IP');
+  const hostForDc=isClockCard?clockDc:dcMachine;
+  const dcHost=hostForDc?(hostForDc.name||'').trim()||'$DC_HOST':(w.role==='dc'?(hostname||'$DC_HOST'):'$DC_HOST');
   // $SUBNET derives the /24 from the target IP, so spray commands sweep the
   // network instead of re-hitting the one box you already own.
   const m4=target.match(/^(\d{1,3}\.\d{1,3}\.\d{1,3})\.\d{1,3}$/);
@@ -3302,24 +3306,61 @@ function renderChecklist(){
     }
 
     if(i.id==='v4-ad-02-dc'){
-      const check=chk(w,i.id), prior=check.dcBriefing;
+      const check=chk(w,i.id), prior=check.dcBriefing, observation=check.domainObservation;
       const dc=state.workspaces.find(m=>m.id===prior?.workspaceId)||state.workspaces.find(m=>m.role==='dc');
-      const form=el('form',null,'loot-form'), values={};
-      const feedback=el('p',prior?'Recorded in Task 2 evidence and Workbook: '+prior.hostname+' · '+prior.address+' · '+prior.domain+' · '+prior.source:'','dc-record-status');
-      feedback.setAttribute('role','status');
-      for(const [key,label,initial] of [
-        ['domain','Domain',prior?.domain||w.domain||dc?.domain],['hostname','DC hostname',prior?.hostname||(dc&&lootBoxLabel(dc))],
-        ['address','Assigned DC address',prior?.address||dc?.target],['source','DC source',prior?.source||'Lab briefing']]){
-        const field=el('label',label),input=el('input');
-        input.required=true;input.value=initial||'';values[key]=input;
+      const domainForm=el('form',null,'loot-form');
+      const dcForm=el('form',null,'loot-form');
+      function recordField(form,label,initial,placeholder=''){
+        const field=el('label',label), input=el('input');
+        input.required=true;
+        input.value=initial||'';
+        input.placeholder=placeholder;
         field.append(input);form.append(field);
+        return input;
       }
-      const store=el('button','Save DC to Workbook and evidence');store.type='submit';form.append(store);
-      form.onsubmit=e=>{
+      const domain=recordField(domainForm,'Reported domain',observation?.domain||w.domain||prior?.domain||dc?.domain);
+      const domainSource=recordField(domainForm,'Domain source',observation?.source,'e.g. MS01 WinRM banner');
+      const saveDomain=el('button','Save domain');
+      saveDomain.type='submit';
+      domainForm.append(saveDomain);
+
+      const dcDetails=el('details',null,'credential-observation');
+      const currentAddress=dc?(dc.target||'').trim():prior?.address;
+      const addressChanged=!!(dc&&prior&&currentAddress!==prior.address);
+      const dcName=(dc&&lootBoxLabel(dc))||prior?.hostname;
+      const dcSummary=el('summary',dcName?['Assigned DC',dcName,currentAddress||'No current address'].join(' · ')
+        :'Record assigned DC details (optional)');
+      const hostname=recordField(dcForm,'DC hostname',dcName);
+      const address=recordField(dcForm,'Assigned DC address',currentAddress);
+      const source=recordField(dcForm,'DC source',addressChanged?'':prior?.source,'e.g. lab briefing');
+      const saveDC=el('button','Save DC details');
+      saveDC.type='submit';
+      dcForm.append(saveDC);
+      dcDetails.append(dcSummary);
+      if(addressChanged)dcDetails.append(el('p','Previous evidence: '+prior.address+' · '+prior.source,'muted'));
+      dcDetails.append(dcForm);
+      const feedback=el('p',observation?'Recorded domain: '+observation.domain+' · '+observation.source:'','dc-record-status');
+      feedback.setAttribute('role','status');
+
+      function saveRecord(record,line){
+        const latest=chk(w,i.id), lines=(latest.note||'').split('\n');
+        putChk(w,i.id,{...latest,...record,note:lines.includes(line)?latest.note:[latest.note,line].filter(Boolean).join('\n')});
+        save();fields();
+      }
+      domainForm.onsubmit=e=>{
         e.preventDefault();
-        const v=Object.fromEntries(Object.entries(values).map(([k,input])=>[k,input.value.trim()]));
-        if(Object.values(v).some(value=>!value)){feedback.textContent='Complete all four fields.';return}
-        if(!validWorkbookIPv4(v.address)){feedback.textContent='Enter the assigned IPv4 address.';values.address.focus();return}
+        const value=domain.value.trim().toLowerCase(), from=domainSource.value.trim();
+        if(!value||!from){feedback.textContent='Enter the reported domain and its source.';return}
+        w.domain=value;
+        saveRecord({domainObservation:{domain:value,source:from}},'Domain: '+value+' · '+from);
+      };
+      dcForm.onsubmit=e=>{
+        e.preventDefault();
+        const v={hostname:hostname.value.trim(),address:address.value.trim(),source:source.value.trim(),
+          domain:(observation?.domain||w.domain||prior?.domain||'').trim().toLowerCase()};
+        if(!v.domain){feedback.textContent='Save the reported domain first.';domain.focus();return}
+        if(!v.hostname||!v.source){feedback.textContent='Enter the assigned DC hostname and its source.';return}
+        if(!validWorkbookIPv4(v.address)){feedback.textContent='Enter the assigned IPv4 address.';address.focus();return}
         const named=state.workspaces.filter(m=>lootBoxLabel(m).toLowerCase()===v.hostname.toLowerCase());
         const addressed=state.workspaces.filter(m=>m.target===v.address||m.ifaces?.some(f=>f.ip===v.address));
         const matches=[...new Set([...named,...addressed])];
@@ -3329,14 +3370,45 @@ function renderChecklist(){
         const target=matches[0]||fresh(v.hostname);
         if(!matches.length){target.attacker=w.attacker||'';state.workspaces.push(target)}
         if(!target.target){ensureMachineFields(target);target.ifaces.find(f=>f.primary).ip=v.address;target.target=v.address}
-        target.role='dc';target.domain=v.domain.toLowerCase();
+        target.role='dc';target.domain=v.domain;
         const line='Domain: '+v.domain+'. DC: '+v.hostname+' ('+v.address+'). DC source: '+v.source+'.';
-        const latest=chk(w,i.id),lines=(latest.note||'').split('\n');
-        putChk(w,i.id,{...latest,dcBriefing:{...v,workspaceId:target.id},note:lines.includes(line)?latest.note:[latest.note,line].filter(Boolean).join('\n')});
-        state.active=state.workspaces.indexOf(target);
-        save();fields();notify('Saved DC evidence. Current workspace: '+target.name+' · '+target.target+' · '+target.domain);
+        saveRecord({dcBriefing:{...v,workspaceId:target.id}},line);
       };
-      body.append(form,feedback);
+      const bannerBox=el('details',null,'credential-observation');
+      bannerBox.append(el('summary','Fill from a NetExec banner'));
+      const bannerForm=el('form',null,'loot-form');
+      const bannerLabel=el('label','Paste the banner line with (name:…) and (domain:…)');
+      const banner=el('textarea');
+      banner.rows=2;banner.required=true;
+      bannerLabel.append(banner);
+      const importBanner=el('button','Fill domain fields');
+      importBanner.type='submit';
+      bannerForm.append(bannerLabel,importBanner);
+      bannerForm.onsubmit=e=>{
+        e.preventDefault();
+        const rows=banner.value.replace(/\x1b\[[0-?]*[ -/]*[@-~]/g,'').split(/\r?\n/);
+        banner.value='';
+        const matches=[];
+        for(const row of rows){
+          const service=row.match(/^\s*(\w+)\s+\S+\s+\d+\s+\S+\s+\[\*\]/);
+          const host=row.match(/\(name:\s*([a-z0-9_.-]+)\s*\)/i);
+          const reported=row.match(/\(domain:\s*([a-z0-9_.-]+)\s*\)/i);
+          if(service&&host&&reported)matches.push({
+            domain:reported[1].toLowerCase(), source:host[1]+' '+service[1].toUpperCase()+' banner'
+          });
+        }
+        if(!matches.length||new Set(matches.map(m=>m.domain)).size>1){
+          feedback.textContent=matches.length?'The pasted banners report different domains. Paste one banner to identify its source.'
+            :'No domain banner found. Paste the [*] line with the name and domain fields.';
+          return;
+        }
+        domain.value=matches[0].domain;
+        domainSource.value=matches[0].source;
+        feedback.textContent='Domain and source filled. Review them and select Save domain.';
+        domain.focus();
+      };
+      bannerBox.append(bannerForm);
+      body.append(bannerBox,domainForm,dcDetails,feedback);
     }
     let loginEvidenceForm=null;
     const loginCard=i.id==='v3-ad-0';
@@ -3348,16 +3420,38 @@ function renderChecklist(){
       const form=el('form',null,'loot-form');
 
       const context=el('select'),hint=el('p',null,'muted');
-      const hints=new Map([
-        ['Domain account','Record the domain and the host and service that reported this outcome.'],
-        ['Local account','Record the computer that owns the account alongside its username.'],
-        ['NT hash','Record the account and source. Keep the hash value out of the observation.'],
-        ['Service account','Record the account name and source. Record observed permissions separately.'],
-        ['Machine account','Record the computer account name and its domain.'],
-        ['AutoLogon entry','Distinguish a configured username from a recovered secret.']
-      ]);
-      const placeholder=el('option','Choose context');placeholder.value='';context.append(placeholder);
-      for(const label of hints.keys())context.append(el('option',label));
+      const contextGroups=[
+        ['Account identity', [
+          ['Domain account','Domain account','Record the domain and account name. Record login outcomes against the host and service that reported them.'],
+          ['Local account','Local account','Record the computer that owns the account alongside its username.'],
+          ['Service account','Service account','Record the account name and where you observed it. Record permissions separately.'],
+          ['Machine account','Computer account','Record the computer account name and its domain.'],
+        ]],
+        ['Hash or cached logon', [
+          ['Domain account NT hash','Domain account NT hash','Record the domain account and the source host separately. Finding the hash leaves access unverified.'],
+          ['Local account NT hash','Local account NT hash','Record the computer that owns the local account and where the hash was found. Finding the hash leaves access unverified.'],
+          ['NT hash','NT hash · account scope unknown','Record the source. Leave account scope unverified until the evidence identifies it as local or domain.'],
+          ['DCC2 cached logon','Cached domain logon · DCC2 / MSCache v2','Record this as a cached logon entry. Keep it separate from an NT hash or a confirmed login.'],
+        ]],
+        ['Sign-in configuration', [
+          ['AutoLogon entry','AutoLogon entry','Record which host reported the entry. A configured username and a recovered password are separate observations.'],
+        ]],
+      ];
+      const hints=new Map();
+      const placeholder=el('option','Choose what you found');
+      placeholder.value='';
+      context.append(placeholder);
+      for(const [label,choices] of contextGroups){
+        const group=el('optgroup');
+        group.label=label;
+        for(const [value,name,description] of choices){
+          const option=el('option',name);
+          option.value=value;
+          group.append(option);
+          hints.set(value,description);
+        }
+        context.append(group);
+      }
       hint.setAttribute('role','status');
       context.value=chk(w,i.id).evidenceContext||'';
       hint.textContent=hints.get(context.value)||'';
@@ -3373,12 +3467,23 @@ function renderChecklist(){
         option.value=String(index);host.append(option);
       });
       host.value=String(state.active);
-      service.required=true;service.placeholder='Service observed';
-      for(const label of ['Accepted','Rejected','Account disabled','No response']){
-        const option=el('option',label);result.append(option);
+      service.required=true;
+      service.placeholder='e.g. WinRM or a file share';
+      const chooseAccess=el('option','What did it unlock?');
+      chooseAccess.value='';
+      result.append(chooseAccess);
+      for(const [label,options] of [
+        ['Access observed',['Login accepted','Resource access confirmed','Session opened','Admin rights confirmed']],
+        ['Access unconfirmed',['Access unverified','Access rejected','Account disabled','No response']],
+      ]){
+        const group=el('optgroup');
+        group.label=label;
+        for(const option of options)group.append(el('option',option));
+        result.append(group);
       }
-      result.prepend(el('option','Choose result'));result.options[0].value='';result.value='';result.required=true;
-      for(const [label,control] of [['Evidence context',context],['Observed host',host],['Service',service],['Result',result]]){
+      result.required=true;
+      result.onchange=()=>{service.required=result.value!=='Access unverified'};
+      for(const [label,control] of [['What did you find?',context],['Observed host',host],['Service or resource',service],['Observed access',result]]){
         const field=el('label',label);control.setAttribute('aria-label',label);field.append(control);form.append(field);
       }
       const record=el('button','Save result');record.type='submit';form.append(record);
@@ -3388,7 +3493,7 @@ function renderChecklist(){
       form.onsubmit=e=>{
         e.preventDefault();
         const machine=state.workspaces[Number(host.value)], observedService=service.value.trim();
-        if(!machine||!observedService)return;
+        if(!machine||!result.value||(!observedService&&service.required))return;
         const observation=[machine.name,machine.target,observedService,result.value,context.value].filter(Boolean).join(' · ');
         const check=chk(w,i.id), lines=(check.note||'').split('\n');
         putChk(w,i.id,{...check,lastLoginObservation:observation,
@@ -4014,40 +4119,40 @@ function renderChecklist(){
     const leadsSrc=(!i.leads&&i.leadsFrom)?data.find(x=>x.id===i.leadsFrom):null;
     const leads=Array.isArray(i.leads)&&i.leads.length?i.leads:((leadsSrc&&leadsSrc.leads)||[]);
     if(leads.length){
-      const tbl=el('table',null,'leads-table');
-      const hr=el('tr');hr.append(el('th','If you see'),el('th','Then'),el('th',''));tbl.append(hr);
+      const list=el('ul',null,'leads-table');
+      list.setAttribute('role','list');
       for(const L of leads){
-        const tr=el('tr',null,'leads-row');
-        if(L.group)tr.dataset.group=L.group;
-        tr.append(el('td',L.see,'leads-see'),el('td',L.then,'leads-then'));
-        const td=el('td',null,'leads-go');
+        const item=el('li',null,'leads-row');
+        if(L.group)item.dataset.group=L.group;
+        item.append(el('h4',L.see,'leads-see'),el('p',L.then,'leads-then'));
         const tgt=L.next?data.find(x=>x.id===L.next):null;
         if(tgt){
-          const b=el('button',tgt.title.replace(/\s*\([^)]*\)\s*$/,'')+' →','leads-btn');
-          b.title='Go to: '+tgt.title;b.onclick=()=>gotoTaskById(tgt.id);td.append(b);
+          const link=el('button',tgt.title.replace(/\s*\([^)]*\)\s*$/,'')+' →','leads-btn');
+          link.type='button';link.title='Go to: '+tgt.title;link.onclick=()=>gotoTaskById(tgt.id);
+          const related=el('div',null,'leads-go');
+          related.append(link);item.append(related);
         }
-        tr.append(td);tbl.append(tr);
-        // cmd: the one command that proves the row is real, on its own
-        // full-width line under the row and filled like any other command
         if(L.cmd){
-          tr.classList.add('has-cmd');
-          const cr=el('tr',null,'leads-cmd-row');if(L.group)cr.dataset.group=L.group;
-          const ctd=el('td');ctd.colSpan=3;
-          const row=el('div',null,'leads-cmd');
-          const code=el('code',null,'cmd-code');code.append(highlightCmd(sub(L.cmd,undefined,i)));
-          const cp=el('button','Copy','copy-btn');cp.type='button';cp.onclick=()=>copyCmd(L.cmd,cp,undefined,i);
-          row.append(code,cp);ctd.append(row);cr.append(ctd);tbl.append(cr);
+          const code=el('code',null,'cmd-code');
+          code.append(highlightCmd(sub(L.cmd,undefined,i)));
+          const copy=el('button','Copy','copy-btn');
+          copy.type='button';copy.onclick=()=>copyCmd(L.cmd,copy,undefined,i);
+          const command=el('div',null,'leads-cmd');
+          command.append(code,copy);
+          const detail=el('div',null,'leads-cmd-row');
+          detail.append(command);item.append(detail);
         }
+        list.append(item);
       }
       /* A long table carries a group per row ("Admin on a host", "User
          shell" ...): pills above it show one group at a time. The pick is
          kept per card. */
       const groups=[...new Set(leads.map(L=>L.group).filter(Boolean))];
-      let leadsNode=tbl;
+      let leadsNode=list;
       if(leadsSrc){
         const src=el('button','Source: '+leadsSrc.title+' →','leads-btn leads-src');
         src.type='button';src.onclick=()=>gotoTaskById(leadsSrc.id);
-        leadsNode=el('div');leadsNode.append(tbl,src);
+        leadsNode=el('div');leadsNode.append(list,src);
       }
       if(groups.length>1){
         const key='oscp-atlas-leadgroup-'+i.id;
@@ -4057,7 +4162,7 @@ function renderChecklist(){
         bar.append(el('strong','I have','pb-host-label'));
         const paint=()=>{
           for(const b of bar.querySelectorAll('button')){const on=b.dataset.group===picked;b.classList.toggle('is-current',on);b.setAttribute('aria-pressed',String(on))}
-          for(const tr of tbl.querySelectorAll('.leads-row,.leads-cmd-row'))tr.hidden=!!picked&&tr.dataset.group!==picked;
+          for(const item of list.children)item.hidden=!!picked&&item.dataset.group!==picked;
         };
         for(const g of ['',...groups]){
           const b=el('button',g||'All','pb-btn leads-group-pill');b.type='button';b.dataset.group=g;

@@ -2472,26 +2472,53 @@ div.loot-spray-head::before{content:none}
 .loot-via-x:hover{opacity:1}
 .loot-via-add{font-size:var(--fs-xs);padding:0 var(--s1);margin:0;height:1.4em;width:auto;min-width:0;max-width:7.5em;background:var(--s-2);border:1px dashed var(--line);color:var(--muted);border-radius:var(--r-sm)}
 
-/* If-you-see routing table on orientation cards */
-.leads-table{width:100%;border-collapse:collapse;font-size:var(--fs-sm);margin:var(--s2) 0}
-.leads-table th{text-align:left;font-family:var(--font-mono);font-size:var(--fs-xs);letter-spacing:.08em;text-transform:uppercase;color:var(--tx-3);padding:var(--s1) var(--s2);border-bottom:1px solid var(--line)}
-.leads-table td{padding:var(--s2);border-bottom:1px solid var(--line);vertical-align:top}
-.leads-see{font-family:var(--font-mono);color:var(--brand);white-space:pre-wrap;width:32%}
-.leads-go{width:24%}
-.leads-btn{font-size:var(--fs-xs);padding:var(--s1) var(--s2);background:var(--s-2);border:1px solid var(--line-strong);color:var(--tx-1);border-radius:var(--r-sm);cursor:pointer}
-.leads-btn:hover{border-color:var(--brand);color:var(--brand)}
-.leads-groups{display:flex;flex-wrap:wrap;align-items:center;gap:var(--s2);margin:var(--s2) 0}
-.leads-group-pill.is-current{border-color:var(--warn);background:var(--warn-bg);color:var(--tx-1)}
+/* Shared observation cards keep each heading, explanation and detail together. */
+.leads-table{
+  display:grid;gap:var(--s5);list-style:none;padding:0;margin:var(--s3) 0 var(--s5);
+}
+.leads-row{
+  min-width:0;border:1px solid var(--line);border-inline-start:4px solid var(--cat,var(--line-strong));
+  border-radius:var(--r-md);background:var(--s-2);padding:var(--s5) var(--s6);
+}
 .leads-row[hidden]{display:none}
+.leads-see{
+  font:700 var(--fs-lg)/var(--lh-snug) var(--font-ui);color:var(--tx-1);
+  white-space:pre-wrap;overflow-wrap:anywhere;margin:0;
+}
+.leads-then{
+  max-width:90ch;font-size:var(--fs-md);line-height:var(--lh-base);
+  white-space:pre-wrap;overflow-wrap:anywhere;margin:var(--s2) 0 0;
+}
+.leads-go,.leads-cmd-row{margin-top:var(--s4)}
+.leads-btn{
+  max-width:100%;padding:var(--s2) var(--s3);font-size:var(--fs-sm);line-height:1.4;
+  border:1px solid var(--line-strong);border-radius:var(--r-sm);background:var(--s-1);
+  color:var(--tx-1);white-space:normal;overflow-wrap:anywhere;text-align:left;cursor:pointer;
+}
+.leads-btn:hover{border-color:var(--cat,var(--brand));color:var(--cat,var(--brand))}
+.leads-groups{display:flex;flex-wrap:wrap;align-items:center;gap:var(--s2);margin:var(--s3) 0 var(--s5)}
+.leads-group-pill{
+  min-height:38px;max-width:100%;padding:var(--s2) var(--s3);
+  font-size:var(--fs-sm);white-space:normal;text-align:left;
+}
+.leads-group-pill.is-current{
+  border-color:var(--cat,var(--brand));
+  background:color-mix(in srgb,var(--cat,var(--brand)) 16%,var(--s-2));
+  color:var(--tx-1);font-weight:700;
+}
 .leads-src{margin:var(--s2) 0}
-.leads-btn{white-space:normal;text-align:left}
-.leads-row.has-cmd td{border-bottom:none;padding-bottom:var(--s1)}
-.leads-cmd-row[hidden]{display:none}
-.leads-cmd-row td{padding-top:0}
-.leads-cmd{display:flex;align-items:flex-start;gap:var(--s2)}
-.leads-cmd .cmd-code{flex:1 1 auto;min-width:0;display:block;font-family:var(--font-mono);font-size:var(--fs-xs);
-  padding:var(--s2) var(--s3);border-radius:var(--r-sm);white-space:pre-wrap;overflow-wrap:anywhere}
+.leads-cmd{display:flex;align-items:start;gap:var(--s3)}
+.leads-cmd .cmd-code{
+  flex:1 1 auto;min-width:0;display:block;text-align:left;
+  font-family:var(--font-mono);font-size:var(--fs-sm);line-height:var(--lh-base);
+  padding:var(--s3) var(--s4);border-radius:var(--r-sm);white-space:pre-wrap;overflow-wrap:anywhere;
+}
 .leads-cmd .copy-btn{flex:0 0 auto}
+@media(max-width:600px){
+  .leads-row{padding:var(--s4)}
+  .leads-cmd{flex-direction:column;align-items:stretch}
+  .leads-cmd .copy-btn{align-self:flex-end}
+}
 
 /* Compact drag chip — follows the cursor instead of a full-card ghost */
 .drag-ghost{position:fixed;top:-500px;left:-500px;z-index:9999;pointer-events:none;
@@ -2515,6 +2542,20 @@ div.loot-spray-head::before{content:none}
 .wf-section{margin:var(--s5) 0 var(--s2);padding-bottom:var(--s1);border-bottom:1px solid var(--line);
   font-family:var(--font-mono);font-size:var(--fs-xs);font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:var(--cat,var(--brand))}
 .cmd-list>.wf-section:first-of-type{margin-top:var(--s2)}
+.task-card[data-id^="v10-ref-credtrail"] .wf-section{
+  padding:var(--s3) var(--s4);
+  border:1px solid color-mix(in srgb,var(--cat,var(--c-ref)) 35%,var(--line));
+  border-inline-start:4px solid var(--cat,var(--c-ref));
+  border-radius:var(--r-sm);
+  background:color-mix(in srgb,var(--cat,var(--c-ref)) 12%,var(--s-2));
+  color:var(--tx-1);
+  font-family:var(--font-ui);
+  font-size:var(--fs-base);
+  font-weight:700;
+  line-height:1.4;
+  letter-spacing:.02em;
+  overflow-wrap:anywhere;
+}
 .cmd-block{position:relative}
 .step-no{position:absolute;left:-.2rem;top:.1rem;min-width:1.6em;height:1.6em;display:inline-flex;align-items:center;justify-content:center;
   border-radius:50%;background:var(--cat,var(--brand));color:var(--on-accent);font-family:var(--font-mono);font-size:var(--fs-xs);font-weight:700;z-index:1}

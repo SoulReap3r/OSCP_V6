@@ -20518,69 +20518,39 @@
   ],
   "kind": "check",
   "priority": 1,
-  "seeAlso": null
+  "seeAlso": null,
+  "note": "A completed service inventory and an observed login are separate records. If the question is whether the reported WinRM login worked, the existing output supplies that evidence. Record other services only when observed."
  },
  {
   "id": "v4-ad-02-dc",
   "phase": "AD Set: 1 Breach",
   "step": 2,
   "env": "kali",
-  "title": "Record the domain name and DC",
-  "objective": "Record the domain name, the domain controller’s hostname and its assigned IP. Include the source of each fact.",
-  "description": "If the briefing identifies the DC, copy its hostname and address into the workbook and mark its role as AD · DC. A domain name reported by a member server can complete the record.",
-  "prereqs": [
-   {
-    "text": "At least one assigned target IP entered in the workbook",
-    "need": "target"
-   }
-  ],
-  "commands": [
-   {
-    "cmd": "nxc smb $ALL_IPS",
-    "explanation": "If the domain name is missing, the domain field in a member server’s banner can supply it. The name field identifies the responding host."
-   }
-  ],
-  "expected": "Example evidence from OSCP B: Domain: oscp.exam (MS01 banner). DC: DC01, 10.10.178.146 (lab briefing).",
-  "interpretation": "Use the values from your own assignment. A briefing identifies the assigned DC. Record reachability separately only if you observed it.",
+  "title": "Record the reported domain and optional DC details",
+  "objective": "Record the domain and the source that reported it.",
+  "description": "Use the domain already shown in the briefing or a responding host’s banner. Record the assigned DC separately when you have its hostname and address.",
+  "prereqs": [],
+  "commands": [],
+  "expected": "A domain and its source, for example oscp.exam from the MS01 WinRM banner.",
+  "interpretation": "The member banner identifies the responding member and reported domain. DC identity can come from the briefing. Reachability is a separate observation.",
   "decision": [
    {
     "set": "done_find",
-    "when": "Domain, DC hostname and assigned IP recorded with their sources. A DC identified in the briefing counts even if it has not answered. Record them, then continue.",
-    "next": "v3-ade-0"
+    "when": "Reported domain and source recorded. Add the DC details when the briefing supplies them."
    },
    {
     "set": "review",
-    "when": "Only part of the record is known. Save what you have and note the missing field."
-   },
-   {
-    "set": "blocked",
-    "when": "No source is available for the missing information. Record which source you still need."
-   },
-   {
-    "set": "done_none",
-    "when": "The available sources yielded no domain or DC information. Record the sources checked."
+    "when": "The domain or its source is still unknown. Record what you have."
    }
   ],
-  "alternatives": [
-   {
-    "cmd": "nmap -p389 --script ldap-rootdse $IP",
-    "explanation": "RootDSE leaks the naming context (base DN) without credentials"
-   },
-   {
-    "cmd": "ldapsearch -x -H ldap://$IP -s base -b \"\" namingContexts defaultNamingContext",
-    "explanation": "Anonymous RootDSE read — returns DC=corp,DC=local style base DN"
-   },
-   {
-    "cmd": "nxc smb $IP -u user -p 'password' -d domain.local",
-    "explanation": "If the null probe is refused, an authenticated probe returns the same banner"
-   }
-  ],
+  "alternatives": [],
   "tools": [],
   "links": [],
   "scope": "domain",
   "kind": "check",
   "priority": 2,
-  "seeAlso": null
+  "seeAlso": null,
+  "evidenceOnly": true
  },
  {
   "id": "v3-ade-0",
@@ -20689,7 +20659,7 @@
   "priority": 3,
   "seeAlso": null,
   "evidenceOnly": true,
-  "note": "Record the time source, time and observed outcome in Evidence.",
+  "note": "Record the time source, time and observed outcome in Evidence. A DC address from the briefing does not establish reachability. An unanswered check leaves the result unverified.",
   "conditional": {
    "when": "you need to check local clock status or document synchronization with the assigned DC."
   }
@@ -20802,7 +20772,7 @@
   "priority": 4,
   "seeAlso": null,
   "evidenceOnly": true,
-  "note": "If a member server accepted the account, record the account scope, host and service and mark this card complete. Track administrative rights and DC authentication separately. If the service reports STATUS_ACCOUNT_DISABLED, record that status and stop retrying the account.",
+  "note": "Record an existing successful login against the host and service that reported it. An MS01 WinRM result leaves DC authentication unverified. Record administrative rights separately. If the service reports STATUS_ACCOUNT_DISABLED, record the status and stop retrying the account.",
   "leadsFrom": "v10-ref-credtrail-start"
  },
  {
@@ -20888,7 +20858,8 @@
     "why": "where (Pwn3d!) leads — dump every credential the owned host stores"
    }
   ],
-  "priority": 5
+  "priority": 5,
+  "note": "The target list can include hosts with no confirmed route. A timeout or missing response leaves authentication unverified. Keep it separate from an explicit rejection or a recorded login."
  },
  {
   "id": "v4-ad-foothold",
@@ -21013,7 +20984,8 @@
    "evil-winrm",
    "impacket-psexec"
   ],
-  "step": 6
+  "step": 6,
+  "note": "Record the responding host and service separately from a confirmed interactive session. Capture the session identity only once you have observed it."
  },
  {
   "id": "v3-ade-1",
@@ -21115,7 +21087,8 @@
   "scope": "domain",
   "kind": "check",
   "priority": 8,
-  "seeAlso": null
+  "seeAlso": null,
+  "note": "This card is conditional. A DC listed in the workbook may still be unreachable. Record a route or service timeout separately from an explicit access denial."
  },
  {
   "id": "v3-sa-postwin",
