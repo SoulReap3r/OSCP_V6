@@ -1,7 +1,7 @@
 'use strict';
 const $=id=>document.getElementById(id), KEY='oscp-atlas-v2';
 let data=[],phase='All',page='checklist',state={version:2,active:0,workspaces:[fresh('Practice lab')],loot:{creds:[],flags:[]}};
-function fresh(name){return {id:Array.from(crypto.getRandomValues(new Uint32Array(4))).join('-'),name,target:'',attacker:'',domain:'',scope:'',checks:{},entries:[],legacy:{},
+function fresh(name){return {id:Array.from(crypto.getRandomValues(new Uint32Array(4))).join('-'),name,target:'',attacker:'',callbackIp:'',domain:'',scope:'',checks:{},entries:[],legacy:{},
   role:'standalone',os:'unknown',owned:{user:false,root:false},ports:[],subnets:[]}}
 
 /* Fields added after v2 shipped — backfilled defensively so old saves keep working */
@@ -761,6 +761,7 @@ function sub(text,cred,item,opts){
   if(sp)text=sprayListSub(text,sp);
   const target=(w.target||'').trim()||'$IP';
   const attacker=(w.attacker||'').trim()||'ATTACKER_IP';
+  const callbackIp=opts?.callback?(w.callbackIp||'').trim()||attacker:attacker;
   const domain=(w.domain||'').trim().replace(/^['"]+|['"]+$/g,'')||'domain.local';
   const hostname=(w.name||'').trim()||'$HOSTNAME';
   // Ports you ticked as open feed straight into <PORTS> placeholders
@@ -817,7 +818,7 @@ function sub(text,cred,item,opts){
     .replace(/\$ALL_IPS_CSV\b/g,allIpsCsv)
     .replace(/\$ALL_IPS\b/g,allIpsStr)
     .replace(/\$IP\b/g,target)
-    .replace(/ATTACKER_IP/g,attacker)
+    .replace(/ATTACKER_IP/g,callbackIp)
     .replace(/\$HOSTNAME\b/g,hostname)
     .replace(/domain\.local/g,domain)
     // BloodHound/Cypher name the domain in upper case ('DOMAIN ADMINS@DOMAIN.LOCAL').
@@ -832,7 +833,7 @@ function sub(text,cred,item,opts){
   const has=v=>v&&!/^\$|^ATTACKER_IP$|^domain\.local$/.test(v);
   const ang=(names,val)=>{if(has(val))out=out.replace(new RegExp('<(?:'+names+')>','g'),()=>val)};
   ang('IP|TARGET|TARGET_IP|RHOST',target);
-  ang('LHOST|ATTACKER_IP|KALI_IP|MY_IP',attacker);
+  ang('LHOST|ATTACKER_IP|KALI_IP|MY_IP',callbackIp);
   ang('DOMAIN|DOMAIN_NAME',domain);
   ang('DC_IP',dcIp);
   ang('DC_HOST|DC',dcHost);
@@ -1941,6 +1942,7 @@ function fields(){
   if(ws){ws.replaceChildren(...state.workspaces.map((x,i)=>{const o=el('option',x.name);o.value=i;return o}));ws.value=state.active}
   const t=$('target');if(t)t.value=w.target||'';
   const a=$('attacker');if(a)a.value=w.attacker||'';
+  const callback=$('callback-ip');if(callback)callback.value=w.callbackIp||'';
   const d=$('domain');
   if(d){
     let domVal=w.domain||'';
@@ -3689,7 +3691,7 @@ function renderChecklist(){
       const fireCred=cred===undefined?activeCred():cred;
       const commandCred=cmd.singlePassword&&
         (credKind(fireCred)!=='password'||activeCredKind()!=='password')?null:cred;
-      const resolve=()=>sub(cmd.cmd,commandCred,i,cmd.singlePassword?{noSpray:true}:undefined);
+      const resolve=()=>sub(cmd.cmd,commandCred,i,{noSpray:!!cmd.singlePassword,callback:!!cmd.callback});
       const resolved=resolve();
       const cmdBlock=el('div',null,'cmd-block'
         +(((chk(w,i.id).res||{})[ci]==='good')?' res-good':(((chk(w,i.id).res||{})[ci]==='bad')?' res-bad':''))
@@ -3927,6 +3929,9 @@ function renderChecklist(){
       if(cmd.client==='ligolo'){cmdBlock.classList.add('cmd-ligolo');cmdBlock.append(el('div','LIGOLO PROXY','kali-badge ligolo-badge'))}
       cmdBlock.append(cmdRow);
       if(cmd.callout)cmdBlock.append(el('div',cmd.callout,'cmd-callout'));
+      if(cmd.callback&&!(w.callbackIp||'').trim()&&allCmds0.some(step=>step.client==='ligolo')){
+        cmdBlock.append(el('div','For a Ligolo callback, set Callback IP in the workspace bar before copying this command. It currently uses Attacker IP.','cmd-callout'));
+      }
       /* 2026-12-16: needs:'admin' - the line runs commands through SMB/WMI and
          only works where the cred is local admin (Pwn3d!). Greyed with a note
          while the Active cred is known to have a plain login on this box. */
@@ -7810,6 +7815,7 @@ $('attacker').oninput=()=>{
   current().attacker=nv;
   save();renderAll();
 };
+$('callback-ip').oninput=()=>{current().callbackIp=$('callback-ip').value;save();renderAll()};
 // Target IP is the primary interface's address — write through so
 // ensureMachineFields (which reads target back FROM the primary iface) can't
 // clobber what you just typed.
