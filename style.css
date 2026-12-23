@@ -2585,6 +2585,9 @@ div.loot-spray-head::before{content:none}
   padding:0 var(--s2);margin:0 0 var(--s1);border-radius:var(--r-sm);background:var(--cat-deep,var(--cat));color:#fff}
 /* dark mode: the bright accent with the theme's dark on-accent text, like the active tab chip */
 html.dark .kali-badge{background:var(--cat);color:var(--on-accent)}
+.cmd-block.cmd-ligolo{border-left:3px solid #8658c7;background:rgba(134,88,199,.12);padding-left:var(--s2)}
+.ligolo-badge{background:#7042ac;color:#fff}
+html.dark .ligolo-badge{background:#b48af0;color:#180d29}
 .cmd-callout{margin-top:var(--s1);padding:var(--s1) var(--s2);border-left:3px solid var(--warn);background:var(--warn-bg);
   color:var(--tx-1,inherit);font-size:var(--fs-sm);font-weight:600}
 .access-warn{color:var(--warn)}

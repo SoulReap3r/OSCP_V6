@@ -3924,6 +3924,7 @@ function renderChecklist(){
       }
       /* Mark Kali commands on cards that also contain target-side prompts. */
       if(cmd.env==='kali'&&hasOtherEnvironment){cmdBlock.classList.add('cmd-kali');cmdBlock.append(el('div','RUN ON KALI','kali-badge'))}
+      if(cmd.client==='ligolo'){cmdBlock.classList.add('cmd-ligolo');cmdBlock.append(el('div','LIGOLO PROXY','kali-badge ligolo-badge'))}
       cmdBlock.append(cmdRow);
       if(cmd.callout)cmdBlock.append(el('div',cmd.callout,'cmd-callout'));
       /* 2026-12-16: needs:'admin' - the line runs commands through SMB/WMI and
