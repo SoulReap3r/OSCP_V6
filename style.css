@@ -2989,3 +2989,58 @@ html.dark #page-loot{--pwn-text:#d3aaff;--pwn-bg:#30223f}
 .loot-wins :is(th,td){padding:10px 16px;vertical-align:middle}
 .loot-win-results{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px}
 .loot-win-results>span,.loot-win-user{max-width:100%;white-space:normal;overflow-wrap:anywhere}
+
+/* Keep the Loot vault at the same reading scale as the notebook cards. */
+#loot-body{font-size:var(--fs-base)}
+#loot-body>.loot-section,#loot-body .loot-list>.loot-cat{
+  margin:0 0 var(--s4);border:1px solid var(--line);border-radius:var(--r-md);
+  background:var(--s-1);overflow:hidden}
+#loot-body .loot-list>.loot-cat{border-left-width:3px}
+#loot-body .loot-list>.loot-cat-wins,#loot-body .loot-list>.loot-cat-domain{border-left-color:var(--c-ad)}
+#loot-body .loot-list>.loot-cat-local{border-left-color:var(--c-standalone)}
+#loot-body .loot-list>.loot-cat-crack{border-left-color:var(--warn)}
+#loot-body .loot-list>.loot-cat-unres{border-left-color:var(--stop)}
+#loot-body .loot-list>.loot-cat-bulk{border-left-color:var(--c-ref)}
+#loot-body .loot-section>.page-section-head{
+  padding:var(--s3) var(--s4);font-family:var(--font-ui);font-size:var(--fs-md);
+  font-weight:700;line-height:var(--lh-snug);letter-spacing:0;text-transform:none;color:var(--tx-1)}
+#loot-body>.loot-section>.page-section-head{background:var(--s-2)}
+#loot-body>.loot-section>.loot-form,#loot-body>.loot-import>:not(summary){margin:var(--s4)}
+#loot-body>.loot-import>.loot-dump-ta{width:calc(100% - 2 * var(--s4))}
+#loot-body .loot-form{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:var(--s3);align-items:end}
+#loot-body .loot-form label{min-width:0;font-family:var(--font-ui);font-size:var(--fs-sm);
+  letter-spacing:0;text-transform:none;color:var(--tx-2)}
+#loot-body .loot-form label:nth-child(2){grid-column:span 2}
+#loot-body .loot-form>button{min-height:38px}
+#loot-body .loot-filter{padding:var(--s3);border:1px solid var(--line);border-radius:var(--r-md);background:var(--s-1)}
+#loot-body .loot-filter :is(select,input,.loot-view-btn){min-height:34px;font-size:var(--fs-sm);padding:var(--s2) var(--s3)}
+#loot-body .loot-filter .loot-f-q{flex-basis:20em}
+#loot-body .loot-table{font-size:var(--fs-base)}
+#loot-body .loot-table th{font-family:var(--font-ui);font-size:var(--fs-sm);font-weight:600;
+  letter-spacing:0;text-transform:none;color:var(--tx-2);background:var(--s-2)}
+#loot-body .loot-table td{background:var(--s-1)}
+#loot-body .loot-cred-table tr.cred-active td{background:color-mix(in srgb,var(--brand) 10%,var(--s-1))}
+#loot-body .loot-table tbody tr:hover td{background:var(--s-2)}
+#loot-body .loot-user{font-family:var(--font-ui)}
+#loot-body .loot-user-name{font-size:var(--fs-base);font-weight:700}
+#loot-body .loot-user-tag{font-size:var(--fs-sm);line-height:var(--lh-snug)}
+#loot-body .loot-scope-sel,#loot-body .loot-probe-add,#loot-body .loot-via-add{font-size:var(--fs-sm)}
+#loot-body .loot-kind,#loot-body .loot-tag,#loot-body .loot-more{font-size:var(--fs-xs)}
+#loot-body .loot-more{min-height:24px;padding:2px var(--s2)}
+#loot-body .loot-win-user{font-family:var(--font-ui);font-size:var(--fs-base);text-decoration:none}
+#loot-body .loot-win-user:hover{text-decoration:underline}
+#loot-body .loot-win-results{gap:var(--s2)}
+#loot-body .loot-wins-note{margin:0;padding:var(--s2) var(--s4);font-size:var(--fs-sm);color:var(--tx-2)}
+#loot-body .loot-acts :is(button,.loot-paths-btn){min-width:28px;min-height:28px;padding:3px 6px}
+#loot-body .loot-dump-ta{font-size:var(--fs-sm)}
+@media(max-width:1100px){
+  #loot-body .loot-form{grid-template-columns:repeat(2,minmax(0,1fr))}
+  #loot-body .loot-form label:nth-child(2){grid-column:auto}
+  #loot-body .loot-form>button{grid-column:span 2}
+}
+@media(max-width:600px){
+  #loot-body .loot-form{grid-template-columns:minmax(0,1fr)}
+  #loot-body .loot-form>button{grid-column:auto}
+  #loot-body>.loot-section>.loot-form,#loot-body>.loot-import>:not(summary){margin:var(--s3)}
+  #loot-body>.loot-import>.loot-dump-ta{width:calc(100% - 2 * var(--s3))}
+}

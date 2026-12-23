@@ -6611,7 +6611,7 @@ function renderLoot(){
 /* The dump importer: a paste box, a file picker (.txt/.log and secretsdump's
    .sam/.secrets/.ntds outputs) and a drop zone, all feeding the one parser. */
 function lootImportSection(lootSec){
-  const sec=lootSec('import','⬇ Import a dump — mimikatz · secretsdump · nxc --sam / --lsa',false,'loot-import');
+  const sec=lootSec('import','Import credential dump',false,'loot-import');
   sec.append(el('p','Paste or drop a credential dump from a box you own. It is parsed here into the lists below — nothing leaves this page. Machine, Guest, DWM-*/UMFD-* and null-secret accounts are skipped; _SC_ service secrets and the autologon DefaultPassword are kept.','muted'));
   const ta=el('textarea',null,'loot-dump-ta');
   ta.placeholder='Paste sekurlsa::logonpasswords / lsadump::sam / lsadump::secrets, impacket secretsdump, or nxc --sam / --lsa output here';
@@ -6801,7 +6801,7 @@ function lootRenderList(list,bulk,order){
   const wins=lootSort(all.filter(a=>a.status==='pwn3d'&&!a.unresolved&&lootMatch(a,a.items)));
   if(wins.length){
     const ws=lootSection('wins',`Pwn3d! results (${wins.length})`,true,'loot-cat loot-cat-wins');
-    ws.append(lootWinsList(wins));list.append(ws);
+    ws.append(el('p','Pwn3d! is protocol-specific. WinRM confirms command access; it does not alone prove local admin.','loot-wins-note'),lootWinsList(wins));list.append(ws);
   }
 
   if(lootView()==='box'){
@@ -6983,6 +6983,7 @@ function lootCrackTable(list,ctx){
     if(clear){sttd.title='Click to copy the cleartext';sttd.onclick=()=>copyText(clear.secret||'',sttd)}
     const atd=el('td',null,'loot-acts');
     const go=el('button','⚡','loot-spray-btn');go.title='Crack it: the hashcat ladder for this hash';
+    go.setAttribute('aria-label','Open hashcat steps for '+(c.user||'this hash'));
     go.onclick=ev=>{ev.stopPropagation();lootSprayCred(tr,[c])};
     const del=el('button','✕','loot-del');del.title='Delete this hash';
     del.onclick=()=>{const i=L.creds.indexOf(c);if(i>=0)L.creds.splice(i,1);save();renderAll()};
@@ -6990,6 +6991,7 @@ function lootCrackTable(list,ctx){
     if(pathsEnabled()&&lootScope(c)!=='local'){
       const pb=el('button','⛓','loot-paths-btn');
       pb.title='Paths: open this account and show its shortest path to Domain Admin';
+      pb.setAttribute('aria-label','Open Paths for '+(c.user||'this account'));
       pb.onclick=ev=>{ev.stopPropagation();openPathsFor(c)};
       atd.append(pb);
     }
@@ -7377,16 +7379,19 @@ function lootCredRow(items,acct,ctx){
   const dtd=el('td',null,'loot-acts');
   const sprayBtn=el('button','⚡','loot-spray-btn');
   sprayBtn.title='Spray: nxc smb/winrm/rdp + nxc_plus lines for this account against every box in Loot (a crack-only hash shows its hashcat ladder)';
+  sprayBtn.setAttribute('aria-label','Show ways to use '+(c0.user||'this credential'));
   sprayBtn.onclick=(ev)=>{ev.stopPropagation();lootSprayCred(tr,items.map(x=>x.c))};
   dtd.append(sprayBtn);
   /* Paths: domain and machine accounts only - a local account is not in the domain graph */
   if(pathsEnabled()&&(lootScope(c0)==='domain'||lootScope(c0)==='machine')){
     const pb=el('button','⛓','loot-paths-btn');
     pb.title='Paths: open this account and show its shortest path to Domain Admin';
+    pb.setAttribute('aria-label','Open Paths for '+(c0.user||'this account'));
     pb.onclick=ev=>{ev.stopPropagation();openPathsFor(c0)};
     dtd.append(pb);
   }
   const editBtn=el('button','✎','loot-edit');editBtn.title='Edit user / works-on';
+  editBtn.setAttribute('aria-label','Edit '+(c0.user||'this account'));
   editBtn.onclick=()=>{
     const uIn=el('input','','loot-edit-in');uIn.value=cw.user||'';
     const wIn=document.createElement('select');wIn.className='loot-edit-in';
