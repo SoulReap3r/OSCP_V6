@@ -223,8 +223,8 @@ with atlas(960, 1200) as (page, js, qsa, texts, attrs, errors):
 
     # ── the Credential Trail tab is the one source; the AD cards show its tables ──
     tabs = js("return data.filter(i=>i.phase==='Reference: Credential Trail').map(i=>i.id)")
-    chk('Credential Trail tab holds the three steps in order',
-        tabs == ['v10-ref-credtrail-start', 'v10-ref-credtrail-dump', 'v10-ref-credtrail'], str(tabs))
+    chk('Credential Trail tab holds its four cards in order',
+        tabs == ['v10-ref-credtrail-start', 'v10-ref-credtrail-dump', 'v10-ref-credtrail', 'v10-ref-credtrail-hold'], str(tabs))
     src = js("""return ['v3-ad-0','v3-sa-postwin'].map(id=>{const i=data.find(x=>x.id===id);
         return [!i.leads, i.leadsFrom, data.find(x=>x.id===i.leadsFrom).leads.length]})""")
     chk('the AD cards hold no copy of the tables, only a pointer',
