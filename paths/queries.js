@@ -75,6 +75,29 @@
   const noPath = (G, ctx, lead) => (lead ? lead + ' ' : '') + DEFAULT_TEMPLATE.replace('%CAUSES%', diagnose(G, ctx).join(' / '));
 
   const users = G => G.nodes.map((n, i) => i).filter(i => G.nodes[i].type === 'User' && !G.nodes[i].stub);
+  /* [{service, host, use}] from a user's SPNs: 'MSSQLSvc/ms02.corp.local:1433' ->
+     SQL Server on MS02. The host is the computer the account logs on to as a
+     service, so the cracked password is tried THERE first, on that service. */
+  const SPN_USE = [
+    [/^mssql/i, 'MSSQL', 'log in to MSSQL there as it (sysadmin on its own instance): xp_cmdshell, then SeImpersonate'],
+    [/^http/i, 'HTTP', 'the web app runs as it there: its password on WinRM/RDP, and whatever the app stores'],
+    [/^(cifs|host)$/i, 'HOST/CIFS', 'its password on SMB and WinRM there'],
+    [/^(ldap|dns)$/i, 'LDAP/DNS', 'a domain-controller service account: spray it everywhere'],
+    [/^(term|wsman)/i, 'RDP/WinRM', 'RDP or WinRM there as it'],
+    [/^exchange|^smtp|^imap/i, 'mail', 'its password on the mail box and in Exchange'],
+  ];
+  function spnHosts(G, i) {
+    const out = []; const seen = new Set();
+    for (const spn of (G.nodes[i].spns || [])) {
+      const m = /^([^/]+)\/([^:/]+)/.exec(spn); if (!m) continue;
+      const host = m[2].split('.')[0].toUpperCase();
+      if (!host || seen.has(host) || host === 'CHANGEPW') continue;
+      seen.add(host);
+      const row = SPN_USE.find(([re]) => re.test(m[1])) || [null, m[1], 'its password on that host first'];
+      out.push({service: row[1], host, use: row[2]});
+    }
+    return out;
+  }
   const enabled = (G, i) => G.nodes[i].enabled !== false;
   const list = (G, xs, max) => {
     const a = [...xs].map(G.label);
@@ -175,8 +198,15 @@
         const rows = users(G).filter(i => G.nodes[i].hasspn && enabled(G, i) && G.nodes[i].sam !== 'krbtgt').map(i => {
           const p = withCards(G.pathFrom(r, i));
           const hv = G.isHighValue(i);
-          return {node: i, label: G.label(i), path: p, tags: [hv ? 'high value' : '', p ? 'path to DA' : ''].filter(Boolean),
-            detail: (G.nodes[i].spns || []).slice(0, 2).join(', ') + (p ? ` - ${plural(p.cost, 'hop')} to DA` : ' - no path to DA')};
+          const svc = spnHosts(G, i);
+          // The SPN names the host the account serves: on the lab sets that is
+          // the path even when a low-priv collection drew no edge (it cannot read
+          // local groups on member hosts). Crack it, then use that service there.
+          const hint = svc.map(h => `runs ${h.service} on ${h.host}: crack, then ${h.use}`).join('; ');
+          return {node: i, label: G.label(i), path: p,
+            tags: [hv ? 'high value' : '', p ? 'path to DA' : '', ...svc.map(h => `service on ${h.host}`)].filter(Boolean),
+            detail: (G.nodes[i].spns || []).slice(0, 2).join(', ') + (p ? ` - ${plural(p.cost, 'hop')} to DA` : ' - no path to DA in the graph')
+              + (hint ? ` - ${hint}` : '')};
         });
         rows.sort((a, b) => (a.path ? a.path.cost : 1e9) - (b.path ? b.path.cost : 1e9));
         if (!rows.length) return {empty: true, summary: 'No kerberoastable accounts: no enabled user carries an SPN (krbtgt does not count).'};

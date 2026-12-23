@@ -93,6 +93,11 @@ test('kerberoastable: krbtgt excluded, path to DA per account', () => {
   assert.deepEqual(r.rows.map(x => x.label), ['sql_svc', 'web_svc']);
   assert.equal(G.describe(r.rows[0].path), 'sql_svc -AllowedToDelegate-> dc01$');
   assert.match(r.summary, /^2 kerberoastable accounts \(sql_svc, web_svc\) - 2 with a path to Domain Admin\./);
+  // the SPN host is the lead the graph may not draw: say where the account serves and what to do there
+  assert.ok(r.rows[0].tags.includes('service on MS02'), String(r.rows[0].tags));
+  assert.match(r.rows[0].detail, /runs MSSQL on MS02: crack, then log in to MSSQL there as it/);
+  assert.ok(r.rows[1].tags.includes('service on WEB01'));
+  assert.match(r.rows[1].detail, /runs HTTP on WEB01: crack, then the web app runs as it there/);
   const e = run('kerberoastable', {}, bare);
   assert.match(e.summary, /- 1 with a path to Domain Admin/, 'web_svc loses its session route, sql_svc keeps delegation');
 });
