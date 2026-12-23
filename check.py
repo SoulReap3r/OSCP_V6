@@ -416,10 +416,12 @@ def check_ps_amp(data):
 
 # 2026-12-11 (v9): evil-winrm's download/upload strip backslashes and fail
 # ("Download failed. Check filenames or paths"). The remote path must use
-# forward slashes: download C:/Windows/Temp/wp.txt wp.txt.
+# forward slashes: download C:/Windows/Temp/wp.txt wp.txt. Impacket's
+# mssqlclient upload is a different helper and accepts Windows paths.
 def check_evilwinrm_slash(data):
     hit = [f"{i['id']}: {c['cmd'][:80]}" for i, c in all_cmds(data)
-           if re.match(r'^(download|upload) ', c.get('cmd') or '') and '\\' in c['cmd']]
+           if re.match(r'^(download|upload) ', c.get('cmd') or '') and '\\' in c['cmd']
+           and c.get('client') != 'mssqlclient']
     (bad(f'{len(hit)} evil-winrm download/upload lines use a backslash path (use forward slashes)', hit)
      if hit else ok('every evil-winrm download/upload path uses forward slashes'))
 
