@@ -2887,6 +2887,7 @@ function armWorkflowLayout(list,i,w){
   });
   if(linkBlocks.length){const anchor=list.querySelector(':scope > .cmd-ghost-btn');for(const d of linkBlocks)anchor?anchor.before(d):list.append(d)}
   const routed=meta.filter(m=>m.routes.length);
+  const localOnly=!!i.pickerLocalOnly;
   let allRoutes=[...new Set(routed.flatMap(m=>m.routes).concat(Object.keys(rLinks)))];
   // i.routeOrder fixes the chip order where first appearance would not
   if(Array.isArray(i.routeOrder))allRoutes=[...i.routeOrder.filter(r=>allRoutes.includes(r)),...allRoutes.filter(r=>!i.routeOrder.includes(r))];
@@ -2895,11 +2896,12 @@ function armWorkflowLayout(list,i,w){
     const shown=methods.filter(m=>{const mos=routeOS(m);return !((os==='windows'&&mos==='LINUX')||(os==='linux'&&mos==='WIN'))});
     /* pickerFromCred: the default comes from the Active cred, and a manual
        pick is kept per credential, so the next credential starts fresh. */
-    const trail=i.pickerFromCred?credTrailRoute():null;
+    const trail=!localOnly&&i.pickerFromCred?credTrailRoute():null;
     const pickId=trail?i.id+'~'+((activeCred()||{}).user||''):i.id;
     let chosen=accessChoice(pickId),fromBox=false;
     if(chosen&&chosen!=='*'&&!shown.includes(chosen))chosen='';
-    if(!chosen&&trail){chosen=shown.includes(trail.route)?trail.route:'';fromBox=!!chosen}
+    if(!chosen&&localOnly){chosen=shown.includes(i.pickerDefault)?i.pickerDefault:''}
+    else if(!chosen&&trail){chosen=shown.includes(trail.route)?trail.route:'';fromBox=!!chosen}
     else if(!chosen){chosen=boxRoute(shown);fromBox=!!chosen}
     if(chosen==='*')chosen='';
     displayedRoute=chosen||'Show all';
@@ -2909,10 +2911,11 @@ function armWorkflowLayout(list,i,w){
       const chip=el('button',label,'access-chip'+(on?' on':'')+(on&&fromBox?' from-box':''));chip.type='button';
       chip.setAttribute('aria-pressed',String(on));
       if(on&&fromBox)chip.title=trail?'Picked from the Active cred':'Defaults to the last route you picked on this box';
-      chip.onclick=e=>{e.stopPropagation();const nv=on?'*':val;setAccessChoice(pickId,nv);if(nv&&nv!=='*'&&!trail)setLastRoute(nv);renderChecklist()};return chip};
+      chip.onclick=e=>{e.stopPropagation();const nv=on?'*':val;setAccessChoice(pickId,nv);if(nv&&nv!=='*'&&!trail&&!localOnly)setLastRoute(nv);renderChecklist()};return chip};
     bar.append(mk(i.pickerAll||'all routes','*'));
     for(const m of shown)bar.append(mk(m,m));
     if(trail){const why=el('p',trail.why,'access-why');bar.prepend(why)}
+    if(i.pickerNote)bar.append(el('p',i.pickerNote,'access-help'));
     for(const mt of meta){
       if(!mt.routes.length)continue;const mos=routeOS(mt.route);
       const osHide=(os==='windows'&&mos==='LINUX')||(os==='linux'&&mos==='WIN');
@@ -2943,10 +2946,11 @@ function armWorkflowLayout(list,i,w){
     bars.push(sb);
   }
   if(bars.length||meta.some(m=>m.preferOn.length)){
-    if(!displayedShell&&os==='windows'){
+    if(!displayedShell&&os==='windows'&&!localOnly){
       displayedShell=({ps:'PowerShell',cmd:'cmd'})[shellChoice()]||'Not selected';
     }
-    list.prepend(routeContext(displayedShell,displayedRoute),...bars);
+    if(localOnly)list.prepend(...bars);
+    else list.prepend(routeContext(displayedShell,displayedRoute),...bars);
   }
   if(!sectioned)return;
   /* Access-preferred lines: on a box whose Access is listed in a fallback's

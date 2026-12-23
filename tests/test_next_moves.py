@@ -90,6 +90,26 @@ with atlas(960, 1500) as (page, js, qsa, texts, attrs, errors):
         js("return document.querySelector('.paths-res-head .paths-label').textContent").startswith('Next move: ') and js("return AtlasPaths.ui.drawn().edges") >= 1)
     js("document.querySelector('.next-row[data-rule=\"mssql-login-to-xp-cmdshell\"] .next-card').click()"); page.wait_for_timeout(500)
     chk('Open card jumps to the MSSQL card\'s tab', js("return page") == 'checklist' and js("return phase") == js("return data.find(i=>i.id==='v6-exp-mssql').phase"), js("return phase"))
+    js("state.active=2;save();fields();renderChecklist()")
+    card = '.task-card[data-id="v6-exp-mssql"]'
+    def mssql_visible():
+        return js(f"return [...document.querySelectorAll('{card} .cmd-block')].filter(b=>!b.classList.contains('access-hide')).map(b=>b.querySelector('.cmd-code')?.textContent||'')")
+    chk('MSSQL starts with the role check selected',
+        js(f"return [...document.querySelectorAll('{card} .access-chip')].find(b=>b.textContent==='Check role')?.getAttribute('aria-pressed')") == 'true'
+        and len(mssql_visible()) == 2, str(mssql_visible()))
+    previous_host_route = js("return boxLastRoute()")
+    js(f"[...document.querySelectorAll('{card} .access-chip')].find(b=>b.textContent==='1 · Sysadmin').click()")
+    chk('sysadmin shows xp_cmdshell and hides impersonation',
+        any('enable_xp_cmdshell' in c for c in mssql_visible()) and not any('enum_impersonate' in c for c in mssql_visible()), str(mssql_visible()))
+    js(f"[...document.querySelectorAll('{card} .access-chip')].find(b=>b.textContent==='0 · Low privilege').click()")
+    chk('low privilege shows impersonation, linked server and hash checks',
+        any('enum_impersonate' in c for c in mssql_visible()) and any('enum_links' in c for c in mssql_visible())
+        and any('xp_dirtree' in c for c in mssql_visible()) and not any('enable_xp_cmdshell' in c for c in mssql_visible()), str(mssql_visible()))
+    js(f"[...document.querySelectorAll('{card} .access-chip')].find(b=>b.textContent==='No login').click()")
+    chk('no login tests both scopes and offers the SQL-auth connection',
+        len(mssql_visible()) == 3 and all('nxc mssql' in c for c in mssql_visible()[:2])
+        and mssql_visible()[2].startswith('impacket-mssqlclient') and '-windows-auth' not in mssql_visible()[2], str(mssql_visible()))
+    chk('SQL role selection does not overwrite the host shell route', js("return boxLastRoute()") == previous_host_route)
 
     # ── import an nxc_plus text log: probes land on Loot creds, rules fire, the section shows them ──
     log = os.path.join(os.environ.get('TMPDIR', '/tmp'), 'nxc_plus-sample.txt')
