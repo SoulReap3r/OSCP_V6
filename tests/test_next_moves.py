@@ -18,7 +18,7 @@ with atlas(960, 1500) as (page, js, qsa, texts, attrs, errors):
     js(f"""state={{version:2,active:0,workspaces:[
           {{...fresh('IP 1 - DC01'),target:'10.0.0.1',domain:'corp.local',role:'dc',ports:[{{port:'445',open:true}}]}},
           {{...fresh('IP 2 - MS01'),target:'192.168.50.11',domain:'corp.local',role:'member',owned:{{user:true,root:true}},ports:[{{port:'445',open:true}}]}},
-          {{...fresh('IP 3 - MS02'),target:'10.0.0.12',domain:'corp.local',role:'member',ports:[{{port:'1433',open:true}}]}}],
+          {{...fresh('IP 3 - MS02'),target:'10.0.0.12',domain:'corp.local',role:'member',ifaces:[{{name:'eth0',ip:'10.0.0.12'}},{{name:'eth1',ip:'10.1.0.12'}}],ports:[{{port:'1433',open:true}}]}}],
         loot:{{creds:[{{user:'celia.almeda',secret:'{NT}',kind:'ntlm',scope:'domain',domain:'CORP',machine:'IP 1 - DC01',
                        probes:[{{host:'IP 3 - MS02',proto:'mssql',result:'login',src:'nxc_plus import'}}]}}],flags:[]}},
         credVal:{{['celia.almeda\\u0000{NT}']:{{'IP 1 - DC01':{{s:'valid'}},'IP 2 - MS01':{{s:'invalid'}}}}}},
@@ -54,6 +54,10 @@ with atlas(960, 1500) as (page, js, qsa, texts, attrs, errors):
     chk('plain MSSQL login is medium; graph path and LAPS are high',
         js("return !!document.querySelector('.next-med .next-row[data-rule=\"mssql-login-to-xp-cmdshell\"]')")
         and js("return !!document.querySelector('.next-high .next-row[data-rule=\"bh-edge-ReadLAPSPassword\"]')"), str(ids))
+    js("const s=document.querySelector('.next-row[data-rule=\"mssql-login-to-xp-cmdshell\"] .next-address select');s.value='10.1.0.12';s.dispatchEvent(new Event('change'))")
+    chk('multi-interface target offers the internal address and updates the command',
+        '10.1.0.12' in js("return document.querySelector('.next-row[data-rule=\"mssql-login-to-xp-cmdshell\"] .next-cmd').textContent"))
+    js("const s=document.querySelector('.next-row[data-rule=\"mssql-login-to-xp-cmdshell\"] .next-address select');s.value='10.0.0.12';s.dispatchEvent(new Event('change'))")
     cmd = js("return document.querySelector('.next-row[data-rule=\"mssql-login-to-xp-cmdshell\"] .next-cmd').textContent")
     chk('pass 2 is Atlas\'s own sub(): celia\'s NT hash becomes -hashes, the box IP is MS02\'s',
         cmd == f"impacket-mssqlclient 'corp.local'/'celia.almeda'@10.0.0.12 -hashes :{NT} -windows-auth", cmd)

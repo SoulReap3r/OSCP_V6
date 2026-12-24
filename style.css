@@ -2867,6 +2867,8 @@ body.tabs-side .tab-btn.drop-after,body.tabs-side .tab-branch.drop-after{box-sha
   .paths-info{grid-column:1}
 }
 .next-moves:not([open]){padding:var(--s1) var(--s4)}
+.next-address{display:flex;align-items:center;gap:var(--s2);flex-wrap:wrap;margin:var(--s2) 0;color:var(--tx-2);font-size:var(--fs-sm)}
+.next-address select{width:auto;max-width:100%;font-size:var(--fs-sm)}
 .next-moves:not([open])>.next-head{font-size:var(--fs-base)}
 .paths-canvas.paths-hc{background:#000;border-color:#000}
 /* ───────── NEXT MOVES (above the Paths graph) ───────── */

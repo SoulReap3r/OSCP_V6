@@ -14,7 +14,7 @@
   'use strict';
   const A = root.AtlasPaths;
   const PER_TIER = 3;
-  const ui = {open: false, leads: false, med: false, low: false, all: {}, showHidden: false};
+  const ui = {open: false, leads: false, med: false, low: false, all: {}, showHidden: false, addresses: {}};
   const host = () => root.AtlasPathsHost;
 
   function h(tag, attrs, ...kids) {
@@ -45,7 +45,8 @@
     const state = A.nextState.build({G: ctx.G, owned: ctx.owned ? ctx.owned.set : null, creds, boxes: hs.workspaces(), credVal: hs.credVal()});
     const out = A.nextRules.evaluate(rules, state).map(s => Object.assign(s, {
       // pass 2: Atlas's own substitution with the rule's cred (no cred: the active one), never the spray-list rewrite
-      final: s.command ? hs.subRule(s.command, s.cred || undefined) : ''}));
+      final: s.command ? hs.subRule(s.command, s.cred || undefined) : '',
+      addressCommands: s.addressCommands.map(c => ({ip: c.ip, final: hs.subRule(c.command, s.cred || undefined)}))}));
     return {out, state, fp: fingerprint(ctx.G, creds), creds};
   }
 
@@ -264,7 +265,14 @@
 
   function row(s, isHidden, ctx, hid) {
     const hs = host();
-    const copy = s.final ? h('button', {type: 'button', class: 'copy-btn next-copy', onclick: () => hs.copy(s.final, copy)}, 'Copy') : null;
+    const addresses = s.addressCommands || [];
+    const chosen = addresses.find(c => c.ip === ui.addresses[s.key]) || addresses[0];
+    const command = commandFor(s);
+    const copy = command ? h('button', {type: 'button', class: 'copy-btn next-copy', onclick: () => hs.copy(command, copy)}, 'Copy') : null;
+    const addressPicker = addresses.length ? h('label', {class: 'next-address'}, 'Target address from Kali ',
+      h('select', {'aria-label': 'Target address from Kali', onchange: e => { selectAddress(s, e.target.value); ui.open = true; ctx.rerender(); }},
+        ...addresses.map((c, i) => h('option', {value: c.ip, selected: c.ip === chosen.ip,
+          text: `${c.ip} · ${i ? 'additional interface' : 'workbook target'}`})))) : null;
     const why = h('details', {class: 'next-why'}, h('summary', {text: 'Why?'}),
       h('p', {}, h('code', {text: s.id}), ` - fires because: ${s.why}.`));
     const actions = h('div', {class: 'next-actions'},
@@ -279,10 +287,16 @@
       }}, isHidden ? 'Unhide' : 'Hide'));
     return h('li', {class: 'next-row' + (isHidden ? ' next-is-hidden' : ''), 'data-rule': s.id, 'data-key': s.key},
       h('div', {class: 'next-text', text: s.text}),
-      s.final ? h('code', {class: 'next-cmd', text: s.final}) : null,
+      addressPicker,
+      command ? h('code', {class: 'next-cmd', text: command}) : null,
       actions, why);
   }
 
-  const api = {section, fingerprint, suggestions, top};
+  function commandFor(s) {
+    const addresses = s.addressCommands || [];
+    return (addresses.find(c => c.ip === ui.addresses[s.key]) || addresses[0])?.final || s.final;
+  }
+  function selectAddress(s, ip) { ui.addresses[s.key] = ip; }
+  const api = {section, fingerprint, suggestions, top, commandFor, selectAddress};
   (root.AtlasPaths = root.AtlasPaths || {}).nextUi = api;
 })(typeof window !== 'undefined' ? window : globalThis);

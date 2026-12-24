@@ -235,9 +235,18 @@
               h('summary', {text: `Try these commands now (${actionsByNode.get(n).length})`}),
               h('p', {class: 'paths-muted', text: 'From Next moves. Check the target and route before running.'}),
               ...actionsByNode.get(n).map(action => {
-                const copy = h('button', {type: 'button', class: 'copy-btn', onclick: () => host().copy(action.final, copy)}, 'Copy');
+                const code = h('code', {class: 'paths-cmd', text: A.nextUi.commandFor(action)});
+                const copy = h('button', {type: 'button', class: 'copy-btn', onclick: () => host().copy(A.nextUi.commandFor(action), copy)}, 'Copy');
+                const addresses = action.addressCommands || [];
+                const chosen = addresses.find(c => c.final === A.nextUi.commandFor(action)) || addresses[0];
+                const picker = addresses.length ? h('label', {class: 'next-address'}, 'Target address from Kali ',
+                  h('select', {'aria-label': 'Target address from Kali', onchange: e => {
+                    A.nextUi.selectAddress(action, e.target.value);
+                    code.textContent = A.nextUi.commandFor(action);
+                  }}, ...addresses.map((c, i) => h('option', {value: c.ip, selected: c.ip === chosen.ip,
+                    text: `${c.ip} · ${i ? 'additional interface' : 'workbook target'}`})))) : null;
                 return h('div', {class: 'paths-dir-action'},
-                  h('div', {text: action.text}), h('code', {class: 'paths-cmd', text: action.final}), copy,
+                  h('div', {text: action.text}), picker, code, copy,
                   h('small', {text: action.why}));
               })))) : null]);
         results.replaceChildren(rows.length ? h('table', {},

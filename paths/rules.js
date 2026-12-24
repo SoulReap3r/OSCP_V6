@@ -323,12 +323,14 @@
         const done = cs === 'exhausted';
         const text = done ? (r.textExhausted || r.text) : (b.probe && r.textByResult && r.textByResult[b.probe.result]) || r.text;
         const cmd = done ? '' : !b.cred && r.commandNoCred !== undefined ? r.commandNoCred : r.command;
+        const addressCommands = b.box?.ips?.length > 1 && cmd?.includes('{target.ip}')
+          ? b.box.ips.map(ip => ({ip, command: fill(cmd, {...b, box: {...b.box, ip}}, state)})) : [];
         if (r.command && /\{step\.command\}/.test(r.command) && !b.stepCommand && !r.commandNoCred) b.stepCommand = '';
         const confidence = b.probe && r.confidenceByResult && r.confidenceByResult[b.probe.result] || r.confidence;
         out.push({id: r.id, key: r.id + '|' + b.key, tier: r.tier, confidence: done ? 'low' : confidence, order,
           text: fill(text, b, state), short: (done ? 'low' : confidence) === 'high' ? fill(r.short, b, state) : '', command: fill(cmd, b, state), cardId: r.cardId,
           why: done ? b.why + ' - the crack ladder already ran on this hash and exhausted' : b.why,
-          cred: b.cred ? b.cred.raw : null, node: b.node, path: b.path || null});
+          cred: b.cred ? b.cred.raw : null, node: b.node, path: b.path || null, addressCommands});
       }
     });
     out.sort((a, b) => (RANK[a.confidence] - RANK[b.confidence]) || (a.order - b.order) || a.key.localeCompare(b.key));
