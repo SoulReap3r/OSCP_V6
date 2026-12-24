@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Atlas Paths UI (beta): the switch shows the tab, the code loads only then,
+"""Atlas Paths UI: the switch shows the tab, the code loads only then,
 a BloodHound zip imports through the file picker and is stored by the server
 (/api/paths), Owned comes from domain Loot creds (never a local one), the 13
 queries render with their one-line summary, a path step opens its Atlas card,

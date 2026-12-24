@@ -2,7 +2,7 @@
 
 A self-hosted OSCP methodology app: the card curriculum, per-box workbook, Loot vault and evidence notes. Deployment is covered in [DEPLOY.md](DEPLOY.md).
 
-## Paths (beta)
+## Paths
 
 Paths is a small BloodHound viewer built into Atlas. Import a SharpHound or bloodhound-python zip, and it shows OSCP-relevant attack paths from the accounts you own to Domain Admin. It needs no Docker or Neo4j, takes no port (so no 8080 clash with Ligolo), and works offline.
 
@@ -12,7 +12,7 @@ A path that Certipy or BloodHound CE shows and Paths does not is out of scope, n
 
 ### Import workflow
 
-1. **Switch it on.** Tick **Paths (beta)** in the ⚙ config bar and the **⌖ Paths** tab appears. The code (about 600 KB) loads only the first time you open the tab.
+1. **Switch it on.** Tick **Paths** in the ⚙ config bar and the **⌖ Paths** tab appears. The code (about 600 KB) loads only the first time you open the tab.
 
 2. **Collect** from Kali with any working domain credential:
 

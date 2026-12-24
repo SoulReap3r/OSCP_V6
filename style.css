@@ -2730,11 +2730,10 @@ body.tabs-side .tab-btn.drop-after,body.tabs-side .tab-branch.drop-after{box-sha
 .tab-section-head::after{content:' ──'}
 .tab-section-note{margin-top:var(--s2);font-size:var(--fs-sm);color:var(--tx-2)}
 
-/* ───────── ATLAS PATHS (beta) ─────────
+/* ───────── ATLAS PATHS ─────────
    The Paths tab: query list | graph canvas | node panel, results below.
    Three columns from 900px; below that the panel drops under the canvas. */
 .page-btn[hidden]{display:none}
-.beta-tag{font-family:var(--font-mono);font-size:var(--fs-2xs);font-weight:600;color:var(--brand);letter-spacing:.04em;vertical-align:super}
 .cfg-check{flex:0 0 auto!important;min-width:0!important}
 .cfg-check input[type="checkbox"]{width:18px!important;height:18px;margin:var(--s2) 0 var(--s3)!important;padding:0!important;accent-color:var(--brand)}
 #paths-body{padding:0 var(--gutter) var(--s8)}

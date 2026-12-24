@@ -11,7 +11,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
 <meta name="atlas-paths-v" content="33">
-<link rel="stylesheet" href="style.css?v=385">
+<link rel="stylesheet" href="style.css?v=386">
 </head>
 <body class="mode-exam">
 
@@ -25,7 +25,7 @@
     <button class="page-btn" data-page="summary">▦ Summary</button>
     <button class="page-btn" data-page="workbook">★ Workbook</button>
     <button class="page-btn" data-page="loot">⚑ Loot</button>
-    <button class="page-btn" data-page="paths" hidden title="BloodHound paths from Owned to Domain Admin (beta)">⌖ Paths <sup class="beta-tag">β</sup></button>
+    <button class="page-btn" data-page="paths" hidden title="BloodHound paths from Owned to Domain Admin">⌖ Paths</button>
     <div class="global-search-wrap"><svg class="search-icon" viewBox="0 0 16 16" width="14" height="14"><circle cx="6.5" cy="6.5" r="5" fill="none" stroke="currentColor" stroke-width="1.8"/><line x1="10.2" y1="10.2" x2="14.5" y2="14.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg><input id="global-search" class="global-search" placeholder="Search…" autocomplete="off"><span id="search-count" class="search-count"></span><button id="search-prev" class="search-nav" title="Previous (Shift+Enter)">&#9650;</button><button id="search-next" class="search-nav" title="Next (Enter)">&#9660;</button></div>
   </nav>
   <nav class="util-nav">
@@ -48,7 +48,7 @@
     <label>Attacker IP<input id="attacker" placeholder="Your tun0 IP"></label>
     <label>Domain<input id="domain" placeholder="domain.local"></label>
     <label>Active cred<select id="cfg-cred" title="The credential all commands fill with - or a spray list pair"></select></label>
-    <label class="cfg-check" title="The Paths tab: import a BloodHound zip, see paths from Owned to Domain Admin">Paths (beta)<input type="checkbox" id="cfg-paths"></label>
+    <label class="cfg-check" title="The Paths tab: import a BloodHound zip, see paths from Owned to Domain Admin">Paths<input type="checkbox" id="cfg-paths"></label>
     <label class="cfg-check" title="Paths graph in high contrast: black background, white edges and labels - for screenshots">Paths contrast<input type="checkbox" id="cfg-paths-hc"></label>
   </div>
 </div>
@@ -144,7 +144,7 @@
 <!-- ============ LOOT PAGE ============ -->
 <div id="page-paths" class="page" hidden>
   <section class="hero paths-hero">
-    <h2>⌖ Paths <span class="beta-tag">beta</span></h2>
+    <h2>⌖ Paths</h2>
   </section>
   <div id="paths-body"></div>
 </div>
@@ -181,8 +181,8 @@
 
 <footer>OSCP Atlas V4 • Decision-driven AD workflow • Server-synced • Export regularly</footer>
 
-<script src="curriculum.js?v=434" defer></script>
+<script src="curriculum.js?v=435" defer></script>
 <script src="custom-methodology.js?v=307" defer></script>
-<script src="app.js?v=450" defer></script>
+<script src="app.js?v=451" defer></script>
 </body>
 </html>

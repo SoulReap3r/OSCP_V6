@@ -8,7 +8,7 @@ assert start['cmd'] == 'sudo bloodhound-start' and not start.get('fallback')
 start['fallback'] = True
 start['useWhen'] = 'you need what Paths leaves out (ADCS, Azure, trusts) or the full BloodHound UI'
 A.insert(i, {"cmd": "", "step": True, "section": "AFTER COLLECTION",
-             "explanation": ("Open the zip in Atlas: tick Paths (beta) in the ⚙ config bar, open ⌖ Paths, Import BloodHound zip. "
+             "explanation": ("Open the zip in Atlas: tick Paths in the ⚙ config bar, open ⌖ Paths, Import BloodHound zip. "
                              "It shows the paths from your Loot creds to Domain Admin with the card and a copy-ready command for each step - "
                              "no Docker, no Neo4j, no 8080 clash with Ligolo. bloodhound-python and SharpHound zips, legacy or CE, both load")})
 json.dump(c, open(p, 'w'), indent=1, ensure_ascii=False); open(p, 'a').write('\n')

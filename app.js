@@ -1715,10 +1715,10 @@ function gotoCheck(targetPhase){
   setPage('checklist');
 }
 
-/* ═══════════════ Atlas Paths (beta) ═══════════════
+/* ═══════════════ Atlas Paths ═══════════════
    An OSCP-sized BloodHound viewer: import a SharpHound / bloodhound-python
    zip, see paths from Owned (domain creds in Loot) to Domain Admin. Behind
-   the "Paths (beta)" switch in the config bar (state.paths.enabled). Its code
+   the "Paths" switch in the config bar (state.paths.enabled). Its code
    - JSZip, Cytoscape and paths/*.js, ~600 KB - loads only the first time the
    tab opens, so a cold start costs nothing. The graph itself is stored by
    the server in paths.json (/api/paths), never in state. state.paths keeps
@@ -1893,7 +1893,7 @@ function loadPaths(){
 }
 function renderPaths(){
   const body=$('paths-body');if(!body)return;
-  if(!pathsEnabled()){body.replaceChildren(el('p','Paths is off - switch on "Paths (beta)" in the ⚙ config bar.','paths-muted'));return}
+  if(!pathsEnabled()){body.replaceChildren(el('p','Paths is off - switch on "Paths" in the ⚙ config bar.','paths-muted'));return}
   if(!window.AtlasPaths||!window.AtlasPaths.ui)body.replaceChildren(el('p','Loading Paths…','paths-muted'));
   loadPaths().then(()=>window.AtlasPaths.ui.render(body),e=>body.replaceChildren(el('p','Paths could not load: '+e.message,'paths-banner paths-warn')));
 }
