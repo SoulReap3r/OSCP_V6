@@ -18585,7 +18585,7 @@
   "alternatives": [
    {
     "cmd": "cmd /c \"echo %TEMP%\"",
-    "explanation": "Your own Temp folder - always writable for the logged-in user. Note the real path: READ needs it for the evil-winrm download",
+    "explanation": "On the target: this cmd wrapper prints your Temp path, even from a PS> prompt. In a native PowerShell command use $env:TEMP; %TEMP% is cmd syntax and stays literal in PowerShell.",
     "section": "FOLDER",
     "rowKey": "w0"
    },
@@ -18674,7 +18674,7 @@
    },
    {
     "cmd": "cmd /c \"if exist %TEMP%\\wp.exe (echo OK) else (echo MISSING)\"",
-    "explanation": "winPEAS is there? MISSING right after a download that reported success = AV deleted it",
+    "explanation": "On the target: if OK, use the existing wp.exe. A download saying \"file is being used\" usually means winPEAS is still running; read wp.txt instead of overwriting the exe. The optional process check is under RUN.",
     "section": "CHECK",
     "rowKey": "w9"
    },
@@ -18759,9 +18759,20 @@
    },
    {
     "cmd": "cmd /c \"type %TEMP%\\wp.txt\"",
-    "explanation": "On the target: show the saved output again. It can be long. The file remains at %TEMP%\\wp.txt; for a shorter, ranked view, copy it to Kali and use peasread below.",
+    "explanation": "On the target in cmd (also works from PS>): show the saved wp.txt. It can be long. For a shorter, ranked view, copy it to Kali and use peasread below.",
     "section": "READ",
-    "rowKey": "w38"
+    "rowKey": "w38",
+    "route": [
+     "cmd (rev shell)",
+     "RDP"
+    ]
+   },
+   {
+    "cmd": "Get-Content -Path (Join-Path $env:TEMP 'wp.txt') -Tail 80",
+    "explanation": "On the target at PS>: show the last 80 saved lines. The full output remains in $env:TEMP\\wp.txt; download it to Kali for peasread. Tee-Object overwrites wp.txt on a new run, so you need not delete it first.",
+    "section": "READ",
+    "route": "PowerShell (evil-winrm)",
+    "rowKey": "w39"
    },
    {
     "cmd": "download C:/Users/<USER>/AppData/Local/Temp/wp.txt wp.txt",
