@@ -73,17 +73,17 @@ with atlas(960, 1400) as (page, js, qsa, texts, attrs, errors):
     pivot = visible()
     chk('pivot uses an HTTP receiver and upload to its internal IP',
         any('atlas-upload-server.py' in c for c in pivot)
-        and any('http://10.0.0.9:8081/' in c and 'X-Atlas-Name:sam' in c for c in pivot))
+        and any('http://10.0.0.9:8082/' in c and 'X-Atlas-Name:sam' in c for c in pivot))
     chk('pivot hides direct SMB transfer',
         not any('impacket-smbserver' in c or 'net use' in c for c in pivot))
     chk('pivot includes listeners for download and return ports',
         all(port in js("return document.querySelector('" + P + " .pivot-bar').textContent")
-            for port in ('8081',)))
+            for port in ('8082',)))
     choose('A shell on the box', 'cmd', 'mimikatz')
     pivot_mk = visible()
     chk('Mimikatz pivot uses its HTTP download and return transfer',
         any('http://10.0.0.9:8081/mimikatz.exe' in c for c in pivot_mk)
-        and any('http://10.0.0.9:8081/' in c and 'X-Atlas-Name:mk.txt' in c for c in pivot_mk))
+        and any('http://10.0.0.9:8082/' in c and 'X-Atlas-Name:mk.txt' in c for c in pivot_mk))
     js("setPivotEnabled(current(),false);renderAll()")
     page.wait_for_timeout(400)
     chk('switching pivot off restores direct SMB transfer',

@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """Receive a few post-ex files over a Ligolo HTTP listener into the current folder."""
-from http.server import SimpleHTTPRequestHandler, HTTPServer
+from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 import sys
 
 
-class Upload(SimpleHTTPRequestHandler):
+class Upload(BaseHTTPRequestHandler):
     def do_PUT(self):
         name = self.headers.get("X-Atlas-Name", "")
         if name not in {"sam", "sys", "sec", "lsass.dmp", "mk.txt"}:
@@ -35,6 +35,6 @@ class Upload(SimpleHTTPRequestHandler):
 
 
 if __name__ == "__main__":
-    port = int(sys.argv[1]) if len(sys.argv) > 1 else 8081
-    print(f"Serving files and receiving PUT uploads on 127.0.0.1:{port}", flush=True)
+    port = int(sys.argv[1]) if len(sys.argv) > 1 else 8082
+    print(f"Receiving PUT uploads on 127.0.0.1:{port}", flush=True)
     HTTPServer(("127.0.0.1", port), Upload).serve_forever()
