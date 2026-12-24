@@ -2912,7 +2912,7 @@ function armWorkflowLayout(list,i,w){
        cmd-syntax line that is right for both a reverse shell and an RDP session. */
     const routes=Array.isArray(o.route)?o.route.filter(Boolean):(o.route?[o.route]:[]);
     return {b,route:routes[0]||'',routes,section:o.section||'',fallback:!!o.fallback,useWhen:o.useWhen||'',shell:o.shell||'',
-      cmd:o.cmd||'',client:o.client||'',method:o.method||'',
+      cmd:o.cmd||'',client:o.client||'',method:o.method||'',pivotOnly:!!o.pivotOnly,directOnly:!!o.directOnly,
       preferOn:Array.isArray(o.preferOn)?o.preferOn:[],preferCred:o.preferCred||'',accessNote:o.accessNote||null,warn:''};
   });
   const bars=[];
@@ -3023,6 +3023,7 @@ function armWorkflowLayout(list,i,w){
   const hasPivot=!pivotReference&&cardCommands.some(m=>m.client==='ligolo'||m.callback||pivotTargetPorts([m]).length);
   if(hasPivot){
     const on=pivotEnabled(w);
+    for(const m of meta)if((m.pivotOnly&&!on)||(m.directOnly&&on))m.b.classList.add('access-hide');
     if(!on)for(const m of meta)if(m.client==='ligolo')m.b.classList.add('access-hide');
     const bar=el('div',null,'access-bar pivot-bar');
     bar.append(el('span','Target behind a pivot?','access-lab'));
@@ -3041,7 +3042,7 @@ function armWorkflowLayout(list,i,w){
       if(!(w.callbackIp||'').trim())bar.append(el('span','Enter the pivot host’s IP before copying target commands.','lin-shell-warn'));
       const visible=meta.filter(m=>!m.b.classList.contains('access-hide'));
       const explicit=new Set(visible.filter(m=>m.client==='ligolo').map(m=>m.cmd.match(/--addr\s+\S+:(\d+)/)?.[1]).filter(Boolean));
-      for(const port of pivotTargetPorts(cardCommands.filter(m=>m.client!=='ligolo'))){
+      for(const port of pivotTargetPorts(visible.filter(m=>m.client!=='ligolo'))){
         if(explicit.has(port))continue;
         const line=`listener_add --addr 0.0.0.0:${port} --to 127.0.0.1:${port} --tcp`;
         const row=el('div',null,'pivot-port-command');
@@ -3049,8 +3050,8 @@ function armWorkflowLayout(list,i,w){
         const copy=el('button','Copy','copy-btn');copy.type='button';copy.onclick=()=>copyText(line,copy);row.append(copy);
         bar.append(row);
       }
-      if(cardCommands.some(m=>/\\+ATTACKER_IP\b/i.test(m.cmd||'')))bar.append(el('span','UNC/SMB needs port 445 on the pivot. MS01 already serves SMB there, so these UNC commands keep Kali’s IP and cannot use this Ligolo listener. Use an HTTP transfer when available, or a different pivot with free port 445.','access-help'));
-      if(pivotTargetPorts(cardCommands).includes('22'))bar.append(el('span','SSH uses port 22 by default. If the pivot already serves SSH there, choose a free port and set the SSH -p option to match.','access-help'));
+      if(visible.some(m=>/\\+ATTACKER_IP\b/i.test(m.cmd||'')))bar.append(el('span','UNC/SMB needs port 445 on the pivot. MS01 already serves SMB there, so these UNC commands keep Kali’s IP and cannot use this Ligolo listener. Use an HTTP transfer when available, or a different pivot with free port 445.','access-help'));
+      if(pivotTargetPorts(visible).includes('22'))bar.append(el('span','SSH uses port 22 by default. If the pivot already serves SSH there, choose a free port and set the SSH -p option to match.','access-help'));
     }
     list.prepend(bar);
   }
