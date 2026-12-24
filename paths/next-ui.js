@@ -14,7 +14,7 @@
   'use strict';
   const A = root.AtlasPaths;
   const PER_TIER = 3;
-  const ui = {open: true, leads: false, med: false, low: false, all: {}, showHidden: false};
+  const ui = {open: false, leads: false, med: false, low: false, all: {}, showHidden: false};
   const host = () => root.AtlasPathsHost;
 
   function h(tag, attrs, ...kids) {

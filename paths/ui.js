@@ -234,12 +234,30 @@
     kids.push(h('div', {class: 'paths-grid'}, querySide(container),
       h('div', {class: 'paths-canvas-wrap'}, queryDropdown(container), targetPicker(container), resultsPanel(container, res),
         res.highlight.length > 18 ? h('p', {class: 'paths-graph-hint', text: `Graph starts near the first finding; drag or zoom to explore all ${res.highlight.length} nodes.`}) : null,
-        h('div', {class: 'paths-canvas' + (res.highlight.length ? '' : ' paths-canvas-empty'), id: 'paths-cy',
-          'data-empty-message': res.highlight.length ? null : 'No nodes to draw for this result. The finding above explains what to check next.'})),
+        graphPanel(res)),
       infoPanel(container, o)));
     kids.push(nextMoves(container, o));
     container.replaceChildren(...kids);
     draw(res, o, container);
+  }
+
+  function graphPanel(res) {
+    const canvas = h('div', {class: 'paths-canvas', id: 'paths-cy'});
+    if (!res.highlight.length && view.selected < 0 && view.target < 0) {
+      canvas.classList.add('paths-canvas-empty');
+      canvas.dataset.emptyMessage = 'No nodes to draw for this result.';
+      return canvas;
+    }
+    function zoom(factor) {
+      if (cy) cy.zoom({level: cy.zoom() * factor, renderedPosition: {x: cy.width() / 2, y: cy.height() / 2}});
+    }
+    return h('section', {class: 'paths-graph-panel', 'aria-label': 'Graph'},
+      h('div', {class: 'paths-graph-tools'},
+        h('strong', {text: 'Graph'}),
+        h('button', {type: 'button', class: 'config-btn', 'aria-label': 'Zoom out', onclick: () => zoom(0.8)}, '−'),
+        h('button', {type: 'button', class: 'config-btn', 'aria-label': 'Zoom in', onclick: () => zoom(1.25)}, '+'),
+        h('button', {type: 'button', class: 'config-btn', onclick: () => cy && cy.fit(undefined, 34)}, 'Fit graph')),
+      canvas);
   }
 
   /* below 1100px the list becomes a dropdown over the canvas (CSS decides) */
@@ -529,6 +547,11 @@
       els.push({group: 'edges', classes: EDGE_CAT[s.kind] || 'struct',
         data: {id, source: 'n' + s.from, target: 'n' + s.to, kind: s.kind, from: s.from, to: s.to, paths: inPath.get(id) || []}});
     }
+    // Let the browser scroll the page when the pointer is over the graph.
+    // Keep pinch zoom available to trackpads that send Ctrl+wheel events.
+    box.addEventListener('wheel', event => {
+      if (!event.ctrlKey) event.stopImmediatePropagation();
+    }, {capture: true, passive: true});
     const edgeCol = c => ({selector: 'edge.' + c, style: {'line-color': P[c], 'target-arrow-color': P[c]}});
     cy = root.cytoscape({
       container: box, elements: els, wheelSensitivity: 0.3, minZoom: 0.2, maxZoom: 3,

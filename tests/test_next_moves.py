@@ -32,8 +32,9 @@ with atlas(960, 1500) as (page, js, qsa, texts, attrs, errors):
     page.set_input_files('#paths-body input[type=file]', FIX)
     page.wait_for_function("document.querySelector('.paths-results') && document.querySelector('.next-moves .next-row')", timeout=30000)
     order = js("return [...document.querySelectorAll('#paths-body > *')].map(e=>e.className)")
-    chk('the action is visible before the graph and results',
-        order.index('next-moves') < order.index('paths-grid') < order.index('paths-results'), str(order))
+    chk('Next moves starts collapsed below the graph',
+        order.index('paths-grid') < order.index('next-moves') and not js("return document.querySelector('.next-moves').open"), str(order))
+    page.locator('.next-head').click()
     chk('section header', js("return document.querySelector('.next-head').textContent").startswith('Next moves'))
     chk('evidence counts', '1 Loot credential' in js("return document.querySelector('.next-based').textContent") and 'BloodHound imported' in js("return document.querySelector('.next-based').textContent"),
         js("return document.querySelector('.next-based').textContent"))
@@ -75,6 +76,7 @@ with atlas(960, 1500) as (page, js, qsa, texts, attrs, errors):
     chk('Hide removes the suggestion and says how many are hidden', gone and js("return document.querySelector('.next-hidden').textContent") == '1 hidden - show')
     page.reload(); page.wait_for_timeout(2500); js("setPage('paths')")
     page.wait_for_function("document.querySelector('.next-moves .next-row')", timeout=30000)
+    page.locator('.next-head').click()  # reload starts with Next moves collapsed
     chk('... and stays hidden after a reload', not js("return !!document.querySelector('.next-row[data-rule=\"mssql-login-to-xp-cmdshell\"]')"))
     js("state.loot.creds.push({user:'sql_svc',secret:'Summer2026!',kind:'password',scope:'domain',domain:'CORP',machine:'IP 1 - DC01'});save();renderPaths()"); page.wait_for_timeout(500)
     chk('a new Loot cred brings hidden suggestions back', bool(js("return document.querySelector('.next-row[data-rule=\"mssql-login-to-xp-cmdshell\"]')")))

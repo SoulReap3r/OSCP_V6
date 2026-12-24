@@ -63,6 +63,23 @@ with atlas(960, 1400) as (page, js, qsa, texts, attrs, errors):
     ok = 'changed' in diff and diff['changed'] <= 0.005 * diff['total']
     chk('the Owned -> DA canvas matches the baseline snapshot (<= 0.5% of pixels moved)', ok, str(diff))
 
+    graph = page.locator('#paths-cy')
+    graph.scroll_into_view_if_needed()
+    bounds = graph.bounding_box()
+    chk('graph fills the laptop width and most of the viewport height',
+        bounds['width'] > 850 and bounds['height'] >= 840, str(bounds))
+    page.mouse.move(bounds['x'] + bounds['width']/2, bounds['y'] + bounds['height']/2)
+    initial_zoom = js('return AtlasPaths.ui.cy().zoom()')
+    initial_scroll = js('return window.scrollY')
+    page.mouse.wheel(0, -250)
+    page.wait_for_function('window.scrollY < ' + str(initial_scroll))
+    chk('wheel scrolls past the canvas without changing its scale', js('return AtlasPaths.ui.cy().zoom()') == initial_zoom)
+    page.get_by_role('button', name='Zoom out', exact=True).click()
+    chk('Zoom out changes graph scale', js('return AtlasPaths.ui.cy().zoom()') < initial_zoom)
+    page.get_by_role('button', name='Fit graph', exact=True).click()
+    if os.environ.get('ATLAS_GRAPH_SCREENSHOT'):
+        page.locator('.paths-graph-panel').screenshot(path=os.environ['ATLAS_GRAPH_SCREENSHOT'])
+
     # ── 500 nodes ──────────────────────────────────────────────────────────────
     js("document.querySelector('.paths-fresh').click()")
     page.set_input_files('#paths-body input[type=file]', big_zip())
