@@ -30,9 +30,9 @@ const run = (id, ctx, g) => Q.run(id, g || G, Object.assign({owned}, ctx));
 const labels = (g, xs) => xs.map(i => (g || G).label(i));
 const I = q => G.find(q);
 
-test('13 queries, unique ids, every result has the same shape', () => {
-  assert.equal(Q.QUERIES.length, 13);
-  assert.equal(new Set(Q.QUERIES.map(q => q.id)).size, 13);
+test('15 queries, unique ids, every result has the same shape', () => {
+  assert.equal(Q.QUERIES.length, 15);
+  assert.equal(new Set(Q.QUERIES.map(q => q.id)).size, 15);
   for (const q of Q.QUERIES) {
     const r = run(q.id, {target: I('ms02$')});
     for (const k of ['id', 'title', 'empty', 'summary', 'rows', 'paths', 'highlight']) assert.ok(k in r, `${q.id}.${k}`);
@@ -40,6 +40,35 @@ test('13 queries, unique ids, every result has the same shape', () => {
     assert.ok(r.summary.length > 10, q.id + ': one-line summary present');
     assert.ok(!r.summary.includes('\n'), q.id + ': one line');
   }
+});
+
+test('outbound-control: owned rights over users, groups, computers and domain include inherited ACLs', () => {
+  const principals = ['celia.almeda', 'joe.helpdesk', 'backup_svc', 'legacy_user', 'mary.williams',
+    'sql_svc', 'tom.admin'].map(I);
+  const r = run('outbound-control', {owned: new Set(principals)});
+  assert.equal(r.empty, false);
+  const kinds = new Set(r.rows.map(x => x.path.steps.at(-1).kind));
+  assert.deepEqual(kinds, new Set(['ForceChangePassword', 'GenericAll', 'GenericWrite', 'WriteDacl', 'WriteOwner', 'Owns', 'AllExtendedRights']));
+  assert.ok(r.rows.some(x => x.detail === 'GenericAll on Computer' && x.label === 'sql_svc → ms01$'));
+  const inherited = r.rows.find(x => x.label === 'celia.almeda → joe.helpdesk');
+  assert.equal(G.describe(inherited.path), 'celia.almeda -MemberOf-> IT SUPPORT@CORP.LOCAL -ForceChangePassword-> joe.helpdesk');
+  assert.ok(r.highlight.includes(I('joe.helpdesk')));
+  assert.match(run('outbound-control', {owned: new Set()}).summary, /Mark a principal Owned/);
+});
+
+test('non-default-groups: operator, access and custom memberships surface while stock groups stay out', () => {
+  const r = run('non-default-groups');
+  assert.equal(r.empty, false);
+  const groups = new Set(r.rows.map(x => x.detail));
+  for (const name of ['BACKUP OPERATORS', 'SERVER OPERATORS', 'ACCOUNT OPERATORS', 'DNSADMINS',
+    'REMOTE MANAGEMENT USERS', 'REMOTE DESKTOP USERS', 'IT OPS ADMINS']) {
+    assert.ok([...groups].some(x => x.includes(name + '@CORP.LOCAL')), name);
+  }
+  assert.ok(![...groups].some(x => /DOMAIN USERS|DOMAIN COMPUTERS|^Member of USERS@/.test(x)));
+  assert.ok(r.rows.some(x => x.label === 'ops.lead' && x.detail.includes('SERVER OPERATORS') && x.path.steps.length > 1), 'nested membership is visible');
+  assert.ok(r.rows.some(x => x.detail.includes('DNSADMINS') && x.tags.includes('privileged group')));
+  assert.ok(r.rows.some(x => x.detail.includes('REMOTE MANAGEMENT USERS') && x.tags.includes('access group')));
+  assert.ok(r.highlight.includes(I('backup_svc')));
 });
 
 test('owned-to-da: the hand-worked 4-hop path, with the card for each step', () => {
@@ -64,9 +93,9 @@ test('owned-to-target: path to a picked node; asks for a target when none is pic
   assert.equal(G.describe(r.rows[0].path), 'celia.almeda -MemberOf-> IT SUPPORT@CORP.LOCAL -ReadLAPSPassword-> ms02$');
   assert.ok(r.highlight.includes(I('ms02$')));
   assert.match(run('owned-to-target').summary, /^Pick a target node/);
-  const e = run('owned-to-target', {target: I('ops.lead')});
+  const e = run('owned-to-target', {target: I('tom.admin')});
   assert.equal(e.empty, true);
-  assert.match(e.summary, /^No Owned account reaches ops\.lead\. No path found\. Likely cause: /);
+  assert.match(e.summary, /^No Owned account reaches tom\.admin\. No path found\. Likely cause: /);
 });
 
 test('da-ea: nested Domain Admins and Enterprise Admins', () => {
@@ -96,6 +125,7 @@ test('kerberoastable: krbtgt excluded, path to DA per account', () => {
   // the SPN host is the lead the graph may not draw: say where the account serves and what to do there
   assert.ok(r.rows[0].tags.includes('service on MS02'), String(r.rows[0].tags));
   assert.match(r.rows[0].detail, /runs MSSQL on MS02: crack, then log in to MSSQL there as it/);
+  assert.ok(r.rows[0].tags.includes('outbound control'), 'SPN account with object control is extra flagged');
   assert.ok(r.rows[1].tags.includes('service on WEB01'));
   assert.match(r.rows[1].detail, /runs HTTP on WEB01: crack, then the web app runs as it there/);
   const e = run('kerberoastable', {}, bare);

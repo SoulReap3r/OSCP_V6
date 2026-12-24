@@ -11,7 +11,8 @@
    (castle), ou (folder), gpo (gear), container (box). Badges, so several fit:
    owned = green circle with a tick, bottom-right; crown = red crown, top-
    right (high value); key = orange key, bottom-left (kerberoastable);
-   disabled = a grey line across the whole icon. */
+   disabled = a grey line across the whole icon. Signal badges: control = red
+   outbound arrow, asrep = purple A, membership = blue G. */
 (function (root) {
   'use strict';
 
@@ -35,6 +36,9 @@
     owned: `<circle cx="50" cy="50" r="12" fill="#1f9d62" stroke="#ffffff" stroke-width="2.5"/><path d="M44 50.5l4.2 4.2 7.8-8.4" fill="none" stroke="#ffffff" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/>`,
     crown: `<path d="M38 15l4.5 4 5.5-8 5.5 8 4.5-4v10H38z" fill="#d23b2f" stroke="#ffffff" stroke-width="1.8" stroke-linejoin="round"/>`,
     key: `<g transform="translate(2 38)"><circle cx="9" cy="12" r="7" fill="none" stroke="#ef8f00" stroke-width="3.5"/><path d="M15 12h12M23 12v5M27 12v4" stroke="#ef8f00" stroke-width="3.5" stroke-linecap="round"/></g>`,
+    control: `<circle cx="12" cy="12" r="10" fill="#d23b2f" stroke="#ffffff" stroke-width="2"/><path d="M7 12h9m-4-4 4 4-4 4" fill="none" stroke="#ffffff" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>`,
+    asrep: `<circle cx="12" cy="31" r="9" fill="#8e44c9" stroke="#ffffff" stroke-width="2"/><path d="M8 36l4-10 4 10m-6.5-3h5" fill="none" stroke="#ffffff" stroke-width="1.8" stroke-linejoin="round"/>`,
+    membership: `<circle cx="32" cy="8" r="8" fill="#2f80ed" stroke="#ffffff" stroke-width="2"/><path d="M35 5a4 4 0 1 0 1 5h-4" fill="none" stroke="#ffffff" stroke-width="1.8" stroke-linecap="round"/>`,
     disabled: `<path d="M8 8L56 56" stroke="#8a8a8a" stroke-width="5" stroke-linecap="round" opacity=".9"/>`,
   };
   const TYPE_OF = {User: 'user', Group: 'group', Computer: 'computer', Domain: 'domain', OU: 'ou', GPO: 'gpo', Container: 'container'};
@@ -45,10 +49,12 @@
     return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">'
       + base(o.color || '#444444')
       + (o.disabled ? BADGE.disabled : '') + (o.crown && o.type !== 'dc' ? BADGE.crown : '')
-      + (o.key ? BADGE.key : '') + (o.owned ? BADGE.owned : '') + '</svg>';
+      + (o.key ? BADGE.key : '') + (o.control ? BADGE.control : '') + (o.asrep ? BADGE.asrep : '')
+      + (o.membership ? BADGE.membership : '') + (o.owned ? BADGE.owned : '') + '</svg>';
   }
   function uri(o) {
-    const key = [o.type, o.color, o.owned ? 1 : 0, o.crown ? 1 : 0, o.key ? 1 : 0, o.disabled ? 1 : 0].join('|');
+    const key = [o.type, o.color, o.owned ? 1 : 0, o.crown ? 1 : 0, o.key ? 1 : 0,
+      o.control ? 1 : 0, o.asrep ? 1 : 0, o.membership ? 1 : 0, o.disabled ? 1 : 0].join('|');
     let u = cache.get(key);
     if (!u) { u = 'data:image/svg+xml;utf8,' + encodeURIComponent(svg(o)); cache.set(key, u); }
     return u;

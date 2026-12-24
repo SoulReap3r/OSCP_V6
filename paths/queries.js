@@ -1,4 +1,4 @@
-/* Atlas Paths - the fixed query set. No Cypher: thirteen questions an OSCP AD
+/* Atlas Paths - the fixed query set. No Cypher: fifteen questions an OSCP AD
    set actually asks, each a plain function over graph.js.
 
      const Q = AtlasPaths.queries
@@ -75,6 +75,24 @@
   const noPath = (G, ctx, lead) => (lead ? lead + ' ' : '') + DEFAULT_TEMPLATE.replace('%CAUSES%', diagnose(G, ctx).join(' / '));
 
   const users = G => G.nodes.map((n, i) => i).filter(i => G.nodes[i].type === 'User' && !G.nodes[i].stub);
+  const CONTROL_KINDS = new Set(['GenericAll', 'GenericWrite', 'WriteDacl', 'WriteOwner', 'Owns', 'AllExtendedRights', 'ForceChangePassword']);
+  const CONTROL_TARGETS = new Set(['User', 'Group', 'Computer', 'Domain']);
+  const STOCK_GROUPS = new Set(['domain users', 'users', 'domain computers']);
+  const ACCESS_GROUPS = /^(remote management users|remote desktop users)$/i;
+  const shortGroup = n => String(n.name || '').split('@')[0].toLowerCase();
+  function isStockGroup(n) {
+    return n.type === 'Group' && (n.id === 'S-1-5-32-545'
+      || (/^S-1-5-21-[\d-]+$/.test(n.id) && [513, 515].includes(Number(n.id.split('-').pop())))
+      || STOCK_GROUPS.has(shortGroup(n)));
+  }
+  function outboundControl(G, i) {
+    return [i, ...G.groupsOf(i)].flatMap(source => G.out(source)
+      .filter(([target, kind]) => CONTROL_KINDS.has(G.kinds[kind]) && CONTROL_TARGETS.has(G.nodes[target].type))
+      .map(([target, kind]) => ({source, target, kind: G.kinds[kind]})));
+  }
+  function nonDefaultGroups(G, i) {
+    return [...G.groupsOf(i)].filter(g => !isStockGroup(G.nodes[g]));
+  }
   /* [{service, host, use}] from a user's SPNs: 'MSSQLSvc/ms02.corp.local:1433' ->
      SQL Server on MS02. The host is the computer the account logs on to as a
      service, so the cracked password is tried THERE first, on that service. */
@@ -135,6 +153,48 @@
   }
 
   const QUERIES = [
+    {id: 'outbound-control', title: 'Owned outbound object control', needs: ['owned'],
+      run(G, ctx) {
+        const rows = [];
+        for (const owner of ctx.owned || []) {
+          if (!G.nodes[owner]) continue;
+          for (const {source, target, kind} of outboundControl(G, owner)) {
+            const membership = source === owner ? null : G.shortest([owner], [source], {kinds: [], free: ['MemberOf']});
+            if (source !== owner && !membership) continue;
+            const steps = [...(membership ? membership.steps : []), {from: source, to: target, kind}];
+            const path = withCards({start: owner, end: target, nodes: [owner, ...(membership ? membership.nodes.slice(1) : []), target], steps, cost: 1});
+            rows.push({node: target, label: `${G.label(owner)} → ${G.label(target)}`, path,
+              detail: `${kind} on ${G.nodes[target].type}` + (source !== owner ? ` via ${G.label(source)}` : ''),
+              tags: ['owned control', kind]});
+          }
+        }
+        rows.sort((a, b) => (a.detail.includes('Domain') ? -1 : 0) - (b.detail.includes('Domain') ? -1 : 0) || a.label.localeCompare(b.label));
+        if (!rows.length) return {empty: true, summary: ctx.owned && ctx.owned.size
+          ? 'No Owned principal or its groups has outbound object control over a user, group, computer or domain.'
+          : 'Mark a principal Owned to find its outbound object-control rights.'};
+        return {rows, summary: `${plural(rows.length, 'outbound control right')} from Owned principals. Inspect the target and abuse the right from Kali.`};
+      }},
+
+    {id: 'non-default-groups', title: 'Non-default group memberships',
+      run(G) {
+        const rows = [];
+        for (let i = 0; i < G.nodes.length; i++) {
+          const n = G.nodes[i];
+          if (!['User', 'Computer'].includes(n.type) || n.stub) continue;
+          for (const g of nonDefaultGroups(G, i)) {
+            const group = G.nodes[g];
+            const path = withCards(G.shortest([i], [g], {kinds: [], free: ['MemberOf']}));
+            rows.push({node: i, label: G.label(i), path, detail: `Member of ${G.label(g)}`,
+              tags: [G.isHighValue(g) || shortGroup(group) === 'dnsadmins' ? 'privileged group'
+                : ACCESS_GROUPS.test(shortGroup(group)) ? 'access group' : 'custom group', ...(n.enabled === false ? ['disabled'] : [])]});
+          }
+        }
+        const rank = r => r.tags[0] === 'privileged group' ? 2 : r.tags[0] === 'access group' ? 1 : 0;
+        rows.sort((a, b) => rank(b) - rank(a) || a.label.localeCompare(b.label));
+        if (!rows.length) return {empty: true, summary: 'No user or computer belongs to a group outside Domain Users, Users and Domain Computers.'};
+        return {rows, summary: `${plural(rows.length, 'non-default membership', 'non-default memberships')} across ${plural(new Set(rows.map(r => r.node)).size, 'principal')}. Check operator groups for privilege and Remote Management/Desktop Users for access.`};
+      }},
+
     {id: 'owned-to-da', hideable: true, title: 'Shortest paths from Owned to Domain Admins', needs: ['owned'],
       run(G, ctx) {
         const rows = fromOwned(G, ctx, G.takeover());
@@ -198,13 +258,14 @@
         const rows = users(G).filter(i => G.nodes[i].hasspn && enabled(G, i) && G.nodes[i].sam !== 'krbtgt').map(i => {
           const p = withCards(G.pathFrom(r, i));
           const hv = G.isHighValue(i);
+          const control = outboundControl(G, i).length > 0;
           const svc = spnHosts(G, i);
           // The SPN names the host the account serves: on the lab sets that is
           // the path even when a low-priv collection drew no edge (it cannot read
           // local groups on member hosts). Crack it, then use that service there.
           const hint = svc.map(h => `runs ${h.service} on ${h.host}: crack, then ${h.use}`).join('; ');
           return {node: i, label: G.label(i), path: p,
-            tags: [hv ? 'high value' : '', p ? 'path to DA' : '', ...svc.map(h => `service on ${h.host}`)].filter(Boolean),
+            tags: [hv ? 'high value' : '', control ? 'outbound control' : '', p ? 'path to DA' : '', ...svc.map(h => `service on ${h.host}`)].filter(Boolean),
             detail: (G.nodes[i].spns || []).slice(0, 2).join(', ') + (p ? ` - ${plural(p.cost, 'hop')} to DA` : ' - no path to DA in the graph')
               + (hint ? ` - ${hint}` : '')};
         });
@@ -481,7 +542,7 @@
     return result(q, q.run(G, ctx), ctx);
   }
 
-  const api = {QUERIES, NEXT, run, diagnose, collectWhy, stepCommands, stepCommandSets, DEFAULT_TEMPLATE};
+  const api = {QUERIES, NEXT, run, diagnose, collectWhy, stepCommands, stepCommandSets, DEFAULT_TEMPLATE, outboundControl, nonDefaultGroups};
   if (typeof module === 'object' && module.exports) module.exports = api;
   else (root.AtlasPaths = root.AtlasPaths || {}).queries = api;
 })(typeof window !== 'undefined' ? window : globalThis);

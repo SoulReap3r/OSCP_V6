@@ -24,10 +24,10 @@ function edgeSet(g) {
 }
 const byLabel = (g, l) => g.nodes.find(n => label(n) === l);
 
-test('both fixture formats parse: 13 users, 3 computers, 19 groups, 85 edges', async () => {
+test('both fixture formats parse: 13 users, 3 computers, 22 groups, 90 edges', async () => {
   for (const f of ['paths-ce.zip', 'paths-legacy.zip']) {
     const g = await load(f);
-    assert.deepEqual(g.counts, {users: 13, computers: 3, groups: 19, domains: 1, edges: 85}, f);
+    assert.deepEqual(g.counts, {users: 13, computers: 3, groups: 22, domains: 1, edges: 90}, f);
     assert.equal(g.nodes.filter(n => n.stub).length, 0, f + ': no stub nodes on a full collection');
     assert.deepEqual(g.warnings, [], f);
   }

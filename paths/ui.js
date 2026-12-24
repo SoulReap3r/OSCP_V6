@@ -1,4 +1,4 @@
-/* Atlas Paths - the Paths tab: import, the 13 queries, the graph canvas, the
+/* Atlas Paths - the Paths tab: import, the 15 queries, the graph canvas, the
    node panel and the results with the card to open for each step.
 
    app.js loads this lazily (vendor/jszip, vendor/cytoscape, parser, graph,
@@ -94,6 +94,36 @@
 
   const owned = () => G.owned({creds: host().creds(), boxes: host().boxes ? host().boxes() : [], manual: host().manual()});
 
+  /* A compact reference card beside the graph workflow. Keep the commands
+     copyable as text; the operator fills in domain, principal and DC IP. */
+  function readBySignals() {
+    const code = s => h('code', {class: 'paths-cmd', text: s});
+    const item = (title, ...body) => h('li', {}, h('strong', {text: title}), ...body);
+    return h('details', {class: 'paths-read-card'},
+      h('summary', {text: 'BloodHound — read by signals'}),
+      h('div', {class: 'paths-read-body'},
+        h('p', {text: 'BloodHound dumps thousands of edges; roughly 95% are noise for this workflow. Hunt four signals instead of reading the whole graph. They point to scripted takeover steps run from Kali.'}),
+        h('ol', {},
+          item('Outbound object control. ', 'Mark your principals Owned, then open “Shortest paths from Owned to Domain Admins” and “Owned outbound object control”. Look for GenericAll, GenericWrite, WriteDacl, WriteOwner, Owns, AllExtendedRights and ForceChangePassword.'),
+          item('SPN set. ', 'Kerberoastable users have a servicePrincipalName. Request a TGS and crack it offline. After each new identity, re-check visible paths and whether a roastable account is privileged or controls another object.'),
+          item('Do not require preauth. ', 'DONT_REQ_PREAUTH allows AS-REP roasting with no credential. Check this first on every domain; crack the reply offline.'),
+          item('Non-default membership. ', 'Look beyond Domain Users, Users and Domain Computers. Backup Operators can use SeBackup to read ntds.dit and hives, often leading to Domain Admin-equivalent access. Server Operators, Account Operators and DnsAdmins have documented abuses. Remote Management Users and Remote Desktop Users indicate access, not privilege; check the credential matrix.')),
+        h('h3', {text: 'Match the control right to its target'}),
+        h('ul', {},
+          item('User · GenericAll / ForceChangePassword: ', 'reset the password from Kali.'),
+          h('li', {class: 'paths-read-code'}, code("net rpc password 'TARGET' 'NewPass123!' -U 'DOMAIN/OWNED%PASS' -S DC_IP")),
+          item('User · GenericWrite only: ', 'write an SPN, request its targeted TGS, then crack offline.'),
+          item('Group · GenericAll / GenericWrite: ', 'add your account as a member from Kali.'),
+          h('li', {class: 'paths-read-code'}, code('net rpc group addmem "Domain Admins" "OWNED" -U \'DOMAIN/OWNED%PASS\' -S DC_IP')),
+          item('Domain · WriteDacl: ', 'grant your account DCSync with impacket-dacledit, then dump with secretsdump.'),
+          item('Computer · GenericAll: ', 'set RBCD, then gain SYSTEM on that host.')),
+        h('p', {class: 'paths-read-gotcha'}, h('strong', {text: 'Run the RPC abuse from Kali. '}),
+          'Use -S DC_IP over the pivot, or use RDP. Do not run net rpc or net group /domain inside WinRM: the double hop can make it silently fail.'),
+        h('p', {}, h('strong', {text: 'Collect through Ligolo or Chisel: '}),
+          'use -ns DC_IP and --dns-tcp so DNS survives the pivot.'),
+        code('bloodhound-python -u USER -p PASS -d DOMAIN -ns DC_IP -c All --dns-tcp --zip')));
+  }
+
   /* ---- the query to show ---- */
   function result() {
     if (view.adhoc) return view.adhoc;
@@ -125,6 +155,7 @@
     const freshBtn = h('button', {class: 'config-btn paths-fresh', type: 'button', title: 'Forget the current graph and load only this zip',
       onclick: () => { fresh = true; file.click(); }}, 'Clear and import fresh');
     const kids = [];
+    kids.push(readBySignals());
     if (!G) {
       kids.push(h('div', {class: 'paths-empty'},
         h('div', {class: 'paths-empty-head'},
@@ -133,7 +164,7 @@
           importBtn, file),
         h('div', {class: 'paths-empty-command'},
           h('span', {class: 'paths-empty-label', text: 'From Kali · after the DC is reachable'}),
-          h('code', {class: 'paths-cmd', text: host().sub("dctime $DC_IP bloodhound-python -u '<USER>' -p '<PASS>' -d '<DOMAIN>' -ns $DC_IP -c All --zip")})),
+          h('code', {class: 'paths-cmd', text: host().sub("dctime $DC_IP bloodhound-python -u '<USER>' -p '<PASS>' -d '<DOMAIN>' -ns $DC_IP -c All --dns-tcp --zip")})),
         h('p', {class: 'paths-empty-note', text: 'SharpHound and bloodhound-python zips are accepted. Paths shows common OSCP relationships; use BloodHound CE for ADCS, Azure and trusts.'})));
       kids.push(nextMoves(container, null));
       container.replaceChildren(...kids);
@@ -216,7 +247,11 @@
       host().setManual(n.id, e.target.checked === fromLoot ? undefined : e.target.checked);
       render(container);
     }});
-    const flags = [['Kerberoastable', n.hasspn && n.sam !== 'krbtgt'], ['AS-REP roastable', n.asrep], ['Password not required', n.pwnotreqd],
+    const signalControl = isOwned && A.queries.outboundControl(G, i).length > 0;
+    const signalGroups = A.queries.nonDefaultGroups(G, i);
+    const flags = [['Owned outbound control', signalControl], ['Kerberoastable', n.hasspn && n.sam !== 'krbtgt'],
+      ['SPN with privilege or outbound control', n.hasspn && (G.isHighValue(i) || A.queries.outboundControl(G, i).length > 0)],
+      ['AS-REP roastable', n.asrep], ['Non-default group member', signalGroups.length > 0], ['Password not required', n.pwnotreqd],
       ['Unconstrained delegation', n.unconstrained], ['High value', G.isHighValue(i)], ['Domain controller', n.isdc], ['Disabled', n.enabled === false]]
       .filter(([, v]) => v).map(([k]) => h('span', {class: 'paths-tag', text: k}));
     const me = [i, ...G.groupsOf(i)];
@@ -428,16 +463,20 @@
       const icon = A.icons.typeOf(nd);
       const crown = !!role || nd.type === 'Domain' || (nd.type !== 'Group' && hvAccounts.has(n) && !nd.isdc);
       const roast = nd.type === 'User' && nd.hasspn && nd.sam !== 'krbtgt' && nd.enabled !== false;
+      const control = isOwned && A.queries.outboundControl(G, n).length > 0;
+      const asrep = nd.type === 'User' && nd.asrep && nd.enabled !== false;
+      const membership = ['User', 'Computer'].includes(nd.type) && A.queries.nonDefaultGroups(G, n).length > 0;
       const short = nd.type === 'Group' ? String(nd.name || '').split('@')[0] : G.label(n);
       const second = nd.isdc ? 'Domain Controller' : nd.type === 'Domain' ? 'Domain'
         : role && role.toLowerCase() !== short.toLowerCase() ? role : '';
       const label = short + (second ? '\n' + second : '');
       const cls = [res.paths.length && vertical ? 'lbl-right' : '', nd.type.toLowerCase(), icon, isOwned ? 'owned' : '', crown ? 'crown' : '', roast ? 'roast' : '',
+        control ? 'signal-control' : '', asrep ? 'signal-asrep' : '', membership ? 'signal-membership' : '',
         nd.enabled === false ? 'disabled' : '', n === view.target ? 'target' : '', n === view.selected ? 'sel' : ''].filter(Boolean).join(' ');
       return {group: 'nodes', classes: cls, position: res.paths.length ? pos(n) : undefined,
         data: {id: 'n' + n, idx: n, label, short: label, full: nd.type === 'Group' || nd.type === 'Domain' ? (nd.name || label) + (second ? '\n' + second : '') : label,
           size: sizeOf(nd, role), paths: inPath.get('n' + n) || [],
-          img: A.icons.uri({type: icon, color: P.icon, owned: isOwned, crown, key: roast, disabled: nd.enabled === false})}};
+          img: A.icons.uri({type: icon, color: P.icon, owned: isOwned, crown, key: roast, control, asrep, membership, disabled: nd.enabled === false})}};
     });
     const seen = new Set();
     for (const p of res.paths) for (const s of p.steps) {

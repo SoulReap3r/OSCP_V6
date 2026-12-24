@@ -2738,6 +2738,17 @@ body.tabs-side .tab-btn.drop-after,body.tabs-side .tab-branch.drop-after{box-sha
 .cfg-check{flex:0 0 auto!important;min-width:0!important}
 .cfg-check input[type="checkbox"]{width:18px!important;height:18px;margin:var(--s2) 0 var(--s3)!important;padding:0!important;accent-color:var(--brand)}
 #paths-body{padding:0 var(--gutter) var(--s8)}
+.paths-read-card{background:var(--s-1);border:1px solid var(--line);border-left:3px solid var(--c-ad);border-radius:var(--r-md);margin:var(--s3) 0 var(--s4);color:var(--tx-1)}
+.paths-read-card>summary{cursor:pointer;padding:var(--s3) var(--s4);font-weight:700;color:var(--c-ad-deep)}
+.paths-read-card[open]>summary{border-bottom:1px solid var(--line)}
+.paths-read-body{padding:var(--s3) var(--s5) var(--s4);font-size:var(--fs-sm);line-height:1.5}
+.paths-read-body p{margin:var(--s2) 0 var(--s3)}
+.paths-read-body h3{font-size:var(--fs-base);margin:var(--s4) 0 var(--s2)}
+.paths-read-body :is(ol,ul){padding-left:var(--s5);margin:var(--s2) 0}
+.paths-read-body li{margin:var(--s2) 0}
+.paths-read-body .paths-read-code{list-style:none;margin-left:calc(-1 * var(--s5))}
+.paths-read-body .paths-cmd{margin:var(--s2) 0;max-width:100%}
+.paths-read-gotcha{border-left:3px solid var(--warn);background:var(--warn-bg);padding:var(--s3)}
 .paths-head{display:flex;align-items:center;gap:var(--s3);flex-wrap:wrap;margin:var(--s3) 0 var(--s4)}
 .paths-meta{flex:1 1 320px;font-size:var(--fs-sm);color:var(--tx-2)}
 .paths-meta b{color:var(--tx-1)}

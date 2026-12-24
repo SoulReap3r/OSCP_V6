@@ -66,21 +66,37 @@ with atlas(960, 1400) as (page, js, qsa, texts, attrs, errors):
     chk('opening the tab loads JSZip, Cytoscape and the four Paths files',
         js("return !!(window.JSZip&&window.cytoscape&&AtlasPaths.parser&&AtlasPaths.graph&&AtlasPaths.queries&&AtlasPaths.ui)"))
     chk('empty state explains how to collect', 'bloodhound-python' in js("return document.getElementById('paths-body').textContent"))
+    chk('read-by-signals card is available before import', js("return document.querySelector('.paths-read-card > summary').textContent") == 'BloodHound — read by signals')
+    js("document.querySelector('.paths-read-card > summary').click()")
+    read_card = js("return document.querySelector('.paths-read-card').textContent")
+    chk('read-by-signals card teaches all four signals and the Kali double-hop gotcha',
+        all(s in read_card for s in ['Outbound object control', 'SPN set', 'DONT_REQ_PREAUTH', 'Non-default membership', 'double hop', '--dns-tcp', '-S DC_IP']))
 
     # ── import through the file picker ─────────────────────────────────────────
     page.set_input_files('#paths-body input[type=file]', FIX)
     page.wait_for_function("document.querySelector('.paths-results')", timeout=10000)
     head = js("return document.querySelector('.paths-head').textContent")
-    chk('import summary: users, computers, relationships', '13 users, 3 computers, 85 relationships' in head, head)
+    chk('import summary: users, computers, relationships', '13 users, 3 computers, 90 relationships' in head, head)
     chk('the import names the file and its time', 'paths-ce.zip' in head)
-    chk('the notice reports the import', '13 users, 3 computers, 85 relationships imported' in js("return document.getElementById('notice').textContent"))
+    chk('the notice reports the import', '13 users, 3 computers, 90 relationships imported' in js("return document.getElementById('notice').textContent"))
     stored = js("return fetch('api/paths',{headers:apiHeaders()}).then(r=>r.json()).then(j=>j.paths&&j.paths.counts.edges)")
-    chk('the server stores the graph (/api/paths), not state.json', stored == 85 and not js("return 'nodes' in (state.paths||{})"), str(stored))
+    chk('the server stores the graph (/api/paths), not state.json', stored == 90 and not js("return 'nodes' in (state.paths||{})"), str(stored))
     chk('a full collection shows no session banner', not js("return !!document.querySelector('.paths-session-banner')"))
 
     # ── owned: domain cred yes, local Administrator no ─────────────────────────
     chk('1 owned: celia from Loot, the local Administrator owns nothing', '1 owned' in head, head)
     chk('owned set is celia only', js("return [...AtlasPaths.ui.owned().set].map(i=>AtlasPaths.ui.graph().label(i))") == ['celia.almeda'])
+    js("document.querySelector('.paths-q[data-q=\"outbound-control\"]').click()")
+    chk('owned object-control query highlights the inherited reset right',
+        'ForceChangePassword' in js("return document.querySelector('.paths-results').textContent")
+        and js("return AtlasPaths.ui.cy().nodes('.signal-control').length") > 0)
+    js("document.querySelector('.paths-q[data-q=\"non-default-groups\"]').click()")
+    chk('non-default membership query highlights group members',
+        'BACKUP OPERATORS' in js("return document.querySelector('.paths-results').textContent")
+        and js("return AtlasPaths.ui.cy().nodes('.signal-membership').length") > 0)
+    js("document.querySelector('.paths-q[data-q=\"asrep\"]').click()")
+    chk('AS-REP query marks the account on the graph', js("return AtlasPaths.ui.cy().nodes('.signal-asrep').length") > 0)
+    js("document.querySelector('.paths-q[data-q=\"owned-to-da\"]').click()")
 
     # ── the default query: Owned -> DA ─────────────────────────────────────────
     summ = js("return document.querySelector('.paths-summary').textContent")
@@ -138,9 +154,9 @@ with atlas(960, 1400) as (page, js, qsa, texts, attrs, errors):
         code == ["impacket-psexec -hashes :31d6cfe0d16ae931b73c59d7e0c089c0 'corp.local'/'celia.almeda'@10.0.0.5"], str(code))
     chk('each command has a Copy button', js("return document.querySelectorAll('.paths-stepcmd .paths-copy').length") == len(code))
 
-    # ── all 13 queries render ──────────────────────────────────────────────────
+    # ── all 15 queries render ──────────────────────────────────────────────────
     ids = js("return [...document.querySelectorAll('.paths-q')].map(b=>b.dataset.q)")
-    chk('13 queries in the sidebar', len(ids) == 13, str(ids))
+    chk('15 queries in the sidebar', len(ids) == 15, str(ids))
     bad = []
     for q in ids:
         js("document.querySelector('.paths-q[data-q=\"'+arguments[0]+'\"]').click()", q)
@@ -244,7 +260,7 @@ with atlas(960, 1400) as (page, js, qsa, texts, attrs, errors):
     page.reload(); page.wait_for_timeout(2500)
     js("setPage('paths')")
     page.wait_for_function("document.querySelector('.paths-results')", timeout=10000)
-    chk('after a reload the graph is fetched from the server', '85 relationships' in js("return document.querySelector('.paths-head').textContent"))
+    chk('after a reload the graph is fetched from the server', '90 relationships' in js("return document.querySelector('.paths-head').textContent"))
 
     # ── a named save carries the graph; loading one restores it ───────────────
     api = "(m,u,b)=>fetch(u,{method:m,headers:apiHeaders(),body:b?JSON.stringify(b):undefined}).then(r=>r.json())"
@@ -254,7 +270,7 @@ with atlas(960, 1400) as (page, js, qsa, texts, attrs, errors):
     js(f"const f={api};return f('PUT','api/saves/load',{{slug:'paths_ui_test'}})")
     back = js("return fetch('api/paths',{headers:apiHeaders()}).then(r=>r.json()).then(j=>j.paths&&j.paths.counts.edges)")
     js(f"const f={api};return f('DELETE','api/saves',{{slug:'paths_ui_test'}})")
-    chk('a named save keeps the graph and loading it puts it back', gone is None and back == 85, f'{gone} -> {back}')
+    chk('a named save keeps the graph and loading it puts it back', gone is None and back == 90, f'{gone} -> {back}')
     js("AtlasPaths.ui.reset();setPage('paths')")
     page.wait_for_function("document.querySelector('.paths-results')", timeout=10000)
 
@@ -264,7 +280,7 @@ with atlas(960, 1400) as (page, js, qsa, texts, attrs, errors):
     chk('a second zip of the same domain merges: "added 0 users, 0 computers, 0 edges"',
         'merged paths-nosessions.zip with paths-ce.zip (added 0 users, 0 computers, 0 edges)' in note, note)
     chk('the merged graph keeps the first zip\'s sessions - no banner',
-        '85 relationships' in js("return document.querySelector('.paths-head').textContent")
+        '90 relationships' in js("return document.querySelector('.paths-head').textContent")
         and not js("return !!document.querySelector('.paths-session-banner')"))
     chk('the head names both zips', 'merged: paths-ce.zip + paths-nosessions.zip' in js("return document.querySelector('.paths-head').textContent"))
 

@@ -75,6 +75,9 @@ GROUPS = {
     'OPS LEADS': (S(1207), [('ops.lead', 'User')]),
     # a non-admin group with GenericAll on the domain: that is DCSync too
     'IT OPS ADMINS': (S(1208), [('legacy_user', 'User')]),
+    'DNSADMINS': (S(1209), [('mary.williams', 'User')]),
+    'REMOTE MANAGEMENT USERS': (B(580), [('mary.williams', 'User')]),
+    'REMOTE DESKTOP USERS': (B(555), [('joe.helpdesk', 'User')]),
 }
 OUS = {'SERVERS': ('A1A1A1A1-0000-0000-0000-000000000001', ['MS01', 'MS02']),
        'DOMAIN CONTROLLERS': ('A1A1A1A1-0000-0000-0000-000000000002', ['DC01'])}
@@ -100,6 +103,8 @@ ACES = [
     ('svc_adsync', 'User', 'TIER0 ADMINS', 'Group', 'Owns'),
     ('mary.williams', 'User', 'HELPDESK', 'Group', 'WriteOwner'),
     ('legacy_user', 'User', 'joe.helpdesk', 'User', 'GenericWrite'),
+    ('ops.lead', 'User', 'sql_svc', 'User', 'GenericWrite'),  # roastable account with outbound control
+    ('MS01', 'Computer', 'sql_svc', 'User', 'GenericAll'),    # owned computer control / RBCD lead
     ('MS02', 'Computer', 'IT SUPPORT', 'Group', 'ReadLAPSPassword'),
     ('gmsa_web$', 'User', 'WEB ADMINS', 'Group', 'ReadGMSAPassword'),
     # the domain object: replication rights -> DCSync only with BOTH

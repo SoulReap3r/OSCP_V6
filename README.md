@@ -17,12 +17,12 @@ A path that Certipy or BloodHound CE shows and Paths does not is out of scope, n
 2. **Collect** from Kali with any working domain credential:
 
    ```
-   bloodhound-python -u '<USER>' -p '<PASS>' -d '<DOMAIN>' -ns $DC_IP -c All --zip
+   bloodhound-python -u '<USER>' -p '<PASS>' -d '<DOMAIN>' -ns $DC_IP -c All --dns-tcp --zip
    ```
 
    Running SharpHound on a box works too. Legacy and CE output formats are both read, and so are partial collections (`-c Default`). A missing file means fewer paths, not an error.
 
-3. **Import.** On the Paths tab, press **Import BloodHound zip** and pick the zip. Atlas shows a summary such as "13 users, 3 computers, 85 relationships", with the file name and time.
+3. **Import.** On the Paths tab, press **Import BloodHound zip** and pick the zip. Atlas shows a summary such as "13 users, 3 computers, 90 relationships", with the file name and time.
    - Importing a newer zip replaces the older one. **Clear** forgets it.
    - The server stores the graph as `paths.json`, next to your state file but not inside it.
    - A named save keeps a copy of its graph, and loading that save brings the graph back.
@@ -34,7 +34,8 @@ A path that Certipy or BloodHound CE shows and Paths does not is out of scope, n
    - You can also tick **Owned** on any node by hand.
    - A cred added to Loot is Owned the next time the screen redraws. No re-import is needed.
 
-5. **Read the queries.** The left column holds 13 fixed questions:
+5. **Read the queries.** The left column holds 15 fixed questions, including owned outbound object control and non-default group membership. The BloodHound — read by signals card explains the four high-value signals.
+   - Owned outbound object control and non-default group memberships
    - Owned → Domain Admins, and Owned → a target you pick
    - Domain Admin / Enterprise Admin members
    - Local admin: who is admin where
@@ -111,7 +112,7 @@ A path that goes through a box (credentials found on disk, a reused local passwo
 |---|---|
 | Parser (zip to graph) | `paths/parser.js`. Running `node paths/parser.js <zip>` prints the summary of a zip. |
 | Graph (nested groups, high value, Owned, shortest path) | `paths/graph.js` |
-| The 13 queries | `paths/queries.js`. check.py fails the build if a query has no test in `tests/paths/queries.test.js`. |
+| The 15 queries | `paths/queries.js`. check.py fails the build if a query has no test in `tests/paths/queries.test.js`. |
 | The tab | `paths/ui.js` |
 | Next Moves | `paths/rules.json` (26 rules), `paths/rules.js` (the engine), `paths/state-adapter.js` (reads Loot, workbook and graph), `paths/next-ui.js` (the section), `paths/probe-import.js` (nxc_plus logs, JSON and terminal pastes, loot included; fixture `tests/fixtures/nxcplus-loot.txt`). check.py fails the build if a rule has no test in `tests/paths/rules.test.js`, names an unknown condition or a missing card, or has a lab name, IP or `$IP` in its text (use `{target.ip}`). |
 | Tests | `make test-paths` (node unit tests on the invented corp.local fixture in `tests/fixtures/`) and `tests/test_paths_ui.py`, `tests/test_next_moves.py` (browser) |
