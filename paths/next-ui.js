@@ -70,14 +70,21 @@
     const visible = out.filter(s => ui.showHidden || !hidden.has(s.key));
     const nHidden = out.filter(s => hidden.has(s.key)).length;
     const proofBoxes = state.boxes.filter(b => b.proof).length;
-    const probes = state.creds.reduce((n, c) => n + c.probes.filter(p => p.result !== 'fail').length, 0);
+    const withLogin = state.creds.filter(c => c.probes.some(p => p.result === 'login' || p.result === 'admin')).length;
+    const refusedOnly = state.creds.filter(c => c.probes.length && c.probes.every(p => p.result === 'fail')).length;
+    const noResult = state.creds.filter(c => !c.probes.length).length;
+    const relationships = ctx.G?.counts?.edges;
 
     const body = [];
     body.push(h('div', {class: 'next-based', 'aria-label': 'Evidence used for suggestions'},
       h('span', {text: `${state.creds.length} Loot credential${state.creds.length === 1 ? '' : 's'}`}),
       h('span', {text: ctx.G ? 'BloodHound imported' : 'BloodHound not imported'}),
+      Number.isInteger(relationships) ? h('span', {text: relationships + ' imported relationship' + (relationships === 1 ? '' : 's')}) : null,
+      ctx.G ? h('span', {text: state.sessions + ' session link' + (state.sessions === 1 ? '' : 's') + ' in import'}) : null,
       h('span', {text: `${proofBoxes} host${proofBoxes === 1 ? '' : 's'} with proof`}),
-      h('span', {text: `${probes} known login${probes === 1 ? '' : 's'}`})));
+      h('span', {text: `${withLogin} credential${withLogin === 1 ? '' : 's'} with a recorded login`}),
+      refusedOnly ? h('span', {text: `${refusedOnly} with refusals only`}) : null,
+      noResult ? h('span', {text: `${noResult} with no recorded result`}) : null));
     const primary = visible.find(s => s.confidence === 'high') || visible.find(s => s.confidence === 'med');
     if (primary) body.push(h('div', {class: 'next-primary'},
       h('div', {class: 'next-primary-head'},

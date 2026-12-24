@@ -38,6 +38,10 @@ with atlas(960, 1500) as (page, js, qsa, texts, attrs, errors):
     chk('section header', js("return document.querySelector('.next-head').textContent").startswith('Next moves'))
     chk('evidence counts', '1 Loot credential' in js("return document.querySelector('.next-based').textContent") and 'BloodHound imported' in js("return document.querySelector('.next-based').textContent"),
         js("return document.querySelector('.next-based').textContent"))
+    evidence = js("return document.querySelector('.next-based').innerText")
+    chk('source counts separate imported relationships from successful credential records',
+        '90 imported relationships' in evidence and 'session link' in evidence
+        and '1 credential with a recorded login' in evidence and 'refusals only' not in evidence, evidence)
     chk('one primary action and folded longer list',
         js("return document.querySelector('.next-primary .next-row').dataset.rule") == 'path-to-DA-exists'
         and not js("return document.querySelector('.next-all-leads').open"))
