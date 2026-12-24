@@ -3160,6 +3160,7 @@ function renderTabSections(checks,shown){
     prev=sec;
   }
 }
+let openCardsBeforeSearch = null;
 function renderChecklist(){
   indexTaskNumbers();
   const checks=$('checks');if(!checks)return;
@@ -3200,6 +3201,15 @@ function renderChecklist(){
      so a service is found by the number you saw in the scan. Cards that do not
      apply already fold away, so they cost a line, not a scroll. Cards with no
      port (the intro, nxc_plus, unknown ports) stay at the top in their order. */
+  if(q){
+    if(openCardsBeforeSearch===null){
+      openCardsBeforeSearch=new Set(Array.from(checks.querySelectorAll('.task-card:not(.collapsed)'),card=>card.dataset.id));
+    }
+    const openMatches=shown.filter(card=>openCardsBeforeSearch.has(card.id));
+    if(openMatches.length)shown=openMatches;
+  }else{
+    openCardsBeforeSearch=null;
+  }
   const rank=new Map(shown.map((i,n)=>[i.id,n]));
   if(isServicePhase(phase)){
     /* Strictly by port, with nothing lifted: a service is found at the number
