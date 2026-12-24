@@ -18493,7 +18493,7 @@
   "id": "v3-sa-37",
   "phase": "Standalone: Windows Privilege Escalation",
   "title": "Run winPEAS — Windows privesc enumeration",
-  "description": "The most comprehensive Windows enumerator. Everything stages in %TEMP% so one copy-paste works in evil-winrm, a cmd rev shell and RDP. The read step below ranks the output into the exploit cards.",
+  "description": "Transfer winPEAS to %TEMP%, then run it. The normal run shows output while saving wp.txt; a cmd reverse shell runs it in the background and you read wp.txt afterward.",
   "commands": [
    {
     "cmd": "",
@@ -18551,7 +18551,7 @@
    }
   ],
   "kind": "check",
-  "objective": "Let winPEAS surface the Windows privesc vectors on this host before you start reading them by hand. Stage in your own %TEMP%, every on-box line cmd /c wrapped. PowerUp and Seatbelt are on the next card.",
+  "objective": "Enumerate Windows privilege escalation leads. Use the route picker for transfer and run; read the saved %TEMP%\\wp.txt before following a finding.",
   "env": "windows",
   "prereqs": [
    {
@@ -18704,8 +18704,8 @@
     "rowKey": "w12"
    },
    {
-    "cmd": "cmd /c \"%TEMP%\\wp.exe > %TEMP%\\wp.txt 2>&1\"",
-    "explanation": "Run in the foreground when your session can wait. winPEAS may take several minutes; output goes to wp.txt.",
+    "cmd": "powershell -NoProfile -Command \"& (Join-Path $env:TEMP 'wp.exe') 2>&1 | Tee-Object -FilePath (Join-Path $env:TEMP 'wp.txt')\"",
+    "explanation": "On the target (PowerShell, cmd or RDP): watch the output as winPEAS runs and save the same output to %TEMP%\\wp.txt. Wait for the prompt to return; it may take several minutes.",
     "section": "RUN",
     "route": [
      "PowerShell (evil-winrm)",
@@ -18715,7 +18715,7 @@
    },
    {
     "cmd": "powershell -NoProfile -Command \"$p = Start-Process -FilePath (Join-Path $env:TEMP 'wp.exe') -RedirectStandardOutput (Join-Path $env:TEMP 'wp.txt') -RedirectStandardError (Join-Path $env:TEMP 'wp.err') -PassThru; $p.Id\"",
-    "explanation": "cmd reverse shell: start winPEAS separately so the prompt returns immediately. The printed PID identifies this run. Output goes to wp.txt and errors to wp.err.",
+    "explanation": "On the target, cmd reverse shell: run winPEAS in the background so the shell stays usable. It saves output to %TEMP%\\wp.txt and errors to wp.err; use the READ step to view it.",
     "section": "RUN",
     "route": "cmd (rev shell)",
     "rowKey": "w14"
@@ -18745,13 +18745,23 @@
     "cmd": "tasklist /FI \"IMAGENAME eq wp.exe\"",
     "explanation": "Check whether winPEAS is still running. Run from a second session on the same host if the current prompt is busy.",
     "section": "RUN",
-    "rowKey": "w17"
+    "rowKey": "w17",
+    "fallback": true,
+    "useWhen": "the scan is taking a while and you have a second shell"
    },
    {
     "cmd": "cmd /c \"taskkill /F /IM wp.exe\"",
     "explanation": "STOP a running winPEAS scan from a second session on the same host. The output already written to wp.txt remains available.",
     "section": "RUN",
-    "rowKey": "w18"
+    "rowKey": "w18",
+    "fallback": true,
+    "useWhen": "you need to stop a long scan from a second shell"
+   },
+   {
+    "cmd": "cmd /c \"type %TEMP%\\wp.txt\"",
+    "explanation": "On the target: show the saved output again. It can be long. The file remains at %TEMP%\\wp.txt; for a shorter, ranked view, copy it to Kali and use peasread below.",
+    "section": "READ",
+    "rowKey": "w38"
    },
    {
     "cmd": "download C:/Users/<USER>/AppData/Local/Temp/wp.txt wp.txt",

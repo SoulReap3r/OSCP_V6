@@ -12,8 +12,8 @@ with atlas() as (page, js, _, __, ___, errors):
     row = card.locator('.cmd-block[data-key="w19"]')
     def verify_row():
         assert js("""const card=data.find(i=>i.id==='v3-sa-37');
-            return cmdObjForKey(card,'w19')===card.alternatives[23] &&
-                cmdObjForKey(card,'w23')===card.alternatives[22]""")
+            return cmdObjForKey(card,'w19')===card.alternatives.find(a=>a.rowKey==='w19') &&
+                cmdObjForKey(card,'w23')===card.alternatives.find(a=>a.rowKey==='w23')""")
         assert row.locator('.cmd-code').text_content() == 'echo edited'
         assert row.locator('.cmd-out').input_value() == 'fixture output'
         assert 'res-good' in row.get_attribute('class')
