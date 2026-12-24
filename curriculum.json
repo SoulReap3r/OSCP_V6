@@ -18562,7 +18562,7 @@
   "id": "v3-sa-37",
   "phase": "Standalone: Windows Privilege Escalation",
   "title": "Run winPEAS — Windows privesc enumeration",
-  "description": "Transfer winPEAS to %TEMP%, then run it. The normal run shows output while saving wp.txt; a cmd reverse shell runs it in the background and you read wp.txt afterward.",
+  "description": "Transfer winPEAS to Temp and run it with the command for your current prompt. Use the visible stop and cleanup steps only when a run is stuck or you have saved its output.",
   "commands": [
    {
     "cmd": "",
@@ -18620,7 +18620,7 @@
    }
   ],
   "kind": "check",
-  "objective": "Enumerate Windows privilege escalation leads. Use the route picker for transfer and run; read the saved %TEMP%\\wp.txt before following a finding.",
+  "objective": "Enumerate Windows privilege escalation leads. Choose the route that matches the prompt you are typing at (cmd> or PS>), then read wp.txt before following a finding.",
   "env": "windows",
   "prereqs": [
    {
@@ -18743,7 +18743,7 @@
    },
    {
     "cmd": "cmd /c \"if exist %TEMP%\\wp.exe (echo OK) else (echo MISSING)\"",
-    "explanation": "On the target: if OK, use the existing wp.exe. A download saying \"file is being used\" usually means winPEAS is still running; read wp.txt instead of overwriting the exe. The optional process check is under RUN.",
+    "explanation": "On the target: OK means wp.exe exists. If a transfer says it is in use, check the process below before overwriting it; an empty Get-Process result does not rule out a Defender or other file lock. Read any existing wp.txt first.",
     "section": "CHECK",
     "rowKey": "w9"
    },
@@ -18773,8 +18773,8 @@
     "rowKey": "w12"
    },
    {
-    "cmd": "powershell -NoProfile -Command \"& (Join-Path $env:TEMP 'wp.exe') 2>&1 | Tee-Object -FilePath (Join-Path $env:TEMP 'wp.txt')\"",
-    "explanation": "On the target (PowerShell, cmd or RDP): watch the output as winPEAS runs and save the same output to %TEMP%\\wp.txt. Wait for the prompt to return; it may take several minutes.",
+    "cmd": "& (Join-Path $env:TEMP 'wp.exe') 2>&1 | Tee-Object -FilePath (Join-Path $env:TEMP 'wp.txt')",
+    "explanation": "At PS> (evil-winrm or a PowerShell window in RDP): run winPEAS directly. Watch the output while Tee-Object saves wp.txt in your Temp folder. Do not add another powershell -Command wrapper. Wait for the prompt to return.",
     "section": "RUN",
     "route": [
      "PowerShell (evil-winrm)",
@@ -18783,11 +18783,20 @@
     "rowKey": "w13"
    },
    {
-    "cmd": "powershell -NoProfile -Command \"$p = Start-Process -FilePath (Join-Path $env:TEMP 'wp.exe') -RedirectStandardOutput (Join-Path $env:TEMP 'wp.txt') -RedirectStandardError (Join-Path $env:TEMP 'wp.err') -PassThru; $p.Id\"",
-    "explanation": "On the target, cmd reverse shell: run winPEAS in the background so the shell stays usable. It saves output to %TEMP%\\wp.txt and errors to wp.err; use the READ step to view it.",
+    "cmd": "powershell -NoProfile -Command \"Start-Process -FilePath (Join-Path ([IO.Path]::GetTempPath()) 'wp.exe') -RedirectStandardOutput (Join-Path ([IO.Path]::GetTempPath()) 'wp.txt') -RedirectStandardError (Join-Path ([IO.Path]::GetTempPath()) 'wp.err') -PassThru | Select-Object -ExpandProperty Id\"",
+    "explanation": "At cmd> or PS>: launch winPEAS in the background and print its process ID. Output goes to wp.txt and errors to wp.err in the current account’s Temp folder. This wrapper avoids variables that a PS> prompt could expand before the inner PowerShell runs.",
     "section": "RUN",
     "route": "cmd (rev shell)",
     "rowKey": "w14"
+   },
+   {
+    "cmd": "Start-Process -FilePath (Join-Path $env:TEMP 'wp.exe') -RedirectStandardOutput (Join-Path $env:TEMP 'wp.txt') -RedirectStandardError (Join-Path $env:TEMP 'wp.err') -PassThru | Select-Object -ExpandProperty Id",
+    "explanation": "At PS>: if you need the prompt back, start the scan in the background. Read wp.txt and wp.err afterward. Check the process before replacing wp.exe.",
+    "section": "RUN",
+    "route": "PowerShell (evil-winrm)",
+    "rowKey": "w43",
+    "fallback": true,
+    "useWhen": "the foreground scan holds the PowerShell prompt"
    },
    {
     "cmd": "cmd /c \"start /b %TEMP%\\wp.exe > %TEMP%\\wp.txt 2>&1\"",
@@ -18812,11 +18821,9 @@
    },
    {
     "cmd": "tasklist /FI \"IMAGENAME eq wp.exe\"",
-    "explanation": "Check whether winPEAS is still running. Run from a second session on the same host if the current prompt is busy.",
-    "section": "RUN",
+    "explanation": "At cmd> (also works at PS>): check whether wp.exe is running. If the current prompt is busy, use a second session on this host.",
+    "section": "IF IT STALLS",
     "rowKey": "w17",
-    "fallback": true,
-    "useWhen": "the scan is taking a while and you have a second shell",
     "route": [
      "cmd (rev shell)",
      "RDP"
@@ -18824,11 +18831,9 @@
    },
    {
     "cmd": "cmd /c \"taskkill /F /IM wp.exe\"",
-    "explanation": "STOP a running winPEAS scan from a second session on the same host. The output already written to wp.txt remains available.",
-    "section": "RUN",
+    "explanation": "At cmd> (also works at PS>): stop a stuck wp.exe before trying to replace it. The saved wp.txt stays until you delete it.",
+    "section": "IF IT STALLS",
     "rowKey": "w18",
-    "fallback": true,
-    "useWhen": "you need to stop a long scan from a second shell",
     "route": [
      "cmd (rev shell)",
      "RDP"
@@ -18836,20 +18841,16 @@
    },
    {
     "cmd": "Get-Process wp -ErrorAction SilentlyContinue",
-    "explanation": "At PS>: check whether wp.exe is still running. No output means it has finished; read wp.txt before restarting or deleting anything.",
-    "section": "RUN",
+    "explanation": "At PS>: check whether wp.exe is running. No output means no wp process is visible; it may have finished or been blocked. Check wp.txt and wp.err before retrying.",
+    "section": "IF IT STALLS",
     "route": "PowerShell (evil-winrm)",
-    "fallback": true,
-    "useWhen": "the scan is taking a while or wp.exe is locked",
     "rowKey": "w40"
    },
    {
     "cmd": "Stop-Process -Name wp -Force",
-    "explanation": "At PS>: stop winPEAS only if the run is stuck. The saved wp.txt may be incomplete. Stop it before replacing wp.exe or deleting a locked output file.",
-    "section": "RUN",
+    "explanation": "At PS>: only if wp.exe is still running and stuck, stop it before replacing the executable. The saved output may be incomplete.",
+    "section": "IF IT STALLS",
     "route": "PowerShell (evil-winrm)",
-    "fallback": true,
-    "useWhen": "the existing winPEAS run is stuck and you need to restart it",
     "rowKey": "w41"
    },
    {
@@ -18891,11 +18892,28 @@
     "rowKey": "w22"
    },
    {
-    "cmd": "Remove-Item -LiteralPath (Join-Path $env:TEMP 'wp.txt') -Force",
-    "explanation": "Optional cleanup at PS>: after you have read or downloaded the output and winPEAS has stopped, delete wp.txt. This leaves wp.exe in place; Tee-Object would overwrite wp.txt on the next run anyway.",
-    "section": "READ",
+    "cmd": "Remove-Item -LiteralPath (Join-Path $env:TEMP 'wp.txt') -Force -ErrorAction SilentlyContinue",
+    "explanation": "Optional at PS>: after reading or downloading the result and stopping any stuck scan, remove wp.txt. Use $env:TEMP in PowerShell; %TEMP% is cmd syntax. A missing file is fine.",
+    "section": "CLEAN UP",
     "route": "PowerShell (evil-winrm)",
     "rowKey": "w42"
+   },
+   {
+    "cmd": "Remove-Item -LiteralPath (Join-Path $env:TEMP 'wp.exe') -Force -ErrorAction SilentlyContinue",
+    "explanation": "Optional at PS>: remove the staged executable only after wp.exe is no longer running. If a new transfer still says it is in use, check the process and Defender again.",
+    "section": "CLEAN UP",
+    "route": "PowerShell (evil-winrm)",
+    "rowKey": "w44"
+   },
+   {
+    "cmd": "cmd /c \"del /f /q %TEMP%\\wp.txt %TEMP%\\wp.err %TEMP%\\wp.exe 2>nul\"",
+    "explanation": "Optional at cmd> (also works at PS>): after reading or downloading the result and stopping wp.exe, remove the saved output, error log and staged executable. cmd expands %TEMP%.",
+    "section": "CLEAN UP",
+    "route": [
+     "cmd (rev shell)",
+     "RDP"
+    ],
+    "rowKey": "w45"
    },
    {
     "cmd": "",

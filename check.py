@@ -405,6 +405,9 @@ def ps_amp_lines(data):
                 continue
             bare = re.sub(r"'[^']*'|\"[^\"]*\"", '', cmd)
             bare = re.sub(r'\d?>&\d', '', bare)
+            # A leading PowerShell call operator invokes a path/expression;
+            # only later ampersands are command separators on this route.
+            bare = re.sub(r'^\s*&\s*(?=\()', '', bare)
             if '&' in bare:
                 hit.append(f"{i['id']}: {cmd[:80]}")
     return hit
