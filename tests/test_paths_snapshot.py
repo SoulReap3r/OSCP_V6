@@ -77,8 +77,14 @@ with atlas(960, 1400) as (page, js, qsa, texts, attrs, errors):
     page.get_by_role('button', name='Zoom out', exact=True).click()
     chk('Zoom out changes graph scale', js('return AtlasPaths.ui.cy().zoom()') < initial_zoom)
     page.get_by_role('button', name='Fit graph', exact=True).click()
+    page.set_viewport_size({'width': 1700, 'height': 1124})
+    desktop_width = graph.bounding_box()['width']
+    chk('desktop canvas spans both sidebar columns', desktop_width >= 0.94 * 1700, f'{desktop_width}px')
+    page.get_by_role('button', name='Fit graph', exact=True).click()
     if os.environ.get('ATLAS_GRAPH_SCREENSHOT'):
         page.locator('.paths-graph-panel').screenshot(path=os.environ['ATLAS_GRAPH_SCREENSHOT'])
+
+    page.set_viewport_size({'width': 960, 'height': 1400})
 
     # ── 500 nodes ──────────────────────────────────────────────────────────────
     js("document.querySelector('.paths-fresh').click()")

@@ -232,10 +232,11 @@
 
     const res = view.result = result();
     kids.push(h('div', {class: 'paths-grid'}, querySide(container),
-      h('div', {class: 'paths-canvas-wrap'}, queryDropdown(container), targetPicker(container), resultsPanel(container, res),
+      h('div', {class: 'paths-canvas-wrap'}, queryDropdown(container), targetPicker(container), resultsPanel(container, res)),
+      infoPanel(container, o),
+      h('div', {class: 'paths-graph-row'},
         res.highlight.length > 18 ? h('p', {class: 'paths-graph-hint', text: `Graph starts near the first finding; drag or zoom to explore all ${res.highlight.length} nodes.`}) : null,
-        graphPanel(res)),
-      infoPanel(container, o)));
+        graphPanel(res))));
     kids.push(nextMoves(container, o));
     container.replaceChildren(...kids);
     draw(res, o, container);
@@ -256,7 +257,7 @@
         h('strong', {text: 'Graph'}),
         h('button', {type: 'button', class: 'config-btn', 'aria-label': 'Zoom out', onclick: () => zoom(0.8)}, '−'),
         h('button', {type: 'button', class: 'config-btn', 'aria-label': 'Zoom in', onclick: () => zoom(1.25)}, '+'),
-        h('button', {type: 'button', class: 'config-btn', onclick: () => cy && cy.fit(undefined, 34)}, 'Fit graph')),
+        h('button', {type: 'button', class: 'config-btn', onclick: () => cy && cy.resize().fit(undefined, 34)}, 'Fit graph')),
       canvas);
   }
 
