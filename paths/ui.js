@@ -175,7 +175,8 @@
     const cred = host().activeCred?.();
     const active = cred?.scope === 'domain' ? G.nodes[G.accountOf(cred)] : null;
     const matched = active && users.includes(active);
-    const summary = h('summary', {}, `Domain users (${users.length})`,
+    const identityIcon = () => h('img', {src: A.icons.uri({type: 'user'}), width: 20, height: 20, alt: '', class: 'paths-identity-icon'});
+    const summary = h('summary', {}, identityIcon(), `Domain users (${users.length})`,
       matched ? h('span', {class: 'paths-dir-active', text: `Active domain user · ${active.sam}`}) : null);
     const panel = h('details', {class: 'paths-directory', open: directoryOpen}, summary);
     const body = h('div', {class: 'paths-dir-body'});
@@ -224,7 +225,7 @@
         const matches = users.filter(n => (directoryFilter === 'all' || saved.has(n) === (directoryFilter === 'saved'))
           && [n.sam, n.name, n.domain, n.id].some(v => v && v.toLowerCase().includes(term)));
         const rows = matches.slice(0, limit).flatMap(n => [h('tr', {'data-user': n.id},
-          h('td', {}, n.sam || n.name || n.id, n === active ? h('span', {class: 'paths-dir-active', text: 'Active credential'}) : null),
+          h('td', {}, identityIcon(), n.sam || n.name || n.id, n === active ? h('span', {class: 'paths-dir-active', text: 'Active credential'}) : null),
           h('td', {text: n.domain || 'Unknown'}),
           h('td', {text: n.enabled === undefined ? 'Unknown' : n.enabled ? 'Enabled' : 'Disabled'}),
           h('td', {}, saved.has(n) ? ['Saved in Loot', evidenceTime(saved.get(n))].filter(Boolean).join(' · ') : 'None saved',

@@ -6,9 +6,9 @@
      AtlasPaths.icons.uri({type: 'user', owned: true, crown: false,
        key: true, disabled: false, color: '#e8e2d6'})
 
-   Base icons, 64x64 viewBox, drawn in `color`: user (one person), group (two
+   Base icons, 64x64 viewBox, drawn in `color`: user (directory ID card), group (two
    people), computer (monitor), dc (server stack + crown on top), domain
-   (castle), ou (folder), gpo (gear), container (box). Badges, so several fit:
+   (globe), ou (folder), gpo (gear), container (box). Badges, so several fit:
    owned = green circle with a tick, bottom-right; crown = red crown, top-
    right (high value); key = orange key, bottom-left (kerberoastable);
    disabled = a grey line across the whole icon. Signal badges: control = red
@@ -17,15 +17,17 @@
   'use strict';
 
   const BASE = {
-    user: c => `<circle cx="32" cy="20" r="11" fill="${c}"/><path d="M12 54c0-12 9-20 20-20s20 8 20 20v2H12z" fill="${c}"/>`,
-    group: c => `<g opacity=".55"><circle cx="42" cy="18" r="9" fill="${c}"/><path d="M28 50c0-10 6-16 14-16s14 6 14 16v2H28z" fill="${c}"/></g>`
-      + `<circle cx="24" cy="23" r="10" fill="${c}"/><path d="M6 56c0-11 8-18 18-18s18 7 18 18v2H6z" fill="${c}"/>`,
-    computer: c => `<rect x="8" y="10" width="48" height="32" rx="3" fill="none" stroke="${c}" stroke-width="5"/>`
-      + `<rect x="27" y="42" width="10" height="8" fill="${c}"/><rect x="18" y="50" width="28" height="5" rx="2" fill="${c}"/>`,
+    user: c => `<rect x="5" y="12" width="54" height="40" rx="7" fill="#164868" stroke="#73caff" stroke-width="3"/>`
+      + `<circle cx="22" cy="27" r="6" fill="#edf8ff"/><path d="M11 44a11 11 0 0 1 22 0" fill="#edf8ff"/>`
+      + `<path d="M38 26h12m-12 9h8" stroke="#9ad9ff" stroke-width="4" stroke-linecap="round"/>`,
+    group: c => `<g fill="${c}"><circle cx="43" cy="21" r="8" opacity=".65"/><path d="M34 34q20-7 24 14H40z" opacity=".65"/>`
+      + `<circle cx="24" cy="24" r="10"/><path d="M6 54c0-10 7-18 18-18s18 8 18 18z"/></g>`,
+    computer: c => `<rect x="7" y="10" width="50" height="34" rx="5" fill="#263c49" stroke="${c}" stroke-width="4"/>`
+      + `<path d="M15 33h33" stroke="#79b5cc" stroke-width="3"/><path d="M32 44v9m-12 1h24" fill="none" stroke="${c}" stroke-width="5" stroke-linecap="round"/>`,
     dc: c => `<path d="M18 14l6 6 8-10 8 10 6-6v8H18z" fill="#d4a017"/>`
       + [24, 36, 48].map(y => `<rect x="12" y="${y}" width="40" height="10" rx="2" fill="none" stroke="${c}" stroke-width="3.5"/>`
         + `<circle cx="19" cy="${y + 5}" r="2" fill="${c}"/><rect x="26" y="${y + 4}" width="18" height="2.5" fill="${c}"/>`).join(''),
-    domain: c => `<path d="M10 56V22h7v-8h6v8h6v-8h6v8h6v-8h6v8h7v34H38V42a6 6 0 0 0-12 0v14z" fill="${c}"/>`,
+    domain: c => `<g fill="none" stroke="${c}" stroke-width="3.5"><circle cx="32" cy="32" r="23"/><ellipse cx="32" cy="32" rx="10" ry="23"/><path d="M9 32h46"/></g>`,
     ou: c => `<path d="M6 16a3 3 0 0 1 3-3h15l5 6h26a3 3 0 0 1 3 3v28a3 3 0 0 1-3 3H9a3 3 0 0 1-3-3z" fill="none" stroke="${c}" stroke-width="5" stroke-linejoin="round"/>`,
     gpo: c => `<g fill="${c}">` + [0, 45, 90, 135, 180, 225, 270, 315].map(a => `<rect x="28" y="5" width="8" height="12" rx="1.5" transform="rotate(${a} 32 32)"/>`).join('')
       + `<path fill-rule="evenodd" d="M32 15a17 17 0 1 0 .01 0zM32 25.5a6.5 6.5 0 1 1-.01 0z"/></g>`,

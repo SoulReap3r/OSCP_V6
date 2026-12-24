@@ -3129,3 +3129,5 @@ html.dark #page-loot{--pwn-text:#d3aaff;--pwn-bg:#30223f}
   #loot-body>.loot-section>.loot-form,#loot-body>.loot-import>:not(summary){margin:var(--s3)}
   #loot-body>.loot-import>.loot-dump-ta{width:calc(100% - 2 * var(--s3))}
 }
+
+.paths-identity-icon { vertical-align: middle; margin-inline-end: .35em; }
