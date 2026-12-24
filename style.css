@@ -2741,6 +2741,9 @@ body.tabs-side .tab-btn.drop-after,body.tabs-side .tab-branch.drop-after{box-sha
 :is(.paths-read-card,.paths-directory){background:var(--s-1);border:1px solid var(--line);border-left:3px solid var(--c-ad);border-radius:var(--r-md);margin:var(--s3) 0 var(--s4);color:var(--tx-1)}
 .paths-dir-active{display:inline-block;margin-inline-start:.7em;padding:.1em .55em;background:var(--idle-bg);border:1px solid var(--idle-line);color:var(--tx-1);border-radius:var(--r-pill);font-size:var(--fs-xs)}
 .paths-dir-body{padding:var(--s3) var(--s4)}
+.paths-dir-filters{display:flex;flex-wrap:wrap;gap:var(--s2);margin-bottom:var(--s2)}
+.paths-dir-filters .paths-dir-search{flex:1 1 16rem;min-width:0}
+.paths-dir-filters select{width:auto;max-width:100%;font-size:var(--fs-sm)}
 .paths-dir-scroll{max-height:36vh;overflow:auto}
 .paths-dir-scroll table{width:100%;border-collapse:collapse;text-align:left;font-size:var(--fs-sm)}
 .paths-dir-scroll :is(td,th){padding:var(--s2);border-bottom:1px solid var(--line);overflow-wrap:anywhere}

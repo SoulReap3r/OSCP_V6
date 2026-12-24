@@ -65,11 +65,11 @@
     }
   }
   let toDA = null;                 // reach(takeover), built once per graph for Loot's leaf icons
-  let directoryOpen = false, directorySearch = '';
+  let directoryOpen = false, directorySearch = '', directoryFilter = 'all';
   let queryGuideOpen = false;
   function setGraph(p) {
     queryGuideOpen = false;
-    directoryOpen = false; directorySearch = '';
+    directoryOpen = false; directorySearch = ''; directoryFilter = 'all';
     parsed = p && p.format === 'atlas-paths' ? p : null;
     G = parsed ? A.graph.build(parsed) : null;
     toDA = null;
@@ -211,24 +211,36 @@
         || String(a.sam || a.name || a.id).localeCompare(String(b.sam || b.name || b.id)));
       const input = h('input', {type: 'search', class: 'paths-dir-search', value: directorySearch,
         placeholder: 'Search users or domains', 'aria-label': 'Search domain users'});
+      const saved = new Set();
+      for (const record of host().lootFull()) {
+        if (record.scope !== 'domain' || !String(record.secret || '').trim()) continue;
+        const node = G.nodes[G.accountOf(record)];
+        if (node?.type === 'User' && !node.stub) saved.add(node);
+      }
+      const filter = h('select', {'aria-label': 'Filter by saved credentials'},
+        ...[['all', 'All users'], ['saved', 'With saved credentials'], ['missing', 'Without saved credentials']]
+          .map(([value, label]) => h('option', {value, selected: value === directoryFilter, text: label})));
       const results = h('div', {class: 'paths-dir-scroll'});
       const more = h('button', {type: 'button', class: 'config-btn', text: 'Show more users'});
       let limit = 100;
       function list() {
         const term = input.value.trim().toLowerCase();
-        const matches = users.filter(n => [n.sam, n.name, n.domain, n.id].some(v => v && v.toLowerCase().includes(term)));
+        const matches = users.filter(n => (directoryFilter === 'all' || saved.has(n) === (directoryFilter === 'saved'))
+          && [n.sam, n.name, n.domain, n.id].some(v => v && v.toLowerCase().includes(term)));
         const rows = matches.slice(0, limit).map(n => h('tr', {},
           h('td', {}, n.sam || n.name || n.id, n === active ? h('span', {class: 'paths-dir-active', text: 'Active credential'}) : null),
           h('td', {text: n.domain || 'Unknown'}),
-          h('td', {text: n.enabled === undefined ? 'Unknown' : n.enabled ? 'Enabled' : 'Disabled'})));
+          h('td', {text: n.enabled === undefined ? 'Unknown' : n.enabled ? 'Enabled' : 'Disabled'}),
+          h('td', {text: saved.has(n) ? 'Saved in Loot' : 'None saved'})));
         results.replaceChildren(rows.length ? h('table', {},
-          h('thead', {}, h('tr', {}, ...['User', 'Domain', 'Account status'].map(text => h('th', {scope: 'col', text})))),
-          h('tbody', {}, ...rows)) : h('p', {text: term ? 'No matching users.' : 'No user records in this import.'}));
+          h('thead', {}, h('tr', {}, ...['User', 'Domain', 'Account status', 'Credentials'].map(text => h('th', {scope: 'col', text})))),
+          h('tbody', {}, ...rows)) : h('p', {text: term || directoryFilter !== 'all' ? 'No matching users.' : 'No user records in this import.'}));
         more.hidden = matches.length <= limit;
       }
       input.addEventListener('input', () => { directorySearch = input.value; limit = 100; list(); });
       more.addEventListener('click', () => { limit += 100; list(); });
-      body.append(input, results, more);
+      filter.addEventListener('change', () => { directoryFilter = filter.value; limit = 100; list(); });
+      body.append(h('div', {class: 'paths-dir-filters'}, input, filter), results, more);
       list();
     }
     if (directoryOpen) fill();
