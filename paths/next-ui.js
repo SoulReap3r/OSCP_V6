@@ -97,6 +97,15 @@
       h('ol', {class: 'next-list'}, row(primary, hidden.has(primary.key), ctx, hid)),
       h('p', {class: 'next-loop', text: 'Run the check, then import its output or update Loot. The next action will update from that evidence.'})));
     else body.push(h('p', {class: 'paths-muted next-empty', text: out.length ? 'No confirmed or medium confidence lead is visible. Open all leads to review or restore hidden items.' : 'Add a credential to Loot or import BloodHound data to get a next action.'}));
+    // Graph signals are easy to miss in the folded ranked list when a verified
+    // login takes the primary slot. Keep the actionable ones in sight.
+    const signalIds = new Set(['kerberoast-available', 'asrep-roastable', 'pwdnotreqd-blank-spray']);
+    const signals = visible.filter(s => signalIds.has(s.id) && s.key !== primary?.key);
+    if (signals.length) body.push(h('section', {class: 'next-graph-signals', 'aria-label': 'Other BloodHound leads'},
+      h('strong', {text: 'Also from BloodHound'}),
+      ...signals.map(s => h('details', {class: 'next-graph-signal', 'data-rule': s.id},
+        h('summary', {text: s.text}),
+        h('ol', {class: 'next-list'}, row(s, hidden.has(s.key), ctx, hid))))));
     body.push(importControls(ctx));
     if (out.length) {
       const leads = [];

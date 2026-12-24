@@ -46,6 +46,13 @@ with atlas(960, 1500) as (page, js, qsa, texts, attrs, errors):
     chk('one primary action and folded longer list',
         js("return document.querySelector('.next-primary .next-row').dataset.rule") == 'path-to-DA-exists'
         and not js("return document.querySelector('.next-all-leads').open"))
+    signal = js("return document.querySelector('.next-graph-signal[data-rule=\"kerberoast-available\"]')?.querySelector('summary')?.textContent || ''")
+    chk('roasting lead stays visible while a higher ranked action is primary and All leads is folded',
+        '2 kerberoastable account(s)' in signal and 'web_svc' in signal and 'sql_svc' in signal,
+        signal)
+    js("document.querySelector('.next-graph-signal[data-rule=\"kerberoast-available\"]').open=true")
+    chk('BloodHound lead expands to its actionable command',
+        'impacket-GetUserSPNs' in js("return document.querySelector('.next-graph-signal[data-rule=\"kerberoast-available\"] .next-cmd').textContent"))
     tiers = js("return [...document.querySelectorAll('.next-tier')].map(d=>[d.className,d.open,d.querySelectorAll('.next-row').length])")
     chk('HIGH open with confirmed leads, MEDIUM folded', tiers[0][0].endswith('next-high') and tiers[0][1] and tiers[0][2] == 2
         and tiers[1][0].endswith('next-med') and not tiers[1][1], str(tiers))
