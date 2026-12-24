@@ -42,6 +42,7 @@ with atlas(960, 1500) as (page, js, qsa, texts, attrs, errors):
     chk('source counts separate imported relationships from successful credential records',
         '90 imported relationships' in evidence and 'session link' in evidence
         and '1 credential with a recorded login' in evidence and 'refusals only' not in evidence, evidence)
+    chk('graph-matched saved domain users are counted', '1 saved domain user matched to graph' in evidence)
     chk('one primary action and folded longer list',
         js("return document.querySelector('.next-primary .next-row').dataset.rule") == 'path-to-DA-exists'
         and not js("return document.querySelector('.next-all-leads').open"))

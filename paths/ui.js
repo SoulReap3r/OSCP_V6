@@ -199,6 +199,20 @@
           verified.get(node).add([probe.host, probe.proto, probe.src, evidenceTime(probe.t)].filter(Boolean).join(' · '));
         }
       }
+      const actionsByNode = new Map();
+      if (A.nextUi) {
+        const {out, fp} = A.nextUi.suggestions({G, owned: owned()});
+        const hidden = host().hidden();
+        const hiddenKeys = new Set(hidden?.fp === fp ? hidden.keys || [] : []);
+        for (const action of out) {
+          const credentialIndex = G.accountOf(action.cred);
+          const index = credentialIndex >= 0 ? credentialIndex : action.node;
+          const node = G.nodes[index];
+          if (!saved.has(node) || !action.final || action.confidence === 'low' || hiddenKeys.has(action.key)) continue;
+          if (!actionsByNode.has(node)) actionsByNode.set(node, []);
+          actionsByNode.get(node).push(action);
+        }
+      }
       const filter = h('select', {'aria-label': 'Filter by saved credentials'},
         ...[['all', 'All users'], ['saved', 'With saved credentials'], ['missing', 'Without saved credentials']]
           .map(([value, label]) => h('option', {value, selected: value === directoryFilter, text: label})));
@@ -209,13 +223,23 @@
         const term = input.value.trim().toLowerCase();
         const matches = users.filter(n => (directoryFilter === 'all' || saved.has(n) === (directoryFilter === 'saved'))
           && [n.sam, n.name, n.domain, n.id].some(v => v && v.toLowerCase().includes(term)));
-        const rows = matches.slice(0, limit).map(n => h('tr', {},
+        const rows = matches.slice(0, limit).flatMap(n => [h('tr', {'data-user': n.id},
           h('td', {}, n.sam || n.name || n.id, n === active ? h('span', {class: 'paths-dir-active', text: 'Active credential'}) : null),
           h('td', {text: n.domain || 'Unknown'}),
           h('td', {text: n.enabled === undefined ? 'Unknown' : n.enabled ? 'Enabled' : 'Disabled'}),
           h('td', {}, saved.has(n) ? ['Saved in Loot', evidenceTime(saved.get(n))].filter(Boolean).join(' · ') : 'None saved',
             verified.has(n) ? h('details', {}, h('summary', {text: 'Verified on host'}),
-              ...[...verified.get(n)].map(line => h('div', {text: line}))) : null)));
+              ...[...verified.get(n)].map(line => h('div', {text: line}))) : null)),
+          actionsByNode.has(n) ? h('tr', {class: 'paths-dir-action-row'}, h('td', {colspan: 4},
+            h('details', {class: 'paths-dir-actions'},
+              h('summary', {text: `Try these commands now (${actionsByNode.get(n).length})`}),
+              h('p', {class: 'paths-muted', text: 'From Next moves. Check the target and route before running.'}),
+              ...actionsByNode.get(n).map(action => {
+                const copy = h('button', {type: 'button', class: 'copy-btn', onclick: () => host().copy(action.final, copy)}, 'Copy');
+                return h('div', {class: 'paths-dir-action'},
+                  h('div', {text: action.text}), h('code', {class: 'paths-cmd', text: action.final}), copy,
+                  h('small', {text: action.why}));
+              })))) : null]);
         results.replaceChildren(rows.length ? h('table', {},
           h('thead', {}, h('tr', {}, ...['User', 'Domain', 'Account status', 'Credentials'].map(text => h('th', {scope: 'col', text})))),
           h('tbody', {}, ...rows)) : h('p', {text: term || directoryFilter !== 'all' ? 'No matching users.' : 'No user records in this import.'}));

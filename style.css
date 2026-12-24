@@ -2746,6 +2746,10 @@ body.tabs-side .tab-btn.drop-after,body.tabs-side .tab-branch.drop-after{box-sha
 .paths-dir-scroll{max-height:36vh;overflow:auto}
 .paths-dir-scroll table{width:100%;border-collapse:collapse;text-align:left;font-size:var(--fs-sm)}
 .paths-dir-scroll :is(td,th){padding:var(--s2);border-bottom:1px solid var(--line);overflow-wrap:anywhere}
+.paths-dir-actions{margin-top:var(--s2)}
+.paths-dir-action{padding:var(--s2) 0;border-top:1px solid var(--line)}
+.paths-dir-action .paths-cmd{white-space:pre-wrap;overflow-wrap:anywhere}
+.paths-dir-action small{display:block;color:var(--tx-3);margin-top:var(--s1)}
 .paths-dir-scroll th{position:sticky;top:0;background:var(--s-1)}
 .paths-directory>summary{cursor:pointer;padding:var(--s3) var(--s4);font-weight:700;color:var(--c-ad)}
 .paths-directory[open]>summary{border-bottom:1px solid var(--line)}

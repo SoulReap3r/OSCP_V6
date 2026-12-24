@@ -74,10 +74,13 @@
     const refusedOnly = state.creds.filter(c => c.probes.length && c.probes.every(p => p.result === 'fail')).length;
     const noResult = state.creds.filter(c => !c.probes.length).length;
     const relationships = ctx.G?.counts?.edges;
+    const matchedUsers = new Set(state.creds.filter(c => c.usable && c.scope === 'domain' && c.node >= 0
+      && ctx.G?.nodes[c.node]?.type === 'User').map(c => c.node));
 
     const body = [];
     body.push(h('div', {class: 'next-based', 'aria-label': 'Evidence used for suggestions'},
       h('span', {text: `${state.creds.length} Loot credential${state.creds.length === 1 ? '' : 's'}`}),
+      ctx.G ? h('span', {text: `${matchedUsers.size} saved domain user${matchedUsers.size === 1 ? '' : 's'} matched to graph`}) : null,
       h('span', {text: ctx.G ? 'BloodHound imported' : 'BloodHound not imported'}),
       Number.isInteger(relationships) ? h('span', {text: relationships + ' imported relationship' + (relationships === 1 ? '' : 's')}) : null,
       ctx.G ? h('span', {text: state.sessions + ' session link' + (state.sessions === 1 ? '' : 's') + ' in import'}) : null,
