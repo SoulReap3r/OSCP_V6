@@ -6589,7 +6589,7 @@ function lootParseDump(text){
       if(new RegExp('^'+LOOT_EMPTY_NT+'$','i').test(nt))return; // empty-password account
     }
     if(!user.endsWith('$')&&LOOT_DUMP_SKIP.test(bare))return;
-    if(!note&&/^\? \(autologon\)/.test(user))note='autologon secret - check Winlogon DefaultUserName for the account name';
+    if(!note&&/^\? \(autologon\)/.test(user))note='autologon secret - check Winlogon DefaultUserName and DefaultDomainName before use';
     out.push({user:user.replace(/^\.\\/,''),secret,kind,domain,note});
   };
   const strip=l=>l.replace(/^(?:SMB|LDAP|WINRM|MSSQL|RDP|SSH)\s+\S+\s+\d+\s+\S+\s+/,'')
@@ -6597,10 +6597,25 @@ function lootParseDump(text){
   // DOMAIN\user or DOMAIN/user (secretsdump NTDS / DCC2) -> [user, domain]
   const splitQual=q=>{const i=q.search(/[\\/]/);return i<0?[q,'']:[q.slice(i+1),q.slice(0,i)]};
   let mu='',md='';            // current Username / Domain inside a mimikatz block
+  let lsaSecret='';           // secretsdump [*] LSA header for an unattributed plaintext
   for(const raw of String(text||'').split(/\r?\n/)){
     const l=strip(raw);
     if(!l)continue;
     let m;
+    // secretsdump gives some real LSA passwords as:
+    // [*] DefaultPassword / [*] _SC_service, then (Unknown User):plaintext.
+    // Keep the value without guessing which account or domain owns it.
+    const header=raw.trim().match(/^\[\*\]\s+(.+)$/);
+    if(header){
+      const name=header[1].trim();
+      lsaSecret=/^DefaultPassword$/i.test(name)||/^_SC_.+/i.test(name)?name:'';
+    }
+    if((m=l.match(/^\(Unknown User\)\s*:\s*(.+)$/i))&&lsaSecret){
+      if(/^DefaultPassword$/i.test(lsaSecret))add('? (autologon)',m[1],'password','');
+      else add('? (service: '+lsaSecret.slice(4)+')',m[1],'password','',
+        'LSA service secret '+lsaSecret+' - account unknown; check the service Log On account and scope before use');
+      continue;
+    }
     // user:rid:lm:nt:::  (secretsdump SAM / NTDS, nxc --sam)
     if((m=l.match(/^([^:\s]+):\d+:([a-f0-9]{32}):([a-f0-9]{32}):::/i))){
       const [u,dom]=splitQual(m[1]);
@@ -6785,7 +6800,7 @@ function renderLoot(){
    .sam/.secrets/.ntds outputs) and a drop zone, all feeding the one parser. */
 function lootImportSection(lootSec){
   const sec=lootSec('import','Import credential dump',false,'loot-import');
-  sec.append(el('p','Paste or drop a credential dump from a box you own. It is parsed here into the lists below — nothing leaves this page. Machine, Guest, DWM-*/UMFD-* and null-secret accounts are skipped; _SC_ service secrets and the autologon DefaultPassword are kept.','muted'));
+  sec.append(el('p','Paste or drop a credential dump from a box you own. It is parsed here into the lists below — nothing leaves this page. Machine, Guest, DWM-*/UMFD-* and null-secret accounts are skipped. Unknown-user DefaultPassword and _SC_ service passwords are kept with a ? label; identify the account and scope before use.','muted'));
   const ta=el('textarea',null,'loot-dump-ta');
   ta.placeholder='Paste sekurlsa::logonpasswords / lsadump::sam / lsadump::secrets, impacket secretsdump, or nxc --sam / --lsa output here';
   const readFiles=files=>{[...files].forEach(f=>{const r=new FileReader();r.onload=()=>lootApplyDump(String(r.result||''),current().name);r.readAsText(f)})};
