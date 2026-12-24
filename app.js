@@ -1962,12 +1962,10 @@ function applyPathsFlag(){
 
 /* ---------- Config fields ---------- */
 function fields(){
-  renderLastHostSelection();
   migrateWorkspaceIds(state.workspaces);
   state.workspaces.forEach(ensureMachineFields);
   const w=current();
   applyPathsFlag();
-  const activeLabel=$('active-workspace');if(activeLabel)activeLabel.textContent=[w.name,w.target].filter(Boolean).join(' · ');
   const ws=$('workspace');
   if(ws){ws.replaceChildren(...state.workspaces.map((x,i)=>{const o=el('option',x.name);o.value=i;return o}));ws.value=state.active}
   const t=$('target');if(t)t.value=w.target||'';
@@ -3126,16 +3124,7 @@ function renderTabSections(checks,shown){
     prev=sec;
   }
 }
-function renderLastHostSelection(){
-  const lastSelection=$('last-host-selection');
-  if(!lastSelection)return;
-  const saved=boxLastRoute();
-  lastSelection.hidden=!saved;
-  lastSelection.textContent=saved?'Last host selection: '+saved:'';
-}
 function renderChecklist(){
-  renderLastHostSelection();
-
   indexTaskNumbers();
   const checks=$('checks');if(!checks)return;
   renderServiceNav();
