@@ -193,13 +193,20 @@ with atlas(960, 1400) as (page, js, qsa, texts, attrs, errors):
     ids = js("return [...document.querySelectorAll('.paths-q')].map(b=>b.dataset.q)")
     chk('15 queries in the sidebar', len(ids) == 15, str(ids))
     bad = []
+    guides = set()
     for q in ids:
         js("document.querySelector('.paths-q[data-q=\"'+arguments[0]+'\"]').click()", q)
         page.wait_for_timeout(120)
         s = js("return (document.querySelector('.paths-summary')||{}).textContent||''")
         on = js("return (document.querySelector('.paths-q.on')||{}).dataset.q")
+        guide = page.locator('.paths-query-guide p').inner_text()
+        guides.add(guide)
+        if q == 'pwnotreqd':
+            chk('password flag has an account policy review label and explains its limit',
+                'unknown' in guide and 'Account policy review' in page.locator('.paths-query-guide').inner_text())
         if not s or on != q:
             bad.append(q)
+    chk('every query has a distinct explanation', len(guides) == len(ids) and '' not in guides)
     chk('every query renders a one-line summary when clicked', not bad, str(bad))
     js("document.querySelector('.paths-q[data-q=\"high-value\"]').click()"); page.wait_for_timeout(150)
     hv_edges = js("return AtlasPaths.ui.edgeClasses().map(e=>e.kind)")

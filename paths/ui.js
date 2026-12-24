@@ -66,7 +66,9 @@
   }
   let toDA = null;                 // reach(takeover), built once per graph for Loot's leaf icons
   let directoryOpen = false, directorySearch = '';
+  let queryGuideOpen = false;
   function setGraph(p) {
+    queryGuideOpen = false;
     directoryOpen = false; directorySearch = '';
     parsed = p && p.format === 'atlas-paths' ? p : null;
     G = parsed ? A.graph.build(parsed) : null;
@@ -105,7 +107,34 @@
   const displayQueries = () => [
     ...SIGNAL_QUERIES.map(s => A.queries.QUERIES.find(q => q.id === s.id)).filter(Boolean),
     ...A.queries.QUERIES.filter(q => !signalIds.has(q.id))];
+  const queryGuides = {
+    'outbound-control': 'Shows which directory objects have a permission assigned to a marked principal. Read the permission and its recipient together when reviewing delegated access.',
+    'non-default-groups': 'Shows memberships outside the three baseline groups this viewer excludes. A group name alone cannot establish which permissions its members inherit.',
+    'kerberoastable': 'Identifies accounts with a registered service name. This is useful for a service account inventory. The registration alone says nothing about password strength or recent activity.',
+    'asrep': 'Identifies accounts with Kerberos pre-authentication disabled. Each match is an account policy exception to review with its owner.',
+    'owned-to-da': 'Shows how the graph connects a marked principal to domain administration. Hop count measures the length of a modeled connection. The import records no success rate.',
+    'owned-to-target': 'Shows which recorded relationships connect a marked principal to the object you select. An empty result can reflect missing relationships in the collection.',
+    'da-ea': 'Includes nested memberships when listing domain and enterprise administrators. This helps explain why an account belongs in an administrative access review.',
+    'local-admin': 'Maps local administrator assignments to computers. A computer with missing local-group data has unknown coverage, even when it appears in the list.',
+    'pwnotreqd': 'Shows accounts with PASSWD_NOTREQD set. The directory allows these accounts to have a blank password. Their actual passwords are unknown from this flag.',
+    'acl-to-da': 'Summarizes connections through directory permissions within the four-hop limit. Group membership does not count toward that limit, so a chain can contain more than four rows.',
+    'forcechange-chains': 'Shows delegated password-reset rights. A permission records who may reset a password. Evidence of an actual reset would come from an event record.',
+    'dcsync': 'Lists principals with directory replication rights. This helps audit which identities hold a sensitive permission and whether that assignment is expected.',
+    'laps-gmsa': 'Shows assignments that allow reading managed passwords. These assignments support an access review. The collection does not record whether anyone read a password.',
+    'unconstrained': 'Lists computers other than domain controllers with unconstrained delegation enabled. Each entry identifies a host configuration to compare with your delegation policy.',
+    'high-value': 'Groups administrative accounts, protected groups and domain controllers for review. Expand a membership chain to see why an account appears here.'
+  };
+
+  function queryGuide(res) {
+    if (!queryGuideOpen || view.selected >= 0 || view.adhoc) return null;
+    const review = !res.empty && res.rows.length > 0 && ['pwnotreqd', 'asrep'].includes(res.id);
+    return h('aside', {class: 'paths-query-guide', 'aria-label': 'Why this matters'},
+      h('strong', {text: 'Why this matters'}),
+      h('p', {text: queryGuides[res.id]}),
+      review ? h('strong', {class: 'paths-tag', text: 'Account policy review'}) : null);
+  }
   function selectQuery(container, id) {
+    queryGuideOpen = true; view.selected = -1;
     view.query = id; view.adhoc = null; view.edge = null; render(container);
   }
   function signalOverview(container, o) {
@@ -279,7 +308,7 @@
 
     const res = view.result = result();
     kids.push(h('div', {class: 'paths-grid', 'data-node-selected': String(view.selected >= 0)}, querySide(container),
-      h('div', {class: 'paths-canvas-wrap'}, queryDropdown(container), targetPicker(container), resultsPanel(container, res)),
+      h('div', {class: 'paths-canvas-wrap'}, queryDropdown(container), targetPicker(container), queryGuide(res), resultsPanel(container, res)),
       infoPanel(container, o),
       h('div', {class: 'paths-graph-row'},
         res.highlight.length > 18 ? h('p', {class: 'paths-graph-hint', text: `Graph starts near the first finding; drag or zoom to explore all ${res.highlight.length} nodes.`}) : null,
@@ -310,7 +339,7 @@
 
   /* below 1100px the list becomes a dropdown over the canvas (CSS decides) */
   function queryDropdown(container) {
-    const sel = h('select', {class: 'paths-qselect', 'aria-label': 'Query', onchange: e => { view.query = e.target.value; view.adhoc = null; view.edge = null; render(container); }},
+    const sel = h('select', {class: 'paths-qselect', 'aria-label': 'Query', onchange: e => selectQuery(container, e.target.value)},
       view.adhoc ? h('option', {value: '', selected: true, text: view.adhoc.title}) : null,
       ...displayQueries().map(q => h('option', {value: q.id, selected: !view.adhoc && view.query === q.id, text: q.title})));
     return sel;
