@@ -34,7 +34,7 @@ A path that Certipy or BloodHound CE shows and Paths does not is out of scope, n
    - You can also tick **Owned** on any node by hand.
    - A cred added to Loot is Owned the next time the screen redraws. No re-import is needed.
 
-5. **Read the queries.** The four signal counts appear above the results. Choose one to see its findings before the graph; the query list separates signals from routes. Empty results use a short canvas. The BloodHound — read by signals card explains the four high-value signals. The left column holds 15 fixed questions.
+5. **Read the queries.** The four signal counts appear above the results. Choose one to see its findings before the graph; the query list separates signals from routes. Empty results use a short canvas. The BloodHound collection and relationship analysis checklist card explains the four signals under “If you see this, do this next”. The left column holds 15 fixed questions.
    - Owned outbound object control and non-default group memberships
    - Owned → Domain Admins, and Owned → a target you pick
    - Domain Admin / Enterprise Admin members

@@ -46,7 +46,7 @@ def missing_sessions_zip():
 chk = Checks()
 with atlas(960, 1400) as (page, js, qsa, texts, attrs, errors):
     js("""state={version:2,active:0,workspaces:[{...fresh('MS01'),target:'10.0.0.5',domain:'corp.local',role:'member'}],
-          loot:{creds:[{user:'celia.almeda',secret:'31d6cfe0d16ae931b73c59d7e0c089c0',kind:'ntlm',scope:'domain',domain:'CORP',machine:'MS01'},
+          loot:{creds:[{user:'celia.almeda',secret:'31d6cfe0d16ae931b73c59d7e0c089c0',kind:'ntlm',scope:'domain',domain:'CORP',machine:'MS01',probes:[{host:'fixture-ok',proto:'SMB',result:'login',src:'fixture',t:'2025-01-01T00:00:00Z'},{host:'fixture-refused',result:'fail'}]},
                        {user:'Administrator',secret:'aad3b435b51404eeaad3b435b51404ee',kind:'ntlm',scope:'local',machine:'MS01'}],flags:[]},
           domainChecks:{},credVal:{}};save();fields();setPage('checklist')""")
     page.wait_for_timeout(500)
@@ -66,11 +66,9 @@ with atlas(960, 1400) as (page, js, qsa, texts, attrs, errors):
     chk('opening the tab loads JSZip, Cytoscape and the four Paths files',
         js("return !!(window.JSZip&&window.cytoscape&&AtlasPaths.parser&&AtlasPaths.graph&&AtlasPaths.queries&&AtlasPaths.ui)"))
     chk('empty state explains how to collect', 'bloodhound-python' in js("return document.getElementById('paths-body').textContent"))
-    chk('read-by-signals card is available before import', js("return document.querySelector('.paths-read-card > summary').textContent") == 'BloodHound — read by signals')
-    js("document.querySelector('.paths-read-card > summary').click()")
-    read_card = js("return document.querySelector('.paths-read-card').textContent")
-    chk('read-by-signals card teaches all four signals and the Kali double-hop gotcha',
-        all(s in read_card for s in ['Outbound object control', 'SPN set', 'DONT_REQ_PREAUTH', 'Non-default membership', 'double hop', '--dns-tcp', '-S DC_IP']))
+    chk('the Paths viewer omits the reference card', not qsa('.paths-read-card'))
+    chk('the BloodHound checklist card carries four signal hints',
+        js("return data.find(c=>c.id==='v3-ad-1').leads.filter(l=>l.see.startsWith('BloodHound hint')).length") == 4)
 
     # ── import through the file picker ─────────────────────────────────────────
     page.set_input_files('#paths-body input[type=file]', FIX)
@@ -97,7 +95,7 @@ with atlas(960, 1400) as (page, js, qsa, texts, attrs, errors):
         and js("return document.querySelector('#paths-cy').getBoundingClientRect().height") < 150)
     js("document.querySelector('.paths-q[data-q=\"owned-to-da\"]').click()")
 
-    page.locator('.paths-directory summary').click()
+    page.locator('.paths-directory > summary').click()
     page.wait_for_function("document.querySelectorAll('.paths-directory tbody tr').length === 13")
     directory = page.locator('.paths-directory')
     chk('domain directory contains the 13 imported users including disabled accounts',
@@ -107,6 +105,8 @@ with atlas(960, 1400) as (page, js, qsa, texts, attrs, errors):
     chk('saved credential filter shows the domain account before an active cred is selected',
         directory.locator('tbody tr').count() == 1 and 'celia.almeda' in directory.locator('tbody').inner_text()
         and 'Saved in Loot' in directory.locator('tbody').inner_text())
+    directory.get_by_text('Verified on host', exact=True).click()
+    chk('only successful host evidence is displayed', 'fixture-ok' in directory.inner_text() and 'fixture-refused' not in directory.inner_text())
     directory.locator('input').fill('administrator')
     chk('local namesake does not count as a saved domain credential', 'No matching users.' in directory.inner_text())
     cred_filter.select_option('missing')
@@ -116,7 +116,7 @@ with atlas(960, 1400) as (page, js, qsa, texts, attrs, errors):
     cred_filter.select_option('saved')
     page.select_option('#cfg-cred', '0')
     page.wait_for_function("document.querySelector('.paths-directory summary .paths-dir-active')")
-    chk('selected domain credential matches the imported user', 'celia.almeda' in directory.locator('summary').inner_text()
+    chk('selected domain credential matches the imported user', 'celia.almeda' in directory.locator(':scope > summary').inner_text()
         and 'Active credential' in directory.locator('tbody tr').first.inner_text())
     chk('credential filter survives an active account change', cred_filter.input_value() == 'saved')
     cred_filter.select_option('all')
@@ -127,7 +127,7 @@ with atlas(960, 1400) as (page, js, qsa, texts, attrs, errors):
         directory.locator('tbody tr').count() == 1 and 'CORP.LOCAL' in directory.locator('tbody tr').inner_text())
     directory.locator('input').fill('')
     page.select_option('#cfg-cred', '')
-    directory.locator('summary').click()
+    directory.locator(':scope > summary').click()
 
     # ── owned: domain cred yes, local Administrator no ─────────────────────────
     chk('1 owned: celia from Loot, the local Administrator owns nothing', '1 owned' in head, head)

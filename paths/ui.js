@@ -108,21 +108,21 @@
     ...SIGNAL_QUERIES.map(s => A.queries.QUERIES.find(q => q.id === s.id)).filter(Boolean),
     ...A.queries.QUERIES.filter(q => !signalIds.has(q.id))];
   const queryGuides = {
-    'outbound-control': 'Shows which directory objects have a permission assigned to a marked principal. Read the permission and its recipient together when reviewing delegated access.',
-    'non-default-groups': 'Shows memberships outside the three baseline groups this viewer excludes. A group name alone cannot establish which permissions its members inherit.',
-    'kerberoastable': 'Identifies accounts with a registered service name. This is useful for a service account inventory. The registration alone says nothing about password strength or recent activity.',
-    'asrep': 'Identifies accounts with Kerberos pre-authentication disabled. Each match is an account policy exception to review with its owner.',
-    'owned-to-da': 'Shows how the graph connects a marked principal to domain administration. Hop count measures the length of a modeled connection. The import records no success rate.',
-    'owned-to-target': 'Shows which recorded relationships connect a marked principal to the object you select. An empty result can reflect missing relationships in the collection.',
-    'da-ea': 'Includes nested memberships when listing domain and enterprise administrators. This helps explain why an account belongs in an administrative access review.',
-    'local-admin': 'Maps local administrator assignments to computers. A computer with missing local-group data has unknown coverage, even when it appears in the list.',
-    'pwnotreqd': 'Shows accounts with PASSWD_NOTREQD set. The directory allows these accounts to have a blank password. Their actual passwords are unknown from this flag.',
-    'acl-to-da': 'Summarizes connections through directory permissions within the four-hop limit. Group membership does not count toward that limit, so a chain can contain more than four rows.',
-    'forcechange-chains': 'Shows delegated password-reset rights. A permission records who may reset a password. Evidence of an actual reset would come from an event record.',
-    'dcsync': 'Lists principals with directory replication rights. This helps audit which identities hold a sensitive permission and whether that assignment is expected.',
-    'laps-gmsa': 'Shows assignments that allow reading managed passwords. These assignments support an access review. The collection does not record whether anyone read a password.',
-    'unconstrained': 'Lists computers other than domain controllers with unconstrained delegation enabled. Each entry identifies a host configuration to compare with your delegation policy.',
-    'high-value': 'Groups administrative accounts, protected groups and domain controllers for review. Expand a membership chain to see why an account appears here.'
+    'outbound-control': 'See which accounts or groups can change another object, and what each one can change.',
+    'non-default-groups': 'See the extra groups each account belongs to. Check what each group can do. Even a group called Admin might have no admin rights.',
+    'kerberoastable': 'See which accounts have a service name registered. This tells you which account a service uses. Its password strength is unknown.',
+    'asrep': 'These accounts can sign in without the usual first Kerberos check. Review why each account has that setting.',
+    'owned-to-da': 'See how accounts marked Owned connect to domain administrators. A shorter line means fewer steps on the map. It gives no odds of success.',
+    'owned-to-target': 'Pick a user, group or computer to see how it connects to your marked accounts. Missing data can leave a gap.',
+    'da-ea': 'See who belongs to Domain Admins or Enterprise Admins, including people who belong through another group.',
+    'local-admin': 'See who has admin rights on each computer. If a computer has no local group data, its admins are unknown.',
+    'pwnotreqd': 'These accounts are allowed to have a blank password. Whether any password is actually blank is unknown.',
+    'acl-to-da': 'See how permissions connect a marked account to domain administration. The limit is four permission changes. Group links do not count.',
+    'forcechange-chains': 'See who has permission to reset another account’s password. The list does not show whether a reset happened.',
+    'dcsync': 'See who can copy directory changes from a domain controller. Check whether each account needs that permission.',
+    'laps-gmsa': 'See who has permission to read managed passwords. You would need other evidence to know whether anyone read one.',
+    'unconstrained': 'See which computers outside the domain controllers can act on a signed-in user’s behalf through unconstrained delegation.',
+    'high-value': 'See which accounts and groups the viewer marks as important. The group links show how a person got on the list.'
   };
 
   function queryGuide(res) {
@@ -150,36 +150,6 @@
       }));
   }
 
-  /* A compact reference card beside the graph workflow. Keep the commands
-     copyable as text; the operator fills in domain, principal and DC IP. */
-  function readBySignals() {
-    const code = s => h('code', {class: 'paths-cmd', text: s});
-    const item = (title, ...body) => h('li', {}, h('strong', {text: title}), ...body);
-    return h('details', {class: 'paths-read-card'},
-      h('summary', {text: 'BloodHound — read by signals'}),
-      h('div', {class: 'paths-read-body'},
-        h('p', {text: 'BloodHound dumps thousands of edges; roughly 95% are noise for this workflow. Hunt four signals instead of reading the whole graph. They point to scripted takeover steps run from Kali.'}),
-        h('ol', {},
-          item('Outbound object control. ', 'Mark your principals Owned, then open “Shortest paths from Owned to Domain Admins” and “Owned outbound object control”. Look for GenericAll, GenericWrite, WriteDacl, WriteOwner, Owns, AllExtendedRights and ForceChangePassword.'),
-          item('SPN set. ', 'Kerberoastable users have a servicePrincipalName. Request a TGS and crack it offline. After each new identity, re-check visible paths and whether a roastable account is privileged or controls another object.'),
-          item('Do not require preauth. ', 'DONT_REQ_PREAUTH allows AS-REP roasting with no credential. Check this first on every domain; crack the reply offline.'),
-          item('Non-default membership. ', 'Look beyond Domain Users, Users and Domain Computers. Backup Operators can use SeBackup to read ntds.dit and hives, often leading to Domain Admin-equivalent access. Server Operators, Account Operators and DnsAdmins have documented abuses. Remote Management Users and Remote Desktop Users indicate access, not privilege; check the credential matrix.')),
-        h('h3', {text: 'Match the control right to its target'}),
-        h('ul', {},
-          item('User · GenericAll / ForceChangePassword: ', 'reset the password from Kali.'),
-          h('li', {class: 'paths-read-code'}, code("net rpc password 'TARGET' 'NewPass123!' -U 'DOMAIN/OWNED%PASS' -S DC_IP")),
-          item('User · GenericWrite only: ', 'write an SPN, request its targeted TGS, then crack offline.'),
-          item('Group · GenericAll / GenericWrite: ', 'add your account as a member from Kali.'),
-          h('li', {class: 'paths-read-code'}, code('net rpc group addmem "Domain Admins" "OWNED" -U \'DOMAIN/OWNED%PASS\' -S DC_IP')),
-          item('Domain · WriteDacl: ', 'grant your account DCSync with impacket-dacledit, then dump with secretsdump.'),
-          item('Computer · GenericAll: ', 'set RBCD, then gain SYSTEM on that host.')),
-        h('p', {class: 'paths-read-gotcha'}, h('strong', {text: 'Run the RPC abuse from Kali. '}),
-          'Use -S DC_IP over the pivot, or use RDP. Do not run net rpc or net group /domain inside WinRM: the double hop can make it silently fail.'),
-        h('p', {}, h('strong', {text: 'Collect through Ligolo or Chisel: '}),
-          'use -ns DC_IP and --dns-tcp so DNS survives the pivot.'),
-        code('bloodhound-python -u USER -p PASS -d DOMAIN -ns DC_IP -c All --dns-tcp --zip')));
-  }
-
   /* ---- the query to show ---- */
   function result() {
     if (view.adhoc) return view.adhoc;
@@ -195,6 +165,11 @@
       rows: [{node: i, label: G.label(i), path: p, detail: p ? `${p.cost} hops` : 'no path'}], paths: p ? [p] : [], highlight: p ? p.nodes : [i]};
   }
 
+  function evidenceTime(value) {
+    if (!value) return '';
+    const date = new Date(value);
+    return Number.isNaN(date.getTime()) ? '' : date.toLocaleString();
+  }
   function domainUserDirectory() {
     const users = G.nodes.filter(node => node.type === 'User' && !node.stub);
     const cred = host().activeCred?.();
@@ -211,11 +186,18 @@
         || String(a.sam || a.name || a.id).localeCompare(String(b.sam || b.name || b.id)));
       const input = h('input', {type: 'search', class: 'paths-dir-search', value: directorySearch,
         placeholder: 'Search users or domains', 'aria-label': 'Search domain users'});
-      const saved = new Set();
+      const saved = new Map();
+      const verified = new Map();
       for (const record of host().lootFull()) {
-        if (record.scope !== 'domain' || !String(record.secret || '').trim()) continue;
+        if (record.scope !== 'domain') continue;
         const node = G.nodes[G.accountOf(record)];
-        if (node?.type === 'User' && !node.stub) saved.add(node);
+        if (node?.type !== 'User' || node.stub) continue;
+        if (String(record.secret || '').trim()) saved.set(node, record.time || saved.get(node));
+        for (const probe of record.probes || []) {
+          if (!probe.host || !['login', 'admin'].includes(probe.result)) continue;
+          if (!verified.has(node)) verified.set(node, new Set());
+          verified.get(node).add([probe.host, probe.proto, probe.src, evidenceTime(probe.t)].filter(Boolean).join(' · '));
+        }
       }
       const filter = h('select', {'aria-label': 'Filter by saved credentials'},
         ...[['all', 'All users'], ['saved', 'With saved credentials'], ['missing', 'Without saved credentials']]
@@ -231,7 +213,9 @@
           h('td', {}, n.sam || n.name || n.id, n === active ? h('span', {class: 'paths-dir-active', text: 'Active credential'}) : null),
           h('td', {text: n.domain || 'Unknown'}),
           h('td', {text: n.enabled === undefined ? 'Unknown' : n.enabled ? 'Enabled' : 'Disabled'}),
-          h('td', {text: saved.has(n) ? 'Saved in Loot' : 'None saved'})));
+          h('td', {}, saved.has(n) ? ['Saved in Loot', evidenceTime(saved.get(n))].filter(Boolean).join(' · ') : 'None saved',
+            verified.has(n) ? h('details', {}, h('summary', {text: 'Verified on host'}),
+              ...[...verified.get(n)].map(line => h('div', {text: line}))) : null)));
         results.replaceChildren(rows.length ? h('table', {},
           h('thead', {}, h('tr', {}, ...['User', 'Domain', 'Account status', 'Credentials'].map(text => h('th', {scope: 'col', text})))),
           h('tbody', {}, ...rows)) : h('p', {text: term || directoryFilter !== 'all' ? 'No matching users.' : 'No user records in this import.'}));
@@ -278,7 +262,6 @@
           h('span', {class: 'paths-empty-label', text: 'From Kali · after the DC is reachable'}),
           h('code', {class: 'paths-cmd', text: host().sub("dctime $DC_IP bloodhound-python -u '<USER>' -p '<PASS>' -d '<DOMAIN>' -ns $DC_IP -c All --dns-tcp --zip")})),
         h('p', {class: 'paths-empty-note', text: 'SharpHound and bloodhound-python zips are accepted. Paths shows common OSCP relationships; use BloodHound CE for ADCS, Azure and trusts.'})));
-      kids.push(readBySignals());
       kids.push(nextMoves(container, null));
       container.replaceChildren(...kids);
       return;
@@ -294,7 +277,7 @@
         ` · ${when.toLocaleString()} · ${parsed.counts.users} users, ${parsed.counts.computers} computers, ${parsed.counts.edges} relationships · `,
         h('span', {class: 'paths-owned-count', text: `${o.set.size} owned`})),
       importBtn, freshBtn, clear, file));
-    kids.push(domainUserDirectory(), signalOverview(container, o), readBySignals());
+    kids.push(domainUserDirectory(), signalOverview(container, o));
 
     const sessions = G.edges.filter(e => e[2] === G.K.HasSession).length;
     if (!sessions) {
@@ -522,9 +505,14 @@
   }
   function resultsPanel(container, res) {
     const shown = new Set();             // member lines already listed in this result
+    const source = parsed.source?.merged?.join(', ') || parsed.source?.name;
+    const imported = evidenceTime(parsed.importedAt);
+    const importNote = [source, imported && 'Last import ' + imported].filter(Boolean).join(' · ');
     const rows = res.rows.slice(0, 200).map(r => h('li', {class: 'paths-row' + (r.node === view.selected ? ' on' : ''),
       onclick: e => { if (e.target.closest('button,code')) return; if (r.node !== undefined) { view.selected = r.node; render(container); } }},
-      h('div', {class: 'paths-row-head'}, h('b', {text: r.label}), r.detail ? h('span', {class: 'paths-detail', text: r.detail}) : null,
+      h('div', {class: 'paths-row-head'}, h('b', {text: r.label}),
+        h('span', {class: 'paths-tag', title: importNote,
+          text: r.path ? 'Mapped from BloodHound' : 'BloodHound import'}), r.detail ? h('span', {class: 'paths-detail', text: r.detail}) : null,
         ...(r.tags || []).filter(t => !(r.detail || '').toLowerCase().includes(t.toLowerCase())).map(t => h('span', {class: 'paths-tag', text: t}))),
       r.path && r.path.steps.length ? stepChips(r.path) : null,
       r.path && r.path.steps.length ? nextButtons(r.path) : null,

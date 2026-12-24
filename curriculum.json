@@ -22494,6 +22494,24 @@
    "cmd (rev shell)",
    "PowerShell (evil-winrm)",
    "RDP"
+  ],
+  "leads": [
+   {
+    "see": "BloodHound hint · Object permissions",
+    "then": "See which accounts or groups can change another object, and what each one can change."
+   },
+   {
+    "see": "BloodHound hint · Service names",
+    "then": "See which accounts have a service name registered. This tells you which account a service uses. Its password strength is unknown."
+   },
+   {
+    "see": "BloodHound hint · Kerberos sign-in setting",
+    "then": "These accounts can sign in without the usual first Kerberos check. Review why each account has that setting."
+   },
+   {
+    "see": "BloodHound hint · Extra groups",
+    "then": "See the extra groups each account belongs to. Check what each group can do. Even a group called Admin might have no admin rights."
+   }
   ]
  },
  {
