@@ -7116,7 +7116,7 @@ function lootPathsMark(leaf){
   return m;
 }
 /* 🔥 the crack queue: one row per crack-only secret. Greyed once the account
-   has a cleartext (cracked, or found elsewhere). ⚡ opens the ladder. */
+   has a cleartext (cracked, or found elsewhere). ⚡ opens the rockyou command. */
 function lootCrackTable(list,ctx){
   const L=loot();
   const wrap=el('div',null,'loot-creds');
@@ -7152,10 +7152,10 @@ function lootCrackTable(list,ctx){
     const ktd=el('td');ktd.append(el('span',lootKindLabel(c),'loot-kind '+credKind(c)));
     if(ci)ktd.append(el('span',' -m '+ci.mode,'muted loot-crack-mode'));ktd.className='loot-crack-kind';
     const short=s=>{s=(s||'').trim();return s.length>14?s.slice(0,12)+'…':s};
-    const sttd=el('td',clear?'cracked → '+short(clear.secret):c.crack==='cracked'?'cracked - add the cleartext to Loot':c.crack==='exhausted'?'ladder exhausted - wrong path?':'not cracked yet','loot-crack-status');
+    const sttd=el('td',clear?'cracked → '+short(clear.secret):c.crack==='cracked'?'cracked - add the cleartext to Loot':c.crack==='exhausted'?'rockyou exhausted - check another path':'not cracked yet','loot-crack-status');
     if(clear){sttd.title='Click to copy the cleartext';sttd.onclick=()=>copyText(clear.secret||'',sttd)}
     const atd=el('td',null,'loot-acts');
-    const go=el('button','⚡','loot-spray-btn');go.title='Crack it: the hashcat ladder for this hash';
+    const go=el('button','⚡','loot-spray-btn');go.title='Crack it with rockyou';
     go.setAttribute('aria-label','Open hashcat steps for '+(c.user||'this hash'));
     go.onclick=ev=>{ev.stopPropagation();lootSprayCred(tr,[c])};
     const del=el('button','✕','loot-del');del.title='Delete this hash';
@@ -7253,25 +7253,21 @@ function lootCredLabel(c,dups){
   return (c.user||'cred')+(dups.has(lootBareUser(c.user).toLowerCase())?' ('+lootScope(c)+', '+lootKindLabel(c)+')':'');
 }
 const lootSq=s=>"'"+String(s).replace(/'/g,"'\\''")+"'";
-/* 2026-12-15: the OffSec crack ladder - rockyou, rockyou + hashcat's shipped
-   best66.rule, rockyou + rockyou-30000.rule - and nothing past it. Exhausted
-   clean means wrong path, not bigger rules. check.py check_crack_ladder holds
-   the cards to the same three rungs. */
-const CRACK_LADDER_END="Per OffSec, exam hashes crack with rockyou + shipped rules. If you've reached here, re-examine the attack path - this hash is likely not the intended route.";
+/* Keep Loot's first crack attempt short: one plain rockyou command per hash.
+   The stored crack state remains compatible with earlier Loot entries. */
+const CRACK_LADDER_END="If rockyou is exhausted, check the hash format and other attack paths. A failed crack does not prove the password cannot be recovered.";
 function lootCrackLadder(mode,file,secret){
   const base=`hashcat -m ${mode} ${file} /usr/share/wordlists/rockyou.txt`;
   return [
-    [`echo ${lootSq(secret)} > ${file} && ${base}`,'Step 1: write the hash to a file, then straight rockyou.'],
-    [`${base} -r /usr/share/hashcat/rules/best66.rule -O`,'Step 2: rockyou + best66 (the obvious mutations). -O = optimized kernels.'],
-    [`${base} -r /usr/share/hashcat/rules/rockyou-30000.rule -O`,'Step 3, the last rung: rockyou + rockyou-30000. Leave it in another terminal.'],
+    [`echo ${lootSq(secret)} > ${file} && ${base}`,'Save the hash, then try plain rockyou.'],
   ];
 }
-/* Loot's per-hash crack state (cred.crack): has the ladder run on this hash.
+/* Loot's per-hash crack state (cred.crack): has rockyou run on this hash.
    Next Moves reads it - an exhausted hash's "crack it" suggestion drops to LOW. */
-const CRACK_STATE_LABEL={not_attempted:'not attempted',exhausted:'ladder exhausted',cracked:'cracked'};
+const CRACK_STATE_LABEL={not_attempted:'not attempted',exhausted:'rockyou exhausted',cracked:'cracked'};
 function lootCrackStatePicker(cred){
   const lab=el('label',null,'loot-crack-state');
-  lab.append(el('span','Crack ladder: ','muted'));
+  lab.append(el('span','Rockyou result: ','muted'));
   const sel=el('select',null,'loot-crack-sel');
   for(const [v,t] of Object.entries(CRACK_STATE_LABEL)){const o=el('option',t);o.value=v;sel.append(o)}
   sel.value=CRACK_STATE_LABEL[cred.crack]?cred.crack:'not_attempted';
@@ -7294,7 +7290,7 @@ function lootSprayBlock(cred,ips,force){
   if(ci){
     const {mode,name}=ci;
     wrap.append(el('div',`${user} · ${name}`,'loot-spray-head'));
-    wrap.append(el('div',`Crack first — the ${name} hash ${name==='DCC2'?'is one-way':'is crack-only'}; it can't authenticate. Run the ladder top to bottom: rockyou, then best66, then rockyou-30000. Once cracked, add the cleartext to Loot.`,'loot-spray-crack'));
+    wrap.append(el('div',`Crack first — the ${name} hash ${name==='DCC2'?'is one-way':'is crack-only'}; it can't authenticate. Try plain rockyou. Once cracked, add the cleartext to Loot.`,'loot-spray-crack'));
     const f=lootBareUser(user).replace(/[^\w.-]/g,'_')+'.'+mode+'.hash';
     for(const [cmd,explain] of lootCrackLadder(mode,f,(cred.secret||'').trim())){
       const row=el('div',null,'cmd-row loot-spray-cmd');
@@ -7318,7 +7314,15 @@ function lootSprayBlock(cred,ips,force){
   const u=lootSq(lootBareUser(user));
   wrap.append(el('div',`Spray ${user} ${isHash?'NT hash':'password'} - `+(dom
     ?`domain cred: ${force?'':'DC '}${target}, -d ${domain}`
-    :`local cred: ${ips.length} IP${ips.length>1?'s':''}, --local-auth`),'loot-spray-head'));
+    :`local cred: ${ips.length} IP${ips.length>1?'s':''}, both auth scopes checked`),'loot-spray-head'));
+  const matrix=`nxc_plus -t ${dom?target:ips.join(',')} -u ${u} ${auth}${dom?' -d '+lootSq(domain):''} --matrix --protocols smb,winrm,rdp,mssql --no-enum --no-deleg --no-nmap`;
+  const matrixRow=el('div',null,'cmd-row loot-spray-cmd');
+  const matrixCode=el('code',null,'cmd-code');previewControls(matrixCode,matrixRow,()=>matrix)();
+  const matrixCopy=el('button','Copy','copy-btn');matrixCopy.onclick=()=>copyText(matrix,matrixCopy);
+  matrixRow.append(matrixCode,matrixCopy);
+  wrap.append(matrixRow,el('div','One pass: checks recorded hosts on SMB, WinRM, RDP and MSSQL, tries domain and local auth, then shows where this credential works. Closed ports are skipped.','muted loot-spray-exp'));
+  const details=el('details',null,'loot-spray-fallbacks');
+  const summary=document.createElement('summary');summary.textContent='Individual nxc commands';details.append(summary);
   const lines=[
     [`nxc smb ${target} -u ${u} ${auth} ${flag} --continue-on-success`,
      dom?'SMB auth against the DC - [+] = the domain cred is good.':'SMB auth on every known IP - (Pwn3d!) = local admin.'],
@@ -7326,16 +7330,15 @@ function lootSprayBlock(cred,ips,force){
      'WinRM - (Pwn3d!) = Remote Management Users or admin, straight to evil-winrm.'],
     [`nxc rdp ${target} -u ${u} ${auth} ${flag} --continue-on-success`,
      'RDP - needs 3389 open; a hit = xfreerdp3 straight in.'],
-    [`nxc_plus -t ${dom?target:ips.join(',')} -u ${u} ${auth}${dom?' -d '+lootSq(domain):''}`,
-     'nxc_plus: one run covers smb/winrm/wmi/rdp/mssql/ssh, domain and local passes.'],
   ];
   for(const [cmd,explain] of lines){
     const row=el('div',null,'cmd-row loot-spray-cmd');
     const code=el('code',null,'cmd-code');previewControls(code,row,()=>cmd)();
     const copy=el('button','Copy','copy-btn');copy.onclick=()=>copyText(cmd,copy);
     row.append(code,copy);
-    wrap.append(row,el('div',explain,'muted loot-spray-exp'));
+    details.append(row,el('div',explain,'muted loot-spray-exp'));
   }
+  wrap.append(details);
   return wrap;
 }
 function lootSprayCred(rowEl, creds){
