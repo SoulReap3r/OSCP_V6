@@ -2864,6 +2864,13 @@ function shellChoice(){try{
   return def||localStorage.getItem(SHELL_KEY)||'';
 }catch(e){return ''}}
 function setShellChoice(v){try{localStorage.setItem(SHELL_KEY+'@'+boxTag(),v);localStorage.setItem(SHELL_KEY,v)}catch(e){}}
+const METHOD_KEY='oscp-atlas-method';
+/* A second picker axis for a section that reaches one goal two ways (e.g. a
+   creds dump AV-safe via hives/minidump vs with mimikatz). The card lists
+   i.methods [{id,label}]; each line tags method:'<id>'. Global like the shell
+   choice, so the pick is remembered per box. */
+function methodChoice(){try{return localStorage.getItem(METHOD_KEY+'@'+boxTag())||localStorage.getItem(METHOD_KEY)||''}catch(e){return ''}}
+function setMethodChoice(v){try{localStorage.setItem(METHOD_KEY+'@'+boxTag(),v);localStorage.setItem(METHOD_KEY,v)}catch(e){}}
 function workflowRowKey(row,index){return row.rowKey??('w'+index)}
 function cmdObjForKey(i,key){
   if(/^w/.test(key))return (i.alternatives||[]).find((row,index)=>workflowRowKey(row,index)===key);
@@ -2895,7 +2902,7 @@ function armWorkflowLayout(list,i,w){
        cmd-syntax line that is right for both a reverse shell and an RDP session. */
     const routes=Array.isArray(o.route)?o.route.filter(Boolean):(o.route?[o.route]:[]);
     return {b,route:routes[0]||'',routes,section:o.section||'',fallback:!!o.fallback,useWhen:o.useWhen||'',shell:o.shell||'',
-      cmd:o.cmd||'',client:o.client||'',
+      cmd:o.cmd||'',client:o.client||'',method:o.method||'',
       preferOn:Array.isArray(o.preferOn)?o.preferOn:[],preferCred:o.preferCred||'',accessNote:o.accessNote||null,warn:''};
   });
   const bars=[];
@@ -2975,6 +2982,25 @@ function armWorkflowLayout(list,i,w){
     }
     for(const m of meta)if(m.shell&&m.shell!==cur)m.b.classList.add('access-hide');
     bars.push(sb);
+  }
+  /* Method picker: a second axis for a section that reaches one goal two ways
+     (AV-safe hives/minidump vs mimikatz). i.methods lists [{id,label}]; each
+     line tags method:'<id>'. Shown only when a method-tagged line is still
+     visible after the route/shell pickers have folded the rest, so it never
+     appears on a route that has no method choice (e.g. remote secretsdump). */
+  const methodOpts=Array.isArray(i.methods)&&i.methods.length?i.methods:null;
+  if(methodOpts&&meta.some(m=>m.method&&!m.b.classList.contains('access-hide'))){
+    let cur=methodChoice();if(!methodOpts.some(o=>o.id===cur))cur=methodOpts[0].id;
+    const mb=el('div',null,'access-bar method-bar');
+    mb.append(el('span',i.methodLabel||'Method','access-lab'));
+    for(const o of methodOpts){
+      const chip=el('button',o.label,'access-chip'+(o.id===cur?' on':''));chip.type='button';
+      chip.setAttribute('aria-pressed',String(o.id===cur));
+      chip.onclick=e=>{e.stopPropagation();setMethodChoice(o.id);renderChecklist()};
+      mb.append(chip);
+    }
+    for(const m of meta)if(m.method&&m.method!==cur)m.b.classList.add('access-hide');
+    bars.push(mb);
   }
   if(bars.length||meta.some(m=>m.preferOn.length)){
     if(!displayedShell&&os==='windows'&&!localOnly){

@@ -1,0 +1,71 @@
+#!/usr/bin/env python3
+"""The dump card offers two ways to the same goal - AV-safe (hives + comsvcs
+minidump) and mimikatz - behind a second picker pill, the same mechanism as
+the cmd/PowerShell shell picker. Picking one shows that method's steps as a
+clean numbered list and folds the other. The pill only appears on a route that
+actually has a method choice (the on-box routes), not on the remote creds route."""
+import os, sys
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from pw import atlas, Checks
+
+chk = Checks()
+PH = 'AD Set: 3 High priv acc'
+P = '.task-card[data-id="v3-sa-postwin"]'
+
+with atlas(960, 1400) as (page, js, qsa, texts, attrs, errors):
+    js("""state={version:2,active:0,workspaces:[
+          {...fresh('MS01'),target:'10.0.0.5',attacker:'10.0.0.1',domain:'corp.local',role:'member',
+             ports:[{port:'445',open:true},{port:'5985',open:true}]}],
+          loot:{creds:[],flags:[]},domainChecks:{},credVal:{}};
+          indexTaskScope();save();fields();phase=arguments[0];
+          localStorage.removeItem('oscp-atlas-access');localStorage.removeItem('oscp-atlas-method');
+          rememberCollapse('v3-sa-postwin',false);renderAll();""", PH)
+    page.wait_for_timeout(900)
+
+    def choose(route, shell, method):
+        js("setAccessChoice('v3-sa-postwin',arguments[0][0]);setShellChoice(arguments[0][1]);setMethodChoice(arguments[0][2]);renderAll()",
+           [route, shell, method])
+        page.wait_for_timeout(500)
+
+    def visible():
+        return js("return [...document.querySelectorAll('" + P + " .cmd-list > .cmd-block')]"
+                  ".filter(b=>!b.classList.contains('access-hide'))"
+                  ".map(b=>(b.querySelector('code.cmd-code')||{}).textContent||'')")
+
+    def method_chips():
+        return js("return [...document.querySelectorAll('" + P + " .method-bar .access-chip')].map(c=>c.textContent)")
+
+    # ── the pill exists on an on-box route ─────────────────────────────────
+    choose('A shell on the box', 'cmd', 'avsafe')
+    chk('a Dump method pill with AV-safe and Mimikatz shows on the shell route',
+        method_chips() == ['AV-safe', 'Mimikatz'], str(method_chips()))
+
+    # ── AV-safe selected: hives + minidump + pypykatz, no mimikatz ─────────
+    av = visible()
+    chk('AV-safe shows reg save hives', any('reg save HKLM\\SAM' in c for c in av), str([c[:30] for c in av]))
+    chk('AV-safe shows the comsvcs minidump and pypykatz',
+        any('comsvcs.dll' in c for c in av) and any(c.startswith('pypykatz') for c in av))
+    chk('AV-safe hides mimikatz', not any('mk.exe' in c for c in av))
+
+    # ── Mimikatz selected: mimikatz chain, no hives/minidump ──────────────
+    choose('A shell on the box', 'cmd', 'mimikatz')
+    mk = visible()
+    chk('Mimikatz shows the mimikatz run line', any('mk.exe privilege::debug' in c for c in mk), str([c[:30] for c in mk]))
+    chk('Mimikatz hides the AV-safe hives / minidump / pypykatz',
+        not any('reg save HKLM\\SAM' in c for c in mk) and not any('comsvcs.dll' in c for c in mk)
+        and not any(c.startswith('pypykatz') for c in mk))
+    chk('the shared SMB-share step stays visible under both methods', any(c.startswith('impacket-smbserver') for c in mk))
+
+    # ── numbered, not folded: the chosen method's lead line is step 1-of-N ──
+    steps = js("return [...document.querySelectorAll('" + P + " .cmd-list > .cmd-block')]"
+               ".filter(b=>!b.classList.contains('access-hide')&&b.querySelector('.step-no'))"
+               ".map(b=>b.querySelector('.step-no').textContent)")
+    chk('visible steps number 1..N with no gaps', steps == [str(n) for n in range(1, len(steps) + 1)], str(steps))
+
+    # ── the pill is absent where there is no method choice (remote creds) ──
+    choose('Creds only (from Kali)', 'cmd', 'avsafe')
+    chk('no Dump method pill on the remote creds route', method_chips() == [], str(method_chips()))
+
+    chk('no JS errors', not errors, str(errors))
+
+chk.finish()
