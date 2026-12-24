@@ -2504,6 +2504,20 @@ html.dark .leads-see{color:#80c9ff}
   color:var(--tx-1);white-space:normal;overflow-wrap:anywhere;text-align:left;cursor:pointer;
 }
 .leads-btn:hover{border-color:var(--cat,var(--brand));color:var(--cat,var(--brand))}
+/* The eight-step AD landing routine stays readable beside a terminal. */
+.task-card[data-id="v4-ad-state"] .leads-table{gap:var(--s2);margin:var(--s2) 0 var(--s3)}
+.task-card[data-id="v4-ad-state"] .leads-row{
+  display:grid;grid-template-columns:minmax(0,1fr) minmax(140px,200px);
+  column-gap:var(--s3);row-gap:var(--s1);padding:var(--s2) var(--s3)
+}
+.task-card[data-id="v4-ad-state"] .leads-see{grid-column:1;font-size:var(--fs-md)}
+.task-card[data-id="v4-ad-state"] .leads-then{grid-column:1;margin:0;font-size:var(--fs-sm);line-height:var(--lh-snug)}
+.task-card[data-id="v4-ad-state"] .leads-go{grid-column:2;grid-row:1 / span 2;align-self:center;margin:0}
+.task-card[data-id="v4-ad-state"] .leads-btn{width:100%;padding:var(--s1) var(--s2);line-height:var(--lh-snug)}
+@media(max-width:700px){
+  .task-card[data-id="v4-ad-state"] .leads-row{grid-template-columns:1fr}
+  .task-card[data-id="v4-ad-state"] .leads-go{grid-column:1;grid-row:auto}
+}
 .leads-groups{display:flex;flex-wrap:wrap;align-items:center;gap:var(--s2);margin:var(--s3) 0 var(--s5)}
 .leads-group-pill{
   min-height:38px;max-width:100%;padding:var(--s2) var(--s3);

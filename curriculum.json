@@ -16707,7 +16707,7 @@
   "env": "either",
   "workflow": true,
   "title": "Which state am I in? - pick your access, get the commands for it",
-  "description": "Pick the access you have on this box and the card shows only what to run at that level: flag, loot, escalate, dump, spray. Not sure? Pick that first - three checks tell you which level you are at.",
+  "description": "Pick your access to see the commands for that level. Every box — don’t-miss landing checklist below is the eight-step pass for each new Windows shell in the AD chain; ✱ marks easy-to-miss leads.",
   "objective": "Name the state you are in on this host - local user, domain user, local admin, or domain admin - and go to the card for that state.",
   "commands": [
    {
@@ -16769,7 +16769,7 @@
    }
   ],
   "expected": "whoami /all names the account with its machine or domain prefix, lists its groups with the integrity label, and lists its privileges. nxc prints [+] for a valid login and appends (Pwn3d!) when the account is a local admin on that host.",
-  "interpretation": "Four states and one next card each.\n\nLOCAL USER (BOX\\\\name, no Administrators, no (Pwn3d!)): the box is the only thing this account reaches. Loot what a user can read, then Windows Privilege Escalation. Card: low-privilege user.\n\nDOMAIN USER (DOMAIN\\\\name, [+] without Pwn3d!): the account reaches the whole domain even if it reaches nothing more on this box. Kerberoast, BloodHound and the spray come first, privesc on this host second. Card: low-privilege user, domain half.\n\nLOCAL ADMIN (Pwn3d!, or Administrators at High integrity): SYSTEM shell, flag, dump every store, spray every hash. Card: local admin.\n\nDOMAIN ADMIN (the account, or a hash you dumped, is in Domain Admins or works on the DC): stop looting this box. Card: domain takeover.\n\nMedium-integrity admin: you ARE admin and still cannot read the SAM. That is UAC, not a missing privilege - psexec from Kali with the same credential gives SYSTEM straight away, or fodhelper on the box.",
+  "interpretation": "Four states and one next card each.\n\nLOCAL USER (BOX\\\\name, no Administrators, no (Pwn3d!)): the box is the only thing this account reaches. Loot what a user can read, then Windows Privilege Escalation. Card: low-privilege user.\n\nDOMAIN USER (DOMAIN\\\\name, [+] without Pwn3d!): the account reaches the whole domain even if it reaches nothing more on this box. Work the landing checklist, including domain spray and BloodHound, alongside on-box privilege escalation. Card: low-privilege user, domain half.\n\nLOCAL ADMIN (Pwn3d!, or Administrators at High integrity): SYSTEM shell, flag, dump every store, spray every hash. Card: local admin.\n\nDOMAIN ADMIN (the account, or a hash you dumped, is in Domain Admins or works on the DC): stop looting this box. Card: domain takeover.\n\nMedium-integrity admin: you ARE admin and still cannot read the SAM. That is UAC, not a missing privilege - psexec from Kali with the same credential gives SYSTEM straight away, or fodhelper on the box.",
   "decision": [
    {
     "set": "done_find",
@@ -16830,6 +16830,21 @@
     "id": "v4-ad-takeover",
     "title": "Domain admin — take the domain and every proof",
     "why": "domain admin"
+   },
+   {
+    "id": "v4-ad-12-services",
+    "title": "Credential/host matrix",
+    "why": "Check one selected credential and host"
+   },
+   {
+    "id": "v3-ad-newcred-loop",
+    "title": "New credential loop",
+    "why": "Test each Loot entry across assigned hosts and recollect"
+   },
+   {
+    "id": "v3-ad-5",
+    "title": "Password spraying",
+    "why": "Check policy before testing recovered passwords against the full user list"
    }
   ],
   "tools": [
@@ -16868,7 +16883,51 @@
      "9 Domain Takeover — DCSync and every proof"
     ]
    ]
-  }
+  },
+  "leadsOpen": true,
+  "leads": [
+   {
+    "see": "1 ✱ Orient",
+    "then": "On the box, read whoami /priv, whoami /groups and ipconfig /all. A second NIC reveals another subnet; trace whether it leads toward the DC.",
+    "next": "v3-wpe-0"
+   },
+   {
+    "see": "2 Flag now",
+    "then": "Read local.txt before any dump, crash or revert can cost the shell. Save the host and identity with the proof.",
+    "next": "v4-ad-foothold"
+   },
+   {
+    "see": "3 ✱ Hunt credentials on this box",
+    "then": "Check saved credentials, history, backups and windows.old hives before moving on.",
+    "next": "v3-sa-41"
+   },
+   {
+    "see": "4 Escalate if needed",
+    "then": "If you are not SYSTEM, use Windows privilege checks. Follow the Potato path when the required token privilege is present.",
+    "next": "v3-sa-39"
+   },
+   {
+    "see": "5 ✱ Dump as SYSTEM",
+    "then": "Use the AV-safe dump path. A logged-on Domain Admin session in LSASS may expose a credential that reaches the DC.",
+    "next": "v3-sa-postwin"
+   },
+   {
+    "see": "6 ✱ Classify and spray",
+    "then": "Run every new Loot credential across assigned hosts. Check the lockout policy before trying recovered passwords against the full domain user list; the matrix checks one selected credential and host.",
+    "next": "v3-ad-newcred-loop"
+   },
+   {
+    "see": "7 Re-check BloodHound",
+    "then": "With each new domain identity, recollect, import into Paths, mark it Owned and rerun paths from Owned. New access may reveal an ACL route to DA.",
+    "next": "v4-ad-lowpriv"
+   },
+   {
+    "see": "8 Loop on every change",
+    "then": "New credential, host or identity? Return to step 1. DC access may come from windows.old, a DA session in LSASS, a cached or sprayed credential, or an ACL edge. Steps 3, 5 and 6 are easy to miss.",
+    "next": "v4-ad-state"
+   }
+  ],
+  "leadsTitle": "Every box — don’t-miss landing checklist"
  },
  {
   "id": "v3-wpe-0",

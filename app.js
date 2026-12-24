@@ -3446,7 +3446,7 @@ function renderChecklist(){
          open the one you need. What you open is remembered per card and per
          mode, so a section you use on a card stays open on that card. */
       // leadsOpen: on a lookup card the table is the card, so it starts open
-      const dflt=label==='If you see this, do this next'&&!!i.leadsOpen;
+      const dflt=label===(i.leadsTitle||'If you see this, do this next')&&!!i.leadsOpen;
       if(secState[sk]!==undefined?secState[sk]:dflt)d.open=true;
       const sum=document.createElement('summary');
       sum.className='sec-label';sum.textContent=label;
@@ -4388,7 +4388,7 @@ function renderChecklist(){
         paint();
         const inner=leadsNode;leadsNode=el('div');leadsNode.append(bar,inner);
       }
-      section('If you see this, do this next',leadsNode);
+      section(i.leadsTitle||'If you see this, do this next',leadsNode);
     }
     /* Decision rows double as status buttons: read the condition that matches
        what you actually saw, click it, and the task is recorded correctly.
