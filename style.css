@@ -308,6 +308,7 @@ html.dark body>header{background:#1a1918}
 }
 .search-nav:hover{background:var(--s-2)}
 mark.hl-current{outline:2px solid var(--ok);outline-offset:1px;background:var(--brand-bright)}
+.search-card-match{background:var(--brand);color:#000;border-radius:var(--r-xs);padding:2px 6px;font-size:var(--fs-xs);font-weight:700}
 
 .util-nav{display:flex;gap:var(--s1);margin-left:auto;align-items:center}
 .util-nav button{

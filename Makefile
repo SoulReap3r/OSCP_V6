@@ -65,7 +65,7 @@ test-fast: check
 # They need a server on $(PW_URL) - they do not start one.
 PW      := /home/mark/.venvs/atlas-pw/bin/python
 PW_URL  := http://127.0.0.1:8897/
-PW_TESTS:= tests/test_service_split.py tests/test_service_in_adset.py \
+PW_TESTS:= tests/test_search_collapsed.py tests/test_service_split.py tests/test_service_in_adset.py \
            tests/test_service_panel.py tests/test_nmap_import.py \
            tests/test_nmap_duplicate_target.py tests/test_substitution_tokens.py \
            tests/test_service_port_order.py tests/test_instances_and_gating.py \

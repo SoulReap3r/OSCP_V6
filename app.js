@@ -2465,7 +2465,11 @@ function hlNodes(root,q){
   if(!q)return;
   const walk=document.createTreeWalker(root,NodeFilter.SHOW_TEXT);
   const hits=[];
-  while(walk.nextNode()){const t=walk.currentNode;if(t.textContent.toLowerCase().includes(q))hits.push(t)}
+  while(walk.nextNode()){
+    const t=walk.currentNode;
+    if(t.parentElement?.closest('mark,script,style'))continue;
+    if(t.textContent.toLowerCase().includes(q))hits.push(t);
+  }
   hits.forEach(tn=>{
     const text=tn.textContent,lc=text.toLowerCase(),frag=document.createDocumentFragment();
     let pos=0;
@@ -2497,6 +2501,12 @@ function hlText(text,q){
     pos=idx+q.length;
   }
   return frag;
+}
+function cardSearchText(value){
+  if(typeof value==='string')return value;
+  if(Array.isArray(value))return value.map(cardSearchText).join(' ');
+  if(value&&typeof value==='object')return Object.values(value).map(cardSearchText).join(' ');
+  return '';
 }
 
 /* ---------- Checklist page ---------- */
@@ -3169,16 +3179,15 @@ function renderChecklist(){
     return !req||req.some(p=>openPorts.has(p));
   };
 
-  let shown=data.filter(i=>phase==='All'||i.phase===phase)
+  let shown=data.filter(i=>q||phase==='All'||i.phase===phase)
                   .flatMap(i=>instancesOf(i,w))
                   .filter(i=>{
     const c=chk(w,i.id);
     if(filter==='flagged'){if(!c.flagged)return false}
     else if(filter!=='all'&&c.status!==filter)return false;
-    const atkText=(i.attack||[]).map(st=>st.title+' '+(st.objective||'')+' '
-      +(st.commands||[]).map(c=>c.cmd+' '+c.explanation).join(' ')).join(' ');
-    const searchable=(i.title+' '+i.phase+' '+(i.description||'')+' '+atkText+' '
-      +(i.commands||[]).map(c=>c.cmd+' '+c.explanation).join(' ')).toLowerCase();
+    const searchable=cardSearchText([i.title,i.phase,i.objective,i.description,i.note,i.expected,
+      i.interpretation,i.manual,i.install,i.commands,i.alternatives,i.attack,
+      i.decision,i.prerequisites]).toLowerCase();
     return searchable.includes(q);
   });
 
@@ -3211,7 +3220,7 @@ function renderChecklist(){
      is the scrolling the port filter exists to remove. The count at the foot
      puts them back, the same switch as the tabs, so nothing is unreachable. */
   shown=applyUserOrder(shown,phase);
-  const naCards=showAllTabs?[]:shown.filter(i=>!portApplies(i));
+  const naCards=showAllTabs||q?[]:shown.filter(i=>!portApplies(i));
   if(naCards.length)shown=shown.filter(i=>portApplies(i));
 
   renderPhaseBanner(checks,w);
@@ -3325,6 +3334,7 @@ function renderChecklist(){
        service running on one port reads exactly as it did before. */
     if(i.instPort)ttl.append(el('span',' · port '+i.instPort,'inst-port'));
     head.append(ttl);
+    if(q&&collapsed)head.append(el('span','Search match','search-card-match'));
     if(cardMoved(i)){
       const mv=el('span','moved from '+shortLabel(i._orig.phase),'moved-tag');
       mv.title='Originally in '+i._orig.phase+'. Edit > "Return to original tab" puts it back.';
@@ -4472,6 +4482,7 @@ function renderChecklist(){
     renderDecision();
 
     card.append(body);
+    if(q)hlNodes(card,q);
     return card;
   }));
   renderTabSections(checks,shown);
@@ -7945,26 +7956,39 @@ $('search').oninput=renderChecklist;$('filter').onchange=renderChecklist;
   const gs=$('global-search'),ls=$('search'),cnt=$('search-count');
   if(!gs)return;
   let matchIdx=-1,marks=[];
+  function focusMatch(){
+    for(let tried=0;tried<marks.length;tried++){
+      const mark=marks[matchIdx];
+      const card=mark.closest('.task-card');
+      if(card){
+        card.classList.remove('collapsed');
+        card.querySelector('.collapse-btn')?.setAttribute('aria-expanded','true');
+        card.querySelector('.search-card-match')?.remove();
+      }
+      for(let d=mark.closest('details');d&&card?.contains(d);d=d.parentElement?.closest('details'))d.open=true;
+      if(mark.getClientRects().length){
+        mark.classList.add('hl-current');
+        mark.scrollIntoView({behavior:'smooth',block:'center'});
+        if(cnt)cnt.textContent=(matchIdx+1)+' / '+marks.length;
+        return;
+      }
+      matchIdx=(matchIdx+1)%marks.length;
+    }
+    if(cnt)cnt.textContent='';
+  }
   function updateMarks(){
     marks=Array.from(document.querySelectorAll('#checks mark'));
     const old=document.querySelector('mark.hl-current');
     if(old)old.classList.remove('hl-current');
     if(!marks.length){if(cnt)cnt.textContent='';matchIdx=-1;return}
     matchIdx=0;
-    marks[0].classList.add('hl-current');
-    marks[0].scrollIntoView({behavior:'smooth',block:'center'});
-    if(cnt)cnt.textContent='1 / '+marks.length;
+    focusMatch();
   }
   function go(dir){
     if(!marks.length)return;
     marks[matchIdx].classList.remove('hl-current');
     matchIdx=(matchIdx+dir+marks.length)%marks.length;
-    marks[matchIdx].classList.add('hl-current');
-    marks[matchIdx].scrollIntoView({behavior:'smooth',block:'center'});
-    // expand collapsed card if match is inside one
-    const card=marks[matchIdx].closest('.task-card.collapsed');
-    if(card){card.classList.remove('collapsed');card.querySelector('.task-body')&&(card.querySelector('.task-body').hidden=false)}
-    if(cnt)cnt.textContent=(matchIdx+1)+' / '+marks.length;
+    focusMatch();
   }
   gs.addEventListener('input',function(){
     if(ls)ls.value=gs.value;
