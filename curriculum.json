@@ -18747,7 +18747,11 @@
     "section": "RUN",
     "rowKey": "w17",
     "fallback": true,
-    "useWhen": "the scan is taking a while and you have a second shell"
+    "useWhen": "the scan is taking a while and you have a second shell",
+    "route": [
+     "cmd (rev shell)",
+     "RDP"
+    ]
    },
    {
     "cmd": "cmd /c \"taskkill /F /IM wp.exe\"",
@@ -18755,7 +18759,29 @@
     "section": "RUN",
     "rowKey": "w18",
     "fallback": true,
-    "useWhen": "you need to stop a long scan from a second shell"
+    "useWhen": "you need to stop a long scan from a second shell",
+    "route": [
+     "cmd (rev shell)",
+     "RDP"
+    ]
+   },
+   {
+    "cmd": "Get-Process wp -ErrorAction SilentlyContinue",
+    "explanation": "At PS>: check whether wp.exe is still running. No output means it has finished; read wp.txt before restarting or deleting anything.",
+    "section": "RUN",
+    "route": "PowerShell (evil-winrm)",
+    "fallback": true,
+    "useWhen": "the scan is taking a while or wp.exe is locked",
+    "rowKey": "w40"
+   },
+   {
+    "cmd": "Stop-Process -Name wp -Force",
+    "explanation": "At PS>: stop winPEAS only if the run is stuck. The saved wp.txt may be incomplete. Stop it before replacing wp.exe or deleting a locked output file.",
+    "section": "RUN",
+    "route": "PowerShell (evil-winrm)",
+    "fallback": true,
+    "useWhen": "the existing winPEAS run is stuck and you need to restart it",
+    "rowKey": "w41"
    },
    {
     "cmd": "cmd /c \"type %TEMP%\\wp.txt\"",
@@ -18794,6 +18820,13 @@
     "section": "READ",
     "env": "kali",
     "rowKey": "w22"
+   },
+   {
+    "cmd": "Remove-Item -LiteralPath (Join-Path $env:TEMP 'wp.txt') -Force",
+    "explanation": "Optional cleanup at PS>: after you have read or downloaded the output and winPEAS has stopped, delete wp.txt. This leaves wp.exe in place; Tee-Object would overwrite wp.txt on the next run anyway.",
+    "section": "READ",
+    "route": "PowerShell (evil-winrm)",
+    "rowKey": "w42"
    },
    {
     "cmd": "",
