@@ -65,7 +65,9 @@
     }
   }
   let toDA = null;                 // reach(takeover), built once per graph for Loot's leaf icons
+  let directoryOpen = false, directorySearch = '';
   function setGraph(p) {
+    directoryOpen = false; directorySearch = '';
     parsed = p && p.format === 'atlas-paths' ? p : null;
     G = parsed ? A.graph.build(parsed) : null;
     toDA = null;
@@ -164,6 +166,51 @@
       rows: [{node: i, label: G.label(i), path: p, detail: p ? `${p.cost} hops` : 'no path'}], paths: p ? [p] : [], highlight: p ? p.nodes : [i]};
   }
 
+  function domainUserDirectory() {
+    const users = G.nodes.filter(node => node.type === 'User' && !node.stub);
+    const cred = host().activeCred?.();
+    const active = cred?.scope === 'domain' ? G.nodes[G.accountOf(cred)] : null;
+    const matched = active && users.includes(active);
+    const summary = h('summary', {}, `Domain users (${users.length})`,
+      matched ? h('span', {class: 'paths-dir-active', text: `Active domain user · ${active.sam}`}) : null);
+    const panel = h('details', {class: 'paths-directory', open: directoryOpen}, summary);
+    const body = h('div', {class: 'paths-dir-body'});
+    panel.append(body);
+    function fill() {
+      if (body.childElementCount) return;
+      users.sort((a, b) => Number(b === active) - Number(a === active)
+        || String(a.sam || a.name || a.id).localeCompare(String(b.sam || b.name || b.id)));
+      const input = h('input', {type: 'search', class: 'paths-dir-search', value: directorySearch,
+        placeholder: 'Search users or domains', 'aria-label': 'Search domain users'});
+      const results = h('div', {class: 'paths-dir-scroll'});
+      const more = h('button', {type: 'button', class: 'config-btn', text: 'Show more users'});
+      let limit = 100;
+      function list() {
+        const term = input.value.trim().toLowerCase();
+        const matches = users.filter(n => [n.sam, n.name, n.domain, n.id].some(v => v && v.toLowerCase().includes(term)));
+        const rows = matches.slice(0, limit).map(n => h('tr', {},
+          h('td', {}, n.sam || n.name || n.id, n === active ? h('span', {class: 'paths-dir-active', text: 'Active credential'}) : null),
+          h('td', {text: n.domain || 'Unknown'}),
+          h('td', {text: n.enabled === undefined ? 'Unknown' : n.enabled ? 'Enabled' : 'Disabled'})));
+        results.replaceChildren(rows.length ? h('table', {},
+          h('thead', {}, h('tr', {}, ...['User', 'Domain', 'Account status'].map(text => h('th', {scope: 'col', text})))),
+          h('tbody', {}, ...rows)) : h('p', {text: term ? 'No matching users.' : 'No user records in this import.'}));
+        more.hidden = matches.length <= limit;
+      }
+      input.addEventListener('input', () => { directorySearch = input.value; limit = 100; list(); });
+      more.addEventListener('click', () => { limit += 100; list(); });
+      body.append(input, results, more);
+      list();
+    }
+    if (directoryOpen) fill();
+    panel.addEventListener('toggle', () => {
+      if (!panel.isConnected) return;
+      directoryOpen = panel.open;
+      if (panel.open) fill();
+    });
+    return panel;
+  }
+
   /* ---- render ---- */
   function render(container) {
     if (!container) return;
@@ -206,7 +253,7 @@
         ` · ${when.toLocaleString()} · ${parsed.counts.users} users, ${parsed.counts.computers} computers, ${parsed.counts.edges} relationships · `,
         h('span', {class: 'paths-owned-count', text: `${o.set.size} owned`})),
       importBtn, freshBtn, clear, file));
-    kids.push(signalOverview(container, o), readBySignals());
+    kids.push(domainUserDirectory(), signalOverview(container, o), readBySignals());
 
     const sessions = G.edges.filter(e => e[2] === G.K.HasSession).length;
     if (!sessions) {
@@ -231,7 +278,7 @@
     for (const w of parsed.warnings || []) kids.push(h('div', {class: 'paths-banner paths-note', text: w}));
 
     const res = view.result = result();
-    kids.push(h('div', {class: 'paths-grid'}, querySide(container),
+    kids.push(h('div', {class: 'paths-grid', 'data-node-selected': String(view.selected >= 0)}, querySide(container),
       h('div', {class: 'paths-canvas-wrap'}, queryDropdown(container), targetPicker(container), resultsPanel(container, res)),
       infoPanel(container, o),
       h('div', {class: 'paths-graph-row'},
@@ -290,15 +337,7 @@
 
   function infoPanel(container, o) {
     const i = view.selected;
-    if (i < 0) return h('aside', {class: 'paths-info'},
-      h('div', {class: 'paths-label', text: 'Node details'}),
-      h('p', {class: 'paths-muted', text: 'Click a node to inspect its rights, group memberships and next path.'}),
-      h('div', {class: 'paths-label paths-legend-head', text: 'Signal badges'}),
-      h('ul', {class: 'paths-badge-legend'},
-        h('li', {}, h('b', {class: 'paths-badge-control', text: '↗'}), 'Owned control'),
-        h('li', {}, h('b', {class: 'paths-badge-spn', text: '⚿'}), 'SPN set'),
-        h('li', {}, h('b', {class: 'paths-badge-asrep', text: 'A'}), 'AS-REP roastable'),
-        h('li', {}, h('b', {class: 'paths-badge-group', text: 'G'}), 'Non-default group')));
+    if (i < 0) return null;
     const n = G.nodes[i];
     const isOwned = o.set.has(i);
     const toggle = h('input', {type: 'checkbox', checked: isOwned, onchange: e => {

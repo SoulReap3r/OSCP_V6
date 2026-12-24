@@ -87,6 +87,7 @@ with atlas(960, 1400) as (page, js, qsa, texts, attrs, errors):
     chk('findings come before the canvas and Next moves follows the analysis',
         js("return document.querySelector('.paths-results').getBoundingClientRect().top < document.querySelector('#paths-cy').getBoundingClientRect().top")
         and js("return document.querySelector('.next-moves').getBoundingClientRect().top > document.querySelector('.paths-grid').getBoundingClientRect().top"))
+    chk('the details sidebar appears only after a node is selected', not qsa('.paths-info'))
     chk('the query list starts with the four signal classes',
         js("return [...document.querySelectorAll('.paths-q')].slice(0,4).map(x=>x.dataset.q)") ==
         ['outbound-control', 'kerberoastable', 'asrep', 'non-default-groups'])
@@ -95,6 +96,24 @@ with atlas(960, 1400) as (page, js, qsa, texts, attrs, errors):
         js("return document.querySelector('#paths-cy').classList.contains('paths-canvas-empty')")
         and js("return document.querySelector('#paths-cy').getBoundingClientRect().height") < 150)
     js("document.querySelector('.paths-q[data-q=\"owned-to-da\"]').click()")
+
+    page.locator('.paths-directory summary').click()
+    page.wait_for_function("document.querySelectorAll('.paths-directory tbody tr').length === 13")
+    directory = page.locator('.paths-directory')
+    chk('domain directory contains the 13 imported users including disabled accounts',
+        directory.locator('tbody tr').count() == 13 and 'Disabled' in directory.inner_text())
+    page.select_option('#cfg-cred', '0')
+    page.wait_for_function("document.querySelector('.paths-directory summary .paths-dir-active')")
+    chk('selected domain credential matches the imported user', 'celia.almeda' in directory.locator('summary').inner_text()
+        and 'Active credential' in directory.locator('tbody tr').first.inner_text())
+    directory.locator('input').fill('administrator')
+    page.select_option('#cfg-cred', '1')
+    page.wait_for_function("!document.querySelector('.paths-directory .paths-dir-active')")
+    chk('a local credential does not highlight the domain Administrator',
+        directory.locator('tbody tr').count() == 1 and 'CORP.LOCAL' in directory.locator('tbody tr').inner_text())
+    directory.locator('input').fill('')
+    page.select_option('#cfg-cred', '')
+    directory.locator('summary').click()
 
     # ── owned: domain cred yes, local Administrator no ─────────────────────────
     chk('1 owned: celia from Loot, the local Administrator owns nothing', '1 owned' in head, head)
