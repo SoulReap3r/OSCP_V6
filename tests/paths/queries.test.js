@@ -68,6 +68,9 @@ test('non-default-groups: operator, access and custom memberships surface while 
   assert.ok(r.rows.some(x => x.label === 'ops.lead' && x.detail.includes('SERVER OPERATORS') && x.path.steps.length > 1), 'nested membership is visible');
   assert.ok(r.rows.some(x => x.detail.includes('DNSADMINS') && x.tags.includes('privileged group')));
   assert.ok(r.rows.some(x => x.detail.includes('REMOTE MANAGEMENT USERS') && x.tags.includes('access group')));
+  assert.equal(r.rows[0].label, 'celia.almeda', 'Owned membership is first');
+  assert.ok(r.rows.some(x => x.detail.includes('IT OPS ADMINS') && x.tags.includes('group controls object')),
+    'a custom group with proven object rights is identified');
   assert.ok(r.highlight.includes(I('backup_svc')));
 });
 

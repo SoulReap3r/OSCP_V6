@@ -82,6 +82,19 @@ with atlas(960, 1400) as (page, js, qsa, texts, attrs, errors):
     stored = js("return fetch('api/paths',{headers:apiHeaders()}).then(r=>r.json()).then(j=>j.paths&&j.paths.counts.edges)")
     chk('the server stores the graph (/api/paths), not state.json', stored == 90 and not js("return 'nodes' in (state.paths||{})"), str(stored))
     chk('a full collection shows no session banner', not js("return !!document.querySelector('.paths-session-banner')"))
+    chk('four signal counts are visible above the graph',
+        js("return [...document.querySelectorAll('.paths-signal-count')].map(x=>x.textContent)") == ['1', '2', '1', '21'])
+    chk('findings come before the canvas and Next moves follows the analysis',
+        js("return document.querySelector('.paths-results').getBoundingClientRect().top < document.querySelector('#paths-cy').getBoundingClientRect().top")
+        and js("return document.querySelector('.next-moves').getBoundingClientRect().top > document.querySelector('.paths-grid').getBoundingClientRect().top"))
+    chk('the query list starts with the four signal classes',
+        js("return [...document.querySelectorAll('.paths-q')].slice(0,4).map(x=>x.dataset.q)") ==
+        ['outbound-control', 'kerberoastable', 'asrep', 'non-default-groups'])
+    js("document.querySelector('.paths-q[data-q=\"owned-to-target\"]').click()")
+    chk('an empty result uses a short, explained canvas',
+        js("return document.querySelector('#paths-cy').classList.contains('paths-canvas-empty')")
+        and js("return document.querySelector('#paths-cy').getBoundingClientRect().height") < 150)
+    js("document.querySelector('.paths-q[data-q=\"owned-to-da\"]').click()")
 
     # ── owned: domain cred yes, local Administrator no ─────────────────────────
     chk('1 owned: celia from Loot, the local Administrator owns nothing', '1 owned' in head, head)
@@ -94,6 +107,9 @@ with atlas(960, 1400) as (page, js, qsa, texts, attrs, errors):
     chk('non-default membership query highlights group members',
         'BACKUP OPERATORS' in js("return document.querySelector('.paths-results').textContent")
         and js("return AtlasPaths.ui.cy().nodes('.signal-membership').length") > 0)
+    chk('large membership results keep rows scrollable and nodes readable',
+        js("return getComputedStyle(document.querySelector('.paths-rows')).overflowY") == 'auto'
+        and js("return AtlasPaths.ui.cy().zoom()") >= 0.8)
     js("document.querySelector('.paths-q[data-q=\"asrep\"]').click()")
     chk('AS-REP query marks the account on the graph', js("return AtlasPaths.ui.cy().nodes('.signal-asrep').length") > 0)
     js("document.querySelector('.paths-q[data-q=\"owned-to-da\"]').click()")

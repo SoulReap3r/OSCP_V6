@@ -93,6 +93,31 @@
   }
 
   const owned = () => G.owned({creds: host().creds(), boxes: host().boxes ? host().boxes() : [], manual: host().manual()});
+  const SIGNAL_QUERIES = [
+    {id: 'outbound-control', label: 'Owned control', hint: 'Rights from owned principals'},
+    {id: 'kerberoastable', label: 'SPN set', hint: 'TGS to crack offline'},
+    {id: 'asrep', label: 'AS-REP', hint: 'No credential needed'},
+    {id: 'non-default-groups', label: 'Group membership', hint: 'Outside stock groups'},
+  ];
+  const signalIds = new Set(SIGNAL_QUERIES.map(s => s.id));
+  const displayQueries = () => [
+    ...SIGNAL_QUERIES.map(s => A.queries.QUERIES.find(q => q.id === s.id)).filter(Boolean),
+    ...A.queries.QUERIES.filter(q => !signalIds.has(q.id))];
+  function selectQuery(container, id) {
+    view.query = id; view.adhoc = null; view.edge = null; render(container);
+  }
+  function signalOverview(container, o) {
+    return h('div', {class: 'paths-signal-overview', 'aria-label': 'BloodHound signal counts'},
+      ...SIGNAL_QUERIES.map(s => {
+        const count = A.queries.run(s.id, G, {owned: o.set}).rows.length;
+        return h('button', {type: 'button', class: 'paths-signal paths-signal-' + s.id + (view.query === s.id && !view.adhoc ? ' on' : ''),
+          'aria-label': `${s.label}: ${count} findings`, 'aria-pressed': view.query === s.id && !view.adhoc,
+          onclick: () => selectQuery(container, s.id)},
+        h('span', {class: 'paths-signal-name', text: s.label}),
+        h('strong', {class: 'paths-signal-count', text: String(count)}),
+        h('small', {text: s.hint}));
+      }));
+  }
 
   /* A compact reference card beside the graph workflow. Keep the commands
      copyable as text; the operator fills in domain, principal and DC IP. */
@@ -155,7 +180,6 @@
     const freshBtn = h('button', {class: 'config-btn paths-fresh', type: 'button', title: 'Forget the current graph and load only this zip',
       onclick: () => { fresh = true; file.click(); }}, 'Clear and import fresh');
     const kids = [];
-    kids.push(readBySignals());
     if (!G) {
       kids.push(h('div', {class: 'paths-empty'},
         h('div', {class: 'paths-empty-head'},
@@ -166,6 +190,7 @@
           h('span', {class: 'paths-empty-label', text: 'From Kali · after the DC is reachable'}),
           h('code', {class: 'paths-cmd', text: host().sub("dctime $DC_IP bloodhound-python -u '<USER>' -p '<PASS>' -d '<DOMAIN>' -ns $DC_IP -c All --dns-tcp --zip")})),
         h('p', {class: 'paths-empty-note', text: 'SharpHound and bloodhound-python zips are accepted. Paths shows common OSCP relationships; use BloodHound CE for ADCS, Azure and trusts.'})));
+      kids.push(readBySignals());
       kids.push(nextMoves(container, null));
       container.replaceChildren(...kids);
       return;
@@ -181,6 +206,7 @@
         ` · ${when.toLocaleString()} · ${parsed.counts.users} users, ${parsed.counts.computers} computers, ${parsed.counts.edges} relationships · `,
         h('span', {class: 'paths-owned-count', text: `${o.set.size} owned`})),
       importBtn, freshBtn, clear, file));
+    kids.push(signalOverview(container, o), readBySignals());
 
     const sessions = G.edges.filter(e => e[2] === G.K.HasSession).length;
     if (!sessions) {
@@ -205,9 +231,13 @@
     for (const w of parsed.warnings || []) kids.push(h('div', {class: 'paths-banner paths-note', text: w}));
 
     const res = view.result = result();
+    kids.push(h('div', {class: 'paths-grid'}, querySide(container),
+      h('div', {class: 'paths-canvas-wrap'}, queryDropdown(container), targetPicker(container), resultsPanel(container, res),
+        res.highlight.length > 18 ? h('p', {class: 'paths-graph-hint', text: `Graph starts near the first finding; drag or zoom to explore all ${res.highlight.length} nodes.`}) : null,
+        h('div', {class: 'paths-canvas' + (res.highlight.length ? '' : ' paths-canvas-empty'), id: 'paths-cy',
+          'data-empty-message': res.highlight.length ? null : 'No nodes to draw for this result. The finding above explains what to check next.'})),
+      infoPanel(container, o)));
     kids.push(nextMoves(container, o));
-    kids.push(h('div', {class: 'paths-grid'}, querySide(container), h('div', {class: 'paths-canvas-wrap'}, queryDropdown(container), targetPicker(container), h('div', {class: 'paths-canvas', id: 'paths-cy'})), infoPanel(container, o)));
-    kids.push(resultsPanel(container, res));
     container.replaceChildren(...kids);
     draw(res, o, container);
   }
@@ -216,14 +246,17 @@
   function queryDropdown(container) {
     const sel = h('select', {class: 'paths-qselect', 'aria-label': 'Query', onchange: e => { view.query = e.target.value; view.adhoc = null; view.edge = null; render(container); }},
       view.adhoc ? h('option', {value: '', selected: true, text: view.adhoc.title}) : null,
-      ...A.queries.QUERIES.map(q => h('option', {value: q.id, selected: !view.adhoc && view.query === q.id, text: q.title})));
+      ...displayQueries().map(q => h('option', {value: q.id, selected: !view.adhoc && view.query === q.id, text: q.title})));
     return sel;
   }
   function querySide(container) {
+    const button = q => h('button', {type: 'button', class: 'paths-q' + (!view.adhoc && view.query === q.id ? ' on' : ''), 'data-q': q.id,
+      onclick: () => selectQuery(container, q.id)}, q.title);
     return h('nav', {class: 'paths-queries', 'aria-label': 'Queries'},
-      h('div', {class: 'paths-label', text: 'Queries'}),
-      ...A.queries.QUERIES.map(q => h('button', {type: 'button', class: 'paths-q' + (!view.adhoc && view.query === q.id ? ' on' : ''), 'data-q': q.id,
-        onclick: () => { view.query = q.id; view.adhoc = null; view.edge = null; render(container); }}, q.title)));
+      h('div', {class: 'paths-label', text: 'Four signals'}),
+      ...displayQueries().filter(q => signalIds.has(q.id)).map(button),
+      h('div', {class: 'paths-label paths-qgroup', text: 'Routes and access'}),
+      ...displayQueries().filter(q => !signalIds.has(q.id)).map(button));
   }
 
   function targetPicker(container) {
@@ -238,7 +271,15 @@
 
   function infoPanel(container, o) {
     const i = view.selected;
-    if (i < 0) return h('aside', {class: 'paths-info'}, h('p', {class: 'paths-muted', text: 'Click a node for its details.'}));
+    if (i < 0) return h('aside', {class: 'paths-info'},
+      h('div', {class: 'paths-label', text: 'Node details'}),
+      h('p', {class: 'paths-muted', text: 'Click a node to inspect its rights, group memberships and next path.'}),
+      h('div', {class: 'paths-label paths-legend-head', text: 'Signal badges'}),
+      h('ul', {class: 'paths-badge-legend'},
+        h('li', {}, h('b', {class: 'paths-badge-control', text: '↗'}), 'Owned control'),
+        h('li', {}, h('b', {class: 'paths-badge-spn', text: '⚿'}), 'SPN set'),
+        h('li', {}, h('b', {class: 'paths-badge-asrep', text: 'A'}), 'AS-REP roastable'),
+        h('li', {}, h('b', {class: 'paths-badge-group', text: 'G'}), 'Non-default group')));
     const n = G.nodes[i];
     const isOwned = o.set.has(i);
     const toggle = h('input', {type: 'checkbox', checked: isOwned, onchange: e => {
@@ -394,7 +435,8 @@
     const hide = res.hideable ? h('label', {class: 'paths-hide', title: 'Steer paths around Domain Users, Authenticated Users, Everyone and the built-in admin / operator groups, so only a non-default ACL shows'},
       h('input', {type: 'checkbox', checked: view.hideDefault, onchange: e => { view.hideDefault = e.target.checked; render(container); }}), ' Hide default routes') : null;
     return h('section', {class: 'paths-results'},
-      h('div', {class: 'paths-res-head'}, h('div', {class: 'paths-label', text: res.title}), hide, md),
+      h('div', {class: 'paths-res-head'}, h('div', {class: 'paths-label', text: res.title}),
+        h('span', {class: 'paths-res-count', text: `${res.rows.length} finding${res.rows.length === 1 ? '' : 's'}`}), hide, md),
       h('p', {class: 'paths-summary' + (res.empty ? ' paths-empty-sum' : ''), role: 'status', text: res.summary}),
       rows.length ? h('ol', {class: 'paths-rows'}, ...rows) : null,
       res.rows.length > 200 ? h('p', {class: 'paths-muted', text: `+${res.rows.length - 200} more rows`}) : null);
@@ -439,6 +481,7 @@
     if (view.selected >= 0) nodes.add(view.selected);
     if (view.target >= 0) nodes.add(view.target);
     const keep = [...nodes].slice(0, MAX_DRAW), keepSet = new Set(keep);
+    const dense = keep.length > 18;
     const hvAccounts = G.highValue();
     const col = new Map(), rowsAt = new Map();
     for (const p of res.paths) p.nodes.forEach((n, k) => { if (!col.has(n) || col.get(n) > k) col.set(n, k); });
@@ -510,6 +553,7 @@
         {selector: 'edge.hl, edge.on', style: {'text-opacity': 1, 'text-background-opacity': 0.9, 'width': 4}},
         {selector: '.dim', style: {'opacity': 0.18}},
       ]});
+    if (dense) { cy.zoom(1); cy.center(cy.nodes()[0]); }
     /* hover an edge: its whole path lights up, the rest dims */
     cy.on('mouseover', 'edge', e => {
       const ps = e.target.data('paths');

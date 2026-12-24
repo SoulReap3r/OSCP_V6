@@ -176,21 +176,31 @@
       }},
 
     {id: 'non-default-groups', title: 'Non-default group memberships',
-      run(G) {
+      run(G, ctx) {
         const rows = [];
         for (let i = 0; i < G.nodes.length; i++) {
           const n = G.nodes[i];
           if (!['User', 'Computer'].includes(n.type) || n.stub) continue;
           for (const g of nonDefaultGroups(G, i)) {
             const group = G.nodes[g];
+            const name = shortGroup(group);
+            const owned = !!(ctx.owned && ctx.owned.has(i));
+            const controls = outboundControl(G, g).length > 0;
+            const special = /^(backup operators|server operators|account operators|dnsadmins)$/i.test(name);
+            const protectedGroup = G.isHighValue(g);
+            const adminNamed = !protectedGroup && /admin|operator/.test(name);
+            const access = ACCESS_GROUPS.test(name);
+            const novelControl = controls && !protectedGroup;
+            const category = novelControl ? 'group controls object' : protectedGroup || special ? 'privileged group'
+              : adminNamed ? 'admin-named: verify rights' : access ? 'access group' : 'custom group';
             const path = withCards(G.shortest([i], [g], {kinds: [], free: ['MemberOf']}));
             rows.push({node: i, label: G.label(i), path, detail: `Member of ${G.label(g)}`,
-              tags: [G.isHighValue(g) || shortGroup(group) === 'dnsadmins' ? 'privileged group'
-                : ACCESS_GROUPS.test(shortGroup(group)) ? 'access group' : 'custom group', ...(n.enabled === false ? ['disabled'] : [])]});
+              tags: [...(owned ? ['owned member'] : []), category, ...(n.enabled === false ? ['disabled'] : [])],
+              priority: (owned ? 100 : 0) + (novelControl ? 80 : special ? 70 : adminNamed ? 60 : access ? 55 : protectedGroup ? 50 : 0)
+                - (n.enabled === false ? 100 : 0)});
           }
         }
-        const rank = r => r.tags[0] === 'privileged group' ? 2 : r.tags[0] === 'access group' ? 1 : 0;
-        rows.sort((a, b) => rank(b) - rank(a) || a.label.localeCompare(b.label));
+        rows.sort((a, b) => b.priority - a.priority || a.label.localeCompare(b.label));
         if (!rows.length) return {empty: true, summary: 'No user or computer belongs to a group outside Domain Users, Users and Domain Computers.'};
         return {rows, summary: `${plural(rows.length, 'non-default membership', 'non-default memberships')} across ${plural(new Set(rows.map(r => r.node)).size, 'principal')}. Check operator groups for privilege and Remote Management/Desktop Users for access.`};
       }},
