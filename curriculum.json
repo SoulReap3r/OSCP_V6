@@ -17291,6 +17291,16 @@
     "id": "v3-ad-3",
     "title": "Kerberoasting",
     "why": "the full Kerberoast card"
+   },
+   {
+    "id": "v3-ad-6",
+    "title": "Pass-the-hash and hash cracking",
+    "why": "validate a recovered credential against the right host"
+   },
+   {
+    "id": "v3-ad-14",
+    "title": "DCSync",
+    "why": "use only after domain replication rights are confirmed"
    }
   ],
   "tools": [
