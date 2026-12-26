@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Tabs drag and drop like cards. The order lives in state.layout.tabs per
-group, the AD numbers follow the position, the "If spray fails" branch moves
+group, the AD numbers follow the position, the "Service fallback" branch moves
 as one block, and reset puts the default back."""
 import os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -37,13 +37,16 @@ with atlas(960, 1200) as (page, js, qsa, texts, attrs, errors):
 
     js(DRAG, ['@branch', 'AD Set: 1 Breach', False]); page.wait_for_timeout(600)
     now = lab()
-    chk('the If spray fails branch moves as one block and becomes 1', now[0] == '1 If spray fails' and now[1] == '2 Breach', str(now))
+    chk('the Service fallback branch moves as one block and becomes 1', now[0] == '1 Service fallback' and now[1] == '2 Breach', str(now))
     chk('its three tabs stay inside it',
         js("return document.querySelectorAll('#tab-group-ad .tab-branch .tab-btn').length") == 3)
 
+    page.locator('#tab-group-ad .tab-branch-lab').click()
     js(DRAG, ['Standalone: Service Exploitation', 'Standalone: Service Enumeration', False]); page.wait_for_timeout(600)
+    branch_phases = attrs('#tab-group-ad .tab-branch .tab-btn', 'data-phase')
     chk('a branch tab reorders inside the branch',
-        texts('#tab-group-ad .tab-branch .tab-btn .tab-label')[:1] == ['Service exploit'], str(texts('#tab-group-ad .tab-branch .tab-btn .tab-label')))
+        branch_phases == ['Standalone: Service Exploitation', 'Standalone: Service Enumeration',
+                          'Standalone: Web Attacks'], str(branch_phases))
     js(DRAG, ['AD Set: 1 Breach', 'Standalone: Web Attacks', True]); page.wait_for_timeout(600)
     chk('a plain tab dropped on a branch tab lands beside the branch, not inside it',
         js("return document.querySelectorAll('#tab-group-ad .tab-branch .tab-btn').length") == 3

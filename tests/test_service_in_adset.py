@@ -20,11 +20,12 @@ with atlas(1500, 1600) as (page, js, qsa, texts, attrs, errors):
     page.wait_for_timeout(1200)
 
     heads = lambda sel: [t.split('\n')[0] for t in texts(sel)]
+    page.locator('#tab-group-ad .tab-branch-lab').click()
     ad = heads('#tab-group-ad .tab-btn')
     sa = heads('#tab-group-standalone .tab-btn')
-    chk('Service Enumeration appears under AD Set, inside the "7 If spray fails" branch', 'Service enum' in ad
+    chk('Service Enumeration appears under AD Set, inside the "7 Service fallback" branch', 'Service enum' in ad
         and js("return [...document.querySelectorAll('#tab-group-ad .tab-branch .tab-btn')].map(b=>b.dataset.phase).includes('Standalone: Service Enumeration')")
-        and js("return document.querySelector('#tab-group-ad .tab-branch-lab').textContent") == '7 If spray fails', str(ad))
+        and js("return document.querySelector('#tab-group-ad .tab-branch-lab').textContent") == '7 Service fallback', str(ad))
     chk('it is still under Standalone Machines too', 'Service Enumeration' in sa)
     nums = [x.split(' ')[0] for x in heads('#tab-group-ad .tab-group-body > .tab-btn, #tab-group-ad .tab-branch-lab') if x[:1].isdigit() and 'hidden' not in x]
     chk('the AD loop reads 1 Breach .. 9 Domain Takeover, one number per step, the branch as 7',
