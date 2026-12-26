@@ -2945,10 +2945,14 @@ function armWorkflowLayout(list,i,w){
     /* pickerFromCred: the default comes from the Active cred, and a manual
        pick is kept per credential, so the next credential starts fresh. */
     const trail=!localOnly&&i.pickerFromCred?credTrailRoute():null;
-    const pickId=trail?i.id+'~'+((activeCred()||{}).user||''):i.id;
+    const scopeCred=i.pickerFromCredScope?activeCred():null;
+    const scope=scopeCred?lootScope(scopeCred):'';
+    const scopeRoute=scope==='domain'?'Domain account':scope==='local'?'Local account':'';
+    const pickId=trail?i.id+'~'+((activeCred()||{}).user||'')
+      :scopeCred?i.id+'~'+(scopeCred.user||'')+'~'+scope:i.id;
     let chosen=accessChoice(pickId),fromBox=false;
     if(chosen&&chosen!=='*'&&!shown.includes(chosen))chosen='';
-    if(!chosen&&localOnly){chosen=shown.includes(i.pickerDefault)?i.pickerDefault:''}
+    if(!chosen&&localOnly){chosen=shown.includes(scopeRoute)?scopeRoute:(shown.includes(i.pickerDefault)?i.pickerDefault:'')}
     else if(!chosen&&trail){chosen=shown.includes(trail.route)?trail.route:'';fromBox=!!chosen}
     else if(!chosen){chosen=boxRoute(shown);fromBox=!!chosen}
     if(chosen==='*')chosen='';

@@ -21608,7 +21608,7 @@
   "env": "kali",
   "title": "Validate the starting credential",
   "objective": "Find which login service accepts the starting credential on the reachable host.",
-  "description": "Test the supplied credential on open login services of the first reachable host. Enter the reported domain from the briefing or a host banner in the top bar first; record its source and optional DC details on the next task. A domain credential may also unlock directory and Kerberos checks once Kali can reach the DC.",
+  "description": "Choose the scope of the Active credential, then test it on the first reachable host. Enter the reported domain from the briefing or a host banner in the top bar first; record its source and optional DC details on the next task. A domain credential may also unlock directory and Kerberos checks once Kali can reach the DC.",
   "prereqs": [
    {
     "text": "Starting credential saved in Loot and set active",
@@ -21617,16 +21617,15 @@
   ],
   "commands": [
    {
-    "cmd": "nxc winrm $IP -u '<USER>' -p '<PASS>' -d '<DOMAIN>'",
-    "explanation": "Use when WinRM is open on the reachable member. A [+] records a valid login; a session still needs separate proof."
-   },
-   {
-    "cmd": "nxc smb $IP -u '<USER>' -p '<PASS>' -d '<DOMAIN>'",
-    "explanation": "Use when SMB is open on the reachable member. Record [+] and any Pwn3d! marker separately."
+    "cmd": "nxc_plus -t $IP -u '<USER>' -p '<PASS>' -d '<DOMAIN>' --matrix --no-enum",
+    "explanation": "One Active credential against the first reachable host. The grid checks SMB, WinRM, RDP and MSSQL as domain and local authentication. --no-enum keeps this a login check; record the service and result before opening a shell.",
+    "section": "CHECK THIS CREDENTIAL",
+    "route": "Domain account",
+    "env": "kali"
    }
   ],
-  "expected": "The tested service either accepts the selected credential, explicitly rejects it, or does not answer. Record the outcome for this host only.",
-  "interpretation": "Record the host, service, and observed outcome. A timeout or silence gives no authentication verdict. An explicit rejection applies to that attempt.",
+  "expected": "For each service on this host, the matrix shows a valid login, shell or admin marker, an explicit rejection, or no answer. No result here proves DC access.",
+  "interpretation": "Record the host, service and observed outcome. In the domain matrix, ADMIN means admin rights on that service or host; shell means remote shell access with admin rights unverified; ok means accepted login. The local route forces local authentication on this host. A timeout or silence gives no authentication verdict.",
   "decision": [
    {
     "set": "done_find",
@@ -21648,16 +21647,64 @@
   ],
   "alternatives": [
    {
-    "cmd": "nxc smb $IP -u '<USER>' -p '<PASS>' --local-auth",
-    "explanation": "Only if the credential is a local account on this member. Do not infer domain validity from a local login."
+    "cmd": "nxc winrm $IP -u '<USER>' -p '<PASS>' -d '<DOMAIN>'",
+    "explanation": "Test WinRM alone if the matrix result is unclear. A valid login still needs a separate shell check.",
+    "section": "CHECK THIS CREDENTIAL",
+    "route": "Domain account",
+    "env": "kali",
+    "fallback": true,
+    "useWhen": "the WinRM result needs checking"
+   },
+   {
+    "cmd": "nxc smb $IP -u '<USER>' -p '<PASS>' -d '<DOMAIN>'",
+    "explanation": "Test SMB alone if the matrix result is unclear. Record login and Pwn3d! separately.",
+    "section": "CHECK THIS CREDENTIAL",
+    "route": "Domain account",
+    "env": "kali",
+    "fallback": true,
+    "useWhen": "the SMB result needs checking"
    },
    {
     "cmd": "nxc rdp $IP -u '<USER>' -p '<PASS>' -d '<DOMAIN>'",
-    "explanation": "Only if RDP is open on this reachable host. Record whether it accepts the account before trying a desktop session."
+    "explanation": "Test RDP alone if open and the matrix result is unclear.",
+    "section": "CHECK THIS CREDENTIAL",
+    "route": "Domain account",
+    "env": "kali",
+    "fallback": true,
+    "useWhen": "the RDP result needs checking"
+   },
+   {
+    "cmd": "nxc smb $IP -u '<USER>' -p '<PASS>' --local-auth",
+    "explanation": "Local account: test SMB against this host only. A local login does not prove domain access.",
+    "section": "CHECK THIS CREDENTIAL",
+    "route": "Local account",
+    "env": "kali"
+   },
+   {
+    "cmd": "nxc winrm $IP -u '<USER>' -p '<PASS>' --local-auth",
+    "explanation": "Local account: test WinRM only if the port is open. A valid login is not yet proof of a shell.",
+    "section": "CHECK THIS CREDENTIAL",
+    "route": "Local account",
+    "env": "kali"
+   },
+   {
+    "cmd": "nxc rdp $IP -u '<USER>' -p '<PASS>' --local-auth",
+    "explanation": "Local account: test RDP only if the port is open. Record the result before opening a desktop.",
+    "section": "CHECK THIS CREDENTIAL",
+    "route": "Local account",
+    "env": "kali"
    },
    {
     "cmd": "nxc ssh $IP -u '<USER>' -p '<PASS>'",
-    "explanation": "Only if SSH is open on this reachable host. Record authentication separately from obtaining a shell."
+    "explanation": "Password only: SSH does not accept an NT hash through this command. Record authentication separately from obtaining a shell.",
+    "section": "CHECK THIS CREDENTIAL",
+    "route": [
+     "Domain account",
+     "Local account"
+    ],
+    "env": "kali",
+    "fallback": true,
+    "useWhen": "SSH is open and you have a cleartext password"
    }
   ],
   "links": [
@@ -21700,9 +21747,19 @@
     "why": "use the account for shares, roasting and BloodHound when the DC route works"
    }
   ],
-  "evidenceOnly": true,
   "note": "Record an existing successful login against the host and service that reported it. An MS01 WinRM result leaves DC authentication unverified. Record administrative rights separately. If the service reports STATUS_ACCOUNT_DISABLED, record the status and stop retrying the account.",
-  "leadsFrom": "v10-ref-credtrail-start"
+  "leadsFrom": "v10-ref-credtrail-start",
+  "workflow": true,
+  "pickerLabel": "Credential scope",
+  "pickerAll": "Show both scopes",
+  "pickerDefault": "Domain account",
+  "pickerLocalOnly": true,
+  "pickerNote": "Choose the scope recorded in Loot. The matrix tests both auth scopes for one credential; local commands force --local-auth.",
+  "routeOrder": [
+   "Domain account",
+   "Local account"
+  ],
+  "pickerFromCredScope": true
  },
  {
   "id": "v4-ad-02-dc",

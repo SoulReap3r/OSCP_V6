@@ -20,6 +20,40 @@ with atlas(960, 900, settle=400) as (page, js, _qsa, texts, _attrs, errors):
       return c.commands.length===2&&c.seeAlso.some(x=>x.id==='v3-recon-searchmap')"""))
     check('successful login points straight to the shell', js("""return data.find(x=>x.id==='v3-ad-0')
       .decision.some(x=>x.set==='done_find'&&x.next==='v4-ad-foothold')"""))
+    check('first credential gets a one-host matrix without automatic enumeration', js("""const c=data.find(x=>x.id==='v3-ad-0');
+      return c.commands.length===1&&c.commands[0].cmd.includes('nxc_plus -t $IP')
+        &&c.commands[0].cmd.includes('--matrix --no-enum')
+        &&!c.commands[0].cmd.includes('--no-ad')
+        &&c.alternatives.some(x=>x.cmd.startsWith('nxc winrm $IP'))
+        &&c.alternatives.some(x=>x.cmd.startsWith('nxc smb $IP'))"""))
+    js("rememberCollapse('v3-ad-0',false);renderAll()")
+    check('domain credential selects the domain scope by default',
+          page.locator('.task-card[data-id="v3-ad-0"] .access-chip.on').all_text_contents() ==
+          ['Domain account'])
+    js("state.loot.creds[0].scope='local';save();renderAll()")
+    check('switching the Active cred to local selects local scope',
+          page.locator('.task-card[data-id="v3-ad-0"] .access-chip.on').all_text_contents() ==
+          ['Local account'])
+    js("state.loot.creds[0].scope='domain';save();renderAll()")
+    js("rememberCollapse('v3-ad-0',false);renderAll()")
+    credential_card = page.locator('.task-card[data-id="v3-ad-0"]')
+    check('starting credential has domain and local scope pills',
+          credential_card.locator('.access-chip').all_text_contents() ==
+          ['Show both scopes', 'Domain account', 'Local account'])
+    domain_checks = js("""return [...document.querySelectorAll('.task-card[data-id="v3-ad-0"] .cmd-block:not(.access-hide) code.cmd-code')]
+      .filter(x=>!x.closest('details.fallback-wrap')).map(x=>x.textContent)""")
+    check('domain scope leads with the one-host matrix',
+          len(domain_checks) == 1 and domain_checks[0].startswith('nxc_plus -t 192.0.2.11')
+          and '--matrix --no-enum' in domain_checks[0], str(domain_checks))
+    credential_card.locator('.access-chip', has_text='Local account').click()
+    local_checks = js("""return [...document.querySelectorAll('.task-card[data-id="v3-ad-0"] .cmd-block:not(.access-hide) code.cmd-code')]
+      .filter(x=>!x.closest('details.fallback-wrap')).map(x=>x.textContent)""")
+    check('local scope forces local authentication and hides the domain matrix',
+          len(local_checks) == 3 and all('--local-auth' in x for x in local_checks)
+          and 'nxc_plus' not in ' '.join(local_checks), str(local_checks))
+    check('SSH stays folded with a password-only instruction',
+          'cleartext password' in credential_card.locator('.fallback-wrap').text_content()
+          and 'nxc ssh' in credential_card.locator('.fallback-wrap').text_content())
     check('failed shell points to credential checks', js("""return data.find(x=>x.id==='v4-ad-foothold')
       .decision.some(x=>x.set==='done_none'&&x.next==='v4-ad-05-hosts')"""))
     check('credential card is explicitly conditional', js("return data.find(x=>x.id==='v4-ad-05-hosts').conditional===true"))
