@@ -327,10 +327,13 @@ mark.hl-current{outline:2px solid var(--ok);outline-offset:1px;background:var(--
 
 /* ───────── 6. NOTICE ───────── */
 #notice{
-  padding:var(--s2) var(--s6);
+  position:fixed;bottom:var(--s4);left:var(--s4);right:var(--s4);z-index:1000;
+  width:max-content;max-width:calc(100vw - 2 * var(--s4));
+  padding:var(--s3) var(--s4);
   background:var(--warn-bg);color:var(--warn);
   font-family:var(--font-mono);font-size:var(--fs-xs);
-  border-bottom:1px solid var(--warn-line);
+  border:1px solid var(--warn-line);border-radius:var(--r-sm);
+  box-shadow:0 8px 24px #0005;
 }
 
 /* ───────── 7. CONFIG BAR ───────── */

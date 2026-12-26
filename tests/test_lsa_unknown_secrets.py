@@ -80,6 +80,39 @@ with atlas(960, 1000) as (page, js, _, __, ___, errors):
           return m['user_mstr.txt'].includes('ManualUser') &&
             m['passwords_mstr.txt'].includes('ChosenPass!42') &&
             !m['passwords_mstr.txt'].includes('AutoExample!42')"""))
+    js("""state.loot.creds=state.loot.creds.filter(c=>c.user!=='? (autologon)');
+          state.loot.sprayLists['passwords_local.txt']='ManualExample!42';
+          (state.loot.listEditBases??={}).ad={'passwords_local.txt':
+            ['AutoExample!42','ServiceExample!42']};
+          save();renderAll()""")
+    chk('manual deletions stay absent before a new paste',
+        js("""return !state.loot.creds.some(c=>c.user==='? (autologon)') &&
+          !masterSprayLists()['passwords_mstr.txt'].includes('AutoExample!42') &&
+          ![...document.querySelectorAll('.loot-group-ad .spray-block')]
+            .find(b=>b.querySelector('.spray-name').textContent.startsWith('passwords_local.txt'))
+            .querySelector('.spray-pre').textContent.includes('AutoExample!42')"""))
+    chk('re-pasting restores the deleted credential row',
+        js("return lootApplyDump(arguments[0],'MS02')", DUMP) == 1 and
+        js("return state.loot.creds.filter(c=>c.user==='? (autologon)').length===1"))
+    chk('re-pasting restores its password in edited master and scoped lists',
+        js("""return masterSprayLists()['passwords_mstr.txt'].includes('AutoExample!42') &&
+          state.loot.sprayLists['passwords_local.txt'].split(String.fromCharCode(10)).includes('AutoExample!42') &&
+          document.getElementById('notice').textContent.includes('restored')"""))
+    chk('import status appears at the bottom of the viewport',
+        js("""const n=document.getElementById('notice'),r=n.getBoundingClientRect();
+          return getComputedStyle(n).position==='fixed' && r.bottom<=innerHeight &&
+            r.bottom>innerHeight-50"""))
+    js("""state.loot.sprayLists['passwords_mstr.txt']='ChosenPass!42';
+          state.loot.sprayLists['passwords_local.txt']='ManualExample!42';
+          save();renderAll()""")
+    chk('an edited list stays edited while its credential remains in the vault',
+        js("""return state.loot.creds.some(c=>c.user==='? (autologon)') &&
+          !masterSprayLists()['passwords_mstr.txt'].includes('AutoExample!42')"""))
+    chk('re-pasting also restores edited lists when all credentials already exist',
+        js("return lootApplyDump(arguments[0],'MS02')", DUMP) == 0 and
+        js("""return masterSprayLists()['passwords_mstr.txt'].includes('AutoExample!42') &&
+          state.loot.sprayLists['passwords_local.txt'].includes('AutoExample!42') &&
+          document.getElementById('notice').textContent.includes('restored')"""))
     chk('re-importing the dump does not duplicate the passwords',
         js("return lootApplyDump(arguments[0],'MS02')", DUMP) == 0)
     added_again = js("return lootApplyDump(arguments[0],'MS02')",

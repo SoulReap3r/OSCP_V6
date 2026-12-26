@@ -6797,18 +6797,44 @@ function lootApplyDump(text,boxName){
   const from=(boxName||current().name||'').trim();
   const keyOf=c=>(c.user||'').toLowerCase().replace(/\$$/,'')+'|'+lootScope(c)+'|'+(lootShownSecret(c)||'').toLowerCase();
   const have=new Set(L.creds.map(keyOf));
+  const pasted=[];
   let n=0;
   for(const f of found){
     const c={user:f.user,secret:f.secret,kind:f.kind,domain:f.domain||'',
       machine:from,source:from,works:'',via:'',time:new Date().toISOString()};
     if(f.note)c.note=f.note;
     c.scope=autoScope(c);
+    pasted.push(c);
     if(have.has(keyOf(c)))continue;
     have.add(keyOf(c));L.creds.push(c);n++;
   }
   reconcileLootScopes();
+  // A saved list can deliberately omit a vault value. Pasting that value again
+  // is an explicit restore, including when its account row was already present.
+  const edited=(L.sprayLists=L.sprayLists||{});
+  let restored=0;
+  const appendEdited=(group,name,values)=>{
+    if(group[name]==null)return;
+    const lines=String(group[name]).split('\n').map(s=>s.trim()).filter(Boolean);
+    const seen=new Set(lines);
+    for(const value of values)if(value&&!seen.has(value)){
+      lines.push(value);seen.add(value);restored++;
+    }
+    group[name]=lines.join('\n');
+  };
+  for(const groupName of ['ad','sa']){
+    const subset=pasted.filter(c=>lootGroupOf(c)===groupName||lootGroupOf(c)==='none');
+    const lists=sprayListsOf(subset,false);
+    const group=groupName==='ad'?edited:edited.__sa||{};
+    const names=groupName==='ad'?Object.keys(lists):['users_local.txt','passwords_local.txt','hashes_local.txt'];
+    for(const name of names)appendEdited(group,name,lists[name]);
+  }
+  const master=sprayListsOf(pasted,false);
+  appendEdited(edited,'user_mstr.txt',[...master['users_domain.txt'],...master['users_local.txt']]);
+  appendEdited(edited,'passwords_mstr.txt',[...master['passwords_domain.txt'],...master['passwords_local.txt']]);
   save();renderAll();
   notify('Added '+n+' credential'+(n===1?'':'s')+' from the dump'
+    +(restored?', restored '+restored+' edited list entr'+(restored===1?'y':'ies'):'')
     +(found.length-n?' ('+(found.length-n)+' already present)':''));
   return n;
 }
