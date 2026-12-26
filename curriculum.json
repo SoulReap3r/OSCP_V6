@@ -21538,21 +21538,10 @@
     "cmd": "nmap -sCV -Pn -p <PORTS> $IP -oA scans/targeted-$IP",
     "explanation": "Versions and default scripts against exactly the ports the import recorded for this host. <PORTS> fills in from the ports ticked open in the Services panel, so there is no port list to copy and nothing is scanned twice",
     "note": "<PORTS> fills in from the ports ticked open for the host in Target IP. If it still reads <PORTS>, the import has not run for this workspace yet."
-   },
-   {
-    "cmd": "",
-    "step": true,
-    "explanation": "Need unauthenticated CVE research on this box? That's a last resort on the AD set; go to Standalone Recon → searchmap card.",
-    "links": [
-     [
-      "v3-recon-searchmap",
-      "searchmap card"
-     ]
-    ]
    }
   ],
-  "expected": "Step 1 prints the open ports and leaves scans/alltcp-$IP.xml. The import reports how many hosts and ports it recorded, and the Services panel lights up the ports it found. Step 3 then prints versions and script output for those ports only. On a DC expect 88 (Kerberos), 389/636 (LDAP), 3268 (Global Catalog) and 445 open together; member servers usually show 135/139/445 and often 3389 or 5985.",
-  "interpretation": "Run it in that order — ports first, then import, then versions — because step 3 is built from what step 2 recorded. The <PORTS> token expands to the ports currently ticked open for the host in Target IP, so a -sCV scan costs you nothing to aim: no copying a port list out of the scan output, and no second full-range scan. If the command still shows a literal <PORTS> when you copy it, the import has not run for this workspace. Each scan covers the single host in Target IP, not the whole set — switch workspace and repeat for each assigned IP. Ports tell you the role: Kerberos and LDAP together mean you are almost certainly looking at a domain controller, while the absence of 5985 means nothing either way. A host that is up with no open ports is a result, not a failure — it is firewalled, and the import will correctly record zero ports for it.",
+  "expected": "The full scan writes XML; the Services import records the open ports; the targeted scan reports versions and default-script output for those ports. Kerberos, LDAP and SMB together often identify a DC.",
+  "interpretation": "Run the full TCP scan, import its XML into Services, then run the targeted scan. If <PORTS> is still literal, import the XML first. These commands scan only the current Target IP; switch workspace and repeat on internal hosts after you have a route.",
   "decision": [
    {
     "set": "done_find",
@@ -21603,7 +21592,13 @@
   ],
   "kind": "check",
   "priority": 1,
-  "seeAlso": null,
+  "seeAlso": [
+   {
+    "id": "v3-recon-searchmap",
+    "title": "Research and review the findings",
+    "why": "use only when the starting credential and open login services do not yield a shell"
+   }
+  ],
   "note": "Choose the reachable member workspace for this Breach phase. An assigned internal IP does not imply a route from Kali."
  },
  {
@@ -21647,16 +21642,12 @@
   "step": 3,
   "env": "kali",
   "title": "Validate the starting credential",
-  "objective": "Record where the supplied domain account was accepted and which service reported the result.",
-  "description": "Check the supplied credential against an open login service on the first reachable member host. Record the exact host, service and outcome. A DC address in the briefing does not establish a route to the DC.",
+  "objective": "Find which login service accepts the starting credential on the reachable host.",
+  "description": "Test the supplied credential on open login services of the first reachable host. Record the host, service and exact result; a DC named in the briefing may still be unreachable.",
   "prereqs": [
    {
     "text": "Starting credential saved in Loot and set active",
     "need": "cred"
-   },
-   {
-    "text": "Domain name known (step 2)",
-    "need": "domain"
    }
   ],
   "commands": [
@@ -21669,13 +21660,13 @@
     "explanation": "Use when SMB is open on the reachable member. Record [+] and any Pwn3d! marker separately."
    }
   ],
-  "expected": "The selected reachable member reports an accepted or rejected login on the service tested. The DC and second member remain unchecked until the pivot is up.",
+  "expected": "The tested service either accepts the selected credential, explicitly rejects it, or does not answer. Record the outcome for this host only.",
   "interpretation": "Record the host, service, and observed outcome. A timeout or silence gives no authentication verdict. An explicit rejection applies to that attempt.",
   "decision": [
    {
     "set": "done_find",
-    "when": "An assigned host accepted the domain account. Use Save result on this card to record the host and service.",
-    "next": "v4-ad-05-hosts"
+    "when": "A login service accepted the selected account. Record the host, service and privilege marker with Save result, then choose that door on the first-shell card.",
+    "next": "v4-ad-foothold"
    },
    {
     "set": "blocked",
@@ -21743,13 +21734,139 @@
   "leadsFrom": "v10-ref-credtrail-start"
  },
  {
+  "id": "v4-ad-foothold",
+  "phase": "AD Set: 1 Breach",
+  "priority": 4,
+  "kind": "check",
+  "env": "either",
+  "workflow": true,
+  "title": "First shell — choose one working login",
+  "description": "Choose the service that accepted your credential. Open one session, then read local.txt and record the account and host. If no shell opens, inspect readable shares.",
+  "objective": "Use a confirmed login to obtain a shell on this host and read local.txt before further exploitation.",
+  "commands": [
+   {
+    "cmd": "evil-winrm -i $IP -u '<USER>' -p '<PASS>'",
+    "explanation": "WinRM accepted the credential: open a PowerShell session.",
+    "section": "OPEN ONE SHELL",
+    "route": "WinRM",
+    "env": "kali"
+   },
+   {
+    "cmd": "impacket-psexec '<DOMAIN>'/'<USER>':'<PASS>'@$IP",
+    "explanation": "SMB showed Pwn3d! for this host: open a SYSTEM shell.",
+    "section": "OPEN ONE SHELL",
+    "route": "SMB admin",
+    "env": "kali",
+    "needs": "admin"
+   },
+   {
+    "cmd": "impacket-wmiexec '<DOMAIN>'/'<USER>':'<PASS>'@$IP",
+    "explanation": "Use WMI with the same admin credential. It runs as that account, not automatically as SYSTEM.",
+    "section": "OPEN ONE SHELL",
+    "route": "SMB admin",
+    "env": "kali",
+    "needs": "admin",
+    "fallback": true,
+    "useWhen": "psexec is blocked but WMI is reachable"
+   },
+   {
+    "cmd": "xfreerdp3 /v:$IP /u:'<USER>' /p:'<PASS>' /d:'<DOMAIN>' /cert:ignore /dynamic-resolution +clipboard",
+    "explanation": "RDP accepted the credential: open an interactive desktop.",
+    "section": "OPEN ONE SHELL",
+    "route": "RDP",
+    "env": "kali"
+   }
+  ],
+  "alternatives": [
+   {
+    "cmd": "ssh '<USER>'@$IP",
+    "explanation": "SSH accepted the account: connect and enter its password when prompted.",
+    "section": "OPEN ONE SHELL",
+    "route": "SSH",
+    "env": "kali"
+   },
+   {
+    "cmd": "cmd /c \"type C:\\Users\\<USER>\\Desktop\\local.txt & whoami & hostname & ipconfig\"",
+    "explanation": "On the host, read local.txt first and capture whoami, hostname and ipconfig. If the shell runs as SYSTEM, use the profile where local.txt actually lives.",
+    "note": "local.txt is read in an interactive shell on the host; the three proof lines go in the screenshot with it",
+    "env": "windows",
+    "section": "PROVE THE SHELL"
+   }
+  ],
+  "expected": "The chosen login opens a prompt on the selected host. The proof step prints local.txt, the session identity, hostname and IP address.",
+  "interpretation": "Choose only a service that accepted the credential. SMB Pwn3d! establishes admin access on this host; WinRM and RDP access alone do not. Read local.txt as soon as the shell opens, then use the state card to decide whether to loot, escalate or pivot. If no shell opens, check shares with the same credential; then work the exposed service or application.",
+  "decision": [
+   {
+    "set": "done_find",
+    "when": "A shell on this host and local.txt read - record it in Evidence and go to the state card: local or domain, user or admin.",
+    "next": "v4-ad-state"
+   },
+   {
+    "set": "done_none",
+    "when": "The recorded login did not open a session. Keep the error, then check readable shares with this credential.",
+    "next": "v4-ad-05-hosts"
+   },
+   {
+    "set": "review",
+    "when": "Authentication succeeded but there is no prompt or proof yet. Check that a real session opens before marking this host owned."
+   },
+   {
+    "set": "blocked",
+    "when": "Something is missing - no credential yet, or a door that answers but drops the session - note what it is and come back when you have it."
+   }
+  ],
+  "seeAlso": [
+   {
+    "id": "v4-ad-state",
+    "title": "Which state am I in?",
+    "why": "the first question once you have the shell"
+   },
+   {
+    "id": "v3-sa-26",
+    "title": "Reverse shells",
+    "why": "when the door is an exploit, not a credential"
+   },
+   {
+    "id": "v3-sa-24",
+    "title": "Default credentials & brute force login",
+    "why": "no door: the web app on this host, defaults first"
+   },
+   {
+    "id": "v6-exp-smb",
+    "title": "SMB exploitation",
+    "why": "no door: the services on this host"
+   },
+   {
+    "id": "v4-ad-05-hosts",
+    "title": "No shell yet? Check readable shares",
+    "why": "a valid SMB login may still expose files or credentials"
+   }
+  ],
+  "tools": [
+   "netexec",
+   "evil-winrm",
+   "impacket-psexec"
+  ],
+  "step": 4,
+  "note": "Record the responding host and service separately from a confirmed interactive session. Capture the session identity only once you have observed it.",
+  "pickerLabel": "Login service that worked",
+  "pickerAll": "Show all doors",
+  "pickerLocalOnly": true,
+  "routeOrder": [
+   "WinRM",
+   "SMB admin",
+   "RDP",
+   "SSH"
+  ]
+ },
+ {
   "id": "v4-ad-05-hosts",
   "phase": "AD Set: 1 Breach",
-  "step": 4,
+  "step": 5,
   "env": "kali",
-  "title": "Read accessible shares on the first host",
-  "objective": "Identify shares the starting credential can actually read on the first reachable member.",
-  "description": "After the reachable member accepts the credential over SMB, list only its shares. Save useful read access and evidence here; test the DC and second member later in Find next host or Spray & Paths after the pivot.",
+  "title": "No shell yet? Check readable shares",
+  "objective": "Check whether an SMB login without a shell exposes useful files on the first host.",
+  "description": "Only when the starting credential has no working shell and SMB is reachable. A readable share may contain a credential or useful file. After a foothold, use the full share-enumeration card instead.",
   "prereqs": [
    {
     "text": "Selected member host is reachable and TCP 445 is open",
@@ -21770,20 +21887,21 @@
     "explanation": "Local account or local hash: use local authentication on this host only. Choose this instead of the domain line."
    }
   ],
-  "expected": "Share names and permissions on the selected reachable member. A valid login may have no readable shares; that does not rule out a WinRM or RDP shell.",
-  "interpretation": "Record the host, account scope, share and READ or WRITE permission. Follow any accessible data. Cross-host validation belongs after Pivot in Find next host; a result here says nothing about the DC or second member.",
+  "expected": "The share list reports READ or WRITE access, or confirms that SMB authentication or the service is unavailable. A share listing alone is not proof that its files were inspected.",
+  "interpretation": "Inspect a readable custom share and save any credential in Loot. A valid SMB login with no readable share leaves the initial foothold unresolved; use the service fallback. Deeper share work after a shell or pivot belongs in the Find next host share card.",
   "decision": [
    {
     "set": "done_find",
-    "when": "A share is readable. Record its name and access, then review its contents."
+    "when": "A share is readable. Inspect its files, record the access and add any recovered credential to Loot; then run the new-credential loop.",
+    "next": "v3-ad-newcred-loop"
    },
    {
     "set": "done_none",
-    "when": "SMB accepts the account but no useful share is readable. Continue to the first-shell card."
+    "when": "No useful share is readable. Record the result, then work the open service or application in Service fallback."
    },
    {
     "set": "na",
-    "when": "TCP 445 is closed or this credential does not authenticate over SMB. Continue with other open login services."
+    "when": "SMB is closed or rejects this account. Record that result, then work the open service or application in Service fallback."
    },
    {
     "set": "review",
@@ -21796,111 +21914,19 @@
   "kind": "check",
   "seeAlso": [
    {
-    "id": "v3-ad-6b",
-    "title": "Credential dumping from compromised hosts",
-    "why": "where (Pwn3d!) leads — dump every credential the owned host stores"
-   }
-  ],
-  "priority": 4,
-  "note": "The target list can include hosts with no confirmed route. A timeout or missing response leaves authentication unverified. Keep it separate from an explicit rejection or a recorded login."
- },
- {
-  "id": "v4-ad-foothold",
-  "phase": "AD Set: 1 Breach",
-  "priority": 5,
-  "kind": "check",
-  "env": "either",
-  "workflow": true,
-  "title": "First shell on this host — pick the door the credential opens",
-  "description": "Use the login service already validated on this reachable host to open a session. WinRM, RDP, SMB administration and SSH are different doors; choose the one your evidence supports.",
-  "objective": "Turn the credential you hold into a shell on this host by the least-privileged door its groups allow, and read local.txt before anything else.",
-  "commands": [
-   {
-    "cmd": "evil-winrm -i $IP -u '<USER>' -p '<PASS>'",
-    "explanation": "When WinRM accepted the credential, open the first shell on this host."
-   },
-   {
-    "cmd": "impacket-psexec '<DOMAIN>'/'<USER>':'<PASS>'@$IP",
-    "explanation": "Only when SMB confirmed local administrator rights on this host."
-   },
-   {
-    "cmd": "xfreerdp3 /v:$IP /u:'<USER>' /p:'<PASS>' /d:'<DOMAIN>' /cert:ignore /dynamic-resolution +clipboard",
-    "explanation": "When RDP accepted the credential and an interactive desktop is useful."
-   },
-   {
-    "cmd": "ssh '<USER>'@$IP",
-    "explanation": "When SSH is open on the selected host and the account is accepted there."
-   }
-  ],
-  "alternatives": [
-   {
-    "cmd": "impacket-wmiexec '<DOMAIN>'/'<USER>':'<PASS>'@$IP",
-    "explanation": "psexec caught by AV or the ADMIN$ write refused: the same SYSTEM-level execution over WMI with no service binary dropped"
-   },
-   {
-    "cmd": "cmd /c \"type C:\\Users\\<USER>\\Desktop\\local.txt & whoami & hostname & ipconfig\"",
-    "explanation": "In the interactive shell on the host: the flag first, then the proof lines the report needs - the flag is read on the host, never from Kali. Wrapped in cmd /c so the & chain also runs from a PowerShell / evil-winrm prompt",
-    "note": "local.txt is read in an interactive shell on the host; the three proof lines go in the screenshot with it",
-    "env": "windows"
-   }
-  ],
-  "expected": "nxc prints [+] DOMAIN\\\\user:pass for a valid login and appends (Pwn3d!) on the protocol whose group the account is in; the matching shell step then lands a prompt on the host, and local.txt reads from the user's Desktop.",
-  "interpretation": "Group to door: Remote Management Users -> WinRM (evil-winrm). Remote Desktop Users -> RDP (xfreerdp3). Local Administrators -> psexec, which is SYSTEM straight away; wmiexec when psexec is caught. A Linux user -> SSH. nxc tells you which without a shell: [+] is a valid login, (Pwn3d!) on smb is local admin, (Pwn3d!) on winrm or rdp is membership of that group.\n\nNo door at all is still an answer: the account is a domain user, so it reaches the domain (Kerberoast, BloodHound, the spray) even if it reaches nothing on this box, and the box itself is worked like a standalone - the web app and the services on it, default credentials before anything else, then a public exploit. Take the lowest door that opens, read local.txt, then go to the state card.\n\nUse a credential through the least-privileged path its groups allow: WinRM needs Remote Management Users, RDP needs Remote Desktop Users, psexec needs local admin. Pwn3d! on SMB is admin - take psexec and skip privilege escalation on this host. Pwn3d! on WinRM or RDP only is a user shell - read local.txt, then the state card decides whether you escalate here or go at the domain. [+] with no Pwn3d! anywhere is a valid domain account with no door on this host: that is not a dead end, it is a spray - the same credential is tried on every other host in the set before you touch an exploit here.",
-  "decision": [
-   {
-    "set": "done_find",
-    "when": "A shell on this host and local.txt read - record it in Evidence and go to the state card: local or domain, user or admin.",
-    "next": "v4-ad-state"
-   },
-   {
-    "set": "done_none",
-    "when": "No session was established in the recorded attempt. Preserve its host and result. Then try the next credential or route.",
-    "next": "v3-ad-newcred-loop"
-   },
-   {
-    "set": "review",
-    "when": "A login or privilege marker was recorded, but there is no session evidence. Check that a session really opens before relying on it.",
-    "next": "v3-sa-24"
-   },
-   {
-    "set": "blocked",
-    "when": "Something is missing - no credential yet, or a door that answers but drops the session - note what it is and come back when you have it."
-   }
-  ],
-  "seeAlso": [
-   {
-    "id": "v4-ad-state",
-    "title": "Which state am I in?",
-    "why": "the first question once you have the shell"
-   },
-   {
-    "id": "v3-sa-26",
-    "title": "Reverse shells",
-    "why": "when the door is an exploit, not a credential"
-   },
-   {
-    "id": "v3-ad-7",
-    "title": "PsExec / WMI / WinRM",
-    "why": "the same doors on the next host, with hashes too"
+    "id": "v3-ade-5",
+    "title": "SMB shares and accessible resources",
+    "why": "full share inspection after a shell or pivot"
    },
    {
     "id": "v3-sa-24",
     "title": "Default credentials & brute force login",
-    "why": "no door: the web app on this host, defaults first"
-   },
-   {
-    "id": "v6-exp-smb",
-    "title": "SMB exploitation",
-    "why": "no door: the services on this host"
+    "why": "service fallback when the supplied account opens no shell"
    }
   ],
-  "tools": [
-   "netexec",
-   "evil-winrm",
-   "impacket-psexec"
-  ],
-  "step": 5,
-  "note": "Record the responding host and service separately from a confirmed interactive session. Capture the session identity only once you have observed it."
+  "priority": 5,
+  "note": "A timeout is unknown, not a rejected credential. Keep the first reachable host separate from internal hosts you cannot reach yet.",
+  "conditional": true
  },
  {
   "id": "v3-sa-postwin",
@@ -24023,8 +24049,8 @@
     "section": "VALIDATE",
     "links": [
      [
-      "v4-ad-05-hosts",
-      "Authenticated host and service enumeration"
+      "v4-ad-12-services",
+      "Triage a selected host after the cross-host check"
      ]
     ]
    },

@@ -65,9 +65,9 @@ with atlas(1500, 1400) as (page, js, qsa, texts, attrs, errors):
         any('3 ports outside the common list' in n for n in note), str(note))
 
     cmds = js("return data.find(i=>i.id==='v3-ad-identify').commands.map(c=>sub(c.cmd))")
-    chk('card has full scan, targeted scan, then the link step to the Standalone searchmap card - no searchmap run',
-        len(cmds) == 3 and cmds[0].startswith('mkdir') and cmds[1].startswith('nmap') and cmds[2] == ''
-        and js("return JSON.stringify(data.find(i=>i.id==='v3-ad-identify').commands[2].links)") == '[["v3-recon-searchmap","searchmap card"]]', str(cmds))
+    chk('Breach scan has only full and targeted passes; optional research is linked separately',
+        len(cmds) == 2 and cmds[0].startswith('mkdir') and cmds[1].startswith('nmap')
+        and js("return data.find(i=>i.id==='v3-ad-identify').seeAlso.some(x=>x.id==='v3-recon-searchmap')"), str(cmds))
     chk('<PORTS> expands incl. non-standard ports',
         '-p 135,445,3306,5040,7680,47001,49664' in cmds[1], cmds[1])
     chk('no JS errors', not errors, str(errors))
