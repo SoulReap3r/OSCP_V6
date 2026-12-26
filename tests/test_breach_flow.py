@@ -122,10 +122,9 @@ with atlas(960, 900, settle=400) as (page, js, _qsa, texts, _attrs, errors):
 
     card = page.locator('.task-card[data-id="v4-ad-foothold"]')
     js("rememberCollapse('v4-ad-foothold',false);setAccessChoice('v4-ad-foothold','SMB admin');renderAll()")
-    check('first-shell picker separates shell services from login-only users',
+    check('first access picker includes the SMB domain-user route',
           card.locator('.access-chip').all_text_contents() ==
-          ['Show every route', 'WinRM', 'SMB admin', 'RDP', 'SSH',
-           'Domain user · no shell', 'Local user · no shell'])
+          ['Show all access routes', 'WinRM', 'SMB domain user', 'SMB admin', 'RDP', 'SSH'])
     visible = js("""return [...document.querySelectorAll('.task-card[data-id="v4-ad-foothold"] .cmd-block:not(.access-hide) code.cmd-code')]
       .filter(x=>!x.closest('details.fallback-wrap')).map(x=>x.textContent)""")
     check('SMB admin shows psexec, then proof, without the other doors',
@@ -154,32 +153,19 @@ with atlas(960, 900, settle=400) as (page, js, _qsa, texts, _attrs, errors):
       .map(x=>x.textContent)""")
     check('local RDP shell authenticates against the local machine',
           len(local_rdp) == 2 and "/d:'.'" in local_rdp[0], str(local_rdp))
-    js("state.loot.creds[0].scope='domain';save();setAccessChoice('v4-ad-foothold','Domain user · no shell');renderAll()")
-    no_shell_commands = [s for s in card.locator('.cmd-block:visible code.cmd-code').all_text_contents() if s.strip()]
-    check('domain login without a shell hides shell commands and offers the next card',
-          not no_shell_commands
+    js("state.loot.creds[0].scope='domain';save();setAccessChoice('v4-ad-foothold','SMB domain user');renderAll()")
+    domain_smb = js("""return [...document.querySelectorAll('.task-card[data-id="v4-ad-foothold"] .cmd-block:not(.access-hide) code.cmd-code')]
+      .filter(x=>!x.closest('details.fallback-wrap')).map(x=>x.textContent).filter(Boolean)""")
+    check('SMB domain login shows share, roast and BloodHound commands from Kali',
+          len(domain_smb) == 4
+          and domain_smb[0].startswith('nxc smb 192.0.2.11') and '--shares' in domain_smb[0]
+          and 'impacket-GetUserSPNs' in domain_smb[1]
+          and 'impacket-GetNPUsers' in domain_smb[2]
+          and 'bloodhound-ce-python' in domain_smb[3], str(domain_smb))
+    check('SMB domain route hides shell proof and links to domain-user work',
+          not any('local.txt' in s for s in domain_smb)
           and card.locator('.route-links:not(.access-hide) .rl-btn').all_text_contents() ==
-          ['Use the domain credential without a shell →'],
-          str((no_shell_commands,
-               card.locator('.route-links:not(.access-hide) .rl-btn').all_text_contents())))
-    card.locator('.route-links:not(.access-hide) .rl-btn').click()
-    check('domain login-only option opens credential checks',
-          not page.locator('.task-card[data-id="v4-ad-05-hosts"]').evaluate('(el)=>el.classList.contains("collapsed")'))
-    js("setPhase('Standalone: Windows Privilege Escalation');rememberCollapse('v4-ad-state',false);setAccessChoice('v4-ad-state','Domain user');renderAll()")
-    state_card = page.locator('.task-card[data-id="v4-ad-state"]')
-    check('shell state distinguishes domain and local users',
-          'Domain user' in state_card.locator('.access-chip').all_text_contents()
-          and 'Local user' in state_card.locator('.access-chip').all_text_contents())
-    check('domain user shell points to domain-user work',
-          state_card.locator('.route-links:not(.access-hide) .rl-btn').all_text_contents() ==
-          ['Domain user — loot, spray and Kerberoast →'])
-    js("setAccessChoice('v4-ad-state','Local user');renderAll()")
-    check('local user shell points to on-box privilege checks',
-          state_card.locator('.route-links:not(.access-hide) .rl-btn').all_text_contents() ==
-          ['Local user — check and escalate on this host →'])
-    check('state decisions keep domain and local users on different next cards', js("""const d=data.find(x=>x.id==='v4-ad-state').decision;
-      return d.some(x=>x.set==='done_find'&&x.next==='v4-ad-lowpriv'&&x.when.startsWith('Domain user'))
-        &&d.some(x=>x.set==='done_find'&&x.next==='v3-wpe-0'&&x.when.startsWith('Local user'))"""))
+          ['Continue domain-user loot and spray →'])
     check('no browser errors', not errors, str(errors))
 
 check.finish()

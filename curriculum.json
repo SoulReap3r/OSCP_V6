@@ -16707,7 +16707,7 @@
   "env": "either",
   "workflow": true,
   "title": "Which state am I in? - pick your access, get the commands for it",
-  "description": "Pick the access you actually have on this host. A domain user and a local user lead to different next steps. Every box — don’t-miss landing checklist below is the eight-step pass for each new Windows shell in the AD chain; ✱ marks easy-to-miss leads.",
+  "description": "Pick your access to see the commands for that level. Every box — don’t-miss landing checklist below is the eight-step pass for each new Windows shell in the AD chain; ✱ marks easy-to-miss leads.",
   "objective": "Name the state you are in on this host - local user, domain user, local admin, or domain admin - and go to the card for that state.",
   "commands": [
    {
@@ -16765,10 +16765,7 @@
      ]
     ],
     "section": "LOOT",
-    "route": [
-     "Domain user",
-     "Local user"
-    ]
+    "route": "Low-priv user"
    }
   ],
   "expected": "whoami /all names the account with its machine or domain prefix, lists its groups with the integrity label, and lists its privileges. nxc prints [+] for a valid login and appends (Pwn3d!) when the account is a local admin on that host.",
@@ -16776,13 +16773,8 @@
   "decision": [
    {
     "set": "done_find",
-    "when": "Domain user shell without local admin rights — record the account and host, then follow domain-user loot, spray and Kerberoast.",
+    "when": "Low-privilege user, local or domain - record it in the relevant row’s Output and go to the low-privilege card.",
     "next": "v4-ad-lowpriv"
-   },
-   {
-    "set": "done_find",
-    "when": "Local user shell without local admin rights — record the account and host, then run Windows privilege checks on this box.",
-    "next": "v3-wpe-0"
    },
    {
     "set": "done_find",
@@ -16873,18 +16865,6 @@
   ],
   "forRole": "ad",
   "routeLinks": {
-   "Domain user": [
-    [
-     "v4-ad-lowpriv",
-     "Domain user — loot, spray and Kerberoast →"
-    ]
-   ],
-   "Local user": [
-    [
-     "v3-wpe-0",
-     "Local user — check and escalate on this host →"
-    ]
-   ],
    "Local admin": [
     [
      "v3-sa-postwin",
@@ -21825,8 +21805,8 @@
   "env": "either",
   "workflow": true,
   "title": "First shell — choose one working login",
-  "description": "Choose a service only when it accepted the credential and can open a shell. If a domain or local user has a valid login but no shell, follow the matching no-shell route. Once a shell opens, read local.txt and record the host and identity.",
-  "objective": "Use a confirmed shell login to open a session and read local.txt. If the credential is valid but opens no shell, follow its domain or local user route.",
+  "description": "Pick the service that opened a shell, or choose SMB domain user when SMB accepted a domain credential without admin or shell access. On the SMB route, check shares and Kerberos leads from Kali; read local.txt only after a shell opens.",
+  "objective": "Turn a confirmed login into the next action: open a shell and read local.txt, or use a valid SMB domain account for share and directory checks.",
   "commands": [
    {
     "cmd": "evil-winrm -i $IP -u '<USER>' -p '<PASS>'",
@@ -21870,18 +21850,32 @@
     "env": "kali"
    },
    {
-    "cmd": "",
-    "step": true,
-    "explanation": "A valid domain login is still useful. Use it from Kali to check shares and, if the DC is reachable, directory and roasting leads. It does not prove shell or admin access.",
-    "section": "VALID LOGIN, NO SHELL",
-    "route": "Domain user · no shell"
+    "cmd": "nxc smb $IP -u '<USER>' -p '<PASS>' -d '<DOMAIN>' --shares",
+    "explanation": "Domain credential: see which shares this reachable host lets you read. Save any new credential to Loot.",
+    "section": "KALI — SMB DOMAIN LOGIN",
+    "route": "SMB domain user",
+    "env": "kali"
    },
    {
-    "cmd": "",
-    "step": true,
-    "explanation": "A valid local login can still read shares on this host. Check those from Kali; it does not grant domain access or an interactive shell.",
-    "section": "VALID LOGIN, NO SHELL",
-    "route": "Local user · no shell"
+    "cmd": "dctime $DC_IP impacket-GetUserSPNs '<DOMAIN>'/'<USER>':'<PASS>' -dc-ip $DC_IP -request -outputfile kerb.txt",
+    "explanation": "DC reachable from Kali: request service tickets for accounts with SPNs, then inspect and crack the saved hashes offline.",
+    "section": "KALI — WHEN DC IS REACHABLE",
+    "route": "SMB domain user",
+    "env": "kali"
+   },
+   {
+    "cmd": "dctime $DC_IP impacket-GetNPUsers '<DOMAIN>'/'<USER>':'<PASS>' -dc-ip $DC_IP -request -format hashcat -outputfile asrep.txt",
+    "explanation": "DC reachable from Kali: check accounts that do not require Kerberos preauthentication. Save any returned hash and crack it offline.",
+    "section": "KALI — WHEN DC IS REACHABLE",
+    "route": "SMB domain user",
+    "env": "kali"
+   },
+   {
+    "cmd": "dctime $DC_IP bloodhound-ce-python -u '<USER>' -p '<PASS>' -d '<DOMAIN>' -ns $DC_IP --dns-tcp -c All --zip",
+    "explanation": "DC reachable from Kali: collect relationships as this identity, import the zip into Paths, and inspect owned control and routes.",
+    "section": "KALI — WHEN DC IS REACHABLE",
+    "route": "SMB domain user",
+    "env": "kali"
    },
    {
     "cmd": "cmd /c \"type C:\\Users\\<USER>\\Desktop\\local.txt & whoami & hostname & ipconfig\"",
@@ -21897,8 +21891,8 @@
     ]
    }
   ],
-  "expected": "A shell route opens a prompt; a no-shell route leads to credential checks. With a shell, the proof step prints local.txt, identity, hostname and IP.",
-  "interpretation": "Choose only a service that accepted the credential. SMB Pwn3d! establishes admin access on this host; WinRM and RDP access alone do not. Read local.txt as soon as the shell opens, then use the state card to decide whether to loot, escalate or pivot. If no shell opens, check shares with the same credential; then work the exposed service or application.",
+  "expected": "A valid SMB domain login can reveal shares and DC leads, while a shell route opens a prompt and prints proof. Kerberos and BloodHound commands need Kali to reach the DC first.",
+  "interpretation": "SMB login alone proves the domain credential works on this host, not admin or a shell. Pwn3d! is the signal for SMB admin. If SMB accepts a domain user without Pwn3d!, use the SMB domain user route. Read local.txt as soon as a shell opens, then use the state card.",
   "decision": [
    {
     "set": "done_find",
@@ -21906,8 +21900,13 @@
     "next": "v4-ad-state"
    },
    {
+    "set": "done_find",
+    "when": "The SMB domain user route found shares, roastable hashes or a BloodHound lead — save the evidence, then continue domain-user loot and spray.",
+    "next": "v4-ad-lowpriv"
+   },
+   {
     "set": "done_none",
-    "when": "A valid login did not open a shell. Record the error, then use the matching domain or local no-shell route for shares and any reachable domain checks.",
+    "when": "No shell opened: keep the exact result. If SMB accepted a domain login, use the SMB domain user route here; otherwise check this credential’s actual scope and readable shares on the next card.",
     "next": "v4-ad-05-hosts"
    },
    {
@@ -21953,29 +21952,22 @@
   ],
   "step": 4,
   "note": "Record the responding host and service separately from a confirmed interactive session. Capture the session identity only once you have observed it.",
-  "pickerLabel": "What did this credential give you?",
-  "pickerAll": "Show every route",
+  "pickerLabel": "Which access worked?",
+  "pickerAll": "Show all access routes",
   "pickerLocalOnly": true,
   "routeOrder": [
    "WinRM",
+   "SMB domain user",
    "SMB admin",
    "RDP",
-   "SSH",
-   "Domain user · no shell",
-   "Local user · no shell"
+   "SSH"
   ],
-  "pickerNote": "A domain user is an account, not a shell. SMB admin requires Pwn3d!; WinRM, RDP or SSH must accept the login. Local SMB/RDP commands use . as the logon domain.",
+  "pickerNote": "SMB [+] for a domain account: choose SMB domain user. SMB (Pwn3d!): choose SMB admin. WinRM, RDP or SSH must actually accept the login before you use those shell routes. The Active credential supplies the domain or local logon scope.",
   "routeLinks": {
-   "Domain user · no shell": [
+   "SMB domain user": [
     [
-     "v4-ad-05-hosts",
-     "Use the domain credential without a shell →"
-    ]
-   ],
-   "Local user · no shell": [
-    [
-     "v4-ad-05-hosts",
-     "Check what this local credential can read →"
+     "v4-ad-lowpriv",
+     "Continue domain-user loot and spray →"
     ]
    ]
   }
