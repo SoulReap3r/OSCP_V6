@@ -21643,7 +21643,7 @@
   "env": "kali",
   "title": "Validate the starting credential",
   "objective": "Find which login service accepts the starting credential on the reachable host.",
-  "description": "Test the supplied credential on open login services of the first reachable host. Record the host, service and exact result; a DC named in the briefing may still be unreachable.",
+  "description": "Test the supplied credential on open login services of the first reachable host. Record the host, service and exact result. If it is a domain credential, it may also unlock directory data and Kerberos checks once Kali can reach the DC, even when no shell opens.",
   "prereqs": [
    {
     "text": "Starting credential saved in Loot and set active",
@@ -21728,7 +21728,13 @@
   "scope": "domain",
   "kind": "check",
   "priority": 3,
-  "seeAlso": null,
+  "seeAlso": [
+   {
+    "id": "v4-ad-05-hosts",
+    "title": "Valid domain credential, no shell yet",
+    "why": "use the account for shares, roasting and BloodHound when the DC route works"
+   }
+  ],
   "evidenceOnly": true,
   "note": "Record an existing successful login against the host and service that reported it. An MS01 WinRM result leaves DC authentication unverified. Record administrative rights separately. If the service reports STATUS_ACCOUNT_DISABLED, record the status and stop retrying the account.",
   "leadsFrom": "v10-ref-credtrail-start"
@@ -21741,7 +21747,7 @@
   "env": "either",
   "workflow": true,
   "title": "First shell — choose one working login",
-  "description": "Choose the service that accepted your credential. Open one session, then read local.txt and record the account and host. If no shell opens, inspect readable shares.",
+  "description": "Choose the service that accepted your credential. Open one session, then read local.txt and record the account and host. If no shell opens, use the credential for shares and, when it is a domain account with a reachable DC, directory checks.",
   "objective": "Use a confirmed login to obtain a shell on this host and read local.txt before further exploitation.",
   "commands": [
    {
@@ -21803,7 +21809,7 @@
    },
    {
     "set": "done_none",
-    "when": "The recorded login did not open a session. Keep the error, then check readable shares with this credential.",
+    "when": "The recorded login did not open a session. Keep the error, then use the credential for shares and any reachable domain checks.",
     "next": "v4-ad-05-hosts"
    },
    {
@@ -21838,8 +21844,8 @@
    },
    {
     "id": "v4-ad-05-hosts",
-    "title": "No shell yet? Check readable shares",
-    "why": "a valid SMB login may still expose files or credentials"
+    "title": "Valid credential, no shell yet",
+    "why": "a domain account may still unlock Kerberos and BloodHound; any valid SMB login may expose files"
    }
   ],
   "tools": [
@@ -21864,69 +21870,130 @@
   "phase": "AD Set: 1 Breach",
   "step": 5,
   "env": "kali",
-  "title": "No shell yet? Check readable shares",
-  "objective": "Check whether an SMB login without a shell exposes useful files on the first host.",
-  "description": "Only when the starting credential has no working shell and SMB is reachable. A readable share may contain a credential or useful file. After a foothold, use the full share-enumeration card instead.",
+  "title": "Valid credential, no shell yet",
+  "objective": "Use an accepted account to find a foothold; a domain account can reveal Kerberos and directory leads once the DC is reachable.",
+  "description": "Choose domain or local scope. Check shares on the reachable host first. A domain credential also allows Kerberoasting, AS-REP checks and BloodHound from Kali, but only after Kali can reach the DC through the VPN or pivot. Knowing the DC IP is not proof of a working route.",
   "prereqs": [
    {
-    "text": "Selected member host is reachable and TCP 445 is open",
+    "text": "Credential selected in Loot; use only the scope that was actually confirmed",
+    "need": "cred"
+   },
+   {
+    "text": "For the share line: selected host answers on TCP 445",
     "need": "target"
    },
    {
-    "text": "Credential selected in Loot",
-    "need": "cred"
+    "text": "For Kerberos and BloodHound: Kali can reach the DC; set DC IP and pivot first if needed",
+    "need": "dc"
    }
   ],
   "commands": [
    {
     "cmd": "nxc smb $IP -u '<USER>' -p '<PASS>' -d '<DOMAIN>' --shares",
-    "explanation": "Domain credential: list shares on this reachable host only. Read access is the useful result, separate from authentication."
+    "explanation": "Domain credential: see which shares this reachable host lets you read. Save any new credential to Loot.",
+    "section": "FIRST HOST",
+    "route": "Domain account",
+    "env": "kali"
    },
    {
     "cmd": "nxc smb $IP -u '<USER>' -p '<PASS>' --local-auth --shares",
-    "explanation": "Local account or local hash: use local authentication on this host only. Choose this instead of the domain line."
+    "explanation": "Local account or local hash: inspect shares on this one host. Local authentication does not unlock domain enumeration.",
+    "section": "FIRST HOST",
+    "route": "Local account",
+    "env": "kali"
    }
   ],
-  "expected": "The share list reports READ or WRITE access, or confirms that SMB authentication or the service is unavailable. A share listing alone is not proof that its files were inspected.",
-  "interpretation": "Inspect a readable custom share and save any credential in Loot. A valid SMB login with no readable share leaves the initial foothold unresolved; use the service fallback. Deeper share work after a shell or pivot belongs in the Find next host share card.",
+  "expected": "Shares report READ or WRITE access; Kerberos checks may return roastable hashes; BloodHound produces a zip for Paths. A timeout is not a negative authentication result.",
+  "interpretation": "With a domain account, work any readable share now. If the DC route works, save roastable hashes and inspect Paths for control or membership. If Kali cannot reach the DC yet, keep those checks pending and get a shell or pivot through the first host. With a local account, stay on the reachable host and look for a foothold or reusable local access.",
   "decision": [
    {
     "set": "done_find",
-    "when": "A share is readable. Inspect its files, record the access and add any recovered credential to Loot; then run the new-credential loop.",
+    "when": "A readable file, roastable hash or useful directory route gives a lead. Record it, add recovered credentials to Loot and run the new-credential loop.",
     "next": "v3-ad-newcred-loop"
    },
    {
     "set": "done_none",
-    "when": "No useful share is readable. Record the result, then work the open service or application in Service fallback."
+    "when": "All reachable checks returned no useful lead. Record the results, then work the open service or application in Service fallback."
    },
    {
-    "set": "na",
-    "when": "SMB is closed or rejects this account. Record that result, then work the open service or application in Service fallback."
+    "set": "blocked",
+    "when": "The DC is not reachable from Kali. Keep Kerberos and BloodHound pending; get a shell or pivot through the reachable member first."
    },
    {
     "set": "review",
-    "when": "SMB times out. Keep share access unknown and check the local route or service."
+    "when": "A service timed out or the credential scope is uncertain. Record the exact result, then choose another route."
    }
   ],
-  "alternatives": [],
+  "alternatives": [
+   {
+    "cmd": "dctime $DC_IP impacket-GetUserSPNs '<DOMAIN>'/'<USER>':'<PASS>' -dc-ip $DC_IP -request -outputfile kerb.txt",
+    "explanation": "DC reachable from Kali: request service tickets for accounts with SPNs, then inspect and crack the saved hashes offline.",
+    "section": "WHEN THE DC IS REACHABLE",
+    "route": "Domain account",
+    "env": "kali"
+   },
+   {
+    "cmd": "dctime $DC_IP impacket-GetNPUsers '<DOMAIN>'/'<USER>':'<PASS>' -dc-ip $DC_IP -request -format hashcat -outputfile asrep.txt",
+    "explanation": "DC reachable from Kali: check accounts that do not require Kerberos preauthentication. Save any returned hash and crack it offline.",
+    "section": "WHEN THE DC IS REACHABLE",
+    "route": "Domain account",
+    "env": "kali"
+   },
+   {
+    "cmd": "dctime $DC_IP bloodhound-ce-python -u '<USER>' -p '<PASS>' -d '<DOMAIN>' -ns $DC_IP --dns-tcp -c All --zip",
+    "explanation": "DC reachable from Kali: collect relationships as this identity, import the zip into Paths, and inspect owned control and routes.",
+    "section": "WHEN THE DC IS REACHABLE",
+    "route": "Domain account",
+    "env": "kali"
+   }
+  ],
   "tools": [],
   "links": [],
   "kind": "check",
   "seeAlso": [
    {
+    "id": "v4-ad-lowpriv",
+    "title": "Low-priv domain user: loot, spray and Kerberoast",
+    "why": "more domain leads and credential reuse once the internal hosts are reachable"
+   },
+   {
+    "id": "v3-ad-3",
+    "title": "Kerberoasting",
+    "why": "request, save and crack service tickets"
+   },
+   {
+    "id": "v3-ad-4",
+    "title": "AS-REP Roasting",
+    "why": "check users without preauthentication"
+   },
+   {
+    "id": "v3-ad-1",
+    "title": "BloodHound collection",
+    "why": "collect and read relationships as the new identity"
+   },
+   {
     "id": "v3-ade-5",
     "title": "SMB shares and accessible resources",
-    "why": "full share inspection after a shell or pivot"
+    "why": "inspect a readable share in depth"
    },
    {
     "id": "v3-sa-24",
     "title": "Default credentials & brute force login",
-    "why": "service fallback when the supplied account opens no shell"
+    "why": "work the exposed service if the credential gives no lead"
    }
   ],
   "priority": 5,
-  "note": "A timeout is unknown, not a rejected credential. Keep the first reachable host separate from internal hosts you cannot reach yet.",
-  "conditional": true
+  "note": "Keep the first reachable host separate from internal hosts. A timeout is unknown. Domain commands run from Kali against the DC after a real route is established; they do not need a WinRM shell.",
+  "conditional": true,
+  "pickerLabel": "Credential scope",
+  "pickerAll": "Show both scopes",
+  "pickerLocalOnly": true,
+  "routeOrder": [
+   "Domain account",
+   "Local account"
+  ],
+  "workflow": true,
+  "pickerNote": "Choose domain only when the account is confirmed as a domain credential. DC checks wait until Kali has a working route."
  },
  {
   "id": "v3-sa-postwin",

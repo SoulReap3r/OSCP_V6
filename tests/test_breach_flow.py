@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The first AD host goes from a valid login to one shell, then optional shares."""
+"""The first AD host leads to a shell or scope-specific credential checks."""
 from pw import atlas, Checks
 
 check = Checks()
@@ -20,9 +20,26 @@ with atlas(960, 900, settle=400) as (page, js, _qsa, texts, _attrs, errors):
       return c.commands.length===2&&c.seeAlso.some(x=>x.id==='v3-recon-searchmap')"""))
     check('successful login points straight to the shell', js("""return data.find(x=>x.id==='v3-ad-0')
       .decision.some(x=>x.set==='done_find'&&x.next==='v4-ad-foothold')"""))
-    check('failed shell points to share inspection', js("""return data.find(x=>x.id==='v4-ad-foothold')
+    check('failed shell points to credential checks', js("""return data.find(x=>x.id==='v4-ad-foothold')
       .decision.some(x=>x.set==='done_none'&&x.next==='v4-ad-05-hosts')"""))
-    check('share card is explicitly conditional', js("return data.find(x=>x.id==='v4-ad-05-hosts').conditional===true"))
+    check('credential card is explicitly conditional', js("return data.find(x=>x.id==='v4-ad-05-hosts').conditional===true"))
+    check('validation offers the domain credential route', js("""return data.find(x=>x.id==='v3-ad-0')
+      .seeAlso.some(x=>x.id==='v4-ad-05-hosts')"""))
+
+    js("rememberCollapse('v4-ad-05-hosts',false);setAccessChoice('v4-ad-05-hosts','Domain account');renderAll()")
+    domain_card = page.locator('.task-card[data-id="v4-ad-05-hosts"]')
+    domain_cmds = js("""return [...document.querySelectorAll('.task-card[data-id="v4-ad-05-hosts"] .cmd-block:not(.access-hide) code.cmd-code')]
+      .map(x=>x.textContent)""")
+    check('domain account shows shares, both roasting checks and BloodHound',
+          len(domain_cmds) == 4 and '--shares' in domain_cmds[0]
+          and 'GetUserSPNs' in domain_cmds[1] and 'GetNPUsers' in domain_cmds[2]
+          and 'bloodhound-ce-python' in domain_cmds[3], str(domain_cmds))
+    check('domain checks use the selected DC IP', all('192.0.2.11' not in s for s in domain_cmds[1:]))
+    js("setAccessChoice('v4-ad-05-hosts','Local account');renderAll()")
+    local_cmds = js("""return [...document.querySelectorAll('.task-card[data-id="v4-ad-05-hosts"] .cmd-block:not(.access-hide) code.cmd-code')]
+      .map(x=>x.textContent)""")
+    check('local account shows only local share check',
+          len(local_cmds) == 1 and '--local-auth --shares' in local_cmds[0], str(local_cmds))
 
     card = page.locator('.task-card[data-id="v4-ad-foothold"]')
     js("rememberCollapse('v4-ad-foothold',false);setAccessChoice('v4-ad-foothold','SMB admin');renderAll()")
