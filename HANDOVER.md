@@ -1,12 +1,12 @@
 # OSCP Atlas — handover, 2026-11-27
 
-Point-in-time status. For *how to work on this repo* — rules, schema, writing
+Archived snapshot from November 27, 2026. Branches, deployments, and test results below refer to that date. For *how to work on this repo* — rules, schema, writing
 conventions, verified facts about this Kali — read **`HANDOFF.md`**. This file
 says where things stand, what the backups are, and what is still open.
 
 ---
 
-## Where things stand
+## Where things stood on November 27
 
 | | |
 |---|---|

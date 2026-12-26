@@ -1,25 +1,27 @@
 # OSCP Atlas — handover notes for an agent working on this repo
 
-Written for a local coding agent (gpt-oss:20b class, ~70k context) running in
-`~/oscp-atlas`. Read this whole file before touching anything.
+The integration branch is `v10`. On Mark's Kali machine its checkout is
+`~/atlas-wt/v10-integration`. The development instance is
+`https://10.10.10.187:8444/`. See `HANDOVER.md` for the archived November snapshot.
 
-You are tweaking a working tool that a student relies on. Small, verified
-changes only. Every rule below exists because breaking it has already cost
-real work.
+## 0. Check which version you are looking at
 
----
+Run these from the worktree you intend to inspect:
 
-## 0. First command, every session
-
-```bash
-cd ~/oscp-atlas && git status --short && git branch --show-current && make check
+```sh
+git status --short --branch
+git log -1 --oneline
+git worktree list
 ```
 
-`make check` must print `ALL CHECKS PASSED` before you change anything. If it
-does not, **stop and report** — do not start fixing. You are looking at
-someone else's half-finished work and you will make it worse.
+A commit in a feature worktree can still be absent from `v10`. The dev server
+serves deployed files, so compare the specific asset when checking what a
+browser can load. Tests and documentation changes have no visible page effect.
 
-Current state: branch `v6-methodology`, 263 tasks, checks passing, tree clean.
+`make check` runs static checks. `make verify` also runs browser suites in
+isolated test instances. A passing targeted run covers only its listed suites.
+When investigating a failed merge check, compare the individual failures on
+the feature commit and its base.
 
 ---
 

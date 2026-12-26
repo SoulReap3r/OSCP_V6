@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Loot catalog (2026-12-16): the vault as sections (Pwn3d! wins, local,
-domain, crack-only, unresolved, bulk lists), one row per account with its
+"""Loot catalog: the vault as sections (Pwn3d! wins, accounts,
+crack-only, unresolved, bulk lists), one row per account with its
 secrets and probe chips folded, a filter bar, a By-box view, NEW badges,
 compact ⚡ ⛓ ✎ actions and a bulk bar for ticked rows."""
 import os, sys
@@ -43,13 +43,19 @@ with atlas(960, 1500) as (page, js, qsa, texts, attrs, errors):
 
     # ── sections ───────────────────────────────────────────────────────────────
     s = secs()
-    chk('category view: Pwn3d! results, local, domain, crack-only, unresolved, bulk lists - in that order',
-        [x.split(' ')[0] for x in s] == ['Pwn3d!', '🔑', '🌐', '🔥', '❓', '📋'], str(s))
-    chk('section titles carry counts', s[0].endswith('(1)') and s[1].endswith('(2)') and s[2].endswith('(3)') and s[3].endswith('(2)'), str(s))
-    chk('local section: Administrator and cloudbase-init, not the autologon row',
-        sorted(users('.loot-cat-local')) == ['Administrator', 'cloudbase-init'], str(users('.loot-cat-local')))
-    chk('domain section: web_svc, eric and the machine account (no DCC2-only account)',
-        sorted(users('.loot-cat-domain')) == ['MS01$', 'eric', 'web_svc'], str(users('.loot-cat-domain')))
+    chk('category view has one Accounts section between results and crack-only',
+        [x.split(' ')[0] for x in s] == ['Pwn3d!', '🔑', '🔥', '❓', '📋'], str(s))
+    chk('section titles count results, accounts, crack-only and unresolved entries',
+        [x.rsplit(' ', 1)[-1] for x in s[:4]] == ['(1)', '(5)', '(2)', '(1)'], str(s))
+    accounts = sorted(users('.loot-cat-accounts'))
+    chk('Accounts includes local, domain and machine accounts once each',
+        accounts == ['Administrator', 'MS01$', 'cloudbase-init', 'eric', 'web_svc'], str(accounts))
+    def marked_accounts(badge):
+        return js("""return [...document.querySelectorAll('.loot-cat-accounts tr[data-acct]')]
+            .filter(r=>r.querySelector(arguments[0])).map(r=>r.querySelector('.loot-user-name').textContent)
+            .sort()""", badge)
+    chk('only domain accounts have the Domain badge', marked_accounts('.loot-domain-badge') == ['eric', 'web_svc'])
+    chk('the service account also has the Service badge', marked_accounts('.loot-service-badge') == ['web_svc'])
     chk('crack-only section: both DCC2 hashes', sorted(users('.loot-cat-crack')) == ['celia', 'web_svc'], str(users('.loot-cat-crack')))
     chk('unresolved section holds the autologon row', users('.loot-cat-unres') == ['? (autologon)'])
     chk('bulk lists keep the AD set spray lists', js("return !!document.querySelector('.loot-cat-bulk .loot-group-ad .spray-block')"))
@@ -59,13 +65,13 @@ with atlas(960, 1500) as (page, js, qsa, texts, attrs, errors):
     chk('wins: Administrator with where it is Pwn3d! and where it is only valid',
         len(win) == 1 and 'Administrator' in win[0] and 'MS01 · smb · wmi · winrm · Pwn3d!' in win[0] and 'MS02 · smb' in win[0]
         and 'MS02 · smb · Pwn3d!' not in win[0], str(win))
-    js("document.querySelector('.loot-cat-local').open=false;document.querySelector('.loot-win-user').click()")
+    js("document.querySelector('.loot-cat-accounts').open=false;document.querySelector('.loot-win-user').click()")
     page.wait_for_timeout(200)
     chk('clicking a win opens its section and flashes the full row',
-        js("return document.querySelector('.loot-cat-local').open") and js(f"return {row('Administrator','local')}.classList.contains('loot-flash')"))
+        js("return document.querySelector('.loot-cat-accounts').open") and js(f"return {row('Administrator','local')}.classList.contains('loot-flash')"))
 
     # ── one row per account, secrets folded ────────────────────────────────────
-    chk('web_svc password + DCC2 = one account row in Domain', len([u for u in users('.loot-cat-domain') if u == 'web_svc']) == 1)
+    chk('web_svc password + DCC2 = one account row in Accounts', len([u for u in users('.loot-cat-accounts') if u == 'web_svc']) == 1)
     lines = js(f"return [...{row('web_svc','domain')}.querySelectorAll('.loot-sline')].map(l=>[l.hidden,l.querySelector('.loot-secret').textContent])")
     # secrets are masked until Reveal is pressed (the page is on screen during a proctored exam)
     chk('the primary (proved) secret line shows masked, the DCC2 is folded', lines[0] == [False, '••••••'] and lines[1][0] is True, str(lines))
@@ -130,8 +136,8 @@ with atlas(960, 1500) as (page, js, qsa, texts, attrs, errors):
     chk('Scope local: no domain rows', 'web_svc' not in users('#loot-body') and 'Administrator' in users('#loot-body'))
     setf('scope', '')
     setf('type', 'dcc2')
-    chk('Type DCC2: the crack section keeps both, the local section empties',
-        sorted(users('.loot-cat-crack')) == ['celia', 'web_svc'] and users('.loot-cat-local') == [], str(users('#loot-body')))
+    chk('Type DCC2: the crack section keeps both, the Accounts section empties',
+        sorted(users('.loot-cat-crack')) == ['celia', 'web_svc'] and users('.loot-cat-accounts') == [], str(users('#loot-body')))
     setf('type', '')
     setf('box', 'MS02')
     chk('Box MS02: accounts from it or with a login on it (eric, Administrator, web_svc)',
@@ -139,7 +145,7 @@ with atlas(960, 1500) as (page, js, qsa, texts, attrs, errors):
     js("document.querySelector('.loot-filter-clear').click()"); page.wait_for_timeout(200)
     chk('Clear filters brings every row back', 'cloudbase-init' in users('#loot-body') and not js("return document.querySelector('.loot-f-box').value"))
     setf('sort', 'added')
-    chk('Sort newest: eric first in Domain', users('.loot-cat-domain')[0] == 'eric', str(users('.loot-cat-domain')))
+    chk('Sort newest: eric first in Accounts', users('.loot-cat-accounts')[:1] == ['eric'], str(users('.loot-cat-accounts')))
     setf('sort', 'pwn3d')
 
     # ── By box ─────────────────────────────────────────────────────────────────
