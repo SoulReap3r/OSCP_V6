@@ -7154,7 +7154,9 @@ function lootWinsList(wins){
     r.insertCell().append(results);
     for(const [host,protocols] of a.admin){
       const label=[host,...protocols].join(' · ');
-      results.append(el('span',label+' · Pwn3d!','loot-win-pwn'));
+      const badge=el('span',label+' · Pwn3d!','loot-win-pwn');
+      const prawn=el('span',' 🦐');prawn.setAttribute('aria-hidden','true');
+      badge.append(prawn);results.append(badge);
     }
     for(const [host,protocols] of a.valid){
       results.append(el('span',[host,...protocols].join(' · '),'loot-host'));
