@@ -44,6 +44,42 @@ with atlas(960, 900, settle=400) as (page, js, _qsa, texts, _attrs, errors):
     check('starting credential has domain and local scope pills',
           credential_card.locator('.access-chip').all_text_contents() ==
           ['Show both scopes', 'Domain account', 'Local account'])
+    evidence = credential_card.locator('form.loot-form')
+    service = evidence.get_by_label('Service or resource')
+    access = evidence.get_by_label('What can this credential do?')
+    check('evidence service is a dropdown with login and resource choices',
+          service.evaluate('(el)=>el.tagName') == 'SELECT'
+          and {'SMB','WinRM','RDP','SSH','MSSQL','SMB share','SYSVOL','Web app'}
+          <= set(service.locator('option').all_text_contents()))
+    check('access choices name the capability rather than just success',
+          {'Login accepted; access not checked','Can read a resource',
+           'Can write to a resource','Can open a shell',
+           'Can run commands as local admin','Can administer the service',
+           'Access unverified','Login rejected','No response'}
+          <= set(access.locator('option').all_text_contents()))
+    service.select_option('other')
+    other = evidence.get_by_label('Name the other service or resource')
+    check('other resource exposes a name field', other.is_visible())
+    other.fill('Finance share')
+    access.select_option('Can read a resource')
+    evidence.get_by_role('button', name='Save result').click()
+    check('saved capability names the selected resource',
+          'Finance share · Can read a resource' in
+          js("return chk(current(),'v3-ad-0').lastLoginObservation"))
+    check('saved result survives the form redraw',
+          'Finance share' in credential_card.locator('[role=status]').last.text_content())
+    service.select_option('SMB')
+    access.select_option('Can run commands as local admin')
+    check('common service does not show the custom name field',
+          evidence.get_by_label('Name the other service or resource').count() == 0)
+    evidence.get_by_role('button', name='Save result').click()
+    check('saved admin capability names SMB',
+          'SMB · Can run commands as local admin' in
+          js("return chk(current(),'v3-ad-0').lastLoginObservation"))
+    access.select_option('Access unverified')
+    evidence.get_by_role('button', name='Save result').click()
+    check('an untested credential can be recorded without a service',
+          js("return chk(current(),'v3-ad-0').lastLoginObservation").endswith('Access unverified'))
     domain_checks = js("""return [...document.querySelectorAll('.task-card[data-id="v3-ad-0"] .cmd-block:not(.access-hide) code.cmd-code')]
       .filter(x=>!x.closest('details.fallback-wrap')).map(x=>x.textContent)""")
     check('domain scope leads with the one-host matrix',

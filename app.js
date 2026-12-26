@@ -3637,7 +3637,7 @@ function renderChecklist(){
       return cmdHasCreds(command)||/<(?:USER|PASS|HASH|NTHASH)>/i.test(command);
     });
     if(loginCard||i.phase.startsWith('AD Set:')||(credentialRows&&i.phase!=='Reference: Credential Trail')){
-      const form=el('form',null,'loot-form');
+      const form=el('form',null,'loot-form credential-evidence-form');
 
       const context=el('select'),hint=el('p',null,'muted');
       const contextGroups=[
@@ -3681,20 +3681,35 @@ function renderChecklist(){
         save();
       };
 
-      const host=el('select'),service=el('input'),result=el('select');
+      const host=el('select'),service=el('select'),otherService=el('input'),result=el('select');
       state.workspaces.forEach((machine,index)=>{
         const option=el('option',[machine.name,machine.target].filter(Boolean).join(' · '));
         option.value=String(index);host.append(option);
       });
       host.value=String(state.active);
+      const chooseService=el('option','Choose service or resource');
+      chooseService.value='';service.append(chooseService);
+      for(const [label,options] of [
+        ['Login services',['SMB','WinRM','RDP','SSH','MSSQL','FTP']],
+        ['Resources',['SMB share','SYSVOL','LDAP / directory','Web app','Database','Local file']],
+      ]){
+        const group=el('optgroup');group.label=label;
+        for(const option of options)group.append(el('option',option));
+        service.append(group);
+      }
+      const customService=el('option','Other — name it');
+      customService.value='other';service.append(customService);
       service.required=true;
-      service.placeholder='e.g. WinRM or a file share';
-      const chooseAccess=el('option','What did it unlock?');
+      otherService.placeholder='e.g. a named share or application';
+      const otherField=el('label','Name the other service or resource');
+      otherService.setAttribute('aria-label','Name the other service or resource');
+      otherField.append(otherService);
+      const chooseAccess=el('option','Choose what you proved');
       chooseAccess.value='';
       result.append(chooseAccess);
       for(const [label,options] of [
-        ['Access observed',['Login accepted','Resource access confirmed','Session opened','Admin rights confirmed']],
-        ['Access unconfirmed',['Access unverified','Access rejected','Account disabled','No response']],
+        ['Credential works',['Login accepted; access not checked','Can read a resource','Can write to a resource','Can open a shell','Can run commands as local admin','Can administer the service']],
+        ['Not proved',['Access unverified','Login rejected','Account disabled','No response']],
       ]){
         const group=el('optgroup');
         group.label=label;
@@ -3703,16 +3718,22 @@ function renderChecklist(){
       }
       result.required=true;
       result.onchange=()=>{service.required=result.value!=='Access unverified'};
-      for(const [label,control] of [['What did you find?',context],['Observed host',host],['Service or resource',service],['Observed access',result]]){
+      for(const [label,control] of [['What did you find?',context],['Observed host',host],['Service or resource',service],['What can this credential do?',result]]){
         const field=el('label',label);control.setAttribute('aria-label',label);field.append(control);form.append(field);
       }
       const record=el('button','Save result');record.type='submit';form.append(record);
+      service.onchange=()=>{
+        if(service.value==='other')form.insertBefore(otherField,record);
+        else otherField.remove();
+        otherService.required=service.value==='other';
+      };
       const feedback=el('p');feedback.setAttribute('role','status');
       const last=chk(w,i.id).lastLoginObservation;
       if(last)feedback.textContent='Recorded on this card. '+last;
       form.onsubmit=e=>{
         e.preventDefault();
-        const machine=state.workspaces[Number(host.value)], observedService=service.value.trim();
+        const machine=state.workspaces[Number(host.value)];
+        const observedService=(service.value==='other'?otherService.value:service.value).trim();
         if(!machine||!result.value||(!observedService&&service.required))return;
         const observation=[machine.name,machine.target,observedService,result.value,context.value].filter(Boolean).join(' · ');
         const check=chk(w,i.id), lines=(check.note||'').split('\n');

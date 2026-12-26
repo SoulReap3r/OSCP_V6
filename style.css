@@ -1611,6 +1611,10 @@ details.wb-collapsible>:not(summary){padding:0 var(--s5) var(--s5)}
   background:var(--brand);border-color:var(--brand);color:var(--on-accent);
 }
 .loot-form>button:hover{background:var(--brand-bright);border-color:var(--brand-bright);color:var(--on-accent)}
+.credential-evidence-form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:end}
+.credential-evidence-form label{min-width:0}
+.credential-evidence-form>button{grid-column:2;justify-self:end;min-height:38px}
+@media(max-width:650px){.credential-evidence-form{grid-template-columns:1fr}.credential-evidence-form>button{grid-column:auto;justify-self:stretch}}
 .dc-hosts-help{margin:var(--s3) 0 var(--s5);padding:var(--s4);border:1px solid var(--line);border-radius:var(--r-md);background:var(--s-2)}
 .dc-hosts-help>strong{font-family:var(--font-mono);font-size:var(--fs-xs);letter-spacing:var(--track-label);text-transform:uppercase}
 .dc-hosts-help>p{margin:var(--s2) 0 var(--s3)}
