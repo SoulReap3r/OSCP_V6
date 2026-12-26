@@ -65,16 +65,40 @@ with atlas(960, 1000) as (page, js, _, __, ___, errors):
             m['passwords_mstr.txt'].includes('ServiceExample!42') &&
             m['user_mstr.txt'].every(u=>!u.startsWith('?')) &&
             document.querySelectorAll('.loot-master .loot-master-block').length===2"""))
+    chk('dump importer is at the bottom of Loot',
+        js("return document.querySelector('#loot-body').lastElementChild.classList.contains('loot-import')"))
+    js("""for(const [name,value] of [['user_mstr.txt','ManualUser'],
+                                    ['passwords_mstr.txt','ChosenPass!42']]){
+          const block=[...document.querySelectorAll('.loot-master-block')]
+            .find(b=>b.querySelector('.spray-name').textContent.startsWith(name));
+          block.querySelector('button[title^="Edit"]').click();
+          block.querySelector('.spray-edit').value=value;
+          [...block.querySelectorAll('button')].find(b=>b.textContent.includes('Save')).click();
+        }""")
+    chk('both master lists accept saved edits',
+        js("""const m=masterSprayLists();
+          return m['user_mstr.txt'].includes('ManualUser') &&
+            m['passwords_mstr.txt'].includes('ChosenPass!42') &&
+            !m['passwords_mstr.txt'].includes('AutoExample!42')"""))
     chk('re-importing the dump does not duplicate the passwords',
         js("return lootApplyDump(arguments[0],'MS02')", DUMP) == 0)
     added_again = js("return lootApplyDump(arguments[0],'MS02')",
                      r'CORP\newuser:FreshExample!42')
     chk('another dump immediately updates both master lists',
         added_again == 1 and js("""const m=masterSprayLists();
-          return m['user_mstr.txt'].includes('newuser') &&
+          return m['user_mstr.txt'].includes('ManualUser') &&
+            m['user_mstr.txt'].includes('newuser') &&
+            m['passwords_mstr.txt'].includes('ChosenPass!42') &&
             m['passwords_mstr.txt'].includes('FreshExample!42') &&
             [...document.querySelectorAll('.loot-master .spray-pre')]
               .some(p=>p.textContent.includes('FreshExample!42'))"""))
+    page.wait_for_timeout(500)
+    page.reload()
+    chk('master edits and later imports survive a reload',
+        js("""const m=masterSprayLists();
+          return m['user_mstr.txt'].includes('ManualUser') && m['user_mstr.txt'].includes('newuser') &&
+            m['passwords_mstr.txt'].includes('ChosenPass!42') &&
+            m['passwords_mstr.txt'].includes('FreshExample!42')"""))
     chk('no JavaScript errors', not errors, str(errors))
 
 chk.finish()

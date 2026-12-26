@@ -740,7 +740,7 @@ function sprayListsOf(creds,withEnum){
     'hashes_local.txt':uniq(nts('local'))};
 }
 function buildSprayLists(){return sprayListsOf((state.loot&&state.loot.creds)||[],true)}
-function masterSprayLists(){
+function masterBaseLists(){
   const built=buildSprayLists(),edited=(state.loot&&state.loot.sprayLists)||{};
   const merged=name=>[...new Set([
     ...(built[name]||[]),...String(edited[name]||'').split('\n'),
@@ -751,6 +751,17 @@ function masterSprayLists(){
       .filter(u=>!u.startsWith('?')&&!u.endsWith('$')),
     'passwords_mstr.txt':[...new Set([...merged('passwords_domain.txt'),...merged('passwords_local.txt')])]
   };
+}
+function masterSprayLists(){
+  const built=masterBaseLists(),edited=(state.loot&&state.loot.sprayLists)||{};
+  const snapshots=(state.loot&&state.loot.masterListBases)||{};
+  for(const name of Object.keys(built)){
+    if(edited[name]==null)continue;
+    const saved=String(edited[name]).split('\n').map(s=>s.trim()).filter(Boolean);
+    const before=new Set(snapshots[name]||[]);
+    built[name]=[...new Set([...saved,...built[name].filter(value=>!before.has(value))])];
+  }
+  return built;
 }
 function downloadSprayLists(){
   const lists={...buildSprayLists(),...masterSprayLists()};
@@ -6877,9 +6888,6 @@ function renderLoot(){
     const names=[...new Set(untyped.map(c=>(c.user||'?').trim()||'?'))];
     body.append(el('div',`⚠ ${untyped.length} credential${untyped.length>1?'s have':' has'} no type (${names.slice(0,6).join(', ')}${names.length>6?', …':''}) - set Type on ${untyped.length>1?'their rows':'its row'} below so Active cred can group ${untyped.length>1?'them':'it'} and the commands know -p from -H.`,'loot-untyped-warn'));
   }
-  // ----- Import a dump (paste / file / drag-and-drop) -----
-  body.append(lootImportSection(lootSec));
-
   // ----- Add a cred (one form; the box decides the section) -----
   const cForm=el('div',null,'loot-form');
   const cUser=el('input');cUser.placeholder='username';
@@ -6917,6 +6925,7 @@ function renderLoot(){
 
   // ----- the vault: filter bar, bulk bar, sections (see lootCatalog) -----
   body.append(lootCatalog(order));
+  body.append(lootImportSection(lootSec));
 
 }
 
@@ -6924,7 +6933,7 @@ function renderLoot(){
    .sam/.secrets/.ntds outputs) and a drop zone, all feeding the one parser. */
 function lootImportSection(lootSec){
   const sec=lootSec('import','Import credential dump',false,'loot-import');
-  sec.append(el('p','Paste or drop a credential dump from a box you own. It is parsed here into the lists below — nothing leaves this page. Machine, Guest, DWM-*/UMFD-* and null-secret accounts are skipped. Unknown-user DefaultPassword and _SC_ service passwords are kept with a ? label; identify the account and scope before use.','muted'));
+  sec.append(el('p','Paste or drop a credential dump from a box you own. It is parsed into Loot — nothing leaves this page. Machine, Guest, DWM-*/UMFD-* and null-secret accounts are skipped. Unknown-user DefaultPassword and _SC_ service passwords are kept with a ? label; identify the account and scope before use.','muted'));
   const ta=el('textarea',null,'loot-dump-ta');
   ta.placeholder='Paste sekurlsa::logonpasswords / lsadump::sam / lsadump::secrets, impacket secretsdump, or nxc --sam / --lsa output here';
   const readFiles=files=>{[...files].forEach(f=>{const r=new FileReader();r.onload=()=>lootApplyDump(String(r.result||''),current().name);r.readAsText(f)})};
@@ -7156,17 +7165,41 @@ function lootRenderList(list,bulk,order){
   const nLists=sets.reduce((n,[g,cs])=>n+Object.values(sprayListsOf(cs,g==='ad')).filter(v=>Array.isArray(v)&&v.length).length,0)
     +Object.values(master).filter(v=>v.length).length;
   const bs=lootSection('cat-bulk',`📋 Bulk lists · users_ / passwords_ / hashes_ for nxc (${nLists})`,false,'loot-cat loot-cat-bulk');
-  if(Object.values(master).some(v=>v.length)){
+  if(Object.values(master).some(v=>v.length)||['user_mstr.txt','passwords_mstr.txt'].some(n=>L.sprayLists?.[n]!=null)){
     const group=el('details',null,'loot-spray loot-master');group.open=true;
     group.append(el('summary','Master lists','loot-h loot-spray-head'));
     for(const [name,lines] of Object.entries(master)){
       const block=el('div',null,'spray-block loot-master-block');
       const head=el('div',null,'spray-head');
-      head.append(el('span',`${name} (${lines.length})`,'spray-name'));
+      const edited=L.sprayLists?.[name]!=null;
+      head.append(el('span',`${name} (${lines.length})${edited?' · edited':''}`,'spray-name'));
       const copy=el('button','Copy list','copy-btn');copy.onclick=()=>copyText(lines.join('\n'),copy);
       const file=el('button','Copy as file','copy-btn');
       file.onclick=()=>copyText('cat > '+name+" <<'EOF'\n"+lines.join('\n')+'\nEOF',file);
-      head.append(copy,file);block.append(head,el('pre',lines.join('\n')||'(none)','spray-pre'));
+      const edit=el('button','✎','copy-btn');edit.title='Edit this list; new imports will still be added';
+      const pre=el('pre',lines.join('\n')||'(none)','spray-pre');
+      edit.onclick=()=>{
+        const input=el('textarea',null,'spray-edit');input.value=lines.join('\n');
+        pre.replaceWith(input);input.focus();
+        edit.hidden=true;copy.hidden=true;file.hidden=true;
+        const saveButton=el('button','✓ Save','copy-btn');
+        saveButton.onclick=()=>{
+          const sprayLists=L.sprayLists=L.sprayLists||{};
+          sprayLists[name]=input.value.replace(/\n+$/,'');
+          const snapshots=L.masterListBases=L.masterListBases||{};
+          snapshots[name]=masterBaseLists()[name];
+          save();renderLoot();
+        };
+        const cancel=el('button','✕','copy-btn');cancel.onclick=()=>renderLoot();
+        head.append(saveButton,cancel);
+      };
+      head.append(edit,copy,file);
+      if(edited){
+        const reset=el('button','↺','copy-btn');reset.title='Reset to passwords and users found in Loot';
+        reset.onclick=()=>{delete L.sprayLists[name];delete (L.masterListBases||{})[name];save();renderLoot()};
+        head.append(reset);
+      }
+      block.append(head,pre);
       group.append(block);
     }
     bs.append(group);
