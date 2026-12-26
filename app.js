@@ -3871,6 +3871,19 @@ function renderChecklist(){
       const pivotReference=['v3-pivot-0','v4-tool-ligolo','v3-ref-3d'].includes(i.id);
       const resolve=()=>sub(cmd.shellCmd?.[shellChoice()]||cmd.cmd,commandCred,i,{noSpray:!!cmd.singlePassword,callback:!!cmd.callback||(!pivotReference&&!!pivotTargetPorts([cmd]).length)});
       const resolved=resolve();
+      // Older saved edits captured the substituted IP as literal text. If the
+      // entire edit matches this command for another known workspace, it is a
+      // frozen copy of the template, so restore the live substitution.
+      const savedCommands=chk(w,i.id).edit||{};
+      const savedCommand=savedCommands[ci];
+      if(savedCommand&&cmd.cmd.includes('$IP')&&w.target){
+        const previousTarget=state.workspaces.find(other=>other!==w&&other.target
+          &&savedCommand===resolved.replaceAll(w.target,other.target));
+        if(previousTarget){
+          const edits={...savedCommands};delete edits[ci];
+          putChk(w,i.id,{...chk(w,i.id),edit:edits});save();
+        }
+      }
       const cmdBlock=el('div',null,'cmd-block'
         +(((chk(w,i.id).res||{})[ci]==='good')?' res-good':(((chk(w,i.id).res||{})[ci]==='bad')?' res-bad':''))
         +(((chk(w,i.id).struck||{})[ci])?' cmd-struck':''));
