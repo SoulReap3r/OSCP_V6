@@ -122,9 +122,10 @@ with atlas(960, 900, settle=400) as (page, js, _qsa, texts, _attrs, errors):
 
     card = page.locator('.task-card[data-id="v4-ad-foothold"]')
     js("rememberCollapse('v4-ad-foothold',false);setAccessChoice('v4-ad-foothold','SMB admin');renderAll()")
-    check('working login picker offers the four doors',
+    check('first-shell picker separates shell services from login-only users',
           card.locator('.access-chip').all_text_contents() ==
-          ['Show all doors', 'WinRM', 'SMB admin', 'RDP', 'SSH'])
+          ['Show every route', 'WinRM', 'SMB admin', 'RDP', 'SSH',
+           'Domain user · no shell', 'Local user · no shell'])
     visible = js("""return [...document.querySelectorAll('.task-card[data-id="v4-ad-foothold"] .cmd-block:not(.access-hide) code.cmd-code')]
       .filter(x=>!x.closest('details.fallback-wrap')).map(x=>x.textContent)""")
     check('SMB admin shows psexec, then proof, without the other doors',
@@ -153,6 +154,32 @@ with atlas(960, 900, settle=400) as (page, js, _qsa, texts, _attrs, errors):
       .map(x=>x.textContent)""")
     check('local RDP shell authenticates against the local machine',
           len(local_rdp) == 2 and "/d:'.'" in local_rdp[0], str(local_rdp))
+    js("state.loot.creds[0].scope='domain';save();setAccessChoice('v4-ad-foothold','Domain user · no shell');renderAll()")
+    no_shell_commands = [s for s in card.locator('.cmd-block:visible code.cmd-code').all_text_contents() if s.strip()]
+    check('domain login without a shell hides shell commands and offers the next card',
+          not no_shell_commands
+          and card.locator('.route-links:not(.access-hide) .rl-btn').all_text_contents() ==
+          ['Use the domain credential without a shell →'],
+          str((no_shell_commands,
+               card.locator('.route-links:not(.access-hide) .rl-btn').all_text_contents())))
+    card.locator('.route-links:not(.access-hide) .rl-btn').click()
+    check('domain login-only option opens credential checks',
+          not page.locator('.task-card[data-id="v4-ad-05-hosts"]').evaluate('(el)=>el.classList.contains("collapsed")'))
+    js("setPhase('Standalone: Windows Privilege Escalation');rememberCollapse('v4-ad-state',false);setAccessChoice('v4-ad-state','Domain user');renderAll()")
+    state_card = page.locator('.task-card[data-id="v4-ad-state"]')
+    check('shell state distinguishes domain and local users',
+          'Domain user' in state_card.locator('.access-chip').all_text_contents()
+          and 'Local user' in state_card.locator('.access-chip').all_text_contents())
+    check('domain user shell points to domain-user work',
+          state_card.locator('.route-links:not(.access-hide) .rl-btn').all_text_contents() ==
+          ['Domain user — loot, spray and Kerberoast →'])
+    js("setAccessChoice('v4-ad-state','Local user');renderAll()")
+    check('local user shell points to on-box privilege checks',
+          state_card.locator('.route-links:not(.access-hide) .rl-btn').all_text_contents() ==
+          ['Local user — check and escalate on this host →'])
+    check('state decisions keep domain and local users on different next cards', js("""const d=data.find(x=>x.id==='v4-ad-state').decision;
+      return d.some(x=>x.set==='done_find'&&x.next==='v4-ad-lowpriv'&&x.when.startsWith('Domain user'))
+        &&d.some(x=>x.set==='done_find'&&x.next==='v3-wpe-0'&&x.when.startsWith('Local user'))"""))
     check('no browser errors', not errors, str(errors))
 
 check.finish()
