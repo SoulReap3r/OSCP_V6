@@ -1997,17 +1997,23 @@ function populateCredSelect(){
   sel.replaceChildren();
   const blank=el('option',creds.length?'— pick cred —':'no creds yet');blank.value='';sel.append(blank);
   const dups=lootDupUsers();
-  const by=new Map(CRED_GROUPS.map(g=>[g.id,[]]));
-  creds.forEach((c,idx)=>by.get(credGroup(c)).push([c,idx]));
-  for(const g of CRED_GROUPS){
-    const list=by.get(g.id);if(!list.length)continue;
-    const og=document.createElement('optgroup');og.label=g.label;og.dataset.group=g.id;og.className='cred-grp cred-grp-'+g.id;
-    if(g.sub){const s=el('option',g.sub,'cred-grp-sub');s.value='__sub';s.disabled=true;og.append(s)}
-    for(const [c,idx] of list){
+  const sections=[
+    {label:'Passwords',ids:['dom-pw','loc-pw']},
+    {label:'NT hashes',ids:['dom-nt','loc-nt']},
+    ...CRED_GROUPS.filter(g=>!['dom-pw','loc-pw','dom-nt','loc-nt'].includes(g.id)).map(g=>({label:g.label,ids:[g.id],sub:g.sub}))
+  ];
+  for(const group of sections){
+    const entries=creds.map((c,idx)=>[c,idx]).filter(([c])=>group.ids.includes(credGroup(c)));
+    if(!entries.length)continue;
+    const og=document.createElement('optgroup');og.label=group.label;
+    if(group.sub){const sub=el('option',group.sub,'cred-grp-sub');sub.value='__sub';sub.disabled=true;og.append(sub)}
+    for(const [c,idx] of entries){
       const isH=(c.kind==='hash'||c.type==='hash')&&!dups.has(lootBareUser(c.user).toLowerCase());
-      const o=el('option',(idx+1)+' · '+lootCredLabel(c,dups)+(isH?' · hash':'')+(c.works&&c.works!=='unknown'?' → '+c.works:''));
-      o.value=String(idx);
-      if(g.id==='crack'){o.className='cred-opt-crack';o.title=credCrackTip(c)}
+      const domain=lootScope(c)==='domain';
+      const label=(idx+1)+' · '+(domain?'◆ ':'')+lootCredLabel(c,dups)+(isH?' · hash':'')+(c.works&&c.works!=='unknown'?' → '+c.works:'');
+      const o=el('option',label);o.value=String(idx);
+      if(domain)o.title='Domain account';
+      if(credGroup(c)==='crack'){o.className='cred-opt-crack';o.title=credCrackTip(c)}
       if(act&&c===act)o.selected=true;
       og.append(o);
     }
@@ -6828,8 +6834,6 @@ function renderLoot(){
   const order=here==='ad'?['ad','sa']:['sa','ad'];
   const NAME={sa:'Standalone machines',ad:'AD set'};
 
-  body.append(lootPasswordInventory(L.creds));
-
   // 2026-12-12 (v9): score tally removed from the Loot top strip - the
   // workbook tiles now carry the flag inputs with per-slot point values, so
   // the number is visible where the flags live. The Dashboard still shows
@@ -7095,17 +7099,13 @@ function lootRenderList(list,bulk,order){
       list.append(sec);
     }
   }else{
-    const loc=lootSort(all.filter(a=>!a.unresolved&&a.usable.length&&a.scope==='local'&&lootMatch(a,a.usable)));
-    const dom=lootSort(all.filter(a=>!a.unresolved&&a.usable.length&&a.scope!=='local'&&lootMatch(a,a.usable)));
+    const usable=lootSort(all.filter(a=>!a.unresolved&&a.usable.length&&lootMatch(a,a.usable)));
     const crack=[];
     for(const a of lootSort(all.filter(a=>!a.unresolved)))for(const it of a.crack)if(lootMatch(a,[it]))crack.push({a,it});
     const unres=all.filter(a=>a.unresolved&&lootMatch(a,a.items));
-    const s1=lootSection('cat-local',`🔑 Local accounts (${loc.length})`,true,'loot-cat loot-cat-local');
-    s1.append(lootAccountTable(loc,ctx,{empty:lootFiltered()?'No local account matches the filter.':'No local accounts yet. A SAM dump (nxc --sam, secretsdump, lsadump::sam) lands here.'}));
-    const s2=lootSection('cat-domain',`🌐 Domain accounts (${dom.length})`,true,'loot-cat loot-cat-domain');
-    s2.append(lootAccountTable(dom,ctx,{empty:lootFiltered()?'No domain account matches the filter.':'No domain accounts with a usable secret yet.'}));
-    if(loc.length)list.append(s1);
-    if(dom.length)list.append(s2);
+    const accounts=lootSection('cat-accounts',`🔑 Accounts (${usable.length})`,true,'loot-cat loot-cat-accounts');
+    accounts.append(lootAccountTable(usable,ctx,{empty:lootFiltered()?'No account matches the filter.':'No accounts with a usable secret yet.'}));
+    list.append(accounts);
     if(crack.length){
       const s3=lootSection('cat-crack',`🔥 Crack-only · DCC2 / Kerberos / NetNTLMv2 - crack first, cannot spray or pass (${crack.length})`,true,'loot-cat loot-cat-crack');
       s3.append(lootCrackTable(crack,ctx));
@@ -7488,6 +7488,7 @@ function lootCredRow(items,acct,ctx){
   // User
   const utd=el('td',null,'mono loot-user');
   utd.append(el('span',c0.user||'—','loot-user-name'));
+  if(lootScope(c0)==='domain'){const badge=el('span','◆ Domain','loot-domain-badge');badge.title='Domain account';utd.append(badge)}
   if(lootDupUsers().has(lootBareUser(c0.user).toLowerCase())){
     const kinds=[...new Set([...items].sort((x,y)=>credIsCrackOnly(x.c)-credIsCrackOnly(y.c)).map(({c})=>lootKindLabel(c)))].join(' + ');
     utd.append(el('span',' ('+lootScope(c0)+', '+kinds+')','loot-user-tag'));
