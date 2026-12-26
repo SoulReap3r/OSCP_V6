@@ -45,13 +45,36 @@ with atlas(960, 1000) as (page, js, _, __, ___, errors):
         and '? (autologon)' in visible
         and '? (service: cloudbase-init)' in visible)
     page.screenshot(path='/tmp/atlas-lsa-unknown-loot.png', full_page=True)
-    chk('unknown labels never become usernames in spray lists',
+    chk('unknown labels stay out of usernames and their passwords reach both spray scopes',
         js("""const s=sprayListsOf(state.loot.creds,false);
-          return s['users_local.txt'].length===0 &&
+          return s['users_local.txt'].length===0 && s['users_domain.txt'].length===0 &&
             s['passwords_local.txt'].includes('AutoExample!42') &&
-            s['passwords_local.txt'].includes('ServiceExample!42')"""))
+            s['passwords_local.txt'].includes('ServiceExample!42') &&
+            s['passwords_domain.txt'].includes('AutoExample!42') &&
+            s['passwords_domain.txt'].includes('ServiceExample!42')"""))
+    js("state.loot.sprayLists={'passwords_local.txt':'ManualExample!42'};save();renderLoot()")
+    chk('a saved password list also includes newly found Loot passwords',
+        js("""const block=[...document.querySelectorAll('.loot-group-ad .spray-block')]
+          .find(e=>e.querySelector('.spray-name').textContent.startsWith('passwords_local.txt'));
+          const lines=block.querySelector('.spray-pre').textContent.split(String.fromCharCode(10));
+          return ['ManualExample!42','AutoExample!42','ServiceExample!42'].every(s=>lines.includes(s))"""))
+    chk('master lists include saved candidates without placeholder usernames',
+        js("""const m=masterSprayLists();
+          return m['passwords_mstr.txt'].includes('ManualExample!42') &&
+            m['passwords_mstr.txt'].includes('AutoExample!42') &&
+            m['passwords_mstr.txt'].includes('ServiceExample!42') &&
+            m['user_mstr.txt'].every(u=>!u.startsWith('?')) &&
+            document.querySelectorAll('.loot-master .loot-master-block').length===2"""))
     chk('re-importing the dump does not duplicate the passwords',
         js("return lootApplyDump(arguments[0],'MS02')", DUMP) == 0)
+    added_again = js("return lootApplyDump(arguments[0],'MS02')",
+                     r'CORP\newuser:FreshExample!42')
+    chk('another dump immediately updates both master lists',
+        added_again == 1 and js("""const m=masterSprayLists();
+          return m['user_mstr.txt'].includes('newuser') &&
+            m['passwords_mstr.txt'].includes('FreshExample!42') &&
+            [...document.querySelectorAll('.loot-master .spray-pre')]
+              .some(p=>p.textContent.includes('FreshExample!42'))"""))
     chk('no JavaScript errors', not errors, str(errors))
 
 chk.finish()

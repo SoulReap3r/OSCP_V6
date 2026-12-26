@@ -715,10 +715,10 @@ function sprayListSub(cmd,p){
   if(!/--continue-on-success\b/.test(out))out+=' --continue-on-success';
   return out;
 }
-/* The six spray lists, split by scope. A "?" user (the autologon placeholder)
-   is not a username and machine accounts have random passwords, so neither goes
-   in a users list; only NT hashes go in hashes_*.txt (DCC2 / Kerberos /
-   NetNTLMv2 are crack-only). */
+/* The six spray lists, split by scope. A "?" user is not a username, but its
+   plaintext may belong to either scope, so include it in both password lists.
+   Machine accounts stay out of user lists; only NT hashes go in hashes_*.txt
+   (DCC2 / Kerberos / NetNTLMv2 are crack-only). */
 function sprayListsOf(creds,withEnum){
   const uniq=a=>[...new Set(a.filter(Boolean))];
   const kind=c=>c.kind||c.type||'';
@@ -727,25 +727,39 @@ function sprayListsOf(creds,withEnum){
   const of=sc=>creds.filter(c=>lootScope(c)===sc);
   const users=sc=>of(sc).filter(c=>realUser(c.user)).map(c=>lootBareUser(c.user));
   const pws=sc=>of(sc).filter(c=>!LOOT_HASH_KINDS.has(kind(c))).map(c=>(c.secret||'').trim());
+  const unattributed=creds.filter(c=>(c.user||'').trim().startsWith('?')&&!LOOT_HASH_KINDS.has(kind(c)))
+    .map(c=>(c.secret||'').trim());
   const nts=sc=>of(sc).filter(c=>(kind(c)==='ntlm'||kind(c)==='hash')&&notMachine(c.user)).map(c=>lootShownSecret(c));
   const enumd=withEnum?enumUsers().filter(realUser).map(lootBareUser):[];
   return {
     'users_domain.txt':uniq([...users('domain'),...enumd]),
     'users_local.txt':uniq(users('local')),
-    'passwords_domain.txt':uniq(pws('domain')),
+    'passwords_domain.txt':uniq([...pws('domain'),...unattributed]),
     'passwords_local.txt':uniq(pws('local')),
     'hashes_domain.txt':uniq(nts('domain')),
     'hashes_local.txt':uniq(nts('local'))};
 }
 function buildSprayLists(){return sprayListsOf((state.loot&&state.loot.creds)||[],true)}
+function masterSprayLists(){
+  const built=buildSprayLists(),edited=(state.loot&&state.loot.sprayLists)||{};
+  const merged=name=>[...new Set([
+    ...(built[name]||[]),...String(edited[name]||'').split('\n'),
+    ...String((edited.__sa||{})[name]||'').split('\n')
+  ].map(s=>s.trim()).filter(Boolean))];
+  return {
+    'user_mstr.txt':[...new Set([...merged('users_domain.txt'),...merged('users_local.txt')])]
+      .filter(u=>!u.startsWith('?')&&!u.endsWith('$')),
+    'passwords_mstr.txt':[...new Set([...merged('passwords_domain.txt'),...merged('passwords_local.txt')])]
+  };
+}
 function downloadSprayLists(){
-  const lists=buildSprayLists();
+  const lists={...buildSprayLists(),...masterSprayLists()};
   for(const [name,arr] of Object.entries(lists)){
     const blob=new Blob([arr.join('\n')+(arr.length?'\n':'')],{type:'text/plain'});
     const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;
     document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),1500);
   }
-  notify('Saved users_ / passwords_ / hashes_ domain + local .txt — run the spray lines from that folder');
+  notify('Saved scoped and master user / password lists');
 }
 /* The first NTLM credential for a scope - what a single-target line (psexec,
    wmiexec, evil-winrm, secretsdump, xfreerdp) falls back to while a spray list
@@ -7138,8 +7152,25 @@ function lootRenderList(list,bulk,order){
   /* 📋 the spray lists, per set (standalone / AD) as before */
   const NAME={sa:'Standalone machines',ad:'AD set'};
   const sets=order.map(g=>[g,L.creds.filter(c=>{const k=lootGroupOf(c);return k===g||k==='none'})]).filter(([,cs])=>cs.length);
-  const nLists=sets.reduce((n,[g,cs])=>n+Object.values(sprayListsOf(cs,g==='ad')).filter(v=>Array.isArray(v)&&v.length).length,0);
+  const master=masterSprayLists();
+  const nLists=sets.reduce((n,[g,cs])=>n+Object.values(sprayListsOf(cs,g==='ad')).filter(v=>Array.isArray(v)&&v.length).length,0)
+    +Object.values(master).filter(v=>v.length).length;
   const bs=lootSection('cat-bulk',`📋 Bulk lists · users_ / passwords_ / hashes_ for nxc (${nLists})`,false,'loot-cat loot-cat-bulk');
+  if(Object.values(master).some(v=>v.length)){
+    const group=el('details',null,'loot-spray loot-master');group.open=true;
+    group.append(el('summary','Master lists','loot-h loot-spray-head'));
+    for(const [name,lines] of Object.entries(master)){
+      const block=el('div',null,'spray-block loot-master-block');
+      const head=el('div',null,'spray-head');
+      head.append(el('span',`${name} (${lines.length})`,'spray-name'));
+      const copy=el('button','Copy list','copy-btn');copy.onclick=()=>copyText(lines.join('\n'),copy);
+      const file=el('button','Copy as file','copy-btn');
+      file.onclick=()=>copyText('cat > '+name+" <<'EOF'\n"+lines.join('\n')+'\nEOF',file);
+      head.append(copy,file);block.append(head,el('pre',lines.join('\n')||'(none)','spray-pre'));
+      group.append(block);
+    }
+    bs.append(group);
+  }
   if(!sets.length)bs.append(el('p','No credentials yet.','loot-empty'));
   for(const [g,cs] of sets){
     const gw=el('div',null,'loot-group loot-group-'+g);gw.dataset.group=g;
@@ -7770,10 +7801,14 @@ function lootSpray(creds,g){
   const block=(name,arr)=>{
     const wrap=el('div',null,'spray-block');
     const head=el('div',null,'spray-head');
-    const content=()=>spL[name]!=null?spL[name]:arr.join('\n');
+    const content=()=>{
+      if(spL[name]==null)return arr.join('\n');
+      if(!name.startsWith('passwords_'))return spL[name];
+      return [...new Set([...spL[name].split('\n'),...arr].map(s=>s.trim()).filter(Boolean))].join('\n');
+    };
     const count=()=>content().split('\n').filter(x=>x.trim()).length;
     const edited=spL[name]!=null;
-    head.append(el('span',name+' ('+count()+')'+(edited?' · edited':''),'spray-name'));
+    head.append(el('span',name+' ('+count()+')'+(edited?(name.startsWith('passwords_')?' · edited + Loot':' · edited'):''),'spray-name'));
     const editBtn=el('button','✎','copy-btn');editBtn.title='Hand-edit this list';
     const cList=el('button','Copy list','copy-btn');cList.onclick=()=>copyText(content(),cList);
     const cFile=el('button','Copy as file','copy-btn');cFile.title='A heredoc that writes '+name+' on Kali';
