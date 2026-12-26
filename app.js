@@ -2012,7 +2012,7 @@ function populateCredSelect(){
       const isH=(c.kind==='hash'||c.type==='hash')&&!dups.has(lootBareUser(c.user).toLowerCase());
       const domain=lootScope(c)==='domain';
       const service=lootIsServiceAccount(c);
-      const label=(idx+1)+' · '+(domain?'🟡 ':'')+(service?'🟣 ':'')+lootCredLabel(c,dups)+(isH?' · hash':'')+(c.works&&c.works!=='unknown'?' → '+c.works:'');
+      const label=(idx+1)+' · '+(domain?'🟡 ':'')+(service?'🔵 ':'')+lootCredLabel(c,dups)+(isH?' · hash':'')+(c.works&&c.works!=='unknown'?' → '+c.works:'');
       const o=el('option',label);o.value=String(idx);
       if(domain){o.title='Domain account';o.classList.add('cred-opt-domain')}
       if(service){o.title=(domain?'Domain service account':'Service account');o.classList.add('cred-opt-service')}
