@@ -2977,6 +2977,7 @@ body.tabs-side .tab-btn.drop-after,body.tabs-side .tab-branch.drop-after{box-sha
 #cfg-cred optgroup.cred-grp-unknown{color:var(--warn)}
 #cfg-cred.cred-crack-active{color:var(--tx-3);font-style:italic}
 #cfg-cred option.cred-opt-domain,#cfg-cred.cred-domain-active{color:var(--warn)}
+#cfg-cred option.cred-opt-service{font-weight:700;color:#ab79e7}
 .cred-tip{position:fixed;z-index:200;max-width:340px;padding:var(--s2) var(--s3);font-size:var(--fs-xs);line-height:1.4;
   color:var(--tx-1);background:var(--s-2);border:1px solid var(--warn-line);border-left:3px solid var(--warn);
   border-radius:var(--r-sm);box-shadow:0 4px 14px rgba(0,0,0,.35);cursor:pointer}
@@ -3119,7 +3120,10 @@ html.dark #page-loot{--pwn-text:#d3aaff;--pwn-bg:#30223f}
 .loot-inventory-table th:first-child{width:50%}
 .loot-inventory-table tbody th{font-weight:normal}
 .loot-inventory-id{display:inline-block;margin-inline-end:.5em;color:var(--tx-2);font-variant-numeric:tabular-nums}
-.loot-domain-badge{display:inline-flex;gap:.35em;align-items:center;padding:0 .4em;border:1px solid var(--line-strong);border-radius:.4em;background:var(--s-2);font-weight:600}
+.loot-domain-badge{display:inline-flex;gap:.35em;align-items:center;margin-inline-start:.5em;padding:.1em .5em;border:1px solid var(--warn-line);border-radius:.4em;background:var(--warn-bg);color:var(--warn);font-weight:700}
+#loot-body .loot-domain-name{color:var(--warn)}
+#loot-body .loot-service-name{font-weight:800;color:#ab79e7}
+.loot-service-badge{display:inline-flex;margin-inline-start:.5em;padding:.1em .5em;border:1px solid #7d52b2;border-radius:.4em;background:#35234c;color:#d8b6ff;font-weight:700}
 .loot-domain-badge [aria-hidden]{font-size:.7em}
 #loot-body>.loot-section>.loot-form,#loot-body>.loot-import>:not(summary){margin:var(--s4)}
 #loot-body>.loot-import>.loot-dump-ta{width:calc(100% - 2 * var(--s4))}

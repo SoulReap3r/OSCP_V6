@@ -1990,6 +1990,7 @@ function fields(){
 }
 // Fill the config-bar "Active cred" dropdown from the vault and reflect the active one.
 // One optgroup per CRED_GROUPS entry that has creds, in that order, then the list pairs.
+function lootIsServiceAccount(c){return /(^|[_\-.])(svc|srv|service)([_\-.]|$)/i.test(lootBareUser(c.user))}
 function populateCredSelect(){
   const sel=$('cfg-cred');if(!sel)return;
   const creds=(state.loot&&state.loot.creds)||[];
@@ -2010,9 +2011,11 @@ function populateCredSelect(){
     for(const [c,idx] of entries){
       const isH=(c.kind==='hash'||c.type==='hash')&&!dups.has(lootBareUser(c.user).toLowerCase());
       const domain=lootScope(c)==='domain';
-      const label=(idx+1)+' · '+(domain?'◆ ':'')+lootCredLabel(c,dups)+(isH?' · hash':'')+(c.works&&c.works!=='unknown'?' → '+c.works:'');
+      const service=lootIsServiceAccount(c);
+      const label=(idx+1)+' · '+(domain?'🟡 ':'')+(service?'🟣 ':'')+lootCredLabel(c,dups)+(isH?' · hash':'')+(c.works&&c.works!=='unknown'?' → '+c.works:'');
       const o=el('option',label);o.value=String(idx);
       if(domain){o.title='Domain account';o.classList.add('cred-opt-domain')}
+      if(service){o.title=(domain?'Domain service account':'Service account');o.classList.add('cred-opt-service')}
       if(credGroup(c)==='crack'){o.className='cred-opt-crack';o.title=credCrackTip(c)}
       if(act&&c===act)o.selected=true;
       og.append(o);
@@ -7488,8 +7491,9 @@ function lootCredRow(items,acct,ctx){
 
   // User
   const utd=el('td',null,'mono loot-user');
-  utd.append(el('span',c0.user||'—','loot-user-name'));
-  if(lootScope(c0)==='domain'){const badge=el('span','◆ Domain','loot-domain-badge');badge.title='Domain account';utd.append(badge)}
+  const userName=el('span',c0.user||'—','loot-user-name');utd.append(userName);
+  if(lootScope(c0)==='domain'){userName.classList.add('loot-domain-name');const badge=el('span','◆ Domain','loot-domain-badge');badge.title='Domain account';utd.append(badge)}
+  if(lootIsServiceAccount(c0)){userName.classList.add('loot-service-name');const badge=el('span','Service','loot-service-badge');badge.title='Service account';utd.append(badge)}
   if(lootDupUsers().has(lootBareUser(c0.user).toLowerCase())){
     const kinds=[...new Set([...items].sort((x,y)=>credIsCrackOnly(x.c)-credIsCrackOnly(y.c)).map(({c})=>lootKindLabel(c)))].join(' + ');
     utd.append(el('span',' ('+lootScope(c0)+', '+kinds+')','loot-user-tag'));
