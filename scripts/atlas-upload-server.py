@@ -73,6 +73,16 @@ class Upload(BaseHTTPRequestHandler):
             self.end_headers()
         except OSError:
             print(f"Attempt {attempt} ({name}): sender disconnected before receiving confirmation", flush=True)
+            return
+        self.server.received_files[name] = size
+        print(f"Attempt {attempt} ({name}): COMPLETE — HTTP 201 sent to sender", flush=True)
+        print(f"Received files ({len(self.server.received_files)}):", flush=True)
+        for filename, file_size in sorted(self.server.received_files.items()):
+            print(f"  {Path.cwd() / filename}  ({file_size:,} bytes)", flush=True)
+        if {"sam", "sys", "sec"} <= self.server.received_files.keys() and not self.server.transfer_set_announced:
+            self.server.transfer_set_announced = True
+            print("All 3 files received: sam, sys, sec.", flush=True)
+        print("Receiver remains open for more uploads. Press Ctrl+C to stop.", flush=True)
 
 
 def parse_port(text):
@@ -93,6 +103,8 @@ def open_server(text):
         print(f"Cannot listen on {port}: {error}", flush=True)
         return None
     server.attempts = 0
+    server.received_files = {}
+    server.transfer_set_announced = False
     return server
 
 
