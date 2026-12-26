@@ -3109,6 +3109,13 @@ html.dark #page-loot{--pwn-text:#d3aaff;--pwn-bg:#30223f}
   padding:var(--s3) var(--s4);font-family:var(--font-ui);font-size:var(--fs-md);
   font-weight:700;line-height:var(--lh-snug);letter-spacing:0;text-transform:none;color:var(--tx-1)}
 #loot-body>.loot-section>.page-section-head{background:var(--s-2)}
+.loot-inventory-table{width:100%;table-layout:fixed;border-collapse:collapse;color:var(--tx-1)}
+.loot-inventory-table :is(th,td){padding:var(--s2) var(--s3);text-align:left;vertical-align:top;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
+.loot-inventory-table th:first-child{width:50%}
+.loot-inventory-table tbody th{font-weight:normal}
+.loot-inventory-id{display:inline-block;margin-inline-end:.5em;color:var(--tx-2);font-variant-numeric:tabular-nums}
+.loot-domain-badge{display:inline-flex;gap:.35em;align-items:center;padding:0 .4em;border:1px solid var(--line-strong);border-radius:.4em;background:var(--s-2);font-weight:600}
+.loot-domain-badge [aria-hidden]{font-size:.7em}
 #loot-body>.loot-section>.loot-form,#loot-body>.loot-import>:not(summary){margin:var(--s4)}
 #loot-body>.loot-import>.loot-dump-ta{width:calc(100% - 2 * var(--s4))}
 #loot-body .loot-form{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:var(--s3);align-items:end}

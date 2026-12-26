@@ -6745,6 +6745,40 @@ function setLootFlag(m,type,value){
   save();renderAll();
 }
 
+/* Read-only index of saved account and password records, in vault order. */
+function lootPasswordInventory(creds){
+  const table=el('table',null,'loot-inventory-table');
+  table.setAttribute('aria-label','Account and password inventory');
+  const header=table.createTHead().insertRow();
+  for(const title of ['Account','Password','Scope']){
+    const th=el('th',title);th.scope='col';header.append(th);
+  }
+  const rows=table.createTBody();
+  creds.forEach((c,index)=>{
+    const kind=credKind(c);
+    if(kind!=='password' && (kind || c.secret || !c.user))return;
+    const row=rows.insertRow();
+    const account=el('th');account.scope='row';
+    account.append(el('span','#'+(index+1),'loot-inventory-id'),
+      document.createTextNode(c.user||'Unknown user'));
+    row.append(account);
+    row.insertCell().textContent=c.secret?'Recorded':'None saved';
+    const scopeCell=row.insertCell();
+    if(c.scope==='domain'){
+      const badge=el('span',null,'loot-domain-badge');
+      const icon=el('span','◆');icon.setAttribute('aria-hidden','true');
+      badge.append(icon,document.createTextNode('Domain'));scopeCell.append(badge);
+    }else{
+      scopeCell.textContent=c.scope==='local'?'Local':c.scope==='machine'?'Machine':'Unknown';
+    }
+  });
+  const count=rows.rows.length;
+  const section=lootSection('password-inventory',`Account and password inventory (${count})`,true,'loot-inventory');
+  if(count)section.append(table);
+  else section.append(el('p','No account or password records yet.','loot-empty'));
+  return section;
+}
+
 function renderLoot(){
   const body=$('loot-body');if(!body)return;
   const L=loot();
@@ -6765,6 +6799,8 @@ function renderLoot(){
   const here=lootIsAd(current())?'ad':'sa';
   const order=here==='ad'?['ad','sa']:['sa','ad'];
   const NAME={sa:'Standalone machines',ad:'AD set'};
+
+  body.append(lootPasswordInventory(L.creds));
 
   // 2026-12-12 (v9): score tally removed from the Loot top strip - the
   // workbook tiles now carry the flag inputs with per-slot point values, so
