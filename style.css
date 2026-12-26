@@ -3197,3 +3197,5 @@ html.dark #page-loot{--pwn-text:#d3aaff;--pwn-bg:#30223f}
 }
 
 .paths-identity-icon { vertical-align: middle; margin-inline-end: .35em; }
+
+#loot-body .loot-cred-table .loot-type-heading{padding:var(--s2) var(--s4);text-align:left;background:var(--s-2);color:var(--tx-2);font-weight:600}

@@ -7159,7 +7159,7 @@ function lootRenderList(list,bulk,order){
     for(const a of lootSort(all.filter(a=>!a.unresolved)))for(const it of a.crack)if(lootMatch(a,[it]))crack.push({a,it});
     const unres=all.filter(a=>a.unresolved&&lootMatch(a,a.items));
     const accounts=lootSection('cat-accounts',`🔑 Accounts (${usable.length})`,true,'loot-cat loot-cat-accounts');
-    accounts.append(lootAccountTable(usable,ctx,{empty:lootFiltered()?'No account matches the filter.':'No accounts with a usable secret yet.'}));
+    accounts.append(lootAccountTable(usable,ctx,{groupByType:true,empty:lootFiltered()?'No account matches the filter.':'No accounts with a usable secret yet.'}));
     list.append(accounts);
     if(crack.length){
       const s3=lootSection('cat-crack',`🔥 Crack-only · DCC2 / Kerberos / NetNTLMv2 - crack first, cannot spray or pass (${crack.length})`,true,'loot-cat loot-cat-crack');
@@ -7302,9 +7302,28 @@ function lootAccountTable(accts,ctx,opt){
   th0.append(cb);htr.append(th0);
   for(const h of ['User','Secret','Scope','Works on',''])htr.append(el('th',h));
   thead.append(htr);tbl.append(thead);
-  const tb=el('tbody');
-  for(const a of accts)tb.append(lootCredRow(a.items,a,ctx));
-  tbl.append(tb);wrap.append(tbl);
+  if(opt.groupByType){
+    const groups=new Map(['Domain','Service','Local','Machine'].map(label=>[label,[]]));
+    for(const account of accts){
+      let group='Local';
+      if(account.scope==='machine')group='Machine';
+      else if(lootIsServiceAccount(account))group='Service';
+      else if(account.scope==='domain')group='Domain';
+      groups.get(group).push(account);
+    }
+    for(const [label,accounts] of groups){
+      if(!accounts.length)continue;
+      const body=tbl.createTBody();
+      const heading=el('th',label+' accounts ('+accounts.length+')','loot-type-heading');
+      heading.colSpan=htr.cells.length;heading.scope='rowgroup';
+      body.insertRow().append(heading);
+      for(const account of accounts)body.append(lootCredRow(account.items,account,ctx));
+    }
+  }else{
+    const body=tbl.createTBody();
+    for(const account of accts)body.append(lootCredRow(account.items,account,ctx));
+  }
+  wrap.append(tbl);
   return wrap;
 }
 
