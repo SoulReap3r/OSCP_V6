@@ -21546,7 +21546,7 @@
    {
     "set": "done_find",
     "when": "This machine’s open ports are recorded in Services. Mark this card complete for this machine.",
-    "next": "v4-ad-02-dc"
+    "next": "v3-ad-0"
    },
    {
     "set": "review",
@@ -21629,8 +21629,8 @@
   "decision": [
    {
     "set": "done_find",
-    "when": "A login service accepted the selected account. Record the host, service and privilege marker with Save result, then choose that door on the first-shell card.",
-    "next": "v4-ad-foothold"
+    "when": "A login service accepted the selected account. Record the host, service and privilege marker with Save result, then record the reported domain and its source before opening the shell.",
+    "next": "v4-ad-02-dc"
    },
    {
     "set": "blocked",
@@ -21776,7 +21776,8 @@
   "decision": [
    {
     "set": "done_find",
-    "when": "Reported domain and source recorded. Record the DC details too when the briefing supplies them, then continue."
+    "when": "Reported domain and source recorded. Add the assigned DC details when the briefing supplies them, then open the login service that accepted your credential.",
+    "next": "v4-ad-foothold"
    },
    {
     "set": "review",
@@ -21920,7 +21921,8 @@
    "SMB admin",
    "RDP",
    "SSH"
-  ]
+  ],
+  "pickerNote": "The Active credential sets the logon domain: the recorded domain for a domain account, or this machine (.) for a local account."
  },
  {
   "id": "v4-ad-05-hosts",
@@ -22050,7 +22052,8 @@
    "Local account"
   ],
   "workflow": true,
-  "pickerNote": "Choose domain only when the account is confirmed as a domain credential. DC checks wait until Kali has a working route."
+  "pickerNote": "Choose domain only when the account is confirmed as a domain credential. DC checks wait until Kali has a working route.",
+  "pickerFromCredScope": true
  },
  {
   "id": "v3-sa-postwin",

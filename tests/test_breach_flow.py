@@ -18,8 +18,12 @@ with atlas(960, 900, settle=400) as (page, js, _qsa, texts, _attrs, errors):
                   'v4-ad-foothold', 'v4-ad-05-hosts'], str(ids))
     check('scan has two commands and keeps research as a link', js("""const c=data.find(x=>x.id==='v3-ad-identify');
       return c.commands.length===2&&c.seeAlso.some(x=>x.id==='v3-recon-searchmap')"""))
-    check('successful login points straight to the shell', js("""return data.find(x=>x.id==='v3-ad-0')
-      .decision.some(x=>x.set==='done_find'&&x.next==='v4-ad-foothold')"""))
+    check('success pointers follow scan, credential, domain, then shell', js("""return [
+      ['v3-ad-identify','v3-ad-0'],
+      ['v3-ad-0','v4-ad-02-dc'],
+      ['v4-ad-02-dc','v4-ad-foothold']
+    ].every(([id,next])=>data.find(x=>x.id===id).decision
+      .some(d=>d.set==='done_find'&&d.next===next))"""))
     check('first credential gets a one-host matrix without automatic enumeration', js("""const c=data.find(x=>x.id==='v3-ad-0');
       return c.commands.length===1&&c.commands[0].cmd.includes('nxc_plus -t $IP')
         &&c.commands[0].cmd.includes('--matrix --no-enum')
@@ -60,8 +64,10 @@ with atlas(960, 900, settle=400) as (page, js, _qsa, texts, _attrs, errors):
     check('validation offers the domain credential route', js("""return data.find(x=>x.id==='v3-ad-0')
       .seeAlso.some(x=>x.id==='v4-ad-05-hosts')"""))
 
-    js("rememberCollapse('v4-ad-05-hosts',false);setAccessChoice('v4-ad-05-hosts','Domain account');renderAll()")
+    js("rememberCollapse('v4-ad-05-hosts',false);renderAll()")
     domain_card = page.locator('.task-card[data-id="v4-ad-05-hosts"]')
+    check('no-shell checks default to the domain credential scope',
+          domain_card.locator('.access-chip.on').all_text_contents() == ['Domain account'])
     domain_cmds = js("""return [...document.querySelectorAll('.task-card[data-id="v4-ad-05-hosts"] .cmd-block:not(.access-hide) code.cmd-code')]
       .map(x=>x.textContent)""")
     check('domain account shows shares, both roasting checks and BloodHound',
@@ -69,11 +75,14 @@ with atlas(960, 900, settle=400) as (page, js, _qsa, texts, _attrs, errors):
           and 'GetUserSPNs' in domain_cmds[1] and 'GetNPUsers' in domain_cmds[2]
           and 'bloodhound-ce-python' in domain_cmds[3], str(domain_cmds))
     check('domain checks use the selected DC IP', all('192.0.2.11' not in s for s in domain_cmds[1:]))
-    js("setAccessChoice('v4-ad-05-hosts','Local account');renderAll()")
+    js("state.loot.creds[0].scope='local';save();renderAll()")
+    check('no-shell checks follow a local Active credential',
+          domain_card.locator('.access-chip.on').all_text_contents() == ['Local account'])
     local_cmds = js("""return [...document.querySelectorAll('.task-card[data-id="v4-ad-05-hosts"] .cmd-block:not(.access-hide) code.cmd-code')]
       .map(x=>x.textContent)""")
     check('local account shows only local share check',
           len(local_cmds) == 1 and '--local-auth --shares' in local_cmds[0], str(local_cmds))
+    js("state.loot.creds[0].scope='domain';save();renderAll()")
 
     card = page.locator('.task-card[data-id="v4-ad-foothold"]')
     js("rememberCollapse('v4-ad-foothold',false);setAccessChoice('v4-ad-foothold','SMB admin');renderAll()")
@@ -97,6 +106,17 @@ with atlas(960, 900, settle=400) as (page, js, _qsa, texts, _attrs, errors):
     check('RDP selection swaps the shell command but keeps proof',
           len(visible) == 2 and visible[0].startswith('xfreerdp3')
           and 'local.txt' in visible[1], str(visible))
+    js("state.loot.creds[0].scope='local';save();renderAll()")
+    js("setAccessChoice('v4-ad-foothold','SMB admin');renderAll()")
+    local_smb = js("""return [...document.querySelectorAll('.task-card[data-id="v4-ad-foothold"] .cmd-block:not(.access-hide) code.cmd-code')]
+      .filter(x=>!x.closest('details.fallback-wrap')).map(x=>x.textContent)""")
+    check('local SMB shell authenticates against the local machine',
+          len(local_smb) == 2 and local_smb[0].startswith("impacket-psexec '.'/'student':"), str(local_smb))
+    js("setAccessChoice('v4-ad-foothold','RDP');renderAll()")
+    local_rdp = js("""return [...document.querySelectorAll('.task-card[data-id="v4-ad-foothold"] .cmd-block:not(.access-hide) code.cmd-code')]
+      .map(x=>x.textContent)""")
+    check('local RDP shell authenticates against the local machine',
+          len(local_rdp) == 2 and "/d:'.'" in local_rdp[0], str(local_rdp))
     check('no browser errors', not errors, str(errors))
 
 check.finish()

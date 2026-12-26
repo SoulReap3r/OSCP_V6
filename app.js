@@ -864,7 +864,10 @@ function sub(text,cred,item,opts){
   const ang=(names,val)=>{if(has(val))out=out.replace(new RegExp('<(?:'+names+')>','g'),()=>val)};
   ang('IP|TARGET|TARGET_IP|RHOST',target);
   ang('LHOST|ATTACKER_IP|KALI_IP|MY_IP',callbackIp);
-  ang('DOMAIN|DOMAIN_NAME',domain);
+  // The Breach first-shell card supports both domain and local credentials.
+  // For a local login, Impacket and FreeRDP need the machine-local domain.
+  const authDomain=item?.id==='v4-ad-foothold'&&cred&&lootScope(cred)==='local'?'.':domain;
+  ang('DOMAIN|DOMAIN_NAME',authDomain);
   ang('DC_IP',dcIp);
   ang('DC_HOST|DC',dcHost);
   ang('HOSTNAME|HOST',hostname);
