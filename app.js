@@ -7166,8 +7166,8 @@ function lootRenderList(list,bulk,order){
     +Object.values(master).filter(v=>v.length).length;
   const bs=lootSection('cat-bulk',`📋 Bulk lists (${nLists})`,false,'loot-cat loot-cat-bulk');
   if(Object.values(master).some(v=>v.length)||['user_mstr.txt','passwords_mstr.txt'].some(n=>L.sprayLists?.[n]!=null)){
-    const group=el('details',null,'loot-spray loot-master');group.open=true;
-    group.append(el('summary','Master lists','loot-h loot-spray-head'));
+    const group=el('div',null,'loot-master');
+    group.append(el('h4','Master lists','loot-master-title'));
     for(const [name,lines] of Object.entries(master)){
       const block=el('div',null,'spray-block loot-master-block');
       const head=el('div',null,'spray-head');
@@ -7180,7 +7180,7 @@ function lootRenderList(list,bulk,order){
       const pre=el('pre',lines.join('\n')||'(none)','spray-pre');
       edit.onclick=()=>{
         const input=el('textarea',null,'spray-edit');input.value=lines.join('\n');
-        pre.replaceWith(input);input.focus();
+        pre.replaceWith(input);fitSprayEditor(input);input.focus();
         edit.hidden=true;copy.hidden=true;file.hidden=true;
         const saveButton=el('button','✓ Save','copy-btn');
         saveButton.onclick=()=>{
@@ -7854,7 +7854,7 @@ function lootSpray(creds,g){
     const pre=el('pre',content()||'(none)','spray-pre');
     editBtn.onclick=()=>{
       const taE=el('textarea',null,'spray-edit');taE.value=content();
-      pre.replaceWith(taE);taE.focus();
+      pre.replaceWith(taE);fitSprayEditor(taE);taE.focus();
       editBtn.style.display='none';cList.style.display='none';cFile.style.display='none';
       const saveB=el('button','✓ Save','copy-btn');
       saveB.onclick=()=>{const v=taE.value.replace(/\n+$/,'');if(v.trim())spL[name]=v;else delete spL[name];save();renderLoot()};
@@ -7888,6 +7888,12 @@ function lootSpray(creds,g){
 
   d.append(lootSprayPanel(g));
   return d;
+}
+
+function fitSprayEditor(input){
+  const resize=()=>{input.style.height='auto';input.style.height=input.scrollHeight+'px'};
+  input.addEventListener('input',resize);
+  requestAnimationFrame(resize);
 }
 
 /* The spray panel: an nxc_plus line (primary) and a plain nxc line (fallback),
