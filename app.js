@@ -7164,7 +7164,7 @@ function lootRenderList(list,bulk,order){
   const master=masterSprayLists();
   const nLists=sets.reduce((n,[g,cs])=>n+Object.values(sprayListsOf(cs,g==='ad')).filter(v=>Array.isArray(v)&&v.length).length,0)
     +Object.values(master).filter(v=>v.length).length;
-  const bs=lootSection('cat-bulk',`📋 Bulk lists · users_ / passwords_ / hashes_ for nxc (${nLists})`,false,'loot-cat loot-cat-bulk');
+  const bs=lootSection('cat-bulk',`📋 Bulk lists (${nLists})`,false,'loot-cat loot-cat-bulk');
   if(Object.values(master).some(v=>v.length)||['user_mstr.txt','passwords_mstr.txt'].some(n=>L.sprayLists?.[n]!=null)){
     const group=el('details',null,'loot-spray loot-master');group.open=true;
     group.append(el('summary','Master lists','loot-h loot-spray-head'));
@@ -7176,7 +7176,7 @@ function lootRenderList(list,bulk,order){
       const copy=el('button','Copy list','copy-btn');copy.onclick=()=>copyText(lines.join('\n'),copy);
       const file=el('button','Copy as file','copy-btn');
       file.onclick=()=>copyText('cat > '+name+" <<'EOF'\n"+lines.join('\n')+'\nEOF',file);
-      const edit=el('button','✎','copy-btn');edit.title='Edit this list; new imports will still be added';
+      const edit=el('button','✎ Edit','copy-btn');edit.title='Edit this list; new imports will still be added';
       const pre=el('pre',lines.join('\n')||'(none)','spray-pre');
       edit.onclick=()=>{
         const input=el('textarea',null,'spray-edit');input.value=lines.join('\n');
@@ -7207,7 +7207,7 @@ function lootRenderList(list,bulk,order){
   if(!sets.length)bs.append(el('p','No credentials yet.','loot-empty'));
   for(const [g,cs] of sets){
     const gw=el('div',null,'loot-group loot-group-'+g);gw.dataset.group=g;
-    if(sets.length>1)gw.append(el('h4',NAME[g],'loot-set-h'));
+    gw.append(el('h4',NAME[g]+' lists','loot-set-h'));
     const sp=lootSpray(cs,g);sp.open=true;sp.ontoggle=null;
     gw.append(sp);bs.append(gw);
   }

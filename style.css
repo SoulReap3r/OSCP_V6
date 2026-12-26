@@ -3046,6 +3046,32 @@ body.tabs-side .tab-btn.drop-after,body.tabs-side .tab-branch.drop-after{box-sha
 .loot-crack-table{table-layout:fixed}
 .loot-set-h{font-size:var(--fs-xs);text-transform:uppercase;letter-spacing:.1em;color:var(--tx-3);margin:var(--s3) 0 0}
 .loot-cat-bulk .loot-spray>summary{display:none}
+#loot-body .loot-cat-bulk{padding-bottom:var(--s4)}
+#loot-body .loot-cat-bulk .loot-master{
+  display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--s3);
+  margin:var(--s4);padding:var(--s3);border:1px solid var(--line);
+  border-left:3px solid var(--c-ref);border-radius:var(--r-md);background:var(--s-2)}
+#loot-body .loot-cat-bulk .loot-master>summary{
+  display:block;grid-column:1/-1;margin:0;padding:var(--s2) var(--s3);
+  font-family:var(--font-ui);font-size:var(--fs-sm);letter-spacing:0;
+  text-transform:none;color:var(--tx-1)}
+#loot-body .loot-master-block{min-width:0;margin:0;background:var(--s-1)}
+#loot-body .loot-cat-bulk .loot-group{
+  margin:var(--s5) var(--s4) 0;padding:var(--s2) 0 var(--s1) var(--s3)}
+#loot-body .loot-cat-bulk .loot-group>*{margin-left:0}
+#loot-body .loot-cat-bulk .loot-set-h{
+  margin:0 0 var(--s2);font-family:var(--font-ui);font-size:var(--fs-sm);
+  letter-spacing:0;text-transform:none;color:var(--tx-2)}
+#loot-body .loot-cat-bulk .spray-block{margin:var(--s2) 0;background:var(--s-1)}
+#loot-body .loot-cat-bulk .spray-head{flex-wrap:wrap;gap:var(--s2);padding:var(--s2) var(--s3)}
+#loot-body .loot-cat-bulk .spray-name{flex:1 1 13em;min-width:0;overflow-wrap:anywhere}
+#loot-body .loot-cat-bulk .spray-head .copy-btn{min-height:30px;padding:var(--s1) var(--s2)}
+#loot-body .loot-cat-bulk .spray-pre{
+  padding:var(--s3) var(--s4);max-height:160px;line-height:1.55;overflow-wrap:anywhere;word-break:normal}
+#loot-body .loot-cat-bulk .spray-edit{min-height:160px;line-height:1.55}
+@media(max-width:1100px){
+  #loot-body .loot-cat-bulk .loot-master{grid-template-columns:minmax(0,1fr)}
+}
 tr.loot-flash td{animation:loot-flash 1.6s ease-out}
 @keyframes loot-flash{0%{background:color-mix(in srgb,var(--brand) 35%,transparent)}100%{background:transparent}}
 .loot-filter select{width:auto;flex:0 1 auto}
