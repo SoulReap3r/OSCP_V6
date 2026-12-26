@@ -383,18 +383,24 @@ function mergeWorkspaces(mine,theirs){
   }
   return [...by.values()];
 }
-function mergeStates(mine,theirs){
+const credentialMergeKey=c=>(c.user||'')+'\u0000'+(c.secret||'');
+function credentialKeySet(s){return new Set((s.loot?.creds||[]).map(credentialMergeKey))}
+let syncedCredentialKeys=null;
+function mergeStates(mine,theirs,baseKeys){
   if(!theirs||!valid(theirs))return mine;
   if(!mine||!valid(mine))return theirs;
-  const credKeyOf=c=>(c.user||'')+'\u0000'+(c.secret||'');
   const creds=new Map();
-  for(const c of ((theirs.loot||{}).creds)||[])creds.set(credKeyOf(c),{...c});
+  for(const c of ((theirs.loot||{}).creds)||[])creds.set(credentialMergeKey(c),{...c});
   for(const c of ((mine.loot||{}).creds)||[]){
-    const prev=creds.get(credKeyOf(c))||{};
+    const prev=creds.get(credentialMergeKey(c))||{};
     const merged={...prev,...c};
     /* Next Moves login probes: keep both sides' */
     if(prev.probes||c.probes){const seen=new Set();merged.probes=[...(prev.probes||[]),...(c.probes||[])].filter(p=>{const k=[p.host,p.proto,p.result].join('|');if(seen.has(k))return false;seen.add(k);return true})}
-    creds.set(credKeyOf(c),merged);
+    creds.set(credentialMergeKey(c),merged);
+  }
+  if(baseKeys){
+    const local=credentialKeySet(mine),remote=credentialKeySet(theirs);
+    for(const key of baseKeys)if(!local.has(key)||!remote.has(key))creds.delete(key);
   }
   const flagKey=f=>(f&&(f.machine||f.source)||'')+'|'+(f&&(f.value||f.text)||'');
   const flags=new Map();
@@ -438,12 +444,14 @@ async function flushServer(){
     for(;;){
       const generation=editGeneration, sent=state;
       const headers={...apiHeaders(),'X-Atlas-Revision':String(state.revision||0)};
+      const sentKeys=credentialKeySet(state);
       const r=await fetch('api/state',{method:'PUT',headers,body:JSON.stringify(state)});
       if(sent!==state)continue;
       if(r.status===409){
         const body=await r.json();
         if(!valid(body.state)||++conflicts>3)throw Error('Save conflict. Retry after the other tab finishes.');
-        state=mergeStates(state,body.state);
+        state=mergeStates(state,body.state,syncedCredentialKeys);
+        syncedCredentialKeys=credentialKeySet(body.state);
         state.revision=body.state.revision||0;
         state.savedAt=Math.max(Date.now(),(body.state.savedAt||0)+1,state.savedAt||0);
         state.workspaces.forEach(ensureMachineFields);
@@ -453,6 +461,7 @@ async function flushServer(){
       if(!r.ok)throw Error(r.status===401?'Access token required':'Server returned '+r.status);
       const ack=await r.json();
       if(!ack.ok)throw Error('Server did not acknowledge the save');
+      syncedCredentialKeys=sentKeys;
       state.revision=ack.revision||0;
       cacheSyncedState();
       if(generation!==editGeneration)continue;
@@ -481,6 +490,7 @@ async function initServerSync(){
 
   serverSync=true;
   const remote=payload&&payload.state;
+  if(valid(remote)&&remote.revision===state.revision)syncedCredentialKeys=credentialKeySet(remote);
   const localAt=state.savedAt||0,remoteAt=(remote&&remote.savedAt)||0;
   // How much real work a state holds. Saves written before savedAt existed
   // carry no timestamp, so content is the tie-breaker that protects them.
@@ -494,6 +504,7 @@ async function initServerSync(){
     await pushServer();return true;
   }else if(remoteAt>localAt||(remoteAt===localAt&&remoteWeight>localWeight)){
     state=remote;
+    syncedCredentialKeys=credentialKeySet(remote);
     state.workspaces.forEach(w=>{w.attacker=w.attacker||'';w.domain=w.domain||''});
     state.workspaces.forEach(ensureMachineFields);
     fields();cacheSyncedState();
@@ -6645,9 +6656,13 @@ function reconcileLootScopes(){
     if(domainUsers.has(lootBareUser(c.user).toLowerCase())){c.scope='domain';continue}
     if(!LOOT_SCOPES.includes(c.scope))c.scope=autoScope(c);
   }
-  // an empty hand-edit of a spray list is not a list: rebuild it from the rows
+  // Older empty overrides meant reset. An editor snapshot marks a deliberate empty list.
   const spl=L.sprayLists||{};
-  for(const g of [spl,spl.__sa||{}])for(const k of Object.keys(g))if(typeof g[k]==='string'&&!g[k].trim())delete g[k];
+  for(const [group,bases] of [[spl,L.listEditBases?.ad],[spl.__sa||{},L.listEditBases?.sa]]){
+    for(const [name,value] of Object.entries(group)){
+      if(typeof value==='string'&&!value.trim()&&!bases?.[name]&&!L.masterListBases?.[name])delete group[name];
+    }
+  }
   // hand-edits saved under the earlier list names follow the rename
   const RENAMED={'domain_users.txt':'users_domain.txt','local_users.txt':'users_local.txt',
     'domain_hashes.txt':'hashes_domain.txt','local_hashes.txt':'hashes_local.txt',
@@ -7837,7 +7852,8 @@ function lootSpray(creds,g){
     const content=()=>{
       if(spL[name]==null)return arr.join('\n');
       if(!name.startsWith('passwords_'))return spL[name];
-      return [...new Set([...spL[name].split('\n'),...arr].map(s=>s.trim()).filter(Boolean))].join('\n');
+      const prior=new Set(L.listEditBases?.[g]?.[name]||[]);
+      return [...new Set([...spL[name].split('\n'),...arr.filter(line=>!prior.has(line))].map(s=>s.trim()).filter(Boolean))].join('\n');
     };
     const count=()=>content().split('\n').filter(x=>x.trim()).length;
     const edited=spL[name]!=null;
@@ -7849,7 +7865,7 @@ function lootSpray(creds,g){
     head.append(editBtn,cList,cFile);
     if(edited){
       const rst=el('button','↺','copy-btn');rst.title='Reset to the built list';
-      rst.onclick=()=>{delete spL[name];save();renderLoot()};head.append(rst);
+      rst.onclick=()=>{delete spL[name];if(L.listEditBases?.[g])delete L.listEditBases[g][name];save();renderLoot()};head.append(rst);
     }
     const pre=el('pre',content()||'(none)','spray-pre');
     editBtn.onclick=()=>{
@@ -7857,14 +7873,22 @@ function lootSpray(creds,g){
       pre.replaceWith(taE);fitSprayEditor(taE);taE.focus();
       editBtn.style.display='none';cList.style.display='none';cFile.style.display='none';
       const saveB=el('button','✓ Save','copy-btn');
-      saveB.onclick=()=>{const v=taE.value.replace(/\n+$/,'');if(v.trim())spL[name]=v;else delete spL[name];save();renderLoot()};
+      saveB.onclick=()=>{
+        spL[name]=taE.value.replace(/\n+$/,'');
+        const bases=L.listEditBases??={};
+        (bases[g]??={})[name]=name.startsWith('passwords_')?arr.slice():[];
+        save();renderLoot();
+      };
       const cancelB=el('button','✕','copy-btn');cancelB.onclick=()=>renderLoot();
       head.append(saveB,cancelB);
     };
     wrap.append(head,pre);return wrap;
   };
+  const grid=el('div',null,'loot-list-grid');
+  d.append(grid);
   for(const [n,a] of shown){
-    d.append(block(n,a));
+    const card=block(n,a);
+    grid.append(card);
     if(n==='users_domain.txt'&&g==='ad'){
       const add=document.createElement('details');add.className='spray-add';
       const as=document.createElement('summary');as.textContent='+ Add enumerated usernames'+(enumUsers().length?' ('+enumUsers().length+' added)':'');
@@ -7880,7 +7904,7 @@ function lootSpray(creds,g){
         clr.onclick=()=>{if(confirm('Remove all usernames you added by hand?')){L.enumUsers=[];save();renderLoot()}};
         add.append(clr);
       }
-      d.append(add);
+      card.append(add);
     }
   }
   if(machineAccts.length)
