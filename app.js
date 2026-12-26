@@ -3526,7 +3526,30 @@ function renderChecklist(){
       dcForm.append(saveDC);
       dcDetails.append(dcSummary);
       if(addressChanged)dcDetails.append(el('p','Previous evidence: '+prior.address+' · '+prior.source,'muted'));
-      dcDetails.append(dcForm);
+      const hostsHelp=el('div',null,'dc-hosts-help');
+      hostsHelp.append(el('strong','Kali · /etc/hosts'),
+        el('p','Open /etc/hosts and replace any old line for this DC or domain. Keep one mapping for the current address.','muted'));
+      function hostsRow(value){
+        const row=el('div',null,'cmd-row dc-hosts-row');
+        const code=el('code',value,'cmd-code');
+        const copy=el('button','Copy','copy-btn');copy.type='button';copy.onclick=()=>copyText(code.textContent,copy);
+        row.append(code,copy);return {row,code};
+      }
+      const editHosts=hostsRow('sudoedit /etc/hosts');
+      const hostsEntry=hostsRow('');
+      hostsHelp.append(editHosts.row,hostsEntry.row);
+      function showHostsMapping(reported,dcHost,dcAddress){
+        const dom=String(reported||'').trim().toLowerCase();
+        const host=String(dcHost||'').trim().toLowerCase();
+        const validName=/^[a-z0-9][a-z0-9.-]*[a-z0-9]$/.test(host)&&/^[a-z0-9][a-z0-9.-]*[a-z0-9]$/.test(dom);
+        hostsHelp.hidden=!validName||!validWorkbookIPv4(dcAddress);
+        if(hostsHelp.hidden)return;
+        const short=host.endsWith('.'+dom)?host.slice(0,-dom.length-1):host;
+        const fqdn=short+'.'+dom;
+        hostsEntry.code.textContent=[dcAddress,fqdn,short,dom].join(' ');
+      }
+      showHostsMapping(observation?.domain||w.domain||prior?.domain||dc?.domain,dcName,currentAddress);
+      dcDetails.append(dcForm,hostsHelp);
       const feedback=el('p',observation?'Recorded domain: '+observation.domain+' · '+observation.source:'','dc-record-status');
       feedback.setAttribute('role','status');
 
@@ -3541,6 +3564,7 @@ function renderChecklist(){
         if(!value||!from){feedback.textContent='Enter the reported domain and its source.';return}
         w.domain=value;
         saveRecord({domainObservation:{domain:value,source:from}},'Domain: '+value+' · '+from);
+        showHostsMapping(value,dcName,currentAddress);
       };
       dcForm.onsubmit=e=>{
         e.preventDefault();
@@ -3561,6 +3585,7 @@ function renderChecklist(){
         target.role='dc';target.domain=v.domain;
         const line='Domain: '+v.domain+'. DC: '+v.hostname+' ('+v.address+'). DC source: '+v.source+'.';
         saveRecord({dcBriefing:{...v,workspaceId:target.id}},line);
+        showHostsMapping(v.domain,v.hostname,v.address);
       };
       const bannerBox=el('details',null,'credential-observation');
       bannerBox.append(el('summary','Fill from a NetExec banner'));

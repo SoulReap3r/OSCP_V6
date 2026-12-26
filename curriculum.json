@@ -21602,48 +21602,13 @@
   "note": "Choose the reachable member workspace for this Breach phase. An assigned internal IP does not imply a route from Kali."
  },
  {
-  "id": "v4-ad-02-dc",
+  "id": "v3-ad-0",
   "phase": "AD Set: 1 Breach",
   "step": 2,
   "env": "kali",
-  "title": "Record the reported domain and optional DC details",
-  "objective": "Record the domain and the source that reported it.",
-  "description": "Use the domain already shown in the briefing or a responding host’s banner. Record the assigned DC separately when you have its hostname and address.",
-  "prereqs": [],
-  "commands": [],
-  "expected": "A domain and its source, for example oscp.exam from the MS01 WinRM banner.",
-  "interpretation": "The member banner identifies the responding member and reported domain. DC identity can come from the briefing. Reachability is a separate observation.",
-  "decision": [
-   {
-    "set": "done_find",
-    "when": "Reported domain and source recorded. Record the DC details too when the briefing supplies them, then continue."
-   },
-   {
-    "set": "review",
-    "when": "The domain or its source is still unknown. Record what you have."
-   },
-   {
-    "set": "done_none",
-    "when": "No briefing or banner reports a domain. Record the sources checked and work the host as a standalone."
-   }
-  ],
-  "alternatives": [],
-  "tools": [],
-  "links": [],
-  "scope": "domain",
-  "kind": "check",
-  "priority": 2,
-  "seeAlso": null,
-  "evidenceOnly": true
- },
- {
-  "id": "v3-ad-0",
-  "phase": "AD Set: 1 Breach",
-  "step": 3,
-  "env": "kali",
   "title": "Validate the starting credential",
   "objective": "Find which login service accepts the starting credential on the reachable host.",
-  "description": "Test the supplied credential on open login services of the first reachable host. Record the host, service and exact result. If it is a domain credential, it may also unlock directory data and Kerberos checks once Kali can reach the DC, even when no shell opens.",
+  "description": "Test the supplied credential on open login services of the first reachable host. Enter the reported domain from the briefing or a host banner in the top bar first; record its source and optional DC details on the next task. A domain credential may also unlock directory and Kerberos checks once Kali can reach the DC.",
   "prereqs": [
    {
     "text": "Starting credential saved in Loot and set active",
@@ -21727,7 +21692,7 @@
   ],
   "scope": "domain",
   "kind": "check",
-  "priority": 3,
+  "priority": 2,
   "seeAlso": [
    {
     "id": "v4-ad-05-hosts",
@@ -21738,6 +21703,41 @@
   "evidenceOnly": true,
   "note": "Record an existing successful login against the host and service that reported it. An MS01 WinRM result leaves DC authentication unverified. Record administrative rights separately. If the service reports STATUS_ACCOUNT_DISABLED, record the status and stop retrying the account.",
   "leadsFrom": "v10-ref-credtrail-start"
+ },
+ {
+  "id": "v4-ad-02-dc",
+  "phase": "AD Set: 1 Breach",
+  "step": 3,
+  "env": "kali",
+  "title": "Record the reported domain and optional DC details",
+  "objective": "Record the domain and the source that reported it.",
+  "description": "After the first login check, record the domain from the briefing or responding host banner and where it came from. Record the assigned DC separately when you have its hostname and address.",
+  "prereqs": [],
+  "commands": [],
+  "expected": "A domain and its source, for example oscp.exam from the MS01 WinRM banner.",
+  "interpretation": "The member banner identifies the responding member and reported domain. DC identity can come from the briefing. Reachability is a separate observation.",
+  "decision": [
+   {
+    "set": "done_find",
+    "when": "Reported domain and source recorded. Record the DC details too when the briefing supplies them, then continue."
+   },
+   {
+    "set": "review",
+    "when": "The domain or its source is still unknown. Record what you have."
+   },
+   {
+    "set": "done_none",
+    "when": "No briefing or banner reports a domain. Record the sources checked and work the host as a standalone."
+   }
+  ],
+  "alternatives": [],
+  "tools": [],
+  "links": [],
+  "scope": "domain",
+  "kind": "check",
+  "priority": 3,
+  "seeAlso": null,
+  "evidenceOnly": true
  },
  {
   "id": "v4-ad-foothold",

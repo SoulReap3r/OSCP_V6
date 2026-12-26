@@ -13,8 +13,8 @@ with atlas(960, 900, settle=400) as (page, js, _qsa, texts, _attrs, errors):
       indexTaskScope();save();fields();setPhase('AD Set: 1 Breach');setPage('checklist');renderAll();""")
 
     ids = js("return [...document.querySelectorAll('#checks .task-card')].map(x=>x.dataset.id)")
-    check('scan, domain, credential, shell, then optional shares',
-          ids == ['v3-ad-identify', 'v4-ad-02-dc', 'v3-ad-0',
+    check('scan, credential, domain details, shell, then optional shares',
+          ids == ['v3-ad-identify', 'v3-ad-0', 'v4-ad-02-dc',
                   'v4-ad-foothold', 'v4-ad-05-hosts'], str(ids))
     check('scan has two commands and keeps research as a link', js("""const c=data.find(x=>x.id==='v3-ad-identify');
       return c.commands.length===2&&c.seeAlso.some(x=>x.id==='v3-recon-searchmap')"""))

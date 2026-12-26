@@ -66,7 +66,7 @@ test-fast: check
 PW      := /home/mark/.venvs/atlas-pw/bin/python
 PW_URL  := http://127.0.0.1:8897/
 PW_TESTS:= tests/test_search_collapsed.py tests/test_service_split.py tests/test_service_in_adset.py \
-           tests/test_service_panel.py tests/test_breach_flow.py tests/test_nmap_import.py \
+           tests/test_service_panel.py tests/test_breach_flow.py tests/test_dc_hosts_help.py tests/test_nmap_import.py \
            tests/test_nmap_duplicate_target.py tests/test_substitution_tokens.py \
            tests/test_service_port_order.py tests/test_instances_and_gating.py \
            tests/test_decision_paths.py tests/test_exam_rules.py tests/test_loose_ends.py tests/test_postex_workflow.py tests/test_find_next_host_order.py tests/test_cred_evidence.py tests/test_workflow_row_identity.py tests/test_drag_edit.py tests/test_tab_drag.py tests/test_tab_sections.py tests/test_loot.py tests/test_loot_spray.py tests/test_loot_catalog.py tests/test_crack_ladder.py tests/test_cred_groups.py tests/test_smb_tiers.py tests/test_nxcplus_loot.py tests/test_paths_ui.py tests/test_paths_snapshot.py tests/test_next_moves.py tests/test_method_picker.py tests/test_password_hunt_visibility.py tests/test_winpeas_shell.py tests/test_ad_landing_checklist.py tests/test_lsa_unknown_secrets.py
