@@ -2012,7 +2012,7 @@ function populateCredSelect(){
       const domain=lootScope(c)==='domain';
       const label=(idx+1)+' · '+(domain?'◆ ':'')+lootCredLabel(c,dups)+(isH?' · hash':'')+(c.works&&c.works!=='unknown'?' → '+c.works:'');
       const o=el('option',label);o.value=String(idx);
-      if(domain)o.title='Domain account';
+      if(domain){o.title='Domain account';o.classList.add('cred-opt-domain')}
       if(credGroup(c)==='crack'){o.className='cred-opt-crack';o.title=credCrackTip(c)}
       if(act&&c===act)o.selected=true;
       og.append(o);
@@ -2029,6 +2029,7 @@ function populateCredSelect(){
   sel.append(og);
   const crack=credIsCrackOnly(act);
   sel.classList.toggle('cred-crack-active',crack);
+  sel.classList.toggle('cred-domain-active',!!act&&lootScope(act)==='domain');
   sel.title=crack?credCrackTip(act):'The credential all commands fill with - or a spray list pair';
 }
 
