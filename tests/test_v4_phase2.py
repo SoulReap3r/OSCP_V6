@@ -65,7 +65,7 @@ try:
         .map(i=>i.id)""")
     check('every check task has a complete card', not bad, bad[:6])
     badenv = js("""return window.__CURRICULUM__.filter(i=>i.objective)
-        .filter(i=>!['kali','windows','linux','either'].includes(i.env)).map(i=>i.id)""")
+        .filter(i=>!['kali','windows','linux','either','mixed'].includes(i.env)).map(i=>i.id)""")
     check('every task declares a valid execution environment', not badenv, badenv[:6])
     manyc = js("""return window.__CURRICULUM__.filter(i=>i.objective&&i.commands.length>4).map(i=>i.id)""")
     check('no task shows more than 4 primary commands', not manyc, manyc[:6])

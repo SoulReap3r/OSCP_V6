@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The Credential evidence panel on Credential Trail, 5 Find next host,
 6 Spray & Paths and 8 Move to next host: one table per credential that keeps
-reachable / login accepted / admin reported / session as separate facts, reads
+reachable / login accepted / access reported / host proof as separate facts, reads
 every way Loot records a login, and edits the source in one place."""
 from pw import atlas, Checks
 
@@ -43,23 +43,24 @@ with atlas(960, 900, settle=700) as (page, js, qsa, texts, attrs, errors):
         js(SETUP, [CREDS, ph])
         page.wait_for_timeout(500)
         seen[ph] = (len(qsa('#phase-banner .cred-ev')), len(qsa('#phase-banner .cred-ev-origin')),
-                    texts('#phase-banner .cred-ev-acct'))
+                    js("return ['.cred-ev-acct','.cred-ev-kind','.cred-ev-source'].map(s=>document.querySelector('#phase-banner '+s)?.textContent).concat(document.querySelector('#phase-banner .cred-ev-scope')?.value)"))
     check('the panel is on all four tabs', all(v[0] == 1 for v in seen.values()), str({k: v[0] for k, v in seen.items()}))
     check('only Spray & Paths edits the source', [seen[p][1] for p in TABS] == [0, 0, 1, 0], str([seen[p][1] for p in TABS]))
     check('the account line names user, scope, type and where it was found',
-          all(v[2] and 'eric.wallows · domain · password · found on MS01' in v[2][0] for v in seen.values()), str(seen[SPRAY][2]))
+          all(v[2][0] == 'eric.wallows' and 'password' in v[2][1].lower() and v[2][2:] == ['Found on MS01', 'domain'] for v in seen.values()), str(seen[SPRAY][2]))
 
     # ── four separate facts per host ──
     js(SETUP, [CREDS, SPRAY])
     page.wait_for_timeout(500)
-    heads = texts('#phase-banner .cred-ev-table th')
+    # the table sits in a closed fold, so read textContent: innerText is empty there
+    heads = js("return [...document.querySelectorAll('#phase-banner .cred-ev-table th')].map(e=>e.textContent)")
     check('columns run in the order the facts are proved',
-          [h.lower() for h in heads] == ['host', 'reachable', 'login accepted', 'admin reported', 'session'], str(heads))
+          [h.lower() for h in heads] == ['host', 'reachable', 'login accepted', 'access reported', 'host proof'], str(heads))
     r = rows(js)
     check('DC first, then the members', list(r) == ['DC01', 'MS01', 'MS02'], str(list(r)))
-    check('MS01: reachable, login accepted on two services, an SMB login without admin is a known no, a user session',
-          r['MS01'] == ['2 open ports', 'smb, winrm', 'not admin (smb)', 'user shell'], str(r['MS01']))
-    check('a login accepted never fills the admin column as a yes',
+    check('MS01: reachable, login accepted on two services, no elevated access reported, user proof',
+          r['MS01'] == ['2 open ports', 'smb, winrm', 'not recorded', 'user proof'], str(r['MS01']))
+    check('a login accepted never fills the access column as a yes',
           not r['MS01'][2].startswith(('smb', 'winrm')))
     check('MS02: the host answered and refused the login - rejected is not "not recorded"',
           r['MS02'] == ['service answered', 'rejected: smb', 'not recorded', 'not recorded'], str(r['MS02']))
@@ -69,19 +70,20 @@ with atlas(960, 900, settle=700) as (page, js, qsa, texts, attrs, errors):
     # ── missing evidence is spelled out ──
     js("state.active=2;save();fields();renderAll()")
     page.wait_for_timeout(450)
-    none = texts('#phase-banner .cred-ev-none')
-    check('selected host with no result says so, naming the account and host',
-          none == ['No result recorded for eric.wallows on DC01.'], str(none))
+    FOCUS = "return [...document.querySelectorAll('#phase-banner .cred-ev-focus > *')].map(e=>e.textContent)"
+    none = js(FOCUS)
+    check('selected host with no result says so, naming the host',
+          none and none[0].startswith('DC01') and none[1:] == [f'{x}not recorded' for x in ('Reachable', 'Login', 'Access', 'Host proof')], str(none))
     js("state.active=0;save();fields();renderAll()")
     page.wait_for_timeout(400)
-    check('...and not on a host that has a result', not texts('#phase-banner .cred-ev-none'))
+    check('...and a host with a result shows it', 'Loginsmb, winrm' in js(FOCUS), str(js(FOCUS)))
 
     # ── switching the credential updates the panel ──
     js(PICK, 1)
     page.wait_for_timeout(450)
     r = rows(js)
     check('sql_svc: admin reported on MSSQL also counts as a login accepted there',
-          'sql_svc' in texts('#phase-banner .cred-ev-acct')[0] and r['MS02'][1:3] == ['mssql', 'mssql'], str(r['MS02']))
+          'sql_svc' in texts('#phase-banner .cred-ev-acct')[0] and r['MS02'][1:3] == ['mssql', 'MSSQL admin'], str(r['MS02']))
     check('sql_svc: an admin report is not a session', r['MS02'][3] == 'not recorded' and r['MS01'][1] == 'not recorded', str(r))
     check('sql_svc shows its own recorded source', js("return document.querySelector('#phase-banner .cred-ev-origin').value") == 'svc-account')
 
@@ -91,8 +93,9 @@ with atlas(960, 900, settle=700) as (page, js, qsa, texts, attrs, errors):
     sel = js("const s=document.querySelector('#phase-banner .cred-ev-origin');return [s.value,s.selectedOptions[0].textContent]")
     check('an NT hash shows its source from its type', sel == ['nt-hash', 'NT hash (SAM / LSASS dump) (from its type)'], str(sel))
     check('...without writing a field on the record', js("return state.loot.creds[2].origin===undefined"))
-    check('a credential with no result at all says where to record one',
-          any('Nothing is recorded for this credential yet' in t for t in texts('#phase-banner .cred-ev-miss')))
+    check('a credential with no result at all counts none recorded and offers Loot',
+          '0 of 3 credential results recorded' in js("return document.querySelector('#phase-banner .cred-ev-more summary').textContent")
+          and 'Open Loot' in js("return document.querySelector('#phase-banner .cred-ev').textContent"))
 
     # ── records from older builds are read, not lost ──
     js(PICK, 3)

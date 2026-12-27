@@ -65,10 +65,20 @@ with atlas(960, 1400) as (page, js, qsa, texts, attrs, errors):
     setup(js, page, 'standalone')
     c = card(js, page, 'v6-exp-smb', EXPL)
     cmds = [b['cmd'] for b in c['blocks']]
-    chk('sections run anonymous -> any valid cred -> local admin -> EternalBlue -> writable share',
-        c['heads'] == ['No credential - anonymous', 'Any valid credential - list, browse, pull',
-                       'Local admin only - run commands (Pwn3d! on SMB)', 'No credential - EternalBlue',
-                       'Writable share - capture a hash'], str(c['heads']))
+    # the tiers are a result picker now: each result shows only its own lines
+    chips = js("return [...document.querySelectorAll('.task-card[data-id=\"v6-exp-smb\"] .access-bar:not(.pivot-bar) .access-chip')].map(b=>b.textContent)")
+    tiers = ['Check access', 'Anonymous read', 'Authenticated read', 'Admin reported', 'Writable share', 'Legacy host']
+    chk('the picker runs check -> anonymous -> any valid cred -> local admin -> writable share -> legacy',
+        [x for x in chips if x in tiers] == tiers, str(chips))
+    seen = {}
+    for t in tiers:
+        js("setAccessChoice('v6-exp-smb',arguments[0]);renderAll()", t); page.wait_for_timeout(150)
+        seen[t] = js("return [...document.querySelectorAll('.task-card[data-id=\"v6-exp-smb\"] .cmd-block')].filter(b=>!b.classList.contains('access-hide')).map(b=>b.querySelector('code.cmd-code').textContent)")
+    ex = lambda x: ' -x ' in x or x.startswith(('impacket-psexec', 'impacket-wmiexec', 'impacket-smbexec'))
+    chk('command execution shows only under Admin reported',
+        [t for t in tiers if any(ex(x) for x in seen[t])] == ['Admin reported'], str({t: [x[:40] for x in v if ex(x)] for t, v in seen.items()}))
+    chk('Anonymous read shows only no-credential lines', seen['Anonymous read'] and all(x.startswith('smbclient -N ') for x in seen['Anonymous read']), str(seen['Anonymous read']))
+    js("setAccessChoice('v6-exp-smb','Check access');renderAll()"); page.wait_for_timeout(150)
     def at(pfx):
         return next((n for n, x in enumerate(cmds) if x.startswith(pfx)), 999)
     psexec = at('impacket-psexec')

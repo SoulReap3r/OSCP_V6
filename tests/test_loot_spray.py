@@ -57,8 +57,8 @@ with atlas(960, 1500) as (page, js, qsa, texts, attrs, errors):
     chk('users_local.txt holds the local rows', set(L['users_local.txt']) == {'Administrator', 'support', 'cloudbase-init', 'Mary.Williams'}, str(L['users_local.txt']))
     chk('hashes split by scope: domain NT vs local NT, no DCC2/krb5',
         L['hashes_domain.txt'] == ['1' * 32] and set(L['hashes_local.txt']) == {'2' * 32, '5' * 32}, str(L))
-    chk('passwords split by scope (autologon secret stays in passwords_local)',
-        L['passwords_domain.txt'] == [] and 'AutoPw99' in L['passwords_local.txt'] and 'MaryPw1' in L['passwords_local.txt'], str(L))
+    chk('passwords split by scope; a secret with no known owner goes in both lists',
+        L['passwords_domain.txt'] == ['AutoPw99'] and 'AutoPw99' in L['passwords_local.txt'] and 'MaryPw1' in L['passwords_local.txt'], str(L))
     def spray(name):
         return js("""const b=[...document.querySelectorAll('#loot-body .loot-group-ad .spray-block')]
             .find(x=>x.querySelector('.spray-name').textContent.startsWith(arguments[0]+' '));
@@ -147,7 +147,7 @@ with atlas(960, 1500) as (page, js, qsa, texts, attrs, errors):
     js("setSprayPair('')")
 
     # ── labels: a user who appears twice reads (scope, TYPE) ───────────────────
-    labs = js("return [...document.querySelectorAll('#cfg-cred option')].map(o=>o.textContent)")
+    labs = js("return [...document.querySelectorAll('#cfg-cred option')].map(o=>o.textContent.replace(/🟡 |🔵 /gu,''))")
     chk('picker: the two Administrators read (local, NTLM) and (domain, DCC2)',
         '2 · Administrator (local, NTLM)' in labs and '3 · Administrator (domain, DCC2)' in labs, str(labs))
     chk('picker: a user seen once keeps the bare name', '4 · web_svc' in labs and '1 · celia.almeda' in labs, str(labs))
@@ -160,7 +160,8 @@ with atlas(960, 1500) as (page, js, qsa, texts, attrs, errors):
     page.wait_for_timeout(200)
     tags = js("""return [...document.querySelectorAll('#loot-body tr[data-acct]')].filter(r=>r.querySelector('.loot-user-name'))
               .map(r=>r.querySelector('.loot-user').textContent.trim())""")
-    chk('a merged row of one user lists both types: celia (domain, NTLM + DCC2)', 'celia.almeda (domain, NTLM + DCC2)' in tags, str(tags))
+    chk('a merged row of one user lists both types and the Domain badge: celia (domain, NTLM + DCC2)',
+        any(t.startswith('celia.almeda') and '◆ Domain' in t and t.endswith('(domain, NTLM + DCC2)') for t in tags), str(tags))
     out = js("""return sub("nxc smb $IP -u '<USER>' -p '<PASS>'")""")
     chk('a DCC2 Active cred never fills <PASS>', '$DCC2$' not in out and '<PASS>' in out, out)
     js("state.loot.creds.forEach(c=>c.active=false);state.loot.sprayLists={'domain_users.txt':'hand\\nedit'};reconcileLootScopes()")
