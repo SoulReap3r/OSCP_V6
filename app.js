@@ -4383,6 +4383,15 @@ function renderChecklist(){
       customCmds.forEach((cmd,k)=>entries.push({key:'c'+k,cmd,custom:true}));
       entries.push(...cmdsMovedInto(i.id).filter(entry=>!hiddenMap[entry.key]));
       entries=applyCmdOrder(entries,i.id);
+      // Keep saved command results at their existing keys while showing the
+      // listener immediately before the write and callback steps.
+      if(baseId(i.id)==='v6-exp-snmp'&&!(edits()[baseId(i.id)]?.cmdOrder||[]).length){
+        const listenerIndex=entries.findIndex(entry=>entry.key==='8');
+        if(listenerIndex>=0){
+          const [listener]=entries.splice(listenerIndex,1);
+          entries.splice(Math.min(4,entries.length),0,listener);
+        }
+      }
       const base=entries.filter(entry=>!entry.custom&&!entry.wf&&!entry.moved).length;
       // A "sectioned" card (steps carry section/route/fallback fields) is laid
       // out by armWorkflowLayout: it draws the headings, numbers the primaries

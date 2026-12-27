@@ -5713,7 +5713,8 @@
    },
    {
     "cmd": "rlwrap nc -lvnp <SNMP_PORT>",
-    "explanation": "On Kali: start this listener before reading the extend output to trigger the callback."
+    "explanation": "On Kali: start this listener before the write and callback steps below.",
+    "env": "kali"
    }
   ],
   "expected": "snmpwalk prints OID = TYPE: value lines, or Timeout: No Response when the community is wrong. A read-only snmpset prints Error in packet. Reason: noSuchName or notWritable; a writable one returns the OID you set.",
@@ -5766,7 +5767,8 @@
     "url": "https://book.hacktricks.wiki/en/network-services-pentesting/pentesting-snmp/index.html"
    }
   ],
-  "priority": 5
+  "priority": 5,
+  "showKaliBadges": true
  },
  {
   "id": "v6-exp-rsync",
