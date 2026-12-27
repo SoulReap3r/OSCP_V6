@@ -4631,8 +4631,8 @@ function renderChecklist(){
          so hiding four of them behind a click is hiding the method. Still
          folded in exam mode, where less on screen is the whole point, and
          still overridden by whatever you last set it to yourself. */
-      const ask2='x|'+i.id+'-alts'+(baseId(i.id)==='v6-exp-snmp'?'-visible-v3':'');
-      const altDflt=lootPhase||wf||baseId(i.id)==='v6-exp-snmp';
+      const ask2='x|'+i.id+'-alts';
+      const altDflt=lootPhase||wf;
       if(secState[ask2]!==undefined?secState[ask2]:altDflt)alt.open=true;
       alt.ontoggle=()=>{secState[ask2]=alt.open;
         try{localStorage.setItem(SEC_KEY,JSON.stringify(secState))}catch(e){}};
@@ -4675,9 +4675,7 @@ function renderChecklist(){
         if(a.callout)row.append(el('p',a.callout,'alt-note alt-callout'));
         alt.append(row);
       }
-      const commandsSection=body.querySelector('.task-sec-commands');
-      if(baseId(i.id)==='v6-exp-snmp'&&commandsSection)commandsSection.after(alt);
-      else body.append(alt);
+      body.append(alt);
     }
 
     /* Tool cards carry the tool's own --help, captured on this Kali. Folded:

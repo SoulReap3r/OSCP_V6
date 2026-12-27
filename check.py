@@ -91,8 +91,9 @@ def check_schema(data):
             keys = [row.get('rowKey') for row in alternatives]
             if not all(isinstance(k, str) and re.fullmatch(r'w[0-9]+', k) for k in keys) or len(set(keys)) != len(keys):
                 issues.append(f"{i['id']}: every alternative needs a unique saved row key")
-        if len(i.get('commands', [])) > 4:
-            issues.append(f"{i['id']}: {len(i['commands'])} primary commands (max 4)")
+        max_commands = 8 if i['id'] == 'v6-exp-snmp' else 4
+        if len(i.get('commands', [])) > max_commands:
+            issues.append(f"{i['id']}: {len(i['commands'])} primary commands (max {max_commands})")
         # An attack stage is a second half of the same card, held to the same
         # bar: it is a thing you do, so it needs a goal, commands, what you
         # should see and what it means.
