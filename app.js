@@ -1337,12 +1337,12 @@ function credOrigin(c){
      hostProof - the workbook captured proof on this host, possibly with another account
    Loot records a login three ways (a "+ login" result, Works on / Via, and
    the validity grid); all three are read here so none has to be re-entered. */
-function credEvidenceOn(c,w){
+function credEvidenceOn(c,w,lootOnly){
   const ids=new Set([w.name,w.target,...((w.ifaces||[]).map(i=>i&&i.ip))].map(v=>String(v||'').trim().toLowerCase()).filter(Boolean));
   const ps=(c&&Array.isArray(c.probes)?c.probes:[]).filter(p=>ids.has(String(p.host||'').toLowerCase())||ids.has(String(p.hostname||'').toLowerCase()));
   const protos=r=>[...new Set(ps.filter(p=>p.result===r).map(p=>String(p.proto||'?').toLowerCase()))].sort();
   const elevated=protos('admin'),login=[...new Set([...elevated,...protos('login')])].sort(),rejected=protos('fail').filter(x=>!login.includes(x));
-  const grid=c?[getCredVal(c,w.name),getCredVal(c,w.target)].find(v=>v&&v!=='untested')||'':'';
+  const grid=c&&!lootOnly?[getCredVal(c,w.name),getCredVal(c,w.target)].find(v=>v&&v!=='untested')||'':'';
   const worksHere=!!(c&&c.works&&ids.has(String(c.works).trim().toLowerCase()));
   const marked=worksHere||grid==='valid';          // login recorded without a protocol result
   const open=(w.ports||[]).filter(p=>p&&p.open).length;
@@ -1748,7 +1748,7 @@ function setPhase(p){phase=p;saveView()}
 function setPage(p){
   page=p;
   saveView();
-  for(const name of ['checklist','findings','summary','workbook','loot','paths']){
+  for(const name of ['checklist','findings','workbook','loot','paths']){
     const node=$('page-'+name);if(node)node.hidden=(name!==p);
   }
   document.querySelectorAll('.page-btn').forEach(b=>b.classList.toggle('active',b.dataset.page===p));
@@ -2080,7 +2080,6 @@ function populateCredSelect(){
 function renderAll(){
   populateCredSelect();
   if(page==='checklist')renderChecklist();
-  else if(page==='summary')renderSummary();
   else if(page==='workbook')renderWorkbook();
   else if(page==='loot')renderLoot();
   else if(page==='findings')renderFindings();
@@ -4753,7 +4752,6 @@ function renderChecklist(){
   if(lc)lc.textContent=Object.values(w.legacy).filter(Boolean).length+' legacy completion IDs retained';
 }
 
-/* ---------- Summary page ---------- */
 /* ═══════════════ V4: service-aware navigation ═══════════════
    Record which services a host actually runs, then surface the enumeration
    guides that match. Nothing is hidden or executed — unmatched guides stay one
@@ -4940,15 +4938,6 @@ function examClock(){
   const m=Math.floor((Math.abs(leftMs)%3600000)/60000);
   return {start,endMs,leftMs,label:(leftMs<0?'-':'')+h+'h '+String(m).padStart(2,'0')+'m',
           elapsedH:(Date.now()-start)/3600000};
-}
-function startExamClock(){
-  if(state.examStart&&!confirm('Restart the exam clock? The current start time is '
-    +new Date(state.examStart).toLocaleString()+'.'))return;
-  state.examStart=new Date().toISOString();save();renderAll();
-}
-function clearExamClock(){
-  if(!confirm('Clear the exam clock?'))return;
-  delete state.examStart;save();renderAll();
 }
 /* Header readout, refreshed on a timer so it stays live without re-rendering
    the whole checklist underneath it. */
@@ -5324,7 +5313,7 @@ function cycleCredVal(cr,host){
   save();renderFindings();
 }
 
-/* ═══════════════ V4: consolidated AD findings dashboard ═══════════════ */
+/* ═══════════════ Findings: score, what needs you, what you found ═══════════════ */
 /* 2026-12-12 (v9): a jump flashes the destination card. The checklist may
    re-render after the first paint (route/shell pickers, badge pass), which
    rebuilt the card and dropped the flash on a slow render. Flash in a few
@@ -5346,480 +5335,215 @@ function gotoTaskById(id){
   setPage('checklist');
   flashCard(id,true);
 }
-const AD_PHASES=()=>[...new Set(data.filter(i=>/^AD Set:/.test(i.phase)).map(i=>i.phase))];
 
+/* Open a card on the machine its result belongs to. idx null = domain-wide, so
+   the machine stays as it is. key may be a per-port instance (<id>#<port>). */
+function gotoHostTask(idx,key){
+  const hit=data.find(i=>i.id===baseId(key));
+  if(!hit)return;
+  if(idx!=null&&idx!==state.active){state.active=idx;save();fields()}
+  rememberCollapse(key,false);
+  setPhase(hit.phase);
+  setPage('checklist');
+  flashCard(document.querySelector('.task-card[data-id="'+CSS.escape(key)+'"]')?key:hit.id,true);
+}
+/* Every recorded result in a check store, in curriculum order. Read from the
+   store, not from data: a card worked on a second port keeps its own record
+   under <id>#<port>, which a walk over data alone never sees. */
+function recordedChecks(store,domain){
+  const byBase={};
+  for(const k of Object.keys(store||{}))(byBase[baseId(k)]=byBase[baseId(k)]||[]).push(k);
+  const out=[];
+  for(const i of data){
+    if((i.scope==='domain')!==!!domain)continue;
+    for(const key of (byBase[i.id]||[]).sort()){
+      const c=store[key],port=key.split('#')[1];
+      out.push({i,key,c,title:i.title+(port?' · port '+port:''),note:(c.note||'').trim(),
+        outs:Object.keys(c.out||{}).filter(k=>(c.out[k]||'').trim()).sort((a,b)=>a-b)});
+    }
+  }
+  return out;
+}
+/* One credential on one host, from the same evidence Loot reads. fromLoot means
+   the answer was recorded there (a login result or Works on), so the grid shows
+   it and does not offer to overwrite it. */
+function credCell(cr,m){
+  const read=e=>e.login?'valid':(e.rejected==='locked'?'locked':(e.rejected?'invalid':'untested'));
+  const inLoot=read(credEvidenceOn(cr,m,true));
+  return {s:inLoot==='untested'?read(credEvidenceOn(cr,m)):inLoot,fromLoot:inLoot!=='untested'};
+}
+/* Which folds are open: a click in the credential grid redraws the page. */
+const findOpen={};
 function renderFindings(){
   const host=$('findings-body');if(!host)return;
-  const w=current();
   const out=el('div',null,'findings-wrap');
-
-  const block=(title,sub)=>{
-    const s=el('section',null,'find-block');
-    s.append(el('h3',title,'find-h'));
-    if(sub)s.append(el('p',sub,'muted find-sub'));
-    out.append(s);return s;
+  const block=(title,cls)=>{
+    const s=el('section',null,'find-block'+(cls?' '+cls:''));
+    s.append(el('h3',title,'find-h'));out.append(s);return s;
   };
-  const kv=(parent,label,value,cls)=>{
-    const r=el('div',null,'find-kv'+(cls?' '+cls:''));
-    r.append(el('span',label,'find-k'),el('span',value==null||value===''?'—':String(value),
-      'find-v'+(value==null||value===''?' unknown':'')));
-    parent.append(r);return r;
+  const fold=(key,title,n,cls)=>{
+    const d=el('details',null,'find-bucket'+(cls?' '+cls:''));
+    d.open=!!findOpen[key];d.ontoggle=()=>{findOpen[key]=d.open};
+    const sm=el('summary');
+    sm.append(el('span',title,'find-bucket-label'),el('span',String(n),'find-bucket-n'));
+    d.append(sm);out.append(d);return d;
+  };
+  const table=heads=>{
+    const t=el('table',null,'find-table'),hr=el('tr'),th=el('thead'),tb=el('tbody'),wrap=el('div',null,'find-table-wrap');
+    for(const [h,c] of heads)hr.append(el('th',h,c));
+    th.append(hr);t.append(th,tb);wrap.append(t);return {wrap,tb};
+  };
+  const openBtn=(label,act)=>{
+    const b=el('button','Open','find-open');b.setAttribute('aria-label','Open '+label);b.onclick=act;return b;
   };
 
-  /* ── 1. Machines ── */
-  const machines=(state.workspaces||[]).filter(m=>(m.target||'').trim());
-  const dc=machines.find(m=>m.role==='dc');
-  const b1=block('Machines identified',
-    machines.length?machines.length+' host'+(machines.length===1?'':'s')+' with an address recorded'
-    :'No target addresses recorded yet — set Target IP in the workspace config bar.');
-  if(machines.length){
-    const t=el('table',null,'find-table');
-    const thead=el('thead'),hr=el('tr');
-    ['Workspace','Address','Role','OS','Open ports'].forEach(h=>hr.append(el('th',h)));
-    thead.append(hr);
-    const tb=el('tbody');
-    for(const m of machines){
-      const tr=el('tr',null,m.role==='dc'?'is-dc':null);
-      const open=(m.ports||[]).filter(p=>p.open).map(p=>p.port);
-      tr.append(el('td',m.name||'(unnamed)'),el('td',m.target,'mono'),
-        el('td',ROLES[m.role]||'—'),el('td',OSES[m.os]||'—'),
-        el('td',open.length?open.join(', '):'none recorded','mono'));
-      tb.append(tr);
-    }
-    t.append(thead,tb);
-    const wrap=el('div',null,'find-table-wrap');wrap.append(t);
-    b1.append(wrap);
-  }
+  // Every machine that has an address or any recorded work.
+  const hosts=(state.workspaces||[]).map((m,idx)=>({m,idx,name:m.name||m.target||'(unnamed)',rows:recordedChecks(m.checks)}))
+    .filter(h=>(h.m.target||'').trim()||h.rows.length);
+  const domRows=recordedChecks(domainChecks(),true);
+  const groups=[...hosts,...(domRows.length?[{m:null,idx:null,name:'Domain-wide',rows:domRows}]:[])];
 
-  /* ── 2. Domain & DC ── */
-  const b2=block('Domain and domain controller');
-  kv(b2,'Domain',(w.domain||'').trim(),(w.domain||'').trim()?'confirmed':'');
-  kv(b2,'Domain controller',dc?((dc.name||'(unnamed)')+' @ '+dc.target):'',dc?'confirmed':'');
-  if(!dc)kv(b2,'Note','No host is marked Role = AD · DC, so $DC_IP will not fill in.','warn');
+  /* ── Score ── */
+  const sc=examScore();
+  const b0=el('section',null,'find-block find-score');out.append(b0);
+  const line=el('div',null,'find-score-line');
+  line.append(el('strong',sc.got+' / 100','find-score-n'),
+    el('span',sc.got>=EXAM_PASS?'Past the '+EXAM_PASS+' needed to pass':(EXAM_PASS-sc.got)+' more to pass',
+      'find-score-gap'+(sc.got>=EXAM_PASS?' ok':'')));
+  const rep=el('button','↓ Report draft','find-report');rep.id='report-draft';
+  rep.title='Assemble a Markdown report draft from the commands, output and evidence you have recorded';
+  rep.onclick=downloadReportDraft;line.append(rep);
+  const bar=el('div',null,'score-bar'),fill=el('div',null,'score-fill'+(sc.got>=EXAM_PASS?' pass':'')),mark=el('div',null,'score-pass-mark');
+  fill.style.width=Math.min(100,sc.got)+'%';mark.style.left=EXAM_PASS+'%';bar.append(fill,mark);
+  b0.append(line,bar);
+  if(sc.max!==100)b0.append(el('p',sc.max?'The machines listed are worth '+sc.max+' points in total.'
+    :'No machine has an address yet. Set a target IP to start scoring.','muted find-note'));
 
-  /* ── 3. Credentials ── */
-  const creds=(state.loot&&state.loot.creds)||[];
-  const b3=block('Credential validation',creds.length
-    ? 'Recorded per host, by you — click a cell to cycle not tested → valid → '
-      +'rejected → locked out. This is a record of what you observed, not an '
-      +'inference from which tasks you ticked off.'
-    : 'No credentials in Loot yet.');
-  if(creds.length){
-    const thead=el('thead'),hr=el('tr');
-    ['#','Credential','Type','Found on'].forEach(h=>hr.append(el('th',h)));
-    for(const m of machines)hr.append(el('th',m.name||m.target,'cv-col'));
-    thead.append(hr);
-    const tb=el('tbody');
-    creds.forEach((cr,n)=>{
-      const tr=el('tr');
-      tr.append(el('td',String(n+1)),
-        el('td',(cr.user||'?')+' : '+(cr.secret?'•'.repeat(Math.min(10,cr.secret.length)):'—'),'mono'),
-        el('td',cr.kind||cr.type||'password'),
-        el('td',cr.machine||cr.source||'— unattached'));
-      for(const m of machines){
-        const host=m.name||m.target;
-        const s=getCredVal(cr,host);
-        const td=el('td',null,'cv-cell');
-        const btn=el('button',CREDVAL_MARK[s],'cv-btn cv-'+s);
-        btn.title=(cr.user||'?')+' on '+host+': '+CREDVAL_TITLE[s]+' (click to change)';
-        btn.onclick=()=>cycleCredVal(cr,host);
-        td.append(btn);tr.append(td);
-      }
-      tb.append(tr);
-    });
-    const t2=el('table',null,'find-table');t2.append(thead,tb);
-    const wrap=el('div',null,'find-table-wrap');wrap.append(t2);
-    b3.append(wrap);
-    const anyRec=creds.some(cr=>machines.some(m=>getCredVal(cr,m.name||m.target)!=='untested'));
-    if(!anyRec)b3.append(el('p','Nothing recorded yet — no credential has been '
-      +'marked valid or rejected against any host.','muted find-bucket-note'));
+  /* ── What needs you ── */
+  const needs=[];
+  for(const [st,label] of [['blocked','Blocked'],['review','Review']])
+    for(const g of groups)for(const r of g.rows)if(r.c.status===st)
+      needs.push({st,label,where:g.name,text:r.note||r.title,sub:r.note?r.title:'',act:()=>gotoHostTask(g.idx,r.key)});
+  // A login with no result on an AD host that is not finished yet. Crack-only
+  // secrets cannot log in, and a local account is only tried on its own box.
+  const adHosts=hosts.filter(h=>h.m.role==='member'||h.m.role==='dc');
+  for(const cr of loot().creds){
+    if(!(cr.secret||'').trim()||credIsCrackOnly(cr)||lootScope(cr)!=='domain')continue;
+    const left=adHosts.filter(h=>!(h.m.owned&&h.m.owned.root)&&credCell(cr,h.m).s==='untested').map(h=>h.name);
+    if(left.length)needs.push({st:'untested',label:'Untested',where:cr.user||'?',text:'No result on '+left.join(', '),sub:'',
+      act:()=>gotoTaskById('v3-ad-newcred-loop')});
   }
-
-  /* ── 0. Exam score and clock ── */
-  const sc=examScore(), clk=examClock();
-  const b0=block('Exam score and clock',
-    'Scored out of 100 with a pass at '+EXAM_PASS+'. Points come from the flags you '
-    +'tick as captured on each machine, so keep those honest.');
-  if(sc.max){
-    const thead=el('thead'),hr=el('tr');
-    ['Machine','Type','Local','Root / admin','Points'].forEach(h=>hr.append(el('th',h)));
-    thead.append(hr);
-    const tb=el('tbody');
-    for(const {m,p} of sc.rows){
-      const o=m.owned||{};
-      const tr=el('tr',null,p.got===p.max?'is-dc':null);
-      tr.append(el('td',m.name||'(unnamed)'),el('td',p.note),
-        el('td',o.user?'✓':'—'),el('td',o.root?'✓':'—'),
-        el('td',p.got+' / '+p.max,p.got?'ok':''));
-      tb.append(tr);
-    }
-    const t=el('table',null,'find-table');t.append(thead,tb);
-    const wr=el('div',null,'find-table-wrap');wr.append(t);b0.append(wr);
-
-    const pct=Math.min(100,Math.round(100*sc.got/100));
-    const bar=el('div',null,'score-bar');
-    const fill=el('div',null,'score-fill'+(sc.got>=EXAM_PASS?' pass':''));
-    fill.style.width=pct+'%';
-    const mark=el('div',null,'score-pass-mark');mark.style.left=EXAM_PASS+'%';
-    bar.append(fill,mark);
-    b0.append(bar);
-    kv(b0,'Recorded points',sc.got+' of 100'
-      +(sc.got>=EXAM_PASS?' — above the pass mark':' — '+(EXAM_PASS-sc.got)+' short of '+EXAM_PASS),
-      sc.got>=EXAM_PASS?'ok':'warn');
-    kv(b0,'Available on the machines listed',sc.max+' points');
-  }else{
-    b0.append(el('p','No machines with an address yet, so there is nothing to score.',
-      'muted find-bucket-note'));
-  }
-  // clock removed on request; score stays
-  const row=el('div',null,'find-kv');
-  row.append(el('span','Exam clock','find-k'));
-  const cv=el('span',null,'find-v');
-  if(false&&clk){
-    const over=clk.leftMs<0;
-    cv.append(el('span',(over?'OVER by ':'')+clk.label+(over?'':' remaining'),
-      over?'warn-text':''));
-    const stop=el('button','Clear','decision-btn');stop.onclick=clearExamClock;
-    cv.append(document.createTextNode('  '),stop);
-  }else{
-    const go=el('button','Start '+EXAM_HOURS+'h clock','decision-btn st-done_find');
-    go.onclick=startExamClock;cv.append(go);
-  }
-  row.append(cv);b0.append(row);
-  if(false&&clk){
-    kv(b0,'Started',new Date(clk.start).toLocaleString());
-    const live=sc.rows.filter(r=>r.p.got<r.p.max).length;
-    if(live&&clk.leftMs>0){
-      const perBox=(clk.leftMs/3600000)/live;
-      kv(b0,'Budget per unfinished machine',
-        perBox.toFixed(1)+' h across '+live+' machine(s)',perBox<1.5?'warn':'');
-    }
-    if(clk.elapsedH>0){
-      kv(b0,'Points per hour so far',(sc.got/Math.max(clk.elapsedH,0.1)).toFixed(1));
-    }
-  }
-
-  /* ── 3b. Where you are, and what is next ── */
-  const bNow=block('Where you are');
-  const stepped=data.filter(i=>i.step&&/^AD Set:/.test(i.phase));
-  const nextStep=stepped.filter(i=>!isClosed(chk(w,i.id).status))
-    .sort((a,b)=>(a.step||0)-(b.step||0))[0];
-  kv(bNow,'Active workspace',(w.name||'(unnamed)')+((w.target||'').trim()?' · '+w.target.trim():''));
-  kv(bNow,'Current AD phase',nextStep?('Phase '+nextStep.step+' — '+nextStep.title)
-    :(stepped.length?'All phases closed':'—'),nextStep?'':'ok');
-  // The next task that is actually actionable on THIS host, services considered.
-  const openP=openPortSet(w);
-  const actionable=data.filter(i=>{
-    if(isClosed(chk(w,i.id).status))return false;
-    if(i.kind==='reference')return false;
-    if(i.conditional)return false;
-    const req=requiredPorts(i);
-    if(req&&openP.size&&!req.some(p=>openP.has(p)))return false;
-    return true;
-  });
-  const nextTask=actionable[0];
-  if(nextTask){
-    const r=el('div',null,'find-kv');
-    r.append(el('span','Next relevant task','find-k'));
-    const btn=el('button',nextTask.title+'  ('+shortLabel(nextTask.phase)+')','find-task-link');
-    btn.onclick=()=>gotoTaskById(nextTask.id);
-    const vv=el('span',null,'find-v');vv.append(btn);
-    r.append(vv);bNow.append(r);
-  }else{
-    kv(bNow,'Next relevant task','Nothing outstanding for this host','ok');
-  }
-  kv(bNow,'Outstanding on this host',actionable.length,actionable.length?'warn':'ok');
-
-  /* ── 3c. Host-specific progress, per workspace ── */
-  const hostTasks=data.filter(i=>i.scope!=='domain'&&i.kind!=='reference');
-  const domainTasks=data.filter(i=>i.scope==='domain');
-  const bHost=block('Progress per host',
-    'Host-specific tasks only. Domain-wide tasks are tracked once for the whole '
-    +'domain and are listed separately below, so they are not repeated per machine.');
-  {
-    const thead=el('thead'),hr=el('tr');
-    ['Workspace','Address','Role','Closed','Findings','Blocked'].forEach(h=>hr.append(el('th',h)));
-    thead.append(hr);
-    const tb=el('tbody');
-    for(const m of (machines.length?machines:[w])){
-      const closed=hostTasks.filter(i=>isClosed(chk(m,i.id).status)).length;
-      const finds=hostTasks.filter(i=>chk(m,i.id).status==='done_find').length;
-      const blk=hostTasks.filter(i=>chk(m,i.id).status==='blocked').length;
-      const tr=el('tr',null,m===w?'is-dc':null);
-      tr.append(el('td',m.name||'(unnamed)'),el('td',m.target||'—','mono'),
-        el('td',ROLES[m.role]||'—'),
-        el('td',closed+' / '+hostTasks.length),
-        el('td',String(finds),finds?'ok':''),
-        el('td',String(blk)));
-      tb.append(tr);
-    }
-    const t=el('table',null,'find-table');t.append(thead,tb);
-    const wr=el('div',null,'find-table-wrap');wr.append(t);
-    bHost.append(wr);
-    const dClosed=domainTasks.filter(i=>isClosed(chk(w,i.id).status)).length;
-    kv(bHost,'Domain-wide tasks (tracked once)',dClosed+' / '+domainTasks.length+' closed');
-  }
-
-  /* ── 4. The check ledger: findings vs nothing vs outstanding ── */
-  const LEDGER_KEY='oscp-atlas-ledger-scope';
-  let ledgerScope='ad';
-  try{ledgerScope=localStorage.getItem(LEDGER_KEY)||'ad'}catch(e){}
-  const phases=ledgerScope==='all'
-    ? [...new Set(data.map(i=>i.phase))]
-    : AD_PHASES();
-  const adItems=data.filter(i=>phases.includes(i.phase));
-  const buckets={done_find:[],done_none:[],done:[],review:[],blocked:[],na:[],working:[],todo:[]};
-  for(const i of adItems){
-    const s=chk(w,i.id).status;
-    (buckets[s]||buckets.todo).push(i);
-  }
-  const ledger=[
-    ['Findings identified','done_find','Confirmed facts — evidence recorded.'],
-    ['Completed, no findings','done_none','Ran cleanly and the answer was "nothing here". Also a result.'],
-    ['Completed','done','Marked complete without a findings distinction.'],
-    ['Requires review','review','Ambiguous or unverified — these are assumptions, not facts.'],
-    ['Blocked','blocked','Could not run. Fix the prerequisite.'],
-    ['Not applicable','na','Consciously ruled out for this target set.'],
-    ['In progress','working',null],
-    ['Outstanding','todo','Not started.'],
-  ];
-  const b4=block(ledgerScope==='all'?'Full check ledger':'AD check ledger',
-    adItems.length+' tasks across '+phases.length+' phases. Click any task to jump to it.');
-  {
-    const sw=el('div',null,'ledger-scope');
-    for(const [v,lab] of [['ad','AD set only'],['all','Whole curriculum']]){
-      const b=el('button',lab,'ledger-scope-btn'+(ledgerScope===v?' active':''));
-      b.onclick=()=>{try{localStorage.setItem(LEDGER_KEY,v)}catch(e){}renderFindings()};
-      sw.append(b);
-    }
-    b4.append(sw);
-  }
-  for(const [label,key,note] of ledger){
-    const list=buckets[key];
-    if(!list.length)continue;
-    const d=document.createElement('details');
-    d.className='find-bucket st-'+key;
-    if(key==='done_find'||key==='review'||key==='blocked')d.open=true;
-    const sm=document.createElement('summary');
-    sm.append(el('span',label,'find-bucket-label'),el('span',String(list.length),'find-bucket-n'));
-    d.append(sm);
-    if(note)d.append(el('p',note,'muted find-bucket-note'));
-    const ul=el('ul',null,'find-task-list');
-    for(const i of list){
-      const li=el('li');
-      const a=el('button',(i.step?'Phase '+i.step+' · ':'')+i.title,'find-task-link');
-      a.onclick=()=>gotoTaskById(i.id);
-      li.append(a);
-      const ev=(chk(w,i.id).note||'').trim();
-      if(ev)li.append(el('p',ev.length>220?ev.slice(0,220)+'…':ev,'find-evidence'));
+  if(adHosts.length&&!adHosts.some(h=>h.m.role==='dc'))
+    needs.push({st:'review',label:'Setup',where:'AD set',text:'No machine is marked as the domain controller, so $DC_IP stays blank',sub:'',act:()=>setPage('workbook')});
+  for(const g of groups)for(const r of g.rows)if(r.c.status==='working')
+    needs.push({st:'working',label:'In progress',where:g.name,text:r.note||r.title,sub:r.note?r.title:'',act:()=>gotoHostTask(g.idx,r.key)});
+  const b1=block('Needs you','find-needs');
+  if(!needs.length)b1.append(el('p','Nothing is blocked, waiting for review or untested.','muted find-note'));
+  else{
+    const ul=el('ul',null,'find-rows');
+    for(const n of needs){
+      const li=el('li',null,'find-row'),body=el('div',null,'find-row-body');
+      body.append(el('span',n.text,'find-row-text'));
+      if(n.sub)body.append(el('span',n.sub,'find-row-sub'));
+      li.append(el('span',n.label,'find-tag t-'+n.st),el('span',n.where,'find-where'),body,openBtn(n.where+': '+n.text,n.act));
       ul.append(li);
     }
-    d.append(ul);
-    b4.append(d);
+    b1.append(ul);
   }
 
-  /* ── 4b. Evidence, broken down by box ── */
-  const bEv=block('Evidence by machine',
-    'Everything you recorded, per host: the notes you wrote and the command output '
-    +'you kept. Domain-wide work is listed once at the end rather than repeated.');
-  {
-    let anyEv=false;
-    // Any workspace that HOLDS evidence, not just ones with an address set -
-    // otherwise work recorded before you filled in the target IP is invisible
-    // here, which is exactly when you would go looking for it.
-    const hasEvidence=m=>data.some(i=>{
-      if(i.scope==='domain')return false;
-      const c=(m.checks||{})[i.id];
-      return !!c&&(((c.note||'').trim())||Object.values(c.out||{}).some(v=>(v||'').trim()));
-    });
-    const hostList=[...new Set([
-      ...machines,
-      ...(state.workspaces||[]).filter(hasEvidence),
-      ...(machines.length?[]:[w]),
-    ])];
-    for(const m of hostList){
-      const rows=[];
-      for(const i of data){
-        if(i.scope==='domain')continue;
-        const c=chk(m,i.id);
-        const note=(c.note||'').trim();
-        const outs=c.out||{};
-        const keys=Object.keys(outs).filter(k=>(outs[k]||'').trim());
-        if(!note&&!keys.length)continue;
-        rows.push({i,c,note,outs,keys});
-      }
-      const det=document.createElement('details');
-      det.className='ev-box';
-      if(rows.length)anyEv=true;
-      const sm=document.createElement('summary');
-      sm.className='ev-box-head';
-      sm.append(el('span',(m.name||'(unnamed)')
-        +((m.target||'').trim()?' · '+m.target.trim():''),'ev-box-name'));
-      sm.append(el('span',rows.length?rows.length+' task'+(rows.length===1?'':'s')+' with evidence'
-        :'nothing recorded','ev-box-count'+(rows.length?'':' empty')));
-      det.append(sm);
-      if(rows.length){
-        for(const r of rows){
-          const blk=el('div',null,'ev-item');
-          const t=el('button',r.i.title,'find-task-link');
-          t.onclick=()=>gotoTaskById(r.i.id);
-          const hd=el('div',null,'ev-item-head');
-          hd.append(t,el('span',STATUS_LABELS[r.c.status]||r.c.status,
-            'status-pill '+r.c.status));
-          blk.append(hd);
-          if(r.note)blk.append(el('p',r.note,'ev-note'));
-          for(const k of r.keys.sort((a,b)=>a-b)){
-            const pre=el('pre',null,'ev-out');
-            pre.textContent=evidenceCommand(r.c,r.i,k,m)+'\n'+(r.outs[k]||'').trim();
-            blk.append(pre);
-          }
-          det.append(blk);
-        }
-      }
-      bEv.append(det);
+  /* ── Machines ── */
+  const b2=block('Machines','find-machines');
+  const dom=(hosts.map(h=>(h.m.domain||'').trim()).find(Boolean))||'',dc=hosts.find(h=>h.m.role==='dc');
+  if(dom||dc)b2.append(el('p',[dom&&'Domain '+dom,dc&&'DC '+dc.name+((dc.m.target||'').trim()?' ('+dc.m.target.trim()+')':'')].filter(Boolean).join(' · '),'muted find-note'));
+  if(!hosts.length)b2.append(el('p','No machines recorded yet.','muted find-note'));
+  else{
+    const {wrap,tb}=table([['Machine'],['Role'],['Flags'],['Points'],['Found'],['Still open']]);
+    for(const h of hosts){
+      const o=h.m.owned||{},p=machinePoints(h.m),n=st=>h.rows.filter(r=>r.c.status===st).length;
+      const tr=el('tr',null,p.max&&p.got===p.max?'find-owned':null);
+      const td=el('td'),go=el('button',h.name,'find-task-link');
+      go.title='Work on '+h.name;go.onclick=()=>{state.active=h.idx;save();setPage('checklist');fields()};
+      td.append(go);if((h.m.target||'').trim())td.append(el('span',h.m.target.trim(),'find-ip'));
+      const fl=el('td');
+      if(h.m.role!=='member'&&h.m.role!=='dc')fl.append(el('span','local '+(o.user?'✓':'–'),'find-flag'+(o.user?' got':'')));
+      fl.append(el('span','proof '+(o.root?'✓':'–'),'find-flag'+(o.root?' got':'')));
+      const left=[[n('blocked'),'blocked'],[n('review'),'to review'],[n('working'),'in progress']].filter(x=>x[0]).map(x=>x[0]+' '+x[1]);
+      tr.append(td,el('td',h.m.role==='dc'?'DC':h.m.role==='member'?'AD member':'Standalone'),fl,
+        el('td',p.got+' / '+p.max,p.got?'ok':''),el('td',String(n('done_find')),n('done_find')?'ok':''),el('td',left.join(', ')||'–'));
+      tb.append(tr);
     }
-    // domain-wide evidence, recorded once
-    const domRows=[];
-    for(const i of data){
-      if(i.scope!=='domain')continue;
-      const c=chk(w,i.id);
-      const note=(c.note||'').trim();
-      const keys=Object.keys(c.out||{}).filter(k=>((c.out||{})[k]||'').trim());
-      if(note||keys.length)domRows.push({i,c,note,keys});
-    }
-    if(domRows.length){
-      anyEv=true;
-      const det=document.createElement('details');
-      det.className='ev-box ev-box-domain';
-      const sm=document.createElement('summary');
-      sm.className='ev-box-head';
-      sm.append(el('span','Domain-wide','ev-box-name'),
-        el('span',domRows.length+' task'+(domRows.length===1?'':'s')+' with evidence','ev-box-count'));
-      det.append(sm);
-      for(const r of domRows){
-        const blk=el('div',null,'ev-item');
-        const t=el('button',r.i.title,'find-task-link');
-        t.onclick=()=>gotoTaskById(r.i.id);
-        const hd=el('div',null,'ev-item-head');
-        hd.append(t,el('span',STATUS_LABELS[r.c.status]||r.c.status,'status-pill '+r.c.status));
-        blk.append(hd);
-        if(r.note)blk.append(el('p',r.note,'ev-note'));
-        for(const k of r.keys.sort((a,b)=>a-b)){
-          const pre=el('pre',null,'ev-out');
-          pre.textContent=evidenceCommand(r.c,r.i,k,null)+'\n'+r.c.out[k].trim();
-          blk.append(pre);
-        }
-        det.append(blk);
-      }
-      bEv.append(det);
-    }
-    if(!anyEv)bEv.append(el('p','No evidence recorded yet. Notes and saved command '
-      +'output appear here, grouped by the machine they came from.','muted find-bucket-note'));
+    b2.append(wrap);
   }
 
-  /* ── 5. Confirmed vs assumed ── */
-  const b5=block('Confirmed vs unverified',
-    'What you can state as fact, and what is still an assumption.');
-  kv(b5,'Confirmed findings',buckets.done_find.length+buckets.done_none.length,'ok');
-  kv(b5,'Unverified / needs review',buckets.review.length+buckets.working.length,
-    (buckets.review.length+buckets.working.length)?'warn':'');
-  kv(b5,'Not yet checked',buckets.todo.length,buckets.todo.length?'warn':'ok');
-  kv(b5,'Blocked',buckets.blocked.length,buckets.blocked.length?'warn':'');
-  const evCount=adItems.filter(i=>(chk(w,i.id).note||'').trim()).length;
-  kv(b5,'Tasks with evidence recorded',evCount+' of '+adItems.length);
-
-  host.replaceChildren(out);
-}
-
-function renderSummary(){
-  const body=$('summary-body');if(!body)return;
-  const w=current();
-  const counts={done:0,working:0,blocked:0,todo:0};
-  for(const i of data)counts[chk(w,i.id).status]++;
-  const total=data.length;
-  const pct=total?Math.round(counts.done/total*100):0;
-
-  body.replaceChildren();
-
-  const SS_KEY='oscp-atlas-sum-open';
-  let ssState={};
-  try{ssState=JSON.parse(localStorage.getItem(SS_KEY)||'{}')}catch(e){}
-  const sumSec=(key,title,defaultOpen)=>{
-    const d=document.createElement('details');
-    d.className='page-section sum-section';
-    if(ssState[key]!==undefined?ssState[key]:defaultOpen!==false)d.open=true;
-    const s=document.createElement('summary');
-    s.className='page-section-head';s.textContent=title;
-    d.append(s);
-    d.ontoggle=()=>{ssState[key]=d.open;try{localStorage.setItem(SS_KEY,JSON.stringify(ssState))}catch(e){}};
-    return d;
+  /* ── What you found: your own note leads, because that is what the report needs ── */
+  const b3=block('What you found','find-found');
+  const byHost=(parent,rowsOf,render)=>{
+    let any=0;
+    for(const g of groups){
+      const rows=rowsOf(g);if(!rows.length)continue;any+=rows.length;
+      const sec=el('div',null,'find-group');sec.append(el('h4',g.name,'find-group-h'));
+      const ul=el('ul',null,'find-rows');for(const r of rows)ul.append(render(g,r));
+      sec.append(ul);parent.append(sec);
+    }
+    return any;
   };
+  const row=(g,r,missing)=>{
+    const li=el('li',null,'find-row'),body=el('div',null,'find-row-body');
+    body.append(el('span',r.note?(r.note.length>300?r.note.slice(0,300)+'…':r.note):r.title,'find-row-text'));
+    const sub=r.note?r.title:missing;
+    if(sub)body.append(el('span',sub,'find-row-sub'));
+    li.append(body,openBtn(g.name+': '+r.title,()=>gotoHostTask(g.idx,r.key)));return li;
+  };
+  if(!byHost(b3,g=>g.rows.filter(r=>r.c.status==='done_find'),(g,r)=>row(g,r,'No note written — add one for the report')))
+    b3.append(el('p','Nothing yet. Mark a card "Complete — findings" and write what you found in its Evidence box.','muted find-note'));
 
-  // Overall
-  const overall=sumSec('overview','Overview');
-  const row=el('div',null,'sum-overall');
-  const big=el('div',null,'sum-bignum');big.append(document.createTextNode(pct+'%'),el('small',w.name+' — COMPLETE'));
-  row.append(big);
-  const chips=el('div',null,'sum-chips');
-  for(const [k,label] of [['done','Done'],['working','In progress'],['blocked','Blocked'],['todo','To do']]){
-    const chip=el('div',null,'sum-chip '+k);
-    chip.append(el('b',''+counts[k]),el('span',label));
-    chips.append(chip);
+  /* ── Folded: the record behind the page ── */
+  const count=f=>groups.reduce((n,g)=>n+g.rows.filter(f).length,0);
+  const none=r=>r.c.status==='done_none',other=r=>r.c.status==='done'||r.c.status==='na';
+  if(count(none))byHost(fold('none','Checked, nothing there',count(none),'st-done_none'),g=>g.rows.filter(none),(g,r)=>row(g,r,''));
+  if(count(other))byHost(fold('other','Marked complete or not applicable',count(other)),g=>g.rows.filter(other),
+    (g,r)=>row(g,r,r.c.status==='na'?STATUS_LABELS.na:''));
+
+  const creds=loot().creds,targets=hosts.filter(h=>(h.m.target||'').trim());
+  if(creds.length&&targets.length){
+    const d=fold('creds','Credentials by host',creds.length);
+    d.append(el('p','✓ works, ✗ rejected, ! locked out, · not tested. Results recorded in Loot show here; click any other cell to record one.','muted find-bucket-note'));
+    const {wrap,tb}=table([['#'],['Credential'],['Found on'],...targets.map(h=>[h.name,'cv-col'])]);
+    creds.forEach((cr,n)=>{
+      const tr=el('tr');
+      tr.append(el('td',String(n+1)),el('td',cr.user||'?','mono'),el('td',cr.machine||cr.source||'—'));
+      for(const h of targets){
+        const {s,fromLoot}=credCell(cr,h.m),td=el('td',null,'cv-cell'),b=el('button',CREDVAL_MARK[s],'cv-btn cv-'+s+(fromLoot?' cv-loot':''));
+        b.title=(cr.user||'?')+' on '+h.name+': '+CREDVAL_TITLE[s]+(fromLoot?' (recorded in Loot, click to open it)':' (click to change)');
+        b.setAttribute('aria-label',b.title);
+        b.onclick=fromLoot?()=>setPage('loot'):()=>cycleCredVal(cr,h.m.name||h.m.target);
+        td.append(b);tr.append(td);
+      }
+      tb.append(tr);
+    });
+    d.append(wrap);
   }
-  row.append(chips);
-  overall.append(row);
-  body.append(overall);
 
-  // Per-phase progress
-  const phaseOrder=phaseOrderList();
-  const phaseSec=sumSec('phases','Progress by phase');
-  for(const p of phaseOrder){
-    const done=data.filter(i=>i.phase===p&&isDone(chk(w,i.id).status)).length;
-    const tot=data.filter(i=>i.phase===p).length;
-    const pr=el('div',null,'phase-row');
-    const name=el('div',shortLabel(p),'pr-name');name.onclick=()=>gotoCheck(p);
-    const barWrap=el('div',null,'pr-bar');
-    const fill=el('i',null,done===tot&&tot>0?'full':'');fill.style.width=(tot?done/tot*100:0)+'%';
-    barWrap.append(fill);
-    pr.append(name,barWrap,el('div',done+'/'+tot,'pr-count'));
-    phaseSec.append(pr);
-  }
-  body.append(phaseSec);
-
-  // Blocked items
-  const blocked=data.filter(i=>chk(w,i.id).status==='blocked');
-  if(blocked.length){
-    const sec=sumSec('blocked','⛔ Blocked — needs attention ('+blocked.length+')');
-    for(const i of blocked){
-      const it=el('div',null,'sum-list-item');it.onclick=()=>gotoCheck(i.phase);
-      it.append(el('span',shortLabel(i.phase),'sli-phase'),el('span',i.title,'sli-title'));
-      sec.append(it);
+  const evid=r=>r.note||r.outs.length;
+  if(count(evid)){
+    const d=fold('evidence','Full evidence by machine',count(evid));
+    for(const g of groups){
+      const rows=g.rows.filter(evid);if(!rows.length)continue;
+      const box=el('details',null,'ev-box'+(g.m?'':' ev-box-domain')),sm=el('summary',null,'ev-box-head');
+      const k='ev:'+(g.m?g.m.id||g.name:'domain');box.open=!!findOpen[k];box.ontoggle=()=>{findOpen[k]=box.open};
+      sm.append(el('span',g.name,'ev-box-name'),el('span',rows.length+' card'+(rows.length===1?'':'s'),'ev-box-count'));box.append(sm);
+      for(const r of rows){
+        const blk=el('div',null,'ev-item'),hd=el('div',null,'ev-item-head'),t=el('button',r.title,'find-task-link');
+        t.onclick=()=>gotoHostTask(g.idx,r.key);
+        hd.append(t,el('span',STATUS_LABELS[r.c.status]||r.c.status,'status-pill '+r.c.status));blk.append(hd);
+        if(r.note)blk.append(el('p',r.note,'ev-note'));
+        for(const x of r.outs)blk.append(el('pre',evidenceCommand(r.c,r.i,x,g.m)+'\n'+r.c.out[x].trim(),'ev-out'));
+        box.append(blk);
+      }
+      d.append(box);
     }
-    body.append(sec);
   }
-
-  // In-progress items
-  const working=data.filter(i=>chk(w,i.id).status==='working');
-  if(working.length){
-    const sec=sumSec('working','◐ In progress ('+working.length+')');
-    for(const i of working){
-      const it=el('div',null,'sum-list-item');it.onclick=()=>gotoCheck(i.phase);
-      it.append(el('span',shortLabel(i.phase),'sli-phase'),el('span',i.title,'sli-title'));
-      sec.append(it);
-    }
-    body.append(sec);
-  }
-
-  // Completed items
-  const doneItems=data.filter(i=>isDone(chk(w,i.id).status));
-  const sec=sumSec('done','✓ Completed ('+doneItems.length+')');
-  if(!doneItems.length)sec.append(el('p','Nothing marked complete yet.','muted'));
-  for(const i of doneItems){
-    const it=el('div',null,'sum-list-item');it.onclick=()=>gotoCheck(i.phase);
-    it.append(el('span',shortLabel(i.phase),'sli-phase'),el('span',i.title,'sli-title'));
-    sec.append(it);
-  }
-  body.append(sec);
+  host.replaceChildren(out);
 }
 
 /* ---------- Workbook page ---------- */
@@ -8141,8 +7865,6 @@ document.querySelectorAll('.page-btn').forEach(b=>b.onclick=()=>setPage(b.datase
 updateExamBadge();
 // the clock has to tick without re-rendering the checklist beneath it
 setInterval(updateExamBadge,30000);
-const rpt=$('report-draft');
-if(rpt)rpt.onclick=downloadReportDraft;
 // The tab strip is the navigation: it starts open. The old first-visit fold
 // belonged to the click that switched to exam mode; the layout is permanent
 // now, and folding on load hid every tab in a fresh browser.
@@ -8344,11 +8066,12 @@ $('legacy').onclick=()=>{try{const old=JSON.parse(localStorage.getItem('oscp_che
   // Put the user back where they were rather than resetting to the first phase
   const view=loadView();
   if(view&&view.phase)view.phase=migratePhase(view.phase);
+  if(view&&view.page==='summary')view.page='findings';   // the Summary tab was folded into Findings
   phase=(view&&view.phase&&data.some(i=>i.phase===view.phase))
     ? view.phase
     : (data.length?data[0].phase:'All');
   fields();
-  if(view&&(['checklist','summary','findings','workbook','loot'].includes(view.page)||(view.page==='paths'&&pathsEnabled()))&&view.page!==page){
+  if(view&&(['checklist','findings','workbook','loot'].includes(view.page)||(view.page==='paths'&&pathsEnabled()))&&view.page!==page){
     setPage(view.page);
   }
   // Restore the saved config-bar open/closed choice; fall back to opening it

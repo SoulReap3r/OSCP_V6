@@ -120,20 +120,13 @@ try:
 
     # ── findings dashboard ──────────────────────────────────────────────────
     js("""document.querySelector('.page-btn[data-page="findings"]').click()"""); wait(1200)
-    # assert the blocks that must exist by NAME, not a brittle count
-    _bt = js("return [...document.querySelectorAll('.find-h')].map(n=>n.textContent)")
-    for _want in ['Machines identified', 'Domain and domain controller',
-                  'Credential validation', 'Evidence by machine', 'AD check ledger']:
-        check(f'findings page has "{_want}"', _want in _bt, _bt)
-    check('check ledger lists buckets', cnt('.find-bucket') >= 2, cnt('.find-bucket'))
-    js("document.querySelectorAll('.find-bucket').forEach(b=>b.open=true)"); wait(500)
-    txt = js("return document.getElementById('findings-body').innerText")
-    check('ledger separates no-findings from findings', 'Completed, no findings' in txt)
+    _bt = js("return [...document.querySelectorAll('#findings-body .find-h')].map(n=>n.textContent)")
+    check('findings page has its three blocks', _bt == ['Needs you', 'Machines', 'What you found'], _bt)
+    js("document.querySelectorAll('#findings-body details').forEach(b=>b.open=true)"); wait(500)
+    txt = js("return document.getElementById('findings-body').textContent")
     check('dashboard shows the live domain', 'oscp.corp' in txt)
-    check('dashboard reports credential validation',
-          'CREDENTIAL VALIDATION' in txt.upper() and cnt('.cv-btn') > 0)
+    check('dashboard shows credential results', cnt('.cv-btn') > 0)
     check('dashboard shows recorded evidence', 'GetUserSPNs' in txt)
-    check('dashboard separates confirmed from unverified', 'Confirmed vs unverified' in txt)
     d.save_screenshot(f'{SHOTS}/02-findings-dashboard.png')
 
     js("document.querySelector('.find-task-link').click()"); wait(1100)
@@ -152,7 +145,7 @@ try:
           f"{cnt('.exam-radio')} radios / {cnt('.decision-btn')} decision buttons")
     d.save_screenshot(f'{SHOTS}/03-exam-mode.png')
     # ── no regressions ──────────────────────────────────────────────────────
-    for nm in ['checklist', 'findings', 'summary', 'workbook', 'loot']:
+    for nm in ['checklist', 'findings', 'workbook', 'loot']:
         js(f"""document.querySelector('.page-btn[data-page="{nm}"]').click()"""); wait(700)
         check(f'page "{nm}" opens', js(f"return !document.getElementById('page-{nm}').hidden"))
 

@@ -166,15 +166,10 @@ try:
           js("""return JSON.stringify(state.credVal).indexOf('valid')>0"""))
     d.save_screenshot(f'{SHOTS}/p2-02-findings.png')
 
-    # ── progression blocks ─────────────────────────────────────────────────
-    txt = js("return document.getElementById('findings-body').innerText").upper()
-    for label in ['WHERE YOU ARE', 'PROGRESS PER HOST', 'NEXT RELEVANT TASK',
-                  'DOMAIN-WIDE TASKS', 'OUTSTANDING']:
-        check(f'dashboard reports "{label.lower()}"', label in txt)
-    js("document.querySelectorAll('.ledger-scope-btn')[1].click()"); wait(1200)
-    check('ledger can cover the whole curriculum',
-          'FULL CHECK LEDGER' in js("return document.getElementById('findings-body').innerText").upper())
-    js("document.querySelectorAll('.ledger-scope-btn')[0].click()"); wait(900)
+    # ── one Findings page (layout is covered by test_findings.py) ──────────
+    heads = js("return [...document.querySelectorAll('#findings-body .find-h')].map(n=>n.textContent)")
+    check('findings leads with what needs you, then machines, then what you found',
+          heads == ['Needs you', 'Machines', 'What you found'], heads)
 
     # ── negative findings and conditional tasks ────────────────────────────
     js("setPage('checklist');setPhase('All')"); wait(1500)
@@ -290,7 +285,7 @@ try:
           js(f"return chk(current(),{domId!r}).status") == 'done_find')
 
     # ── no regressions ─────────────────────────────────────────────────────
-    for nm in ['checklist', 'findings', 'summary', 'workbook', 'loot']:
+    for nm in ['checklist', 'findings', 'workbook', 'loot']:
         js(f"""document.querySelector('.page-btn[data-page="{nm}"]').click()"""); wait(600)
         check(f'page "{nm}" opens', js(f"return !document.getElementById('page-{nm}').hidden"))
     # Cards gated on a port this box does not run are hidden now, not folded,
@@ -408,9 +403,9 @@ try:
         save();"""); wait(900)
     js("""document.querySelector('.page-btn[data-page="findings"]').click()"""); wait(1400)
     check('findings has an evidence-by-machine block',
-          'Evidence by machine' in js("return document.getElementById('findings-body').innerText"))
+          'Full evidence by machine' in js("return document.getElementById('findings-body').textContent"))
     check('evidence is grouped into per-machine boxes', cnt('.ev-box') > 0, cnt('.ev-box'))
-    js("document.querySelectorAll('.ev-box').forEach(b=>b.open=true)"); wait(600)
+    js("document.querySelectorAll('#findings-body details').forEach(b=>b.open=true)"); wait(600)
     _ev = js("return document.getElementById('findings-body').innerText")
     check('the recorded note appears under its machine', 'phase2 evidence probe' in _ev)
     # read the output elements directly: innerText drops content the browser
