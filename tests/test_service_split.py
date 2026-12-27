@@ -96,6 +96,10 @@ with atlas() as (page, js, qsa, texts, attrs, errors):
         positions = [visible.find(step) for step in steps]
         chk(f'{cid}: proof, listener and callback appear in order', all(p >= 0 for p in positions)
             and positions == sorted(positions), str(positions) + ' :: ' + visible[:500])
+    # MSSqlPwner's exec takes ONE argument and silently drops the rest, so a
+    # command with spaces must be quoted or the callback runs without its address.
+    ex = js("return data.find(i=>i.id==='v6-exp-mssql').alternatives.map(a=>a.cmd).filter(c=>/^exec\\s/.test(c))")
+    chk('MSSqlPwner exec lines quote the whole command', bool(ex) and all(c.startswith('exec "') and c.endswith('"') for c in ex), str(ex))
     chk('no JS errors', not errors, str(errors))
 
 chk.finish()
