@@ -14,7 +14,7 @@ CURR_JSON = os.path.join(HERE, 'curriculum.json')
 CURR_JS = os.path.join(HERE, 'curriculum.js')
 
 SUB = {'$SUBNET': '10.10.10.0/24', '$ALL_IPS': '10.10.10.5 10.10.10.6', '$DC_IP': '10.10.10.1', '$IP': '10.10.10.5',
-       '$HOSTNAME': 'box', '$DC_HOST': 'dc01', '<PORTS>': '22,80',
+       '$HOSTNAME': 'box', '$DC_HOST': 'dc01', '<PORTS>': '22,80', '<SNMP_PORT>': '4444',
        'ATTACKER_IP': '10.10.14.2'}
 WIN = re.compile(
     r'^\s*(reg|powershell|cmd|certutil|copy|type|clip|net |netsh|wmic|dir |schtasks|'
@@ -91,7 +91,7 @@ def check_schema(data):
             keys = [row.get('rowKey') for row in alternatives]
             if not all(isinstance(k, str) and re.fullmatch(r'w[0-9]+', k) for k in keys) or len(set(keys)) != len(keys):
                 issues.append(f"{i['id']}: every alternative needs a unique saved row key")
-        max_commands = 8 if i['id'] == 'v6-exp-snmp' else 4
+        max_commands = 9 if i['id'] == 'v6-exp-snmp' else 4
         if len(i.get('commands', [])) > max_commands:
             issues.append(f"{i['id']}: {len(i['commands'])} primary commands (max {max_commands})")
         # An attack stage is a second half of the same card, held to the same
