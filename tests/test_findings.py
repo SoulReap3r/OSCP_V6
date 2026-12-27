@@ -84,6 +84,26 @@ with atlas(960, 1000) as (page, js, qsa, texts, attrs, errors):
     chk('Open on a second-port finding reaches that port\'s own card', got == ['ALPHA', True], str(got))
 
     chk('the report draft button is on the page', js("setPage('findings');return !!document.getElementById('report-draft').onclick"))
+    # A second port keeps its own record under <id>#<port>; the report must carry
+    # it with the command as that port ran it, and its open items.
+    js("""const a=state.workspaces.find(w=>w.name==='ALPHA').checks,id='v3-sa-3';
+      a[id]={status:'done_find',note:'first site note',flagged:false,out:{}};
+      a[id+'#8080']={status:'done_find',note:'second site note',flagged:false,out:{0:'second site output'},recordedCommands:{0:'example 10.0.1.21:8080'}};
+      a[id+'#8443']={status:'review',note:'',flagged:false,out:{}};
+      a['v3-sa-14h#8080']={status:'blocked',note:'',flagged:false,out:{}}""")
+    md = js("return buildReportDraft()")
+    sect = md.split('## ALPHA')[1].split('\n## ')[0]
+    chk('the report has both ports of one service, in order',
+        0 < sect.find('first site note') < sect.find('second site note') and 'port 8080' in sect, sect[:900])
+    chk('a second port keeps its own command and output',
+        '$ example 10.0.1.21:8080' in sect and 'second site output' in sect, sect[:900])
+    js("""const c=state.workspaces.find(w=>w.name==='ALPHA').checks['v3-sa-3#8080'];delete c.recordedCommands;c.out={3:'nikto output'}""")
+    md2 = js("return buildReportDraft()")
+    line = next((l for l in md2.splitlines() if l.startswith('[reconstructed command]') and 'nikto' in l), '')
+    chk('a command rebuilt for a second port names that port', '10.0.1.21:8080' in line, line or md2[:300])
+    left = md.split('## Outstanding and unverified')[1]
+    chk('second-port work still open is listed as outstanding', 'port 8443 (Requires review)' in left and 'port 8080 (Blocked)' in left, left[:600])
+    chk('each note is reported once', all(md.count(n) == 1 for n in ['first site note', 'second site note', 'Domain users exported']))
     js("localStorage.setItem('oscp-atlas-view',JSON.stringify({page:'summary',phase:phase}))")
     page.reload(); page.wait_for_timeout(1500)
     chk('a browser last left on Summary opens Findings', js("return page") == 'findings', js("return page"))

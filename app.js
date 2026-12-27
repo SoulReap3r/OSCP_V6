@@ -5010,19 +5010,15 @@ function reportForWorkspace(w,lines){
 
   // Everything actually done on this host, in curriculum order.
   const steps=[];
-  for(const i of data){
-    if(i.scope==='domain')continue;             // reported once, further down
-    const c=chk(w,i.id);
-    const note=(c.note||'').trim();
-    const outs=c.out||{};
-    const ranKeys=Object.keys(outs).filter(k=>(outs[k]||'').trim());
-    if(!note&&!ranKeys.length&&!isDone(c.status))continue;
-    steps.push({i,c,note,outs,ranKeys});
+  // recordedChecks also reads per-port records; domain-wide work comes further down
+  for(const r of recordedChecks(w.checks,false,w)){
+    if(!r.note&&!r.outs.length&&!isDone(r.c.status))continue;
+    steps.push({i:r.i,title:r.title,c:r.c,note:r.note,outs:r.c.out||{},ranKeys:r.outs});
   }
   if(steps.length)lines.push('','### Steps performed','');
   else if(!w.entries?.length)lines.push('','_No recorded work on this host yet._');
   for(const s of steps){
-    lines.push('#### '+s.i.title+'  _['+(STATUS_LABELS[s.c.status]||s.c.status)+']_','');
+    lines.push('#### '+s.title+'  _['+(STATUS_LABELS[s.c.status]||s.c.status)+']_','');
     if(s.i.objective)lines.push('Objective: '+s.i.objective,'');
     for(const k of s.ranKeys.sort((a,b)=>a-b)){
       const command=evidenceCommand(s.c,s.i,k,w);
@@ -5089,11 +5085,10 @@ function buildReportDraft(){
   // What is explicitly still open, so the draft does not read as complete.
   const openItems=[];
   for(const m of machines)
-    for(const i of data){
-      if(i.kind==='reference'||i.scope==='domain')continue;
-      const st=chk(m,i.id).status;
-      if(st==='blocked'||st==='review')
-        openItems.push('- '+(m.name||'?')+' — '+i.title+' ('+(STATUS_LABELS[st])+')');
+    for(const r of recordedChecks(m.checks,false,m)){
+      const st=r.c.status;
+      if(r.i.kind!=='reference'&&(st==='blocked'||st==='review'))
+        openItems.push('- '+(m.name||'?')+' — '+r.title+' ('+(STATUS_LABELS[st])+')');
     }
   if(openItems.length){
     L.push('','## Outstanding and unverified','',
@@ -5349,8 +5344,9 @@ function gotoHostTask(idx,key){
 }
 /* Every recorded result in a check store, in curriculum order. Read from the
    store, not from data: a card worked on a second port keeps its own record
-   under <id>#<port>, which a walk over data alone never sees. */
-function recordedChecks(store,domain){
+   under <id>#<port>, which a walk over data alone never sees. With w, i is that
+   port's instance, so a rebuilt command carries the right port. */
+function recordedChecks(store,domain,w){
   const byBase={};
   for(const k of Object.keys(store||{}))(byBase[baseId(k)]=byBase[baseId(k)]||[]).push(k);
   const out=[];
@@ -5358,7 +5354,7 @@ function recordedChecks(store,domain){
     if((i.scope==='domain')!==!!domain)continue;
     for(const key of (byBase[i.id]||[]).sort()){
       const c=store[key],port=key.split('#')[1];
-      out.push({i,key,c,title:i.title+(port?' · port '+port:''),note:(c.note||'').trim(),
+      out.push({i:port&&w?{...i,id:key,instPort:port,instProto:portProto(w,port)}:i,key,c,title:i.title+(port?' · port '+port:''),note:(c.note||'').trim(),
         outs:Object.keys(c.out||{}).filter(k=>(c.out[k]||'').trim()).sort((a,b)=>a-b)});
     }
   }
@@ -5398,7 +5394,7 @@ function renderFindings(){
   };
 
   // Every machine that has an address or any recorded work.
-  const hosts=(state.workspaces||[]).map((m,idx)=>({m,idx,name:m.name||m.target||'(unnamed)',rows:recordedChecks(m.checks)}))
+  const hosts=(state.workspaces||[]).map((m,idx)=>({m,idx,name:m.name||m.target||'(unnamed)',rows:recordedChecks(m.checks,false,m)}))
     .filter(h=>(h.m.target||'').trim()||h.rows.length);
   const domRows=recordedChecks(domainChecks(),true);
   const groups=[...hosts,...(domRows.length?[{m:null,idx:null,name:'Domain-wide',rows:domRows}]:[])];
