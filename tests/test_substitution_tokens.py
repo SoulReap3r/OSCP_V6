@@ -153,6 +153,25 @@ with atlas(1500, 1400) as (page, js, qsa, texts, attrs, errors):
     r = js("return sub('nmap $ALL_IPS')")
     chk('and on an AD box only the member servers and the DC', r == 'nmap 10.1.0.1 10.1.0.2', r)
 
+    # Standalone scan files belong to the selected box, and every later card
+    # names the file the previous card actually writes.
+    js("""state.workspaces[2].name='P 4 - WEB-1';state.workspaces[3].name='P 5 - DB02';
+          state.active=2;save();renderAll()""")
+    scan_files = js("""const card=id=>data.find(i=>i.id===id);
+          return ['v3-sa-0','v3-sa-1','v3-recon-searchmap','v4-recon-services']
+            .map(id=>sub(card(id).commands[0].cmd,undefined,card(id)))""")
+    chk('standalone scan, targeted scan, searchmap and import share the selected box name',
+        'scans/WEB-1_nmap.xml 10.2.0.1' in scan_files[0] and
+        'scans/WEB-1_targeted_nmap.xml 10.2.0.1' in scan_files[1] and
+        '--xml scans/WEB-1_targeted_nmap.xml' in scan_files[2] and
+        'scans/WEB-1_nmap.xml' in scan_files[3], str(scan_files))
+    js('state.active=3;save();renderAll()')
+    next_scan = js("""const c=data.find(i=>i.id==='v3-sa-0');
+          return sub(c.commands[0].cmd,undefined,c)""")
+    chk('switching the selected standalone changes both target and file',
+        'scans/DB02_nmap.xml 10.2.0.2' in next_scan and 'WEB-1' not in next_scan,
+        next_scan)
+
     real = [e for e in errors if 'fonts.g' not in e]
     chk('no JS errors', not real, str(real[:3]))
 

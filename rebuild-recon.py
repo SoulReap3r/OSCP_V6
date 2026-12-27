@@ -41,16 +41,16 @@ PING_SWEEP = (
     '&& echo $net.{}" | sort -t. -k4 -n | tee scans/live-hosts.txt')
 
 PORT_EXTRACT = (
-    'mkdir -p scans && sudo nmap -Pn -p- --min-rate 1000 -oA scans/alltcp $IP >/dev/null; '
-    "ports=$(grep -E '^[0-9]+/tcp[[:space:]]+open[[:space:]]' scans/alltcp.nmap "
+    'mkdir -p scans && sudo nmap -Pn -p- --min-rate 1000 -oA scans/$BOXNAME_nmap $IP >/dev/null; '
+    "ports=$(grep -E '^[0-9]+/tcp[[:space:]]+open[[:space:]]' scans/$BOXNAME_nmap.nmap "
     '| cut -d/ -f1 | paste -sd,); '
     'if [ -z "$ports" ]; then echo "NO open TCP ports parsed - check the scan '
     'finished and the host is reachable"; else echo "OPEN PORTS: $ports"; fi')
 
 SEARCHSPLOIT_PIPE = (
-    'mkdir -p scans && nmap -Pn -sCV -p <PORTS> -oA scans/targeted $IP >/dev/null; '
+    'mkdir -p scans && nmap -Pn -sCV -p <PORTS> -oA scans/$BOXNAME_targeted_nmap $IP >/dev/null; '
     "awk '/^[0-9]+\\/tcp[ \\t]+open[ \\t]/{ $1=\"\"; $2=\"\"; $3=\"\"; "
-    'sub(/^[ \\t]+/,""); if (length($0)>3) print }\' scans/targeted.nmap | sort -u '
+    'sub(/^[ \\t]+/,""); if (length($0)>3) print }\' scans/$BOXNAME_targeted_nmap.nmap | sort -u '
     '| while IFS= read -r v; do echo "== $v"; '
     'searchsploit $(echo "$v" | awk \'{print $1, $2}\') 2>/dev/null | sed -n \'1,6p\'; done')
 
@@ -133,14 +133,14 @@ def tasks():
    '65535 ports once, properly, rather than scanning the common ones repeatedly.',
  'prereqs': [{'text': 'A reachable target address', 'need': 'target'}],
  'commands': [
-   C('mkdir -p scans && sudo nmap -Pn --reason -p- --min-rate 1000 -oA scans/alltcp $IP',
+   C('mkdir -p scans && sudo nmap -Pn --reason -p- --min-rate 1000 -oA scans/$BOXNAME_nmap $IP',
      'Full TCP SYN scan of all 65535 ports at a rate that stays reliable over a VPN'),
    C(PORT_EXTRACT,
      'Re-runs the scan quietly and prints a comma-separated list of the OPEN ports, '
      'ready to paste into the -p of the next step'),
  ],
  'expected': 'A PORT/STATE/SERVICE/REASON table listing only the ports that responded, '
-   'and files scans/alltcp.{nmap,gnmap,xml}. The extraction command prints '
+   'and files scans/$BOXNAME_nmap.{nmap,gnmap,xml}. The extraction command prints '
    '"OPEN PORTS: 22,80,445" or an explicit message when nothing was open.',
  'interpretation': 'Only "open" counts. "closed" means something answered with a reset, '
    '"filtered" means nothing came back at all, and the two have very different causes — '
@@ -156,10 +156,10 @@ def tasks():
    {'set': 'blocked',   'when': 'The scan will not run or the VPN is down'},
  ],
  'alternatives': [
-   A('mkdir -p scans && nmap -Pn --reason -p- -sT --min-rate 5000 $IP -oA scans/alltcp-connect',
+   A('mkdir -p scans && nmap -Pn --reason -p- -sT --min-rate 5000 $IP -oA scans/$BOXNAME_nmap-connect',
      'Full TCP connect scan — use when SYN scanning is unavailable (no root) or gives '
      'inconsistent results'),
-   A('mkdir -p scans && sudo nmap -Pn --reason -p- --min-rate 10000 -oA scans/alltcp $IP',
+   A('mkdir -p scans && sudo nmap -Pn --reason -p- --min-rate 10000 -oA scans/$BOXNAME_nmap $IP',
      'The fast variant',
      'Aggressive for a VPN: at this rate nmap will drop probes and silently miss open '
      'ports. Use it for a first look under time pressure, then confirm with the '
@@ -191,7 +191,7 @@ def tasks():
    {'text': 'Open TCP ports identified in step 2', 'need': 'scan'},
  ],
  'commands': [
-   C('mkdir -p scans && nmap -Pn --reason -sCV -p <PORTS> -oA scans/targeted $IP',
+   C('mkdir -p scans && nmap -Pn --reason -sCV -p <PORTS> -oA scans/$BOXNAME_targeted_nmap $IP',
      'Version detection plus the default NSE scripts, against the open ports only'),
  ],
  'expected': 'Each open port annotated with a product and version, and default-script '
@@ -376,10 +376,10 @@ def tasks():
    'checked against searchmap --help on this machine.',
  'prereqs': [
    {'text': 'Service versions identified in step 3', 'need': 'scan'},
-   {'text': 'A saved nmap XML at scans/targeted.xml or scans/alltcp.xml'},
+   {'text': 'A saved nmap XML at scans/$BOXNAME_targeted_nmap.xml or scans/$BOXNAME_nmap.xml'},
  ],
  'commands': [
-   C('searchmap --xml scans/targeted.xml',
+   C('searchmap --xml scans/$BOXNAME_targeted_nmap.xml',
      'Ingests the scan you already ran and correlates CVEs — no re-scanning, which is '
      'the preferred route once step 3 is done'),
    C('searchsploit <product> <version>',

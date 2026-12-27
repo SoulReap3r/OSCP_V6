@@ -443,16 +443,16 @@
   ],
   "commands": [
    {
-    "cmd": "mkdir -p scans && sudo nmap -Pn --reason -p- --min-rate 1000 -oX scans/alltcp.xml $ALL_IPS",
-    "explanation": "Full TCP sweep of every standalone box, written as XML because that is what the Import button at the foot of the Services panel reads - one upload fills in the open ports for all of them"
+    "cmd": "mkdir -p scans && sudo nmap -Pn --reason -p- --min-rate 1000 -oX scans/$BOXNAME_nmap.xml $IP",
+    "explanation": "Full TCP sweep of the selected standalone box. Its XML filename uses the short workspace box name; import that file into the Services panel."
    }
   ],
-  "expected": "A PORT/STATE/SERVICE/REASON table listing only the ports that responded, and files scans/alltcp.{nmap,gnmap,xml}. The extraction command prints \"OPEN PORTS: 22,80,445\" or an explicit message when nothing was open.",
-  "interpretation": "Only \"open\" counts. \"closed\" means something answered with a reset, \"filtered\" means nothing came back at all, and the two have very different causes — a wholly filtered result usually means the host is down or the VPN dropped, not that the box is hardened. If the scan reports all 65535 ports filtered, go back to the connectivity check in step 1 before scanning again. --min-rate is a floor, not a target: 1000 is a reliable default over a lab VPN, and the faster variant in Alternatives trades reliability for time, which on a scored exam is rarely worth it. nmap takes several targets at once, so scan every assigned IP into ONE file — \"nmap ... -oA scans/alltcp IP1 IP2 IP3\". One file means one import on the Services panel, which fills in all your hosts in a single step instead of three. Measured on a three-host AD set: the full -p- sweep took 107 seconds and found 67 open ports.\n\nfiltered is not closed. One challenge-lab box reported ten open ports and sixty-five thousand filtered - including a port belonging to the daemon that owned it - and another returned a fully filtered TCP scan while still being fully exploitable. A filtered result describes the firewall, not the host, and it is a strong argument for scanning UDP on that target next.\n\nIf a scan keeps timing out rather than finishing, drop the timing template to -T2 before you conclude the host is filtered. A slower scan that completes beats a fast one that reports nothing.\n\nThe course teaches a ping sweep across the subnet before scanning. Do not do that here: the exam hands you a target list and anything outside it is out of scope. $ALL_IPS expands to every host you have been assigned, which gets you the same parallelism without leaving scope.",
+  "expected": "A PORT/STATE/SERVICE/REASON table for the selected box and scans/$BOXNAME_nmap.xml to import into the Services panel.",
+  "interpretation": "Only \"open\" counts. \"closed\" means something answered with a reset, \"filtered\" means nothing came back at all, and the two have very different causes — a wholly filtered result usually means the host is down or the VPN dropped, not that the box is hardened. If the scan reports all 65535 ports filtered, go back to the connectivity check in step 1 before scanning again. --min-rate is a floor, not a target: 1000 is a reliable default over a lab VPN, and the faster variant in Alternatives trades reliability for time, which on a scored exam is rarely worth it. Scan the selected workspace IP into its own XML file, so each standalone box has a separate import and evidence file.\n\nfiltered is not closed. One challenge-lab box reported ten open ports and sixty-five thousand filtered - including a port belonging to the daemon that owned it - and another returned a fully filtered TCP scan while still being fully exploitable. A filtered result describes the firewall, not the host, and it is a strong argument for scanning UDP on that target next.\n\nIf a scan keeps timing out rather than finishing, drop the timing template to -T2 before you conclude the host is filtered. A slower scan that completes beats a fast one that reports nothing.\n\nThe exam gives you the target IPs. This command uses only the IP of the selected workspace; switch workspaces to scan the next box.",
   "decision": [
    {
     "set": "done_find",
-    "when": "Open ports identified - import scans/alltcp.xml into the service panel so the relevant guides surface. Record it in Evidence, then: Targeted service and version detection.",
+    "when": "Open ports identified - import scans/$BOXNAME_nmap.xml into the service panel so the relevant guides surface. Record it in Evidence, then: Targeted service and version detection.",
     "next": "v3-sa-1"
    },
    {
@@ -536,12 +536,12 @@
   ],
   "commands": [
    {
-    "cmd": "nmap -Pn --reason -sCV -p <PORTS> -oX scans/targeted-$IP.xml $IP",
+    "cmd": "mkdir -p scans && nmap -Pn --reason -sCV -p <PORTS> -oX scans/$BOXNAME_targeted_nmap.xml $IP",
     "explanation": "Versions and default scripts on this box's open ports. Saved as XML because the next card feeds it to searchmap and the import adds the versions to the Services panel"
    }
   ],
-  "expected": "Each open port annotated with a product and version, and default-script output underneath — HTTP titles, SMB signing and OS guess, certificate names, anonymous FTP. <PORTS> fills in from the ports you ticked for this host. scans/targeted-$IP.xml is what the Services panel imports to fill in open ports, service versions, hostname and OS for every host in the file.",
-  "interpretation": "A precise version is a finding; \"tcpwrapped\" or a bare service name is not, and means you should probe that port by hand. Read the script output, not just the version column — an HTTP title naming an application, or SMB signing being disabled, is often more useful than the banner. Where nmap reports a version it is inferring from behaviour, so treat it as strong evidence rather than proof, and confirm before committing to a version-specific exploit. This is the scan whose XML is worth keeping: -sCV is what writes product and version into the file, so a plain -p- sweep imports ports with every service blank. Feed scans/targeted-$IP.xml to the Import nmap XML button. Measured on a three-host set: 279 seconds for -sCV across the 42 distinct open ports, against 200 seconds for a single --top-ports 1000 -sCV pass that MISSED 24 ports including 9389 (AD Web Services), 47001 (WinRM over HTTP) and a non-standard 44444 — exactly the kind of port that turns out to be the intended way in. Six and a half minutes once, for every host, is cheap against a 24-hour clock.\n\nA version number beats a port number. Where nmap cannot name a service it prints the raw reply underneath as fingerprint-strings, and that block usually contains the product name in plain text. Three of the nine challenge-lab standalones were resolved by reading it or searching the literal string, on ports nmap had labelled unisql, ftp-proxy and unknown.\n\nNSE is the course-sanctioned vulnerability scanner and the only one you may use: the exam prohibits Nessus, OpenVAS and NeXpose, and module 7 teaches Nessus anyway. Check a script’s category before running it - safe and intrusive are not the same risk - and read any third-party .nse before you copy it into /usr/share/nmap/scripts and run --script-updatedb.\n\nTwo ways to turn a version into a vulnerability, and they answer different questions. searchsploit greps a local copy of Exploit-DB for your string: offline, instant, and it only knows about things someone wrote an exploit for. The vulners script takes the CPE nmap already derived and asks vulners.com what is known, which returns scored CVEs with links and finds issues that have no Exploit-DB entry - but it needs internet from Kali, which the lab VPN does not give you. Run both where you can, and treat searchsploit as the one that always works.",
+  "expected": "Each open port annotated with a product and version, and default-script output underneath — HTTP titles, SMB signing and OS guess, certificate names, anonymous FTP. <PORTS> fills in from the ports you ticked for this host. scans/$BOXNAME_targeted_nmap.xml is what the Services panel imports to fill in open ports, service versions, hostname and OS for the selected box.",
+  "interpretation": "A precise version is a finding; \"tcpwrapped\" or a bare service name is not, and means you should probe that port by hand. Read the script output, not just the version column — an HTTP title naming an application, or SMB signing being disabled, is often more useful than the banner. Where nmap reports a version it is inferring from behaviour, so treat it as strong evidence rather than proof, and confirm before committing to a version-specific exploit. This is the scan whose XML is worth keeping: -sCV is what writes product and version into the file, so a plain -p- sweep imports ports with every service blank. Feed scans/$BOXNAME_targeted_nmap.xml to the Import nmap XML button. Keep the full scan and this targeted scan as separate XML files; the targeted one carries the service versions for searchmap.\n\nA version number beats a port number. Where nmap cannot name a service it prints the raw reply underneath as fingerprint-strings, and that block usually contains the product name in plain text. Three of the nine challenge-lab standalones were resolved by reading it or searching the literal string, on ports nmap had labelled unisql, ftp-proxy and unknown.\n\nNSE is the course-sanctioned vulnerability scanner and the only one you may use: the exam prohibits Nessus, OpenVAS and NeXpose, and module 7 teaches Nessus anyway. Check a script’s category before running it - safe and intrusive are not the same risk - and read any third-party .nse before you copy it into /usr/share/nmap/scripts and run --script-updatedb.\n\nTwo ways to turn a version into a vulnerability, and they answer different questions. searchsploit greps a local copy of Exploit-DB for your string: offline, instant, and it only knows about things someone wrote an exploit for. The vulners script takes the CPE nmap already derived and asks vulners.com what is known, which returns scored CVEs with links and finds issues that have no Exploit-DB entry - but it needs internet from Kali, which the lab VPN does not give you. Run both where you can, and treat searchsploit as the one that always works.",
   "decision": [
    {
     "set": "done_find",
@@ -646,12 +646,12 @@
     "need": "scan"
    },
    {
-    "text": "A saved nmap XML at scans/targeted-$IP.xml (or scans/alltcp.xml for ports only)"
+    "text": "A saved nmap XML at scans/$BOXNAME_targeted_nmap.xml (or scans/$BOXNAME_nmap.xml for ports only)"
    }
   ],
   "commands": [
    {
-    "cmd": "searchmap --xml scans/targeted-$IP.xml --format atlas -o scans/box.atlas.json",
+    "cmd": "searchmap --xml scans/$BOXNAME_targeted_nmap.xml --format atlas -o scans/$BOXNAME.atlas.json",
     "explanation": "Ingests the scan you already ran, correlates CVEs and writes the Atlas import: every open port with its product, top CVE, searchsploit line and default creds. Then Services panel > Import nmap XML / searchmap, pick that file"
    },
    {
@@ -681,7 +681,7 @@
     "explanation": "Checks searchmap's own dependencies, connectivity and policy settings — run this first if results look empty or wrong"
    },
    {
-    "cmd": "searchmap --xml scans/targeted-$IP.xml",
+    "cmd": "searchmap --xml scans/$BOXNAME_targeted_nmap.xml",
     "explanation": "The same correlation on screen only, without writing the Atlas file"
    },
    {
@@ -707,11 +707,11 @@
     "explanation": "Ad-hoc research on a named product and version"
    },
    {
-    "cmd": "searchmap --xml scans/targeted-$IP.xml --profile lab --creds-test",
+    "cmd": "searchmap --xml scans/$BOXNAME_targeted_nmap.xml --profile lab --creds-test",
     "explanation": "LAB ONLY: actively tests the product's default creds against its web login (wraps changeme). searchmap refuses this in the exam profile - on the exam, read the creds line it prints and try them by hand"
    },
    {
-    "cmd": "searchmap --xml scans/targeted-$IP.xml --app 80='Mezzanine 4.2.0'",
+    "cmd": "searchmap --xml scans/$BOXNAME_targeted_nmap.xml --app 80='Mezzanine 4.2.0'",
     "explanation": "You found the real application on a web port yourself: add it and re-check. --set 4506='SaltStack Salt 3000.1' replaces what nmap said instead of adding to it"
    },
    {
@@ -719,11 +719,11 @@
     "explanation": "Scan and correlate only the ports you care about. The target goes before -p"
    },
    {
-    "cmd": "searchmap --xml scans/targeted-$IP.xml --nxc nxc.txt",
+    "cmd": "searchmap --xml scans/$BOXNAME_targeted_nmap.xml --nxc nxc.txt",
     "explanation": "Add saved nxc check-module output (ms17-010, zerologon, nopac, printnightmare, smbghost): a VULNERABLE verdict becomes a tested finding in the table"
    },
    {
-    "cmd": "searchmap --xml scans/targeted-$IP.xml --html",
+    "cmd": "searchmap --xml scans/$BOXNAME_targeted_nmap.xml --html",
     "explanation": "Same table plus a saved web page, searchmap-<target>.html, which opens in the browser. Good for the write-up"
    }
   ],
@@ -975,7 +975,7 @@
   ],
   "commands": [
    {
-    "cmd": "Import scans/alltcp.xml with the button at the foot of the Services panel, or tick each open port by hand",
+    "cmd": "Import scans/$BOXNAME_nmap.xml with the button at the foot of the Services panel, or tick each open port by hand",
     "explanation": "The matching enumeration guides are then listed for this host, and guides for services it does not run stop competing for your attention"
    }
   ],

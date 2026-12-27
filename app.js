@@ -830,6 +830,10 @@ function sub(text,cred,item,opts){
   const callbackIp=opts?.callback&&pivotEnabled(w)&&!uncToAttacker?(w.callbackIp||'').trim()||attacker:attacker;
   const domain=(w.domain||'').trim().replace(/^['"]+|['"]+$/g,'')||'domain.local';
   const hostname=(w.name||'').trim()||'$HOSTNAME';
+  // Workspace labels can include an index, such as "P 4 - BOX". Keep the
+  // short box name and make it safe to use as a scan filename.
+  const boxName=(hostname.split(/\s+-\s+/).pop()||'').trim()
+    .replace(/[^A-Za-z0-9._-]+/g,'_').replace(/^[_\-.]+|[_\-.]+$/g,'')||'box';
   // Ports you ticked as open feed straight into <PORTS> placeholders
   const open=(w.ports||[]).filter(p=>p.open)
     .map(p=>String(p.port))
@@ -883,6 +887,7 @@ function sub(text,cred,item,opts){
     .replace(/\$SUBNET\b/g,subnet)
     .replace(/\$ALL_IPS_CSV\b/g,allIpsCsv)
     .replace(/\$ALL_IPS\b/g,allIpsStr)
+    .replace(/\$BOXNAME(?=_|\b)/g,boxName)
     .replace(/\$IP\b/g,target)
     .replace(/ATTACKER_IP/g,callbackIp)
     .replace(/\$HOSTNAME\b/g,hostname)
@@ -5118,7 +5123,7 @@ function downloadReportDraft(){
 }
 
 /* ═══════════════ V4: import an nmap scan ═══════════════
-   You already produce scans/alltcp.xml. Reading it here fills in open ports,
+   The standalone recon cards produce scans/<box>_nmap.xml. Reading it here fills in open ports,
    service versions, hostname and OS per host, which is otherwise the most
    tedious manual step and the thing service-aware navigation depends on.
    Parsed in the browser; nothing is uploaded anywhere. */
