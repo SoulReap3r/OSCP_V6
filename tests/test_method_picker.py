@@ -45,6 +45,12 @@ with atlas(960, 1400) as (page, js, qsa, texts, attrs, errors):
     chk('AV-safe shows reg save hives', any('reg save HKLM\\SAM' in c for c in av), str([c[:30] for c in av]))
     chk('AV-safe shows the comsvcs minidump and pypykatz',
         any('comsvcs.dll' in c for c in av) and any(c.startswith('pypykatz') for c in av))
+    choose('A shell on the box', 'ps', 'avsafe')
+    ps = visible()
+    at = lambda t: next((n for n, x in enumerate(ps) if t in x), -1)
+    chk('AV-safe in PowerShell creates and fetches lsass.dmp before parsing it',
+        0 <= at('comsvcs.dll') < at('/Temp/lsass.dmp') < at('pypykatz'), str([c[:60] for c in ps]))
+    choose('A shell on the box', 'cmd', 'avsafe')
     chk('AV-safe hides mimikatz', not any('mk.exe' in c for c in av))
 
     # ── Mimikatz selected: mimikatz chain, no hives/minidump ──────────────

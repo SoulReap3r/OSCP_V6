@@ -27,13 +27,13 @@ the feature commit and its base.
 
 ## 1. What this is
 
-A single-page web app that walks Mark through OSCP methodology: 263 task
+A single-page web app that walks Mark through OSCP methodology: 301 task
 cards, each with an objective, commands, what to expect, how to read the
 output, and what status to set next.
 
 | File | Role |
 |---|---|
-| `curriculum.json` | **source of truth** — all 263 tasks. 1.3 MB, 23.6k lines. |
+| `curriculum.json` | **source of truth** — all 301 tasks. |
 | `curriculum.js` | **generated** from the json. Never edit. |
 | `app.js` | the whole UI, 4036 lines, vanilla JS, no framework. |
 | `style.css` | styles. |
@@ -278,17 +278,17 @@ Two limits, stated so you do not try to work around them:
 - `nxc -M enum_trusts` is **removed** from current NetExec; use the ldapsearch
   `trustedDomain` query. `--dc-list` lists domain controllers, not trusts.
 - `rdate` / `ntpdate` are **not installed**. For clock skew:
-  `sudo timedatectl set-ntp off && sudo net time set -S $DC_IP && date`
-- `Rubeus.exe` and `Certify.exe` are **not present and not referenced**.
-  GhostPack ships no compiled binaries, so do not add commands that call
-  them. `certipy-ad` covers AD CS from Kali; `impacket-getTGT` covers
-  overpass-the-hash.
+  `dctime $DC_IP <command>`, or `faketime` by hand. Only that process runs on
+  the DC's clock. Never change the system clock: it breaks the VPN.
+- `Rubeus.exe` is staged in `~/evil` and used by cards. `Certify.exe` is
+  **not present**: do not add commands that call it. `certipy-ad` covers AD CS
+  from Kali; `impacket-getTGT` covers overpass-the-hash.
 - Staged Windows tooling lives in `~/evil`: SharpHound.exe, PowerView.ps1,
   mimikatz.exe, nc.exe, plink.exe, PowerUp.ps1, winpeas.exe, linpeas.sh,
-  wget.exe, whoami.exe, agent.exe.
-- Installed: rustscan, masscan, autorecon, selenium, chromedriver.
-  **Not** installed: chisel, docker, arjun, phpggc, droopescan, joomscan,
-  git-dumper, flask-unsign.
+  wget.exe, whoami.exe, agent.exe, Rubeus.exe, chisel and chisel.exe.
+- Installed: rustscan, masscan, autorecon, selenium, chromedriver, docker,
+  arjun, joomscan, git-dumper, flask-unsign.
+  **Not** on PATH: chisel (run it from `~/evil`), phpggc, droopescan.
 - Unverified: whether SharpHound 2.17.1 ingests cleanly into BloodHound CE
   9.8.0. Say so rather than asserting either way.
 
