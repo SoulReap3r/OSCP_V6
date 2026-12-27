@@ -748,6 +748,14 @@ body.tabs-side .content-wrap{padding:0 var(--gutter)}
 /* ═══════════════════════════════════════════════════════════════
    15. THE TASK CARD — the centrepiece
    ═══════════════════════════════════════════════════════════════ */
+.recon-heads-up{background:var(--s-1);border:1px solid var(--line);border-left:3px solid var(--warn);border-radius:var(--r-lg)}
+.recon-heads-up summary{padding:var(--s4);cursor:pointer;font-weight:700}
+.recon-heads-up-body{padding:0 var(--s4) var(--s4)}
+.recon-heads-up-body p{margin:0 0 var(--s3);color:var(--tx-2)}
+.recon-heads-up table{width:min(100%,640px);border-collapse:collapse}
+.recon-heads-up th,.recon-heads-up td{padding:var(--s2) var(--s3);border-bottom:1px solid var(--line);text-align:left}
+.recon-heads-up th:last-child,.recon-heads-up td:last-child{text-align:right;white-space:nowrap}
+.recon-heads-up tr:last-child td{border-bottom:0}
 .task-card{
   position:relative;
   background:var(--s-1);

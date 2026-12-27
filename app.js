@@ -4726,6 +4726,35 @@ function renderChecklist(){
     return card;
   }));
   renderTabSections(checks,shown);
+  if(phase==='Standalone: Recon & Scanning'&&!q){
+    const note=el('details',null,'recon-heads-up');
+    note.append(el('summary','Heads up · what your notes show'));
+    const body=el('div',null,'recon-heads-up-body');
+    body.append(el('p','First way in across your 63 Proving Grounds boxes.'));
+    const table=el('table');
+    const thead=el('thead');
+    const header=el('tr');
+    header.append(el('th','First way in'),el('th','Boxes'));
+    thead.append(header);
+    table.append(thead);
+    const rows=el('tbody');
+    for(const [way,boxes] of [
+      ['Public CVE or exploit','14 (22%)'],
+      ['Files readable without a password','12 (19%)'],
+      ['Hidden page, site name or parameter','11 (17%)'],
+      ['Guessed password','10 (16%)'],
+      ['Custom bug such as injection','8 (13%)'],
+      ['Default login','8 (13%)']
+    ]){
+      const row=el('tr');
+      row.append(el('td',way),el('td',boxes));
+      rows.append(row);
+    }
+    table.append(rows);
+    body.append(table);
+    note.append(body);
+    checks.prepend(note);
+  }
 
   if(Array.isArray(layout().order[phase])&&layout().order[phase].length){
     const rs=el('button','Reset card order on this tab','cmd-ghost-btn order-reset');
