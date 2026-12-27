@@ -33622,7 +33622,7 @@
   "kind": "reference",
   "description": "Three of your own tools for the web surface. WebRecon crawls and fingerprints a site and ranks which attack is likely, with the command to run. LFIRecon works one parameter: traversal with encodings and WAF bypass, PHP wrappers, blind LFI, sessions, log poisoning, /proc fd, RFI, upload-to-LFI, then confirms RCE. markprobe is Intruder in the terminal: it tampers one field, diffs the responses and flags the ones that changed. None of them exploits on its own.",
   "objective": "Know the three invocations without reading the help: webrecon on a bare URL, lfirecon on a URL with FUZZ in it, markprobe on a form.",
-  "install": "On this Kali as ~/.local/bin/webrecon (from ~/WebRecon), lfirecon (the package form, python3 -m LFIRecon from ~/LFIRecon; lfirecon-mono is the old single file) and markprobe (from ~/Markroast/markprobe). Both repos updated 2026-12-04: WebRecon takes a bare IP and reports an unreachable target as an error, not a clean result; LFIRecon imports again and hands discovery to WebRecon.",
+  "install": "On this Kali as ~/.local/bin/webrecon (from ~/WebRecon), lfirecon (from ~/LFIRecon) and markprobe (from ~/Markroast/markprobe). Both repos updated 2026-12-04: WebRecon takes a bare IP and reports an unreachable target as an error, not a clean result; LFIRecon imports again and hands discovery to WebRecon. LFImap is a separate tool and needs installing once: pipx install git+https://github.com/hansmach1ne/LFImap",
   "commands": [
    {
     "cmd": "webrecon -t $IP --mode active --exam",
@@ -33695,6 +33695,10 @@
    {
     "cmd": "markprobe -u 'http://$IP/account?id=FUZZ' -w <(seq 1 200)",
     "explanation": "IDOR sweep: numeric ids as the payload list, a changed response length is another user's record"
+   },
+   {
+    "cmd": "lfimap -U 'http://$IP/index.php?page=PWN' -f -t",
+    "explanation": "LFImap, a second opinion when lfirecon finds nothing: php://filter and path traversal on one parameter. PWN marks the spot, where lfirecon uses FUZZ. Each hit prints as LFI -> with the working URL. For a login, add -C 'PHPSESSID=<COOKIE>'"
    }
   ],
   "expected": "webrecon prints a ranked vector list (LFI, SQLi, upload, CMDi) with signals and a command per vector. lfirecon prints one line per confirmed file with the payload that worked, and locks the bypass prefix for the later steps. markprobe prints only the payloads whose response differed from the baseline.",
@@ -33707,6 +33711,10 @@
    {
     "label": "WebRecon",
     "url": "https://github.com/SoulReap3r/WebRecon"
+   },
+   {
+    "label": "LFImap",
+    "url": "https://github.com/hansmach1ne/LFImap"
    }
   ],
   "tools": [
