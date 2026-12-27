@@ -4510,6 +4510,9 @@ function renderChecklist(){
     if(Array.isArray(i.decision)&&i.decision.length){
       const dl=el('div',null,'decision-list');
       for(const d of i.decision){
+        /* A row can carry forRole like a card does: the same outcome leads to
+           a different card on an AD host and on a standalone. */
+        if(roleExcludes(w,d))continue;
         const row=el('div',null,'decision-row');
         const btn=el('button',STATUS_LABELS[d.set]||d.set,'decision-btn st-'+d.set
           +(c.status===d.set?' active':''));

@@ -68,6 +68,37 @@ with atlas() as (page, js, qsa, texts, attrs, errors):
     chk('no doubled COMPLETE wording',
         not [c['id'] for c in cards
              for x in c['decision'] if re.search(r'COMPLETE\.\s*COMPLETE', x['when'])])
+    # ── what the page prints, on an AD host and on a standalone ─────────────
+    # The same outcome (a credential, SYSTEM) leads to a different card on each,
+    # and a "Next:" that points at a hidden card silently names another one.
+    def nexts(cid, role):
+        return js("""const [id,role]=arguments[0];
+          state={version:2,active:0,workspaces:[{...fresh('T'),target:'10.0.0.11',os:'windows',role:role,
+            ports:[{port:'445',open:true},{port:'1433',open:true}],checks:{}}],loot:{creds:[],flags:[]},credVal:{},domainChecks:{}};
+          phase=data.find(x=>x.id===id).phase;save();fields();renderChecklist();
+          const card=document.querySelector('[data-id="'+id+'"]');
+          return card?[...card.querySelectorAll('.decision-when')].map(e=>e.textContent):[]""", [cid, role])
+    title = lambda cid: re.sub(r'\s*\([^)]*\)\s*$', '', js("return data.find(x=>x.id===arguments[0]).title", cid))
+    ROUTES = [  # card, role, goes to, must not go to
+        ('v6-exp-mssql', 'member', 'v3-ad-newcred-loop', None),
+        ('v6-exp-mssql', 'standalone', 'v3-sa-triage', 'v3-ad-newcred-loop'),
+        ('v3-sa-39', 'member', 'v3-sa-postwin', 'v8-sa-proof-win'),
+        ('v3-sa-39', 'standalone', 'v8-sa-proof-win', 'v3-sa-postwin'),
+        ('v3-sa-postwin', 'member', 'v3-pivot-0', None),
+        ('v3-pivot-0', 'member', 'v3-ade-0', None),
+        ('v3-ade-0', 'member', 'v4-ad-12-services', None),
+        ('v4-ad-12-services', 'member', 'v3-sa-triage', None),
+        ('v3-ad-6', 'member', 'v4-ad-state', None),
+        ('v3-ad-14', 'member', 'v10-ad-paths', None),
+        ('v3-ad-15', 'member', 'v3-ad-16', 'v3-ad-15a'),
+        ('v3-ad-16', 'member', None, 'v3-adx-0'),
+    ]
+    for cid, role, to, never in ROUTES:
+        got = nexts(cid, role)
+        chk(f'{cid} on a {role} host leads to {to or "no other card"}',
+            bool(got) and (not to or any(f' Next: {title(to)}.' in g for g in got))
+            and (not never or not any(f' Next: {title(never)}.' in g for g in got)), str(got))
+
     chk('no JS errors', not errors, str(errors))
 
 chk.finish()
