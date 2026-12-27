@@ -651,8 +651,8 @@
   ],
   "commands": [
    {
-    "cmd": "searchmap --xml scans/$BOXNAME_targeted_nmap.xml --format atlas -o scans/$BOXNAME.atlas.json",
-    "explanation": "Ingests the scan you already ran, correlates CVEs and writes the Atlas import: every open port with its product, top CVE, searchsploit line and default creds. Then Services panel > Import nmap XML / searchmap, pick that file"
+    "cmd": "searchmap --xml scans/$BOXNAME_targeted_nmap.xml",
+    "explanation": "Read this box’s saved service scan and display the report in the terminal."
    },
    {
     "cmd": "searchsploit '<product>' '<version>'",
@@ -681,8 +681,8 @@
     "explanation": "Checks searchmap's own dependencies, connectivity and policy settings — run this first if results look empty or wrong"
    },
    {
-    "cmd": "searchmap --xml scans/$BOXNAME_targeted_nmap.xml",
-    "explanation": "The same correlation on screen only, without writing the Atlas file"
+    "cmd": "searchmap --xml scans/$BOXNAME_targeted_nmap.xml --format atlas -o scans/$BOXNAME.atlas.json",
+    "explanation": "Save the report as a JSON file for the Services panel’s import button."
    },
    {
     "cmd": "searchmap $IP",
