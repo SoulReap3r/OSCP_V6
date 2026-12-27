@@ -1020,6 +1020,9 @@ function sub(text,cred,item,opts){
         .replace(/-p password\b/g,()=>'-p '+p);       // bare -p password
     }
   }
+  if(baseId(item?.id)==='v6-exp-snmp'&&typeof w.snmpCommunity==='string'&&w.snmpCommunity){
+    out=out.replace(/'?<COMMUNITY>'?/g,()=>shellQuoteSnmpCommunity(w.snmpCommunity));
+  }
   return out;
 }
 function machineCreds(w){
@@ -1510,32 +1513,50 @@ const PHASE_BANNERS={
     prereq:"Lines tagged NEEDS LOCAL ADMIN (psexec, smbexec, wmiexec, nxc -x) require LOCAL ADMIN on the target - Pwn3d! on SMB/WMI in Loot. If the cred has only a valid login there, not Pwn3d!, you'll get 'ADMIN$ is not writable' or rpc_s_access_denied. The rest of the tab needs no admin (NFS, Redis, Tomcat, anonymous FTP, EternalBlue). For enumeration with a non-admin cred, see Service Enumeration.",
     prereqGo:['Standalone: Service Enumeration','← Service Enumeration']},
 };
-// Inventory strings stay in memory for this page session.
-const snmpInventoryStrings=new WeakMap();
-function snmpInventoryPanel(w){
-  const panel=el('div',null,'callback-setting');
+function shellQuoteSnmpCommunity(value){return "'"+value.replaceAll("'", "'\\''")+"'"}
+function snmpInventoryPanel(w,item){
+  const panel=el('div',null,'snmp-inventory');
   const label=el('label','Known SNMP community string ');
   const input=el('input');
   input.type='password';
   input.autocomplete='off';
   input.placeholder='Enter if known';
   const target=(w.target||'').trim();
-  const saved=snmpInventoryStrings.get(w);
-  input.value=saved?.target===target?saved.value:'';
+  input.value=w.snmpCommunity||'';
   label.append(input);
-  panel.append(label,el('p','Read-only inventory checks. The string is kept in this tab until reload.'));
+  panel.append(label,el('p','Saved for this box and used in the SNMP commands below.'));
   const buttons=[];
-  const quote=value=>"'"+value.replaceAll("'", "'\\''")+"'";
+  const previews=[];
+  const quote=shellQuoteSnmpCommunity;
   for(const [name,oid] of [['System name','1.3.6.1.2.1.1.5.0'],['Fallback: system uptime','1.3.6.1.2.1.1.3.0']]){
     const command=community=>'snmpget -v2c -c '+community+' '+(target?quote(target):'<target>')+' '+oid;
     const copy=el('button','Copy command');
     copy.type='button';
     copy.onclick=()=>copyText(command(quote(input.value)),copy);
-    panel.append(el('strong',name),el('pre',command("'<community>'")),copy);
+    const row=el('div',null,'snmp-inventory-row');
+    const preview=el('pre');
+    row.append(el('strong',name),preview,copy);
+    panel.append(row);
     buttons.push(copy);
+    previews.push({node:preview,render:command});
   }
-  function refresh(){buttons.forEach(b=>b.disabled=!target||!input.value)}
-  input.oninput=()=>{snmpInventoryStrings.set(w,{target,value:input.value});refresh()};
+  function refresh(){
+    const community=input.value?quote(input.value):"'<community>'";
+    buttons.forEach((button,index)=>{
+      button.disabled=!target||!input.value;
+      previews[index].node.textContent=previews[index].render(community);
+    });
+  }
+  input.oninput=()=>{
+    const start=input.selectionStart,end=input.selectionEnd;
+    w.snmpCommunity=input.value;
+    save();
+    refresh();
+    renderChecklist();
+    const card=[...document.querySelectorAll('.task-card')].find(node=>node.dataset.id===item.id);
+    const next=card?.querySelector('.sec-snmp-community input');
+    if(next){next.focus({preventScroll:true});next.setSelectionRange(start,end)}
+  };
   refresh();
   return panel;
 }
@@ -3533,7 +3554,8 @@ function renderChecklist(){
          open the one you need. What you open is remembered per card and per
          mode, so a section you use on a card stays open on that card. */
       // leadsOpen: on a lookup card the table is the card, so it starts open
-      const dflt=label===(i.leadsTitle||'If you see this, do this next')&&!!i.leadsOpen;
+      const dflt=(label===(i.leadsTitle||'If you see this, do this next')&&!!i.leadsOpen)
+        ||(label==='SNMP community'&&baseId(i.id)==='v6-exp-snmp');
       if(secState[sk]!==undefined?secState[sk]:dflt)d.open=true;
       const sum=document.createElement('summary');
       sum.className='sec-label';sum.textContent=label;
@@ -3874,7 +3896,7 @@ function renderChecklist(){
       section('Callback route',setting);
     }
 
-    if(i.id==='v6-exp-snmp')body.append(snmpInventoryPanel(w));
+    if(baseId(i.id)==='v6-exp-snmp')section('SNMP community',snmpInventoryPanel(w,i));
 
     if(i.conditional&&i.conditional.when){
       const cp=el('p',null,'sec-text cond-text');
@@ -4590,8 +4612,8 @@ function renderChecklist(){
          so hiding four of them behind a click is hiding the method. Still
          folded in exam mode, where less on screen is the whole point, and
          still overridden by whatever you last set it to yourself. */
-      const ask2='x|'+i.id+'-alts';
-      const altDflt=lootPhase||wf;
+      const ask2='x|'+i.id+'-alts'+(baseId(i.id)==='v6-exp-snmp'?'-visible-v2':'');
+      const altDflt=lootPhase||wf||baseId(i.id)==='v6-exp-snmp';
       if(secState[ask2]!==undefined?secState[ask2]:altDflt)alt.open=true;
       alt.ontoggle=()=>{secState[ask2]=alt.open;
         try{localStorage.setItem(SEC_KEY,JSON.stringify(secState))}catch(e){}};

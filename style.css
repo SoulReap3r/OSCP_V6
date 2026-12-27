@@ -359,6 +359,13 @@ mark.hl-current{outline:2px solid var(--ok);outline-offset:1px;background:var(--
 .callback-setting label{font-family:var(--font-mono);font-size:var(--fs-sm);font-weight:700}
 .callback-setting input{width:190px;max-width:100%;padding:var(--s2) var(--s3)}
 .callback-setting p{margin:0;color:var(--tx-2);font-size:var(--fs-sm)}
+.snmp-inventory{display:grid;gap:var(--s3);padding:var(--s4);border:1px solid var(--line);border-radius:8px}
+.snmp-inventory label{display:flex;align-items:center;gap:var(--s3);flex-wrap:wrap;font-weight:700}
+.snmp-inventory input{width:220px;max-width:100%;padding:var(--s2) var(--s3)}
+.snmp-inventory p{margin:0;color:var(--tx-2);font-size:var(--fs-sm)}
+.snmp-inventory-row{display:grid;grid-template-columns:minmax(130px,180px) minmax(0,1fr) auto;align-items:center;gap:var(--s3)}
+.snmp-inventory-row pre{margin:0;overflow-x:auto;white-space:pre-wrap;overflow-wrap:anywhere}
+@media(max-width:700px){.snmp-inventory-row{grid-template-columns:1fr}.snmp-inventory-row button{justify-self:start}}
 .config-row textarea{min-height:38px;resize:none}
 .config-btn{
   align-self:flex-end;white-space:nowrap;
