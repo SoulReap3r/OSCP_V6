@@ -1532,7 +1532,7 @@ function snmpInventoryPanel(w,item){
   const panel=el('div',null,'snmp-inventory');
   const label=el('label','Known SNMP community string ');
   const input=el('input');
-  input.type='password';
+  input.type='text';
   input.autocomplete='off';
   input.placeholder='Enter if known';
   const target=(w.target||'').trim();
