@@ -1023,6 +1023,9 @@ function sub(text,cred,item,opts){
   if(baseId(item?.id)==='v6-exp-snmp'&&typeof w.snmpCommunity==='string'&&w.snmpCommunity){
     out=out.replace(/'?<COMMUNITY>'?/g,()=>shellQuoteSnmpCommunity(w.snmpCommunity));
   }
+  if(baseId(item?.id)==='v6-exp-snmp'&&typeof w.snmpPayload==='string'&&w.snmpPayload){
+    out=out.replace(/<REVSHELL>/g,()=>w.snmpPayload.replaceAll("'", "'\\''"));
+  }
   return out;
 }
 function machineCreds(w){
@@ -1524,7 +1527,14 @@ function snmpInventoryPanel(w,item){
   const target=(w.target||'').trim();
   input.value=w.snmpCommunity||'';
   label.append(input);
-  panel.append(label,el('p','Saved for this box and used in the SNMP commands below.'));
+  const payloadLabel=el('label','Payload command ');
+  const payload=el('input');
+  payload.type='text';
+  payload.autocomplete='off';
+  payload.placeholder='Command to run if write access works';
+  payload.value=w.snmpPayload||'';
+  payloadLabel.append(payload);
+  panel.append(label,payloadLabel,el('p','Saved for this box and filled into the commands below.'));
   const buttons=[];
   const previews=[];
   const quote=shellQuoteSnmpCommunity;
@@ -1555,6 +1565,15 @@ function snmpInventoryPanel(w,item){
     renderChecklist();
     const card=[...document.querySelectorAll('.task-card')].find(node=>node.dataset.id===item.id);
     const next=card?.querySelector('.sec-snmp-community input');
+    if(next){next.focus({preventScroll:true});next.setSelectionRange(start,end)}
+  };
+  payload.oninput=()=>{
+    const start=payload.selectionStart,end=payload.selectionEnd;
+    w.snmpPayload=payload.value;
+    save();
+    renderChecklist();
+    const card=[...document.querySelectorAll('.task-card')].find(node=>node.dataset.id===item.id);
+    const next=card?.querySelector('.sec-snmp-community input[type="text"]');
     if(next){next.focus({preventScroll:true});next.setSelectionRange(start,end)}
   };
   refresh();
@@ -4612,7 +4631,7 @@ function renderChecklist(){
          so hiding four of them behind a click is hiding the method. Still
          folded in exam mode, where less on screen is the whole point, and
          still overridden by whatever you last set it to yourself. */
-      const ask2='x|'+i.id+'-alts'+(baseId(i.id)==='v6-exp-snmp'?'-visible-v2':'');
+      const ask2='x|'+i.id+'-alts'+(baseId(i.id)==='v6-exp-snmp'?'-visible-v3':'');
       const altDflt=lootPhase||wf||baseId(i.id)==='v6-exp-snmp';
       if(secState[ask2]!==undefined?secState[ask2]:altDflt)alt.open=true;
       alt.ontoggle=()=>{secState[ask2]=alt.open;
@@ -4656,7 +4675,9 @@ function renderChecklist(){
         if(a.callout)row.append(el('p',a.callout,'alt-note alt-callout'));
         alt.append(row);
       }
-      body.append(alt);
+      const commandsSection=body.querySelector('.task-sec-commands');
+      if(baseId(i.id)==='v6-exp-snmp'&&commandsSection)commandsSection.after(alt);
+      else body.append(alt);
     }
 
     /* Tool cards carry the tool's own --help, captured on this Kali. Folded:
