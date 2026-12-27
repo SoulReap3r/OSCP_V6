@@ -99,6 +99,29 @@ with atlas() as (page, js, qsa, texts, attrs, errors):
             bool(got) and (not to or any(f' Next: {title(to)}.' in g for g in got))
             and (not never or not any(f' Next: {title(never)}.' in g for g in got)), str(got))
 
+    # Gaps found on the lab runs: each must be readable on its rendered card.
+    def body(cid, role):
+        return js("""const [id,role]=arguments[0];
+          state={version:2,active:0,workspaces:[{...fresh('T'),target:'10.0.0.11',os:'windows',role:role,
+            ports:[{port:'80',open:true,note:'http Microsoft IIS httpd 10.0'},{port:'445',open:true}],checks:{}}],
+            loot:{creds:[],flags:[]},credVal:{},domainChecks:{}};
+          phase=data.find(x=>x.id===id).phase;save();fields();renderChecklist();
+          const card=document.querySelector('[data-id="'+id+'"]');
+          return card?card.textContent:''""", [cid, role]) or ''
+    GAPS = [
+        ('v3-sa-web0', 'standalone', ['db,sqlite,sqlite3,sql', 'Invalid Hostname']),
+        ('v3-sa-3', 'standalone', ['db,sqlite,sqlite3,sql']),
+        ('v3-web-36', 'standalone', ['db,sqlite,sqlite3']),
+        ('v3-sa-24a', 'standalone', ['--data-urlencode', '__RequestVerificationToken', 'Judge it by your listener']),
+        ('v3-ad-identify', 'member', ['names for the starting credential', 'Reconnect the VPN']),
+        ('v3-pivot-0', 'member', ['Agent dropped', 'reconnect the lab VPN']),
+        ('v3-sa-42a', 'standalone', ['NAME NOT FOUND']),
+    ]
+    for cid, role, wants in GAPS:
+        text = body(cid, role)
+        for want in wants:
+            chk(f'{cid} shows "{want}"', want in text, f'{len(text)} chars rendered')
+
     chk('no JS errors', not errors, str(errors))
 
 chk.finish()
