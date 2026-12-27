@@ -1510,6 +1510,36 @@ const PHASE_BANNERS={
     prereq:"Lines tagged NEEDS LOCAL ADMIN (psexec, smbexec, wmiexec, nxc -x) require LOCAL ADMIN on the target - Pwn3d! on SMB/WMI in Loot. If the cred has only a valid login there, not Pwn3d!, you'll get 'ADMIN$ is not writable' or rpc_s_access_denied. The rest of the tab needs no admin (NFS, Redis, Tomcat, anonymous FTP, EternalBlue). For enumeration with a non-admin cred, see Service Enumeration.",
     prereqGo:['Standalone: Service Enumeration','← Service Enumeration']},
 };
+// Inventory strings stay in memory for this page session.
+const snmpInventoryStrings=new WeakMap();
+function snmpInventoryPanel(w){
+  const panel=el('div',null,'callback-setting');
+  const label=el('label','Known SNMP community string ');
+  const input=el('input');
+  input.type='password';
+  input.autocomplete='off';
+  input.placeholder='Enter if known';
+  const target=(w.target||'').trim();
+  const saved=snmpInventoryStrings.get(w);
+  input.value=saved?.target===target?saved.value:'';
+  label.append(input);
+  panel.append(label,el('p','Read-only inventory checks. The string is kept in this tab until reload.'));
+  const buttons=[];
+  const quote=value=>"'"+value.replaceAll("'", "'\\''")+"'";
+  for(const [name,oid] of [['System name','1.3.6.1.2.1.1.5.0'],['Fallback: system uptime','1.3.6.1.2.1.1.3.0']]){
+    const command=community=>'snmpget -v2c -c '+community+' '+(target?quote(target):'<target>')+' '+oid;
+    const copy=el('button','Copy command');
+    copy.type='button';
+    copy.onclick=()=>copyText(command(quote(input.value)),copy);
+    panel.append(el('strong',name),el('pre',command("'<community>'")),copy);
+    buttons.push(copy);
+  }
+  function refresh(){buttons.forEach(b=>b.disabled=!target||!input.value)}
+  input.oninput=()=>{snmpInventoryStrings.set(w,{target,value:input.value});refresh()};
+  refresh();
+  return panel;
+}
+
 function jumpToCard(id){
   const hit=data.find(i=>i.id===id);if(!hit)return;
   if(typeof rememberCollapse==='function')rememberCollapse(id,false);
@@ -3843,6 +3873,8 @@ function renderChecklist(){
       setting.append(label,el('p','With Ligolo, enter the pivot host’s IP on the target network for downloads and callbacks. Leave empty for direct access to Kali.'));
       section('Callback route',setting);
     }
+
+    if(i.id==='v6-exp-snmp')body.append(snmpInventoryPanel(w));
 
     if(i.conditional&&i.conditional.when){
       const cp=el('p',null,'sec-text cond-text');
